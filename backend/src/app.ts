@@ -52,6 +52,8 @@ app.get('/api/health', (_req, res) => {
 
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
+console.log('Frontend dist path:', frontendDistPath)
+console.log('Index exists:', fs.existsSync(frontendIndexPath))
 
 if (fs.existsSync(frontendIndexPath)) {
   app.use(express.static(frontendDistPath))
