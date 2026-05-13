@@ -54,11 +54,15 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trigger Coolify deployment (prod)
-        if: github.ref_name == 'main'
+        if: github.ref == 'refs/heads/main'
         run: |
-          curl -fsSL -X GET "${{ secrets.COOLIFY_WEBHOOK_PROD }}"
+          curl -fsSL -X GET \
+            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
+            "http://217.18.60.125:8000/api/v1/deploy?uuid=lpijtp2qsv9y24ukbaps8rqo&force=false"
 
       - name: Trigger Coolify deployment (staging)
-        if: github.ref_name == 'dev'
+        if: github.ref == 'refs/heads/dev'
         run: |
-          curl -fsSL -X GET "${{ secrets.COOLIFY_WEBHOOK_STAGING }}"
+          curl -fsSL -X GET \
+            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
+            "http://217.18.60.125:8000/api/v1/deploy?uuid=n4gyjvsch70af9hdyjl80oo3&force=false"
