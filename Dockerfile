@@ -20,7 +20,7 @@ COPY backend/package*.json ./
 RUN npm install
 
 COPY backend/ ./
-RUN DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder" npx prisma generate
+RUN npx prisma generate
 RUN npm run build
 
 # ── Stage 3: Production image ─────────────────────────────────────────────────
