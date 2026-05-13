@@ -24,7 +24,7 @@ RUN npx prisma generate
 RUN npm run build
 
 # ── Stage 3: Production image ─────────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:20-slim
 WORKDIR /app
 
 # Backend runtime
