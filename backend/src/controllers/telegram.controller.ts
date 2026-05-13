@@ -1,0 +1,252 @@
+import type { Request, Response } from 'express'
+import type { AuthRequest } from '../middleware/auth.middleware'
+import * as telegramService from '../services/telegram.service'
+
+type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
+
+const BOT_RENT_ACTIONS: BotRentAction[] = ['showing_liked', 'ready_deposit', 'to_contract', 'move_in', 'reject']
+
+function hasBotAccess(req: Request) {
+  const secret = process.env.TELEGRAM_BOT_SECRET
+  return Boolean(secret && req.headers['x-telegram-bot-secret'] === secret)
+}
+
+function botUnauthorized(res: Response) {
+  res.status(401).json({ error: 'Telegram bot is not authorized' })
+}
+
+function messageForError(err: unknown) {
+  if (!(err instanceof Error)) return 'Telegram integration failed'
+  const messages: Record<string, string> = {
+    TOKEN_INVALID: 'Код привязки не найден или уже использован',
+    TOKEN_EXPIRED: 'Код привязки истек',
+    TELEGRAM_NOT_LINKED: 'Telegram не привязан к CRM',
+    SUPABASE_NOT_CONFIGURED: 'Supabase не настроен',
+    PHONE_INVALID: 'Телефон должен быть в формате +7 (999) 000-00-00',
+  }
+  return messages[err.message] || 'Telegram integration failed'
+}
+
+export async function status(req: AuthRequest, res: Response) {
+  try {
+    res.json(await telegramService.getConnectionStatus(req.userId!))
+  } catch (err) {
+    console.error('Failed to fetch Telegram status', err)
+    res.json({
+      connected: false,
+      connection: null,
+      botUsername: process.env.TELEGRAM_BOT_USERNAME || null,
+      botUrl: process.env.TELEGRAM_BOT_USERNAME ? `https://t.me/${process.env.TELEGRAM_BOT_USERNAME}` : null,
+      unavailable: true,
+    })
+  }
+}
+
+export async function createToken(req: AuthRequest, res: Response) {
+  try {
+    res.status(201).json(await telegramService.createLinkToken(req.userId!))
+  } catch (err) {
+    console.error('Failed to create Telegram link token', err)
+    res.status(500).json({ error: 'Failed to create Telegram link token' })
+  }
+}
+
+export async function revoke(req: AuthRequest, res: Response) {
+  try {
+    await telegramService.revokeConnection(req.userId!)
+    res.json({ success: true })
+  } catch {
+    res.status(500).json({ error: 'Failed to revoke Telegram connection' })
+  }
+}
+
+export async function botLink(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { token, chatId, username, firstName, lastName } = req.body ?? {}
+    if (!token || !chatId) {
+      res.status(400).json({ error: 'token and chatId are required' })
+      return
+    }
+    res.json(await telegramService.linkChatByToken(String(token), {
+      chatId: String(chatId),
+      username: username ? String(username) : null,
+      firstName: firstName ? String(firstName) : null,
+      lastName: lastName ? String(lastName) : null,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botCreateLead(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, fullName, phone, budget, area, moveInDate, residents, pets, notes } = req.body ?? {}
+    if (!chatId || !fullName || !phone) {
+      res.status(400).json({ error: 'chatId, fullName and phone are required' })
+      return
+    }
+    const numericBudget = budget === undefined || budget === null || budget === '' ? null : Number(budget)
+    if (numericBudget !== null && Number.isNaN(numericBudget)) {
+      res.status(400).json({ error: 'budget must be a number' })
+      return
+    }
+    res.status(201).json(await telegramService.createLeadFromTelegram({
+      chatId: String(chatId),
+      fullName: String(fullName),
+      phone: String(phone),
+      budget: numericBudget,
+      area: area ? String(area) : null,
+      moveInDate: moveInDate ? String(moveInDate) : null,
+      residents: residents ? String(residents) : null,
+      pets: pets ? String(pets) : null,
+      notes: notes ? String(notes) : null,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botToday(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getTodayForChat(String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botRentDeals(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.listActiveRentDealsForChat(String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botScheduleShowing(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, dealId, scheduledAt, notes } = req.body ?? {}
+    if (!chatId || !dealId || !scheduledAt) {
+      res.status(400).json({ error: 'chatId, dealId and scheduledAt are required' })
+      return
+    }
+    const parsed = new Date(String(scheduledAt))
+    if (Number.isNaN(parsed.getTime())) {
+      res.status(400).json({ error: 'scheduledAt must be a valid date' })
+      return
+    }
+    res.json(await telegramService.scheduleShowingFromTelegram({
+      chatId: String(chatId),
+      dealId: String(dealId),
+      scheduledAt: parsed.toISOString(),
+      notes: notes ? String(notes) : null,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botRentAction(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, dealId, action, reason } = req.body ?? {}
+    if (!chatId || !dealId || !action) {
+      res.status(400).json({ error: 'chatId, dealId and action are required' })
+      return
+    }
+    if (!BOT_RENT_ACTIONS.includes(String(action) as BotRentAction)) {
+      res.status(400).json({ error: 'Unsupported rent action' })
+      return
+    }
+    res.json(await telegramService.performRentActionFromTelegram(String(chatId), String(dealId), String(action) as BotRentAction, reason ? String(reason) : null))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botRentStage(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, dealId, stage } = req.body ?? {}
+    if (!chatId || !dealId || stage !== 'call') {
+      res.status(400).json({ error: 'chatId, dealId and supported stage are required' })
+      return
+    }
+    res.json(await telegramService.patchRentStageFromTelegram(String(chatId), String(dealId), 'call'))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botParseLead(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, text } = req.body ?? {}
+    if (!chatId || !text) {
+      res.status(400).json({ error: 'chatId and text are required' })
+      return
+    }
+    res.json(await telegramService.parseLeadTextFromTelegram(String(chatId), String(text)))
+  } catch (err) {
+    res.status(200).json({ aiSkipped: true, error: messageForError(err) })
+  }
+}
+
+export async function botCreateParsedLead(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, rawText, parsed } = req.body ?? {}
+    if (!chatId || !rawText || !parsed) {
+      res.status(400).json({ error: 'chatId, rawText and parsed are required' })
+      return
+    }
+    res.status(201).json(await telegramService.createParsedLeadFromTelegram({
+      chatId: String(chatId),
+      rawText: String(rawText),
+      parsed,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botPendingReminders(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    res.json(await telegramService.listPendingShowingReminders())
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botPendingPostShowing(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    res.json(await telegramService.listPendingPostShowingPrompts())
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botPendingFollowUps(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    res.json(await telegramService.listPendingFollowUps())
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}

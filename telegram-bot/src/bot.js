@@ -1,0 +1,564 @@
+require('dotenv').config()
+
+const token = process.env.TELEGRAM_BOT_TOKEN
+const crmApiUrl = process.env.CRM_API_URL || 'http://127.0.0.1:5001/api'
+const botSecret = process.env.TELEGRAM_BOT_SECRET
+
+if (!token) {
+  console.error('TELEGRAM_BOT_TOKEN is required')
+  process.exit(1)
+}
+
+if (!botSecret) {
+  console.error('TELEGRAM_BOT_SECRET is required')
+  process.exit(1)
+}
+
+const telegramApi = `https://api.telegram.org/bot${token}`
+const leadStates = new Map()
+const showingStates = new Map()
+const aiLeadStates = new Map()
+const rejectionStates = new Map()
+
+const stageLabels = {
+  new_lead: 'Новый лид',
+  call: 'Созвон',
+  viewing: 'Показ',
+  thinking: 'Думает',
+  documents: 'Документы',
+  contract: 'Договор',
+  move_in: 'Заселен',
+  rejected: 'Отказ',
+}
+
+const leadSteps = [
+  { key: 'fullName', question: 'Имя клиента?' },
+  { key: 'phone', question: 'Телефон в формате +7 (999) 000-00-00?' },
+  { key: 'budget', question: 'Бюджет в месяц, руб.? Можно написать 0.' },
+  { key: 'area', question: 'Район или локация?' },
+  { key: 'residents', question: 'Кто будет жить? Например: 1 человек, пара, семья с ребенком.' },
+  { key: 'pets', question: 'Животные есть? Если нет, напишите нет.' },
+  { key: 'moveInDate', question: 'Дата заезда? Например 2026-05-20. Если неизвестно, напишите нет.' },
+  { key: 'notes', question: 'Комментарий по запросу? Если нечего добавить, напишите нет.' },
+]
+
+async function tg(method, payload) {
+  const res = await fetch(`${telegramApi}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json()
+  if (!data.ok) throw new Error(data.description || `Telegram ${method} failed`)
+  return data.result
+}
+
+async function crm(path, options = {}) {
+  const res = await fetch(`${crmApiUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-telegram-bot-secret': botSecret,
+      ...(options.headers || {}),
+    },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `CRM request failed: ${res.status}`)
+  return data
+}
+
+function textOf(message) {
+  return (message.text || '').trim()
+}
+
+function chatIdOf(update) {
+  return String(update.message?.chat?.id || update.callback_query?.message?.chat?.id || '')
+}
+
+function userFromMessage(message) {
+  const from = message.from || {}
+  return {
+    username: from.username || null,
+    firstName: from.first_name || null,
+    lastName: from.last_name || null,
+  }
+}
+
+function money(value) {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Number(value || 0))
+}
+
+function formatTime(value) {
+  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }).format(new Date(value))
+}
+
+function formatDateTime(value) {
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: '2-digit',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value))
+}
+
+function normalizeEmpty(value) {
+  return value.toLowerCase() === 'нет' ? '' : value
+}
+
+function keyboard(rows) {
+  return { reply_markup: { inline_keyboard: rows } }
+}
+
+function dealKeyboard(dealId) {
+  return keyboard([
+    [{ text: 'Созвон назначен', callback_data: `stage:${dealId}:call` }, { text: 'Запланировать показ', callback_data: `showing:${dealId}` }],
+    [{ text: 'Понравилось', callback_data: `rent:${dealId}:showing_liked` }, { text: 'Готов к депозиту', callback_data: `rent:${dealId}:ready_deposit` }],
+    [{ text: 'В договор', callback_data: `rent:${dealId}:to_contract` }, { text: 'Заселен', callback_data: `rent:${dealId}:move_in` }],
+    [{ text: 'Отказ', callback_data: `rent:${dealId}:reject` }],
+  ])
+}
+
+function postShowingKeyboard(dealId) {
+  return keyboard([
+    [{ text: '👍 Думает', callback_data: `post:${dealId}:thinking` }, { text: '📄 Договор', callback_data: `post:${dealId}:contract` }],
+    [{ text: '❌ Отказ', callback_data: `post:${dealId}:rejected` }, { text: '📅 Перенести показ', callback_data: `post:${dealId}:reschedule` }],
+  ])
+}
+
+function reminderKeyboard(dealId) {
+  return keyboard([
+    [{ text: '✅ Еду', callback_data: `reminder:${dealId}:drive` }, { text: '❌ Перенести', callback_data: `post:${dealId}:reschedule` }],
+  ])
+}
+
+function aiConfirmKeyboard(key) {
+  return keyboard([
+    [{ text: '✅ Сохранить', callback_data: `ai:${key}:save` }, { text: '✏️ Изменить', callback_data: `ai:${key}:edit` }],
+  ])
+}
+
+async function send(chatId, text, extra = {}) {
+  return tg('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    ...extra,
+  })
+}
+
+async function handleStart(message) {
+  const chatId = String(message.chat.id)
+  const parts = textOf(message).split(/\s+/)
+  const linkToken = parts[1]
+
+  if (!linkToken) {
+    await send(chatId, 'Откройте CRM: <b>Интеграции -> Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
+    return
+  }
+
+  await crm('/telegram/bot/link', {
+    method: 'POST',
+    body: JSON.stringify({
+      token: linkToken,
+      chatId,
+      ...userFromMessage(message),
+    }),
+  })
+
+  await send(chatId, 'Telegram подключен к CRM.\n\nКоманды:\n/lead - добавить арендного лида\n/rent - активные арендаторы\n/today - задачи и показы на сегодня')
+}
+
+async function handleLeadStart(chatId) {
+  showingStates.delete(chatId)
+  rejectionStates.delete(chatId)
+  leadStates.set(chatId, { step: 0, data: {} })
+  await send(chatId, leadSteps[0].question)
+}
+
+async function handleLeadStep(message) {
+  const chatId = String(message.chat.id)
+  const state = leadStates.get(chatId)
+  if (!state) return false
+
+  const step = leadSteps[state.step]
+  const value = textOf(message)
+  state.data[step.key] = normalizeEmpty(value)
+  state.step += 1
+
+  if (state.step < leadSteps.length) {
+    leadStates.set(chatId, state)
+    await send(chatId, leadSteps[state.step].question)
+    return true
+  }
+
+  leadStates.delete(chatId)
+
+  const budget = Number(String(state.data.budget || '0').replace(/\s/g, '').replace(',', '.'))
+  const result = await crm('/telegram/bot/leads', {
+    method: 'POST',
+    body: JSON.stringify({
+      chatId,
+      fullName: state.data.fullName,
+      phone: state.data.phone,
+      budget: Number.isNaN(budget) ? 0 : budget,
+      area: state.data.area || null,
+      residents: state.data.residents || null,
+      pets: state.data.pets || null,
+      moveInDate: state.data.moveInDate || null,
+      notes: state.data.notes || null,
+    }),
+  })
+
+  await send(
+    chatId,
+    `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>\nЭтап: <b>${stageLabels[result.deal.pipelineStage] || result.deal.pipelineStage}</b>`,
+    dealKeyboard(result.deal.id),
+  )
+  return true
+}
+
+function parseShowingDate(input) {
+  const value = input.trim()
+  const isoLike = value.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/)
+  if (isoLike) return `${isoLike[1]}-${isoLike[2]}-${isoLike[3]}T${isoLike[4]}:${isoLike[5]}:00+03:00`
+
+  const ruLike = value.match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+(\d{1,2}):(\d{2})$/)
+  if (ruLike) {
+    const year = ruLike[3] || String(new Date().getFullYear())
+    const day = ruLike[1].padStart(2, '0')
+    const month = ruLike[2].padStart(2, '0')
+    const hour = ruLike[4].padStart(2, '0')
+    return `${year}-${month}-${day}T${hour}:${ruLike[5]}:00+03:00`
+  }
+
+  const parsed = new Date(value)
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString()
+  return null
+}
+
+async function handleShowingStep(message) {
+  const chatId = String(message.chat.id)
+  const state = showingStates.get(chatId)
+  if (!state) return false
+
+  const scheduledAt = parseShowingDate(textOf(message))
+  if (!scheduledAt) {
+    await send(chatId, 'Не понял дату. Напишите, например: <code>15.05 19:30</code> или <code>2026-05-15 19:30</code>.')
+    return true
+  }
+
+  showingStates.delete(chatId)
+  const deal = await crm('/telegram/bot/showings', {
+    method: 'POST',
+    body: JSON.stringify({
+      chatId,
+      dealId: state.dealId,
+      scheduledAt,
+      notes: 'Показ запланирован из Telegram',
+    }),
+  })
+
+  await send(chatId, `Показ запланирован.\n\nСделка: <b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+  return true
+}
+
+async function handleRejectionStep(message) {
+  const chatId = String(message.chat.id)
+  const state = rejectionStates.get(chatId)
+  if (!state) return false
+
+  rejectionStates.delete(chatId)
+  const reason = textOf(message).slice(0, 500) || 'Причина не указана'
+  const deal = await crm('/telegram/bot/rent-action', {
+    method: 'POST',
+    body: JSON.stringify({ chatId, dealId: state.dealId, action: 'reject', reason }),
+  })
+  await send(chatId, `Отказ сохранен.\n\n<b>${deal.title}</b>\nПричина: ${reason}`)
+  return true
+}
+
+async function handleFreeTextLead(message) {
+  const chatId = String(message.chat.id)
+  const rawText = textOf(message)
+  if (!rawText || rawText.startsWith('/')) return false
+
+  const result = await crm('/telegram/bot/parse-lead', {
+    method: 'POST',
+    body: JSON.stringify({ chatId, text: rawText }),
+  })
+
+  if (result.aiSkipped) {
+    await send(chatId, '⚠️ Лимит AI-парсинга исчерпан.\nТекст сохранен в CRM.\nСоздайте лида через /lead.')
+    return true
+  }
+
+  const key = `${Date.now()}`
+  aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
+  const parsed = result.parsed || {}
+  await send(chatId, [
+    '<b>Проверьте лида</b>',
+    `Имя: ${parsed.name || 'не найдено'}`,
+    `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
+    `Район: ${parsed.district || 'не найден'}`,
+    `Комнат: ${parsed.rooms || 'не указано'}`,
+    `Заезд: ${parsed.move_date || 'не указан'}`,
+    `Животные: ${parsed.pets ? 'да' : 'нет'}`,
+  ].join('\n'), aiConfirmKeyboard(key))
+
+  if (result.warning) {
+    await send(chatId, `⚠️ AI-парсинг: ${result.warning.current}/${result.warning.limit}\nОсталось ${result.warning.remaining}.`)
+  }
+
+  return true
+}
+
+async function handleToday(chatId) {
+  const data = await crm(`/telegram/bot/today?chatId=${encodeURIComponent(chatId)}`)
+  const tasks = data.tasks || []
+  const showings = data.showings || []
+
+  if (tasks.length === 0 && showings.length === 0) {
+    await send(chatId, 'На сегодня задач и показов нет.')
+    return
+  }
+
+  const lines = ['<b>Сегодня</b>']
+  if (tasks.length) {
+    lines.push('\n<b>Задачи:</b>')
+    for (const task of tasks) lines.push(`- ${task.title}`)
+  }
+  if (showings.length) {
+    lines.push('\n<b>Показы:</b>')
+    for (const showing of showings) {
+      const deal = Array.isArray(showing.deals) ? showing.deals[0] : showing.deals
+      lines.push(`- ${formatTime(showing.scheduled_at)} · ${deal?.title || 'Сделка'}`)
+    }
+  }
+
+  await send(chatId, lines.join('\n'))
+}
+
+async function handleRentList(chatId) {
+  const deals = await crm(`/telegram/bot/rent-deals?chatId=${encodeURIComponent(chatId)}`)
+  if (!deals.length) {
+    await send(chatId, 'Активных арендных сделок нет. Добавьте лида через /lead.')
+    return
+  }
+
+  await send(chatId, `<b>Активные арендаторы: ${deals.length}</b>`)
+  for (const deal of deals) {
+    const lines = [
+      `<b>${deal.clientName}</b> · ${stageLabels[deal.pipelineStage] || deal.pipelineStage}`,
+      `Бюджет: ${money(deal.amount)} руб.`,
+      deal.clientPhone ? `Телефон: ${deal.clientPhone}` : null,
+      deal.moveInDate ? `Заезд: ${deal.moveInDate}` : null,
+    ].filter(Boolean)
+    await send(chatId, lines.join('\n'), dealKeyboard(deal.id))
+  }
+}
+
+async function handleCallback(callback) {
+  const chatId = String(callback.message.chat.id)
+  const data = callback.data || ''
+  const [type, dealId, value] = data.split(':')
+
+  if (type === 'showing' && dealId) {
+    showingStates.set(chatId, { dealId })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Введите дату показа' })
+    await send(chatId, 'Когда показать объект? Напишите дату и время, например:\n<code>15.05 19:30</code>')
+    return
+  }
+
+  if (type === 'reminder' && dealId && value === 'drive') {
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отметил' })
+    await send(chatId, 'Принято. Удачного показа.')
+    return
+  }
+
+  if (type === 'post' && dealId && value === 'reschedule') {
+    showingStates.set(chatId, { dealId })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Введите новую дату' })
+    await send(chatId, 'Напишите новую дату и время показа:\n<code>15.05 19:30</code>')
+    return
+  }
+
+  if (type === 'post' && dealId && value === 'rejected') {
+    rejectionStates.set(chatId, { dealId })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Укажите причину' })
+    await send(chatId, 'Почему клиент отказался? Напишите коротко.')
+    return
+  }
+
+  if (type === 'post' && dealId && (value === 'thinking' || value === 'contract')) {
+    const action = value === 'thinking' ? 'showing_liked' : 'to_contract'
+    const deal = await crm('/telegram/bot/rent-action', {
+      method: 'POST',
+      body: JSON.stringify({ chatId, dealId, action }),
+    })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Этап обновлен' })
+    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+    return
+  }
+
+  if (type === 'ai' && dealId && value) {
+    const state = aiLeadStates.get(dealId)
+    if (!state || state.chatId !== chatId) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Карточка устарела' })
+      return
+    }
+
+    if (value === 'edit') {
+      aiLeadStates.delete(dealId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Открыл ручной ввод' })
+      await handleLeadStart(chatId)
+      return
+    }
+
+    if (value === 'save') {
+      const result = await crm('/telegram/bot/parsed-leads', {
+        method: 'POST',
+        body: JSON.stringify(state),
+      })
+      aiLeadStates.delete(dealId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Лид сохранен' })
+      await send(
+        chatId,
+        `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>`,
+        dealKeyboard(result.deal.id),
+      )
+      return
+    }
+  }
+
+  if (type === 'stage' && dealId && value === 'call') {
+    const deal = await crm('/telegram/bot/rent-stage', {
+      method: 'POST',
+      body: JSON.stringify({ chatId, dealId, stage: 'call' }),
+    })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Этап обновлен' })
+    await send(chatId, `Сделка переведена в созвон.\n\n<b>${deal.title}</b>`, dealKeyboard(deal.id))
+    return
+  }
+
+  if (type === 'rent' && dealId && value) {
+    const deal = await crm('/telegram/bot/rent-action', {
+      method: 'POST',
+      body: JSON.stringify({ chatId, dealId, action: value }),
+    })
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сделка обновлена' })
+    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+    return
+  }
+
+  await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Неизвестное действие' })
+}
+
+async function handleMessage(message) {
+  const chatId = String(message.chat.id)
+  const text = textOf(message)
+
+  if (text === '/cancel') {
+    leadStates.delete(chatId)
+    showingStates.delete(chatId)
+    rejectionStates.delete(chatId)
+    await send(chatId, 'Ввод сброшен.')
+    return
+  }
+
+  if (leadStates.has(chatId)) {
+    await handleLeadStep(message)
+    return
+  }
+
+  if (showingStates.has(chatId)) {
+    await handleShowingStep(message)
+    return
+  }
+
+  if (rejectionStates.has(chatId)) {
+    await handleRejectionStep(message)
+    return
+  }
+
+  if (text.startsWith('/start')) return handleStart(message)
+  if (text === '/lead') return handleLeadStart(chatId)
+  if (text === '/today') return handleToday(chatId)
+  if (text === '/rent') return handleRentList(chatId)
+
+  if (await handleFreeTextLead(message)) return
+
+  await send(chatId, 'Команды:\n/lead - добавить арендного лида\n/rent - активные арендаторы\n/today - задачи и показы на сегодня\n/cancel - сбросить ввод')
+}
+
+async function sendAutomations() {
+  try {
+    const [reminders, prompts, followUps] = await Promise.all([
+      crm('/telegram/bot/pending-reminders'),
+      crm('/telegram/bot/pending-post-showing'),
+      crm('/telegram/bot/pending-follow-ups'),
+    ])
+
+    for (const item of reminders) {
+      await send(
+        item.chatId,
+        `🔔 Показ через 30 минут\n\n<b>${item.dealTitle}</b>\nКлиент: ${item.clientName || 'клиент'}\nАдрес: ${item.propertyAddress || 'не указан'}\nВремя: ${formatDateTime(item.scheduledAt)}`,
+        reminderKeyboard(item.dealId),
+      )
+    }
+
+    for (const item of prompts) {
+      await send(
+        item.chatId,
+        `Как прошёл показ?\n<b>${item.dealTitle}</b> с ${item.clientName || 'клиентом'}\n\nВыберите результат:`,
+        postShowingKeyboard(item.dealId),
+      )
+    }
+
+    for (const item of followUps) {
+      await send(
+        item.chatId,
+        `⏰ ${item.clientName || 'Клиент'} молчит ${item.silentDays} дней\nСделка: <b>${item.dealTitle}</b>\n\nХочешь напомнить о себе?`,
+        keyboard([
+          [{ text: '💬 Написать в TG', callback_data: `noop:${item.dealId}:tg` }, { text: '📞 Позвонить', callback_data: `noop:${item.dealId}:call` }],
+          [{ text: '😴 Не беспокоить', callback_data: `noop:${item.dealId}:sleep` }],
+        ]),
+      )
+    }
+  } catch (err) {
+    console.error('Automation polling error:', err.message)
+  }
+}
+
+async function poll() {
+  let offset = 0
+  console.log('Telegram bot polling started')
+  setInterval(sendAutomations, 5 * 60 * 1000)
+  void sendAutomations()
+
+  for (;;) {
+    try {
+      const updates = await tg('getUpdates', {
+        timeout: 30,
+        offset,
+        allowed_updates: ['message', 'callback_query'],
+      })
+
+      for (const update of updates) {
+        offset = update.update_id + 1
+        try {
+          if (update.callback_query) await handleCallback(update.callback_query)
+          if (update.message) await handleMessage(update.message)
+        } catch (err) {
+          const chatId = chatIdOf(update)
+          if (chatId) await send(chatId, err.message || 'Ошибка обработки сообщения')
+        }
+      }
+    } catch (err) {
+      console.error('Polling error:', err.message)
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+    }
+  }
+}
+
+void poll()

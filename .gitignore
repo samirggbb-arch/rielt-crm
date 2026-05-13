@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+!.env*.example
+!frontend/.env.production
+backend/.env
+frontend/.env
+supabase/.temp
+supabase/.branches
+node_modules
+backend/dist
+frontend/dist
+backend/dev.db
+backend/prisma/dev.db

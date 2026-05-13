@@ -1,0 +1,34 @@
+import { api } from './axios'
+import type { AuthResponse } from '@/types/auth'
+
+export interface LoginPayload { email: string; password: string; rememberMe?: boolean }
+export interface RegisterPayload { fullName: string; email: string; password: string; companyName?: string }
+export interface ForgotPayload { email: string }
+export interface ResetPayload { token?: string; currentPassword?: string; newPassword: string }
+export type RegisterResult =
+  | { kind: 'authenticated'; auth: AuthResponse }
+  | { kind: 'pending_confirmation'; email: string }
+
+export const authApi = {
+  async login(data: LoginPayload): Promise<AuthResponse> {
+    const res = await api.post<AuthResponse>('/auth/login', data)
+    return res.data
+  },
+
+  async register(data: RegisterPayload): Promise<RegisterResult> {
+    const res = await api.post<AuthResponse>('/auth/signup', data)
+    return { kind: 'authenticated', auth: res.data }
+  },
+
+  async forgotPassword(data: ForgotPayload): Promise<void> {
+    await api.post('/auth/forgot-password', data)
+  },
+
+  async resetPassword(data: ResetPayload): Promise<void> {
+    await api.post('/auth/reset-password', data)
+  },
+
+  async logout(): Promise<void> {
+    // JWT is stateless — token is cleared from store by the caller
+  },
+}

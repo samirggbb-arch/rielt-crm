@@ -1,0 +1,610 @@
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { analyticsApi } from '@/api/analytics'
+import { dealsApi } from '@/api/deals'
+import { getApiErrorMessage } from '@/api/errors'
+import { tasksApi } from '@/api/tasks'
+import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
+import { useAuthStore } from '@/store/authStore'
+import type { AnalyticsData } from '@/types/analytics'
+import type { Deal, DealStatus } from '@/types/deal'
+import type { Task, TaskPriority, TaskStatus } from '@/types/task'
+
+type KpiTone = 'blue' | 'green' | 'amber' | 'rose'
+
+const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
+  inquiry: 'Запрос',
+  viewing: 'Показ',
+  offer: 'Оффер',
+  closed: 'Закрыто',
+  cancelled: 'Отменено',
+}
+
+const DEAL_TYPE_LABELS: Record<Deal['dealType'], string> = {
+  purchase: 'Покупка',
+  sale: 'Продажа',
+  rent: 'Аренда',
+  commercial: 'Коммерция',
+}
+
+const statusClasses: Record<DealStatus, string> = {
+  inquiry: 'bg-slate-100 text-slate-600',
+  viewing: 'bg-[#E6ECFF] text-[#2D5BFF]',
+  offer: 'bg-amber-100 text-amber-700',
+  closed: 'bg-emerald-100 text-emerald-700',
+  cancelled: 'bg-rose-100 text-rose-700',
+}
+
+const toneClasses: Record<KpiTone, { icon: string }> = {
+  blue: { icon: 'bg-[#E6ECFF] text-[#2D5BFF]' },
+  green: { icon: 'bg-emerald-100 text-emerald-700' },
+  amber: { icon: 'bg-amber-100 text-amber-700' },
+  rose: { icon: 'bg-rose-100 text-rose-700' },
+}
+
+const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  open: 'Открыта',
+  in_progress: 'В работе',
+  done: 'Готово',
+  cancelled: 'Отменена',
+}
+
+const taskStatusClasses: Record<TaskStatus, string> = {
+  open: 'bg-[#E6ECFF] text-[#2D5BFF]',
+  in_progress: 'bg-amber-100 text-amber-700',
+  done: 'bg-emerald-100 text-emerald-700',
+  cancelled: 'bg-slate-100 text-slate-500',
+}
+
+const taskPriorityClasses: Record<TaskPriority, string> = {
+  low: 'bg-slate-100 text-slate-600',
+  medium: 'bg-amber-100 text-amber-700',
+  high: 'bg-rose-100 text-rose-700',
+}
+
+function emptyAnalytics(): AnalyticsData {
+  const now = new Date()
+  return {
+    kpi: {
+      totalDeals: 0,
+      revenue: 0,
+      closed: 0,
+      avgDeal: 0,
+      conversion: 0,
+      avgDays: 0,
+      commissionMonth: 0,
+      viewingsWeek: 0,
+      activeDeals: 0,
+      dealsInThinking: 0,
+      coldDeals: 0,
+    },
+    revenueChart: Array.from({ length: 6 }).map((_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
+      return { date: d.toLocaleDateString('ru-RU', { month: 'short' }), revenue: 0, deals: 0 }
+    }),
+    funnel: { inquiry: 0, viewing: 0, offer: 0, closed: 0 },
+  }
+}
+
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+function formatMoney(value: number) {
+  if (value >= 1_000_000) {
+    return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000)} млн ₽`
+  }
+  return `${new Intl.NumberFormat('ru-RU').format(value)} ₽`
+}
+
+function formatNumber(value: number, maximumFractionDigits = 0) {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits }).format(value)
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000))
+  if (diff < 60) return 'только что'
+  if (diff < 3600) return `${Math.floor(diff / 60)} мин назад`
+  if (diff < 86400) return `${Math.floor(diff / 3600)} ч назад`
+  return `${Math.floor(diff / 86400)} дн назад`
+}
+
+function EmptyState({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
+      <div className="text-sm font-bold text-slate-700">{title}</div>
+      <p className="mt-1 text-sm text-slate-400">{text}</p>
+    </div>
+  )
+}
+
+function KpiCard({
+  label,
+  value,
+  helper,
+  tone,
+  icon,
+}: {
+  label: string
+  value: string
+  helper: string
+  tone: KpiTone
+  icon: ReactNode
+}) {
+  return (
+    <article className="rounded-[14px] border border-slate-100 bg-white p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500">{label}</span>
+        <span className={`grid h-7 w-7 place-items-center rounded-lg ${toneClasses[tone].icon}`}>{icon}</span>
+      </div>
+      <div className="font-display text-2xl font-extrabold leading-none tracking-normal">{value}</div>
+      <div className="mt-2 text-[12px] font-medium text-slate-400">{helper}</div>
+    </article>
+  )
+}
+
+function Panel({
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  title: string
+  subtitle: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="rounded-[14px] border border-slate-100 bg-white px-4 py-5 md:px-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-display text-base font-bold">{title}</h3>
+          <p className="mt-0.5 text-[12.5px] text-slate-500">{subtitle}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function RevenueChart({ data }: { data: AnalyticsData['revenueChart'] }) {
+  const maxRevenue = Math.max(...data.map((item) => item.revenue), 0)
+  if (maxRevenue === 0) {
+    return <EmptyState title="Выручки пока нет" text="Закрытые сделки появятся на графике автоматически." />
+  }
+
+  return (
+    <div className="mt-2 h-[260px]">
+      <div className="flex h-[220px] items-end gap-3 border-b border-slate-100 px-2">
+        {data.map((point) => {
+          const height = Math.max(8, Math.round((point.revenue / maxRevenue) * 190))
+          return (
+            <div key={point.date} className="flex flex-1 flex-col items-center justify-end gap-2">
+              <div className="text-[11px] font-semibold text-slate-500">{formatMoney(point.revenue)}</div>
+              <div
+                className="w-full max-w-[54px] rounded-t-lg bg-[#2D5BFF]"
+                style={{ height }}
+                title={`${point.date}: ${formatMoney(point.revenue)} · сделок ${point.deals}`}
+              />
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-3 flex justify-between px-2 text-[11px] font-medium text-slate-400">
+        {data.map((point) => (
+          <span key={point.date}>{point.date}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Funnel({ data }: { data: AnalyticsData['funnel'] }) {
+  const steps = [
+    { key: 'inquiry', label: 'Запрос', value: data.inquiry, color: 'from-slate-500 to-slate-400' },
+    { key: 'viewing', label: 'Показ', value: data.viewing, color: 'from-amber-500 to-amber-400' },
+    { key: 'offer', label: 'Оффер', value: data.offer, color: 'from-[#1f43c7] to-[#2D5BFF]' },
+    { key: 'closed', label: 'Закрыто', value: data.closed, color: 'from-emerald-700 to-emerald-500' },
+  ]
+  const max = Math.max(...steps.map((step) => step.value), 0)
+
+  if (max === 0) {
+    return <EmptyState title="Воронка пустая" text="Создай первую сделку, и этапы появятся здесь." />
+  }
+
+  return (
+    <div className="space-y-3.5">
+      {steps.map((step) => {
+        const percent = Math.max(4, Math.round((step.value / max) * 100))
+        return (
+          <div key={step.key} className="grid grid-cols-[84px_1fr_56px] items-center gap-3">
+            <div className="text-[13px] font-semibold text-slate-700">{step.label}</div>
+            <div className="h-7 overflow-hidden rounded-lg bg-[#F4F6FB]">
+              <div
+                className={`flex h-full items-center rounded-lg bg-gradient-to-r px-2.5 text-xs font-bold text-white ${step.color}`}
+                style={{ width: `${percent}%` }}
+              >
+                {step.value}
+              </div>
+            </div>
+            <div className="text-right font-display text-base font-extrabold">{step.value}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function RecentDealsTable({ deals }: { deals: Deal[] }) {
+  if (deals.length === 0) {
+    return <EmptyState title="Сделок пока нет" text="Новые сделки появятся в этом списке после создания." />
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-100 bg-white">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 bg-[#FAFBFE]">
+              {['Объект', 'Клиент', 'Статус', 'Сумма', 'Обновлено'].map((head) => (
+                <th
+                  key={head}
+                  className={`px-3.5 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500 ${
+                    head === 'Сумма' ? 'text-right' : ''
+                  }`}
+                >
+                  {head}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {deals.map((deal) => (
+              <tr key={deal.id} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFBFE]">
+                <td className="px-3.5 py-3">
+                  <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
+                      <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
+                    </div>
+                    <div>
+                      <div className="text-[13px] font-semibold text-[#0B1020]">
+                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+                      </div>
+                      <div className="mt-0.5 text-[11.5px] text-slate-400">
+                        {deal.property?.address ?? 'Объект не указан'}
+                      </div>
+                    </div>
+                  </Link>
+                </td>
+                <td className="px-3.5 py-3 text-slate-700">{deal.client?.fullName ?? 'Без клиента'}</td>
+                <td className="px-3.5 py-3">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${statusClasses[deal.status]}`}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {DEAL_STATUS_LABELS[deal.status]}
+                  </span>
+                </td>
+                <td className="px-3.5 py-3 text-right font-display text-[13.5px] font-bold text-[#0B1020]">
+                  {formatMoney(deal.amount)}
+                </td>
+                <td className="px-3.5 py-3 text-slate-500">{timeAgo(deal.updatedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center justify-between border-t border-slate-100 bg-[#FAFBFE] px-3.5 py-3 text-[12.5px] text-slate-500">
+        <span>Показано {deals.length}</span>
+        <Link to="/app/deals" className="font-semibold text-[#2D5BFF]">
+          Открыть все сделки
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+function isToday(dateStr: string) {
+  const date = new Date(dateStr)
+  const today = new Date()
+  return date.getFullYear() === today.getFullYear()
+    && date.getMonth() === today.getMonth()
+    && date.getDate() === today.getDate()
+}
+
+function isTaskOverdue(task: Task) {
+  return Boolean(task.dueAt && task.status !== 'done' && task.status !== 'cancelled' && new Date(task.dueAt).getTime() < Date.now())
+}
+
+function formatTaskDue(dueAt: string | null) {
+  if (!dueAt) return 'Без срока'
+  const date = new Date(dueAt)
+  const hasTime = !dueAt.includes('T00:00:00')
+  const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+  if (!hasTime) return day
+  return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+}
+
+function TasksList({
+  tasks,
+  onToggle,
+}: {
+  tasks: Task[]
+  onToggle: (task: Task) => void
+}) {
+  if (tasks.length === 0) {
+    return (
+      <div className="tasks-empty rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
+        <p className="text-sm font-bold text-slate-700">Нет задач на сегодня</p>
+        <Link to="/app/tasks" className="mt-2 inline-flex text-sm font-bold text-[#2D5BFF]">+ Создать задачу</Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {tasks.map((task) => {
+        const overdue = isTaskOverdue(task)
+        return (
+          <div key={task.id} className="rounded-xl border border-slate-100 bg-[#FAFBFE] p-3">
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                onClick={() => onToggle(task)}
+                className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${
+                  task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
+                }`}
+                aria-label={task.status === 'done' ? 'Вернуть задачу' : 'Закрыть задачу'}
+              >
+                <Icon><path d="M5 12l4 4 10-10" /></Icon>
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link to="/app/tasks" className={`text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
+                    {task.title}
+                  </Link>
+                  {overdue ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
+                </div>
+                {task.client ? (
+                  <Link to={`/app/dashboard/clients/${task.client.id}`} className="mt-2 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
+                    {task.client.fullName}
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export default function DashboardPage() {
+  const user = useAuthStore((state) => state.user)
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
+  const [deals, setDeals] = useState<Deal[]>([])
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+
+  useEffect(() => {
+    void loadDashboard()
+  }, [])
+
+  async function loadDashboard() {
+    setLoading(true)
+    setError('')
+    try {
+      const [analyticsRes, dealsRes, tasksRes] = await Promise.allSettled([
+        analyticsApi.getAll(),
+        dealsApi.getAll(),
+        tasksApi.getAll(),
+      ])
+
+      setAnalytics(analyticsRes.status === 'fulfilled' ? analyticsRes.value.data : emptyAnalytics())
+      setDeals(dealsRes.status === 'fulfilled' ? dealsRes.value.data : [])
+      setTasks(tasksRes.status === 'fulfilled' ? tasksRes.value : [])
+
+      if (dealsRes.status === 'rejected' && tasksRes.status === 'rejected') {
+        setError('Не удалось загрузить сделки и задачи. Попробуйте обновить страницу.')
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Не удалось загрузить dashboard'))
+      setAnalytics(emptyAnalytics())
+      setDeals([])
+      setTasks([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const recentDeals = useMemo(
+    () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 6),
+    [deals],
+  )
+  const todayTasks = useMemo(
+    () => tasks
+      .filter((task) => task.title && task.title.trim().length > 2)
+      .filter((task) => task.status !== 'cancelled' && task.status !== 'done' && (!task.dueAt || isToday(task.dueAt) || isTaskOverdue(task)))
+      .sort((a, b) => {
+        if (!a.dueAt && !b.dueAt) return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        if (!a.dueAt) return 1
+        if (!b.dueAt) return -1
+        return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
+      })
+      .slice(0, 3),
+    [tasks],
+  )
+  const activeTasks = tasks.filter((task) => task.status === 'open' || task.status === 'in_progress').length
+  const overdueTasks = tasks.filter(isTaskOverdue).length
+  const displayName = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Пользователь'
+  const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+  const kpi = analytics?.kpi
+
+  const kpis = [
+    {
+      label: 'Комиссия месяца',
+      value: formatMoney(kpi?.commissionMonth ?? 0),
+      helper: 'по закрытым сделкам',
+      tone: 'blue' as const,
+      icon: <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>,
+    },
+    {
+      label: 'Показы недели',
+      value: formatNumber(kpi?.viewingsWeek ?? 0),
+      helper: 'запланировано с понедельника',
+      tone: 'green' as const,
+      icon: <Icon><path d="M12 2v20M16 6H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H8" /></Icon>,
+    },
+    {
+      label: 'Активные сделки',
+      value: formatNumber(kpi?.activeDeals ?? 0),
+      helper: 'без закрытых и отказов',
+      tone: 'green' as const,
+      icon: <Icon><path d="M5 12l5 5 9-10" /></Icon>,
+    },
+    {
+      label: 'Думают',
+      value: formatNumber(kpi?.dealsInThinking ?? 0),
+      helper: 'нужен follow-up',
+      tone: 'amber' as const,
+      icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>,
+    },
+    {
+      label: 'Застряли',
+      value: formatNumber(kpi?.coldDeals ?? 0),
+      helper: 'без движения 5+ дней',
+      tone: 'blue' as const,
+      icon: <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>,
+    },
+    {
+      label: 'Средний чек',
+      value: formatMoney(kpi?.avgDeal ?? 0),
+      helper: 'по закрытым сделкам',
+      tone: 'rose' as const,
+      icon: <Icon><path d="M3 7l9 6 9-6M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7M3 7l9-4 9 4" /></Icon>,
+    },
+  ].filter((item) => item.label !== 'Средний чек' || (kpi?.avgDeal ?? 0) > 0)
+
+  async function toggleTask(task: Task) {
+    try {
+      const nextStatus = task.status === 'done' ? 'open' : 'done'
+      const updated = await tasksApi.updateStatus(task.id, nextStatus)
+      setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)))
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Не удалось обновить задачу'))
+    }
+  }
+
+  return (
+    <div className="px-4 py-6 md:px-7 md:py-7">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[28px] font-extrabold tracking-normal">Дашборд</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {displayName} · {today} · реальные данные из CRM
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-[12.5px] font-medium text-slate-700"
+          >
+            <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+            Обновить
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45)]"
+          >
+            <Icon><path d="M12 5v14M5 12h14" /></Icon>
+            Новая сделка
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-600">
+          {error}
+          <button type="button" onClick={loadDashboard} className="ml-3 underline">Повторить</button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">
+          Загружаем реальные данные...
+        </div>
+      ) : (
+        <>
+          <section className="mb-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-6">
+            {kpis.map((item) => (
+              <KpiCard key={item.label} {...item} />
+            ))}
+          </section>
+
+          <div className="mb-4 grid gap-3.5 xl:grid-cols-[1.6fr_1fr]">
+            <Panel title="Комиссия" subtitle="Последние 6 месяцев: сумма и число закрытых сделок">
+              <RevenueChart data={analytics?.revenueChart ?? []} />
+            </Panel>
+
+            <Panel
+              title="Воронка сделок"
+              subtitle="Запрос -> Показ -> Оффер -> Закрыто"
+              action={<Link to="/app/deals" className="text-[12.5px] font-semibold text-[#2D5BFF]">К сделкам</Link>}
+            >
+              <Funnel data={analytics?.funnel ?? { inquiry: 0, viewing: 0, offer: 0, closed: 0 }} />
+            </Panel>
+          </div>
+
+          <div className="grid gap-3.5 xl:grid-cols-[1fr_1.4fr]">
+            <Panel
+              title="Задачи на сегодня"
+              subtitle={`${activeTasks} активных · ${overdueTasks} просрочено`}
+              action={<Link to="/app/tasks" className="text-[12.5px] font-semibold text-[#2D5BFF]">Все задачи</Link>}
+            >
+              <TasksList tasks={todayTasks} onToggle={toggleTask} />
+            </Panel>
+
+            <Panel
+              title="Последние сделки"
+              subtitle={deals.length > 0 ? 'Последние обновления из базы' : 'Данных нет'}
+              action={<Link to="/app/deals" className="text-[12.5px] font-semibold text-[#2D5BFF]">К сделкам</Link>}
+            >
+              <RecentDealsTable deals={recentDeals} />
+            </Panel>
+          </div>
+        </>
+      )}
+
+      {createOpen && (
+        <CreateDealModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={(deal) => {
+            setCreateOpen(false)
+            setDeals((prev) => [deal, ...prev])
+            void loadDashboard()
+          }}
+        />
+      )}
+    </div>
+  )
+}

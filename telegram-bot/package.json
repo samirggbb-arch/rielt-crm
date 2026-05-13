@@ -1,0 +1,13 @@
+{
+  "name": "rieltcrm-telegram-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node src/bot.js",
+    "start": "node src/bot.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2"
+  }
+}

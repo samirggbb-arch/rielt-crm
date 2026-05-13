@@ -1,0 +1,92 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Link } from 'react-router-dom'
+import { authApi } from '@/api/auth'
+import { Input } from '@/components/ui/Input'
+import { Button } from '@/components/ui/Button'
+
+const schema = z.object({
+  email: z.string().email('Неверный формат email'),
+})
+type FormData = z.infer<typeof schema>
+
+export default function ForgotPasswordPage() {
+  const [sent, setSent] = useState(false)
+  const [countdown, setCountdown] = useState(0)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
+    resolver: zodResolver(schema),
+  })
+
+  async function onSubmit(data: FormData) {
+    try {
+      setSubmitError(null)
+      await authApi.forgotPassword(data)
+      setSent(true)
+      setCountdown(60)
+      const interval = setInterval(() => {
+        setCountdown((c) => {
+          if (c <= 1) { clearInterval(interval); return 0 }
+          return c - 1
+        })
+      }, 1000)
+    } catch {
+      setSubmitError('Не удалось отправить ссылку. Проверьте email и попробуйте ещё раз.')
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+      <div className="w-full max-w-sm bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
+        <div className="text-center mb-6">
+          <span className="text-xl font-bold text-blue-600">RieltCRM</span>
+          <h1 className="text-lg font-semibold text-gray-900 mt-2">Восстановление пароля</h1>
+          <p className="text-sm text-gray-500 mt-1">Введите email — пришлём ссылку для сброса</p>
+        </div>
+
+        {sent ? (
+          <div className="text-center space-y-4">
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+              <p className="text-sm text-green-700">Проверьте вашу почту — письмо действительно 24 часа</p>
+            </div>
+            {countdown > 0 ? (
+              <p className="text-sm text-gray-400">Повторная отправка через {countdown} сек</p>
+            ) : (
+              <button
+                onClick={() => setSent(false)}
+                className="text-sm text-blue-600 hover:underline"
+              >
+                Отправить ещё раз
+              </button>
+            )}
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            {submitError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{submitError}</div>
+            ) : null}
+            <Input
+              label="Email"
+              type="email"
+              placeholder="you@example.com"
+              error={errors.email?.message}
+              {...register('email')}
+            />
+            <Button type="submit" loading={isSubmitting} className="w-full">
+              Отправить ссылку
+            </Button>
+          </form>
+        )}
+
+        <p className="text-center text-sm text-gray-500 mt-4">
+          <Link to="/auth/login" className="text-blue-600 hover:underline">
+            Назад к входу
+          </Link>
+        </p>
+      </div>
+    </div>
+  )
+}

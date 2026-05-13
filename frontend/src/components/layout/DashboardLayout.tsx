@@ -1,0 +1,421 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { adminApi } from '@/api/admin'
+import { authApi } from '@/api/auth'
+import { settingsApi } from '@/api/settings'
+import { ThemeSwitcher } from '@/components/ThemeSwitcher'
+import { useAuthStore } from '@/store/authStore'
+import { dealsApi } from '@/api/deals'
+import { tasksApi } from '@/api/tasks'
+import type { AppModules } from '@/types/settings'
+
+type NavItem = {
+  to: string
+  label: string
+  module: keyof AppModules
+  icon: ReactNode
+  badge?: string
+  end?: boolean
+}
+
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+const mainNav: NavItem[] = [
+  {
+    to: '/app/dashboard',
+    label: 'Дашборд',
+    module: 'dashboard',
+    end: true,
+    icon: (
+      <Icon>
+        <rect x="3" y="3" width="7" height="9" rx="1.5" />
+        <rect x="14" y="3" width="7" height="5" rx="1.5" />
+        <rect x="14" y="12" width="7" height="9" rx="1.5" />
+        <rect x="3" y="16" width="7" height="5" rx="1.5" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/deals',
+    label: 'Сделки',
+    module: 'deals',
+    icon: (
+      <Icon>
+        <rect x="3" y="4" width="5" height="16" rx="1.5" />
+        <rect x="10" y="4" width="5" height="11" rx="1.5" />
+        <rect x="17" y="4" width="4" height="7" rx="1.5" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/dashboard/clients',
+    label: 'Клиенты',
+    module: 'clients',
+    icon: (
+      <Icon>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/properties',
+    label: 'Объекты',
+    module: 'properties',
+    icon: (
+      <Icon>
+        <path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/calendar',
+    label: 'Календарь',
+    module: 'calendar',
+    icon: (
+      <Icon>
+        <rect x="3" y="4" width="18" height="17" rx="2" />
+        <path d="M3 9h18M8 2v4M16 2v4" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/tasks',
+    label: 'Задачи',
+    module: 'tasks',
+    badge: '7',
+    icon: (
+      <Icon>
+        <path d="M9 11l3 3 8-8" />
+        <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" />
+      </Icon>
+    ),
+  },
+]
+
+const analyticsNav: NavItem[] = [
+  {
+    to: '/app/reports',
+    label: 'Отчёты',
+    module: 'reports',
+    icon: (
+      <Icon>
+        <path d="M3 17l6-6 4 4 8-9" />
+        <path d="M14 6h7v7" />
+      </Icon>
+    ),
+  },
+  {
+    to: '/app/integrations',
+    label: 'Интеграции',
+    module: 'integrations',
+    icon: (
+      <Icon>
+        <path d="M21 4L3 11l7 3 3 7 8-17z" />
+      </Icon>
+    ),
+  },
+]
+
+const routeTitles: Array<{ match: (pathname: string) => boolean; title: string }> = [
+  { match: (pathname) => pathname === '/app/dashboard', title: 'Дашборд' },
+  { match: (pathname) => pathname.startsWith('/app/deals'), title: 'Сделки' },
+  { match: (pathname) => pathname.startsWith('/app/dashboard/clients'), title: 'Клиенты' },
+  { match: (pathname) => pathname.startsWith('/app/properties'), title: 'Объекты' },
+  { match: (pathname) => pathname.startsWith('/app/calendar'), title: 'Календарь' },
+  { match: (pathname) => pathname.startsWith('/app/tasks'), title: 'Задачи' },
+  { match: (pathname) => pathname.startsWith('/app/reports'), title: 'Отчёты' },
+  { match: (pathname) => pathname.startsWith('/app/integrations'), title: 'Интеграции' },
+  { match: (pathname) => pathname.startsWith('/app/settings'), title: 'Настройки' },
+  { match: (pathname) => pathname.startsWith('/app/help'), title: 'Помощь' },
+  { match: (pathname) => pathname.startsWith('/app/notifications'), title: 'Уведомления' },
+]
+
+const defaultModules: AppModules = {
+  dashboard: true,
+  deals: true,
+  clients: true,
+  properties: true,
+  calendar: true,
+  tasks: true,
+  reports: true,
+  integrations: true,
+}
+
+function NavGroup({
+  title,
+  items,
+  badgeOverrides = {},
+}: {
+  title: string
+  items: NavItem[]
+  badgeOverrides?: Record<string, string>
+}) {
+  return (
+    <div>
+      <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+        {title}
+      </div>
+      <div className="space-y-1">
+        {items.map((item) => {
+          const badge = badgeOverrides[item.to] ?? item.badge
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] transition-colors ${
+                  isActive
+                    ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`
+              }
+            >
+              {item.icon}
+              <span>{item.label}</span>
+              {badge ? (
+                <span
+                  className={`ml-auto rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                    item.to === '/app/tasks'
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-[#2D5BFF] text-white'
+                  }`}
+                >
+                  {badge}
+                </span>
+              ) : null}
+            </NavLink>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export default function DashboardLayout() {
+  const { user, logout } = useAuthStore()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [activeDealCount, setActiveDealCount] = useState<number | null>(null)
+  const [activeTaskCount, setActiveTaskCount] = useState<number | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [modules, setModules] = useState<AppModules>(defaultModules)
+  const [planName, setPlanName] = useState('Starter')
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const deals = await dealsApi.getAll()
+        const active = deals.data.filter((d) => ['inquiry', 'viewing', 'offer'].includes(d.status)).length
+        setActiveDealCount(active)
+      } catch {
+        // Counter is non-critical for navigation.
+      }
+      try {
+        const tasks = await tasksApi.getAll()
+        const open = tasks.filter((t) => ['open', 'in_progress'].includes(t.status)).length
+        setActiveTaskCount(open)
+      } catch {
+        // Counter is non-critical for navigation.
+      }
+    })()
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    void Promise.allSettled([adminApi.access(), settingsApi.get()])
+      .then(([adminResult, settingsResult]) => {
+        if (!active) return
+        setIsAdmin(adminResult.status === 'fulfilled' ? Boolean(adminResult.value.data.isAdmin) : false)
+        if (settingsResult.status === 'fulfilled') {
+          setModules({ ...defaultModules, ...settingsResult.value.modules })
+          setPlanName(settingsResult.value.plan.name)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user?.id])
+
+  const currentTitle = routeTitles.find((item) => item.match(location.pathname))?.title ?? 'Раздел'
+  const displayName = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Пользователь'
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'U'
+
+  async function handleLogout() {
+    try {
+      await authApi.logout()
+    } catch {
+      // noop: local store cleanup still matters
+    }
+    logout()
+    navigate('/auth/login')
+  }
+
+  return (
+    <div className="theme-page min-h-screen">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
+        <aside className="sticky top-0 hidden h-screen flex-col border-r border-slate-100 bg-white px-3.5 py-4 lg:flex">
+          <div className="mb-2 flex items-center gap-2.5 border-b border-slate-100 px-2.5 pb-5 font-display text-[17px] font-extrabold tracking-normal">
+            <span className="relative h-7 w-7 rounded-lg bg-[#2D5BFF] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-1.5 before:top-[9px] before:h-0.5 before:w-2.5 before:rounded-sm before:bg-white after:absolute after:left-[13px] after:top-2 after:h-3.5 after:w-0.5 after:rounded-sm after:bg-white" />
+            <span>
+              Rielt<span className="text-[#2D5BFF]">CRM</span>
+            </span>
+          </div>
+
+          <nav className="flex-1">
+            <NavGroup
+              title="Главное"
+              items={mainNav.filter((item) => modules[item.module])}
+              badgeOverrides={
+                {
+                  ...(activeDealCount !== null ? { '/app/deals': String(activeDealCount) } : {}),
+                  ...(activeTaskCount !== null ? { '/app/tasks': String(activeTaskCount) } : {}),
+                }
+              }
+            />
+            <NavGroup title="Аналитика" items={analyticsNav.filter((item) => modules[item.module])} />
+            {isAdmin ? (
+              <div>
+                <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  Управление
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.open('/admin', '_blank', 'noopener,noreferrer')}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] text-slate-700 transition-colors hover:bg-slate-100"
+                >
+                  <Icon>
+                    <path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7l8-4z" />
+                    <path d="M9 12l2 2 4-5" />
+                  </Icon>
+                  <span>Админ-панель</span>
+                  <span className="ml-auto rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">
+                    new
+                  </span>
+                </button>
+              </div>
+            ) : null}
+          </nav>
+
+          <div className="border-t border-slate-100 pt-4">
+            <NavLink
+              to="/app/settings"
+              className={({ isActive }) =>
+                `flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors ${
+                  isActive ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]' : 'text-slate-700 hover:bg-slate-100'
+                }`
+              }
+            >
+              <Icon>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </Icon>
+              Настройки
+            </NavLink>
+            {!/pro/i.test(planName) ? <div className="mt-2 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a3fc7] to-[#2D5BFF] p-3.5 text-white">
+              <h4 className="font-display text-sm font-bold">Обновитесь до Pro</h4>
+              <p className="mt-1 text-[11.5px] leading-5 text-white/80">
+                Безлимит сделок, Telegram-бот и расширенная аналитика.
+              </p>
+              <NavLink
+                to="/app/settings"
+                className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white px-3 text-xs font-semibold text-[#2D5BFF]"
+              >
+                Перейти на Pro
+              </NavLink>
+            </div> : null}
+          </div>
+        </aside>
+
+        <main className="min-w-0">
+          <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-slate-100 bg-white/85 px-4 py-3.5 backdrop-blur md:px-7">
+            <div className="hidden items-center gap-1.5 text-sm text-slate-500 sm:flex">
+              <span>Главная</span>
+              <span className="text-slate-300">/</span>
+              <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/app/dashboard/clients')}
+              className="flex h-9 flex-1 items-center gap-2.5 rounded-lg border border-slate-100 bg-[#F4F6FB] px-3 text-sm text-slate-500 md:ml-6 md:max-w-[420px]"
+            >
+              <Icon>
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3" />
+              </Icon>
+              <span className="truncate">Поиск по клиентам, объектам, сделкам...</span>
+              <span className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
+                Ctrl K
+              </span>
+            </button>
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/app/notifications')}
+                className="relative grid h-9 w-9 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:border-slate-200"
+                aria-label="Уведомления"
+              >
+                <Icon>
+                  <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+                </Icon>
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+              </button>
+              <ThemeSwitcher compact />
+              <div className="user-menu">
+                <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
+                  {user?.avatarUrl ? (
+                    <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+                      {initials}
+                    </span>
+                  )}
+                  <Icon><path d="m6 9 6 6 6-6" /></Icon>
+                </button>
+                {userMenuOpen ? (
+                  <div className="user-dropdown">
+                    <div className="user-dropdown-header">
+                      <strong>{displayName}</strong>
+                      <span>{user?.email || 'email не указан'}</span>
+                      <span className="plan-badge">{planName} план</span>
+                    </div>
+                    <div className="user-dropdown-divider" />
+                    <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
+                    <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
+                    <div className="user-dropdown-divider" />
+                    <button type="button" onClick={handleLogout} className="logout-btn">Выйти</button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </header>
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

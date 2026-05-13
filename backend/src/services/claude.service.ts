@@ -1,0 +1,126 @@
+import { logAiCall } from './ai-limits.service'
+
+const PARSING_MODEL = process.env.CLAUDE_PARSING_MODEL || 'claude-haiku-4-5-20251001'
+
+export interface ParsedLead {
+  name: string | null
+  budget_max: number | null
+  district: string | null
+  rooms: number | null
+  move_date: string | null
+  pets: boolean
+  notes: string
+}
+
+type ClaudeResponse = {
+  content?: Array<{ type?: string; text?: string }>
+  usage?: { input_tokens?: number; output_tokens?: number }
+  error?: { message?: string }
+}
+
+function fallbackParse(text: string): ParsedLead {
+  const budgetMatch = text.match(/(?:до|бюджет)?\s*(\d{2,4})\s*(к|тыс|000)?/i)
+  const roomsMatch = text.match(/(\d)\s*[кк]/i)
+  const words = text.trim().split(/\s+/)
+  const firstWord = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
+  const budgetValue = budgetMatch ? Number(budgetMatch[1]) : null
+  const budgetSuffix = budgetMatch?.[2]?.toLowerCase()
+
+  return {
+    name: firstWord,
+    budget_max: budgetValue ? budgetValue * (budgetSuffix === 'к' || budgetSuffix === 'тыс' || budgetValue < 1000 ? 1000 : 1) : null,
+    district: null,
+    rooms: roomsMatch ? Number(roomsMatch[1]) : null,
+    move_date: null,
+    pets: /кот|кошка|собак|питом|живот/i.test(text),
+    notes: text,
+  }
+}
+
+function extractJson(text: string) {
+  const trimmed = text.trim()
+  const start = trimmed.indexOf('{')
+  const end = trimmed.lastIndexOf('}')
+  if (start === -1 || end === -1 || end <= start) throw new Error('CLAUDE_JSON_INVALID')
+  return trimmed.slice(start, end + 1)
+}
+
+function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
+  const data = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  const budget = typeof data['budget_max'] === 'number' ? data['budget_max'] : Number(data['budget_max'])
+  const rooms = typeof data['rooms'] === 'number' ? data['rooms'] : Number(data['rooms'])
+  return {
+    name: typeof data['name'] === 'string' && data['name'].trim() ? data['name'].trim().slice(0, 120) : null,
+    budget_max: Number.isFinite(budget) && budget > 0 ? budget : null,
+    district: typeof data['district'] === 'string' && data['district'].trim() ? data['district'].trim().slice(0, 120) : null,
+    rooms: Number.isInteger(rooms) && rooms > 0 && rooms < 20 ? rooms : null,
+    move_date: typeof data['move_date'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data['move_date']) ? data['move_date'] : null,
+    pets: Boolean(data['pets']),
+    notes: typeof data['notes'] === 'string' && data['notes'].trim() ? data['notes'].trim().slice(0, 1000) : rawText,
+  }
+}
+
+export async function parseLeadText(userId: string, text: string): Promise<{ parsed: ParsedLead; model: string; tokensUsed: number; aiUsed: boolean }> {
+  const apiKey = process.env.ANTHROPIC_API_KEY
+  if (!apiKey) {
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+  }
+
+  const started = Date.now()
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'prompt-caching-2024-07-31',
+      },
+      body: JSON.stringify({
+        model: PARSING_MODEL,
+        max_tokens: 300,
+        system: [
+          {
+            type: 'text',
+            text: 'Извлеки из текста данные клиента для аренды недвижимости. Верни только JSON без markdown.',
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+        messages: [
+          {
+            role: 'user',
+            content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
+          },
+        ],
+      }),
+    })
+
+    const data = await response.json() as ClaudeResponse
+    if (!response.ok) throw new Error(data?.error?.message || `Claude API ${response.status}`)
+
+    const content = Array.isArray(data.content) ? data.content.find((item: { type?: string }) => item.type === 'text') : null
+    const parsed = normalizeParsedLead(JSON.parse(extractJson(content?.text || '')), text)
+    const tokensUsed = Number(data.usage?.input_tokens ?? 0) + Number(data.usage?.output_tokens ?? 0)
+
+    await logAiCall({
+      userId,
+      feature: 'telegram_lead_parsing',
+      model: PARSING_MODEL,
+      tokensUsed,
+      durationMs: Date.now() - started,
+      success: true,
+    })
+
+    return { parsed, model: PARSING_MODEL, tokensUsed, aiUsed: true }
+  } catch (err) {
+    await logAiCall({
+      userId,
+      feature: 'telegram_lead_parsing',
+      model: PARSING_MODEL,
+      durationMs: Date.now() - started,
+      success: false,
+      error: err instanceof Error ? err.message : 'Unknown Claude error',
+    })
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+  }
+}
