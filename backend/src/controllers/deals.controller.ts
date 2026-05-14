@@ -42,7 +42,8 @@ export async function list(req: AuthRequest, res: Response) {
   try {
     const deals = await dealsService.listDeals(req.userId!)
     res.json(deals)
-  } catch {
+  } catch (err) {
+    console.error('Failed to fetch deals:', err)
     res.status(500).json({ error: 'Failed to fetch deals' })
   }
 }
