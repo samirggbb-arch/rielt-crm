@@ -12,6 +12,7 @@ import settingsRoutes from './routes/settings.routes'
 import adminRoutes from './routes/admin.routes'
 import telegramRoutes from './routes/telegram.routes'
 import avitoRoutes from './routes/avito.routes'
+import tasksRoutes from './routes/tasks.routes'
 
 dotenv.config()
 
@@ -45,6 +46,7 @@ app.use('/api/settings', settingsRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/telegram', telegramRoutes)
 app.use('/api/avito', avitoRoutes)
+app.use('/api/tasks', tasksRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })

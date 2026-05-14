@@ -9,16 +9,24 @@ datasource db {
 }
 
 model User {
-  id          String   @id @default(cuid())
-  fullName    String
-  email       String   @unique
-  companyName String?
-  password    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String    @id @default(cuid())
+  fullName       String
+  email          String    @unique
+  companyName    String?
+  password       String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  clients     Client[]
-  resetTokens PasswordResetToken[]
+  clients        Client[]
+  resetTokens    PasswordResetToken[]
+  deals          Deal[]
+  properties     Property[]
+  settings       UserSettings?
+  apiKeys        ApiKey[]
+  teamMembers    TeamMember[]
+  dealTasks      DealTask[]
+  dealActivities DealActivity[]
+  dealShowings   DealShowing[]
 
   @@map("users")
 }
@@ -47,7 +55,148 @@ model Client {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deals Deal[]
 
   @@map("clients")
+}
+
+model Deal {
+  id         String   @id @default(cuid())
+  title      String
+  status     String   @default("inquiry")
+  stage      String   @default("inquiry")
+  budget     Float?
+  commission Float?
+  notes      String?
+  userId     String
+  clientId   String?
+  propertyId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client     Client?        @relation(fields: [clientId], references: [id])
+  property   Property?      @relation(fields: [propertyId], references: [id])
+  tasks      DealTask[]
+  activities DealActivity[]
+  showings   DealShowing[]
+
+  @@map("deals")
+}
+
+model DealTask {
+  id        String    @id @default(cuid())
+  title     String
+  completed Boolean   @default(false)
+  dueDate   DateTime?
+  dealId    String?
+  userId    String
+  createdAt DateTime  @default(now())
+
+  deal Deal? @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id])
+
+  @@map("deal_tasks")
+}
+
+model DealActivity {
+  id          String   @id @default(cuid())
+  type        String
+  description String
+  dealId      String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("deal_activities")
+}
+
+model DealShowing {
+  id        String   @id @default(cuid())
+  date      DateTime
+  address   String?
+  notes     String?
+  dealId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("deal_showings")
+}
+
+model Property {
+  id          String   @id @default(cuid())
+  title       String
+  type        String
+  address     String
+  price       Float?
+  area        Float?
+  rooms       Int?
+  floor       Int?
+  totalFloors Int?
+  description String?
+  status      String   @default("active")
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos PropertyPhoto[]
+  deals  Deal[]
+
+  @@map("properties")
+}
+
+model PropertyPhoto {
+  id         String   @id @default(cuid())
+  url        String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_photos")
+}
+
+model UserSettings {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  notifications Json?
+  modules       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model ApiKey {
+  id        String    @id @default(cuid())
+  name      String
+  key       String    @unique
+  userId    String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("api_keys")
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  email     String
+  role      String   @default("agent")
+  ownerId   String
+  createdAt DateTime @default(now())
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("team_members")
 }

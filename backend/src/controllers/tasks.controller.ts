@@ -1,0 +1,96 @@
+import type { Response } from 'express'
+import type { AuthRequest } from '../middleware/auth.middleware'
+import prisma from '../utils/prisma'
+
+function mapTask(task: {
+  id: string; dealId: string | null; userId: string; title: string
+  completed: boolean; dueDate: Date | null; createdAt: Date
+  deal?: { id: string; budget: number | null; status: string } | null
+}) {
+  return {
+    id: task.id,
+    userId: task.userId,
+    dealId: task.dealId,
+    clientId: null,
+    title: task.title,
+    description: null,
+    status: task.completed ? 'done' : 'open',
+    priority: 'medium',
+    dueAt: task.dueDate ? task.dueDate.toISOString() : null,
+    completedAt: task.completed ? task.createdAt.toISOString() : null,
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.createdAt.toISOString(),
+    client: null,
+    deal: task.deal
+      ? { id: task.deal.id, amount: task.deal.budget ?? 0, status: task.deal.status }
+      : null,
+  }
+}
+
+export async function list(req: AuthRequest, res: Response) {
+  try {
+    const tasks = await prisma.dealTask.findMany({
+      where: { userId: req.userId! },
+      include: { deal: { select: { id: true, budget: true, status: true } } },
+      orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
+    })
+    res.json(tasks.map(mapTask))
+  } catch (err) {
+    console.error('Failed to fetch tasks:', err)
+    res.status(500).json({ error: 'Failed to fetch tasks' })
+  }
+}
+
+export async function create(req: AuthRequest, res: Response) {
+  try {
+    const { title, dueAt, dealId, priority, description } = req.body
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({ error: 'Title required' })
+    }
+    const task = await prisma.dealTask.create({
+      data: {
+        userId: req.userId!,
+        dealId: dealId || null,
+        title: String(title).trim(),
+        dueDate: dueAt ? new Date(dueAt) : null,
+      },
+      include: { deal: { select: { id: true, budget: true, status: true } } },
+    })
+    void priority; void description
+    res.status(201).json(mapTask(task))
+  } catch (err) {
+    console.error('Failed to create task:', err)
+    res.status(500).json({ error: 'Failed to create task' })
+  }
+}
+
+export async function update(req: AuthRequest, res: Response) {
+  try {
+    const id = req.params['id'] as string
+    const { status } = req.body
+    const existing = await prisma.dealTask.findFirst({ where: { id, userId: req.userId! } })
+    if (!existing) return res.status(404).json({ error: 'Task not found' })
+    const task = await prisma.dealTask.update({
+      where: { id },
+      data: { completed: status === 'done' },
+      include: { deal: { select: { id: true, budget: true, status: true } } },
+    })
+    res.json(mapTask(task))
+  } catch (err) {
+    console.error('Failed to update task:', err)
+    res.status(500).json({ error: 'Failed to update task' })
+  }
+}
+
+export async function remove(req: AuthRequest, res: Response) {
+  try {
+    const id = req.params['id'] as string
+    const existing = await prisma.dealTask.findFirst({ where: { id, userId: req.userId! } })
+    if (!existing) return res.status(404).json({ error: 'Task not found' })
+    await prisma.dealTask.delete({ where: { id } })
+    res.json({ success: true })
+  } catch (err) {
+    console.error('Failed to delete task:', err)
+    res.status(500).json({ error: 'Failed to delete task' })
+  }
+}
