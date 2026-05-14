@@ -84,9 +84,16 @@ jobs:
 
       - name: Trigger Coolify deployment
         shell: bash
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
         run: |
-          COOLIFY_URL="${{ secrets.COOLIFY_URL }}"
-          COOLIFY_APP_UUID="${{ secrets.COOLIFY_APP_UUID }}"
+          if [[ -n "$COOLIFY_DEPLOY_WEBHOOK" ]]; then
+            curl -fsSL -X GET "$COOLIFY_DEPLOY_WEBHOOK"
+            exit 0
+          fi
 
           if [[ -z "$COOLIFY_URL" ]]; then
             COOLIFY_URL="http://217.18.60.125:8000"
@@ -102,6 +109,12 @@ jobs:
 
           COOLIFY_URL="${COOLIFY_URL%/}"
 
+          if [[ -z "$COOLIFY_TOKEN" ]]; then
+            echo "COOLIFY_TOKEN is empty. Add it to GitHub repository secrets or to the selected GitHub environment secrets."
+            echo "Alternatively add COOLIFY_DEPLOY_WEBHOOK with the full deploy webhook URL from Coolify."
+            exit 1
+          fi
+
           curl -fsSL -X GET \
-            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
             "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false"
