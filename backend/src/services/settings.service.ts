@@ -202,7 +202,13 @@ export async function getSettings(userId: string) {
     }
   }
 
-  const user = await prisma.user.findUnique({ where: { id: userId } })
+  const [user, settingsData, keys, clientsCount, propertiesCount] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId } }),
+    prisma.userSettings.findUnique({ where: { userId } }),
+    prisma.apiKey.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+    prisma.client.count({ where: { userId } }),
+    prisma.property.count({ where: { userId } }),
+  ])
   if (!user) throw new Error('PROFILE_NOT_FOUND')
 
   return {
@@ -219,12 +225,19 @@ export async function getSettings(userId: string) {
       avatarUrl: '',
       currency: 'RUB',
     },
-    notifications: DEFAULT_PREFS,
-    modules: DEFAULT_MODULES,
+    notifications: { ...DEFAULT_PREFS, ...(settingsData?.notifications as Partial<NotificationPrefs> | null) },
+    modules: normalizeModules(settingsData?.modules),
     plan: settingsDefaults().plan,
-    usage: { clients: 0, properties: 0, agents: 1 },
+    usage: { clients: clientsCount, properties: propertiesCount, agents: 1 },
     team: [{ id: user.id, userId: user.id, fullName: user.fullName, email: user.email, role: 'owner', avatarUrl: '', isCurrentUser: true }],
-    apiKeys: [],
+    apiKeys: keys.map((k) => ({
+      id: k.id,
+      name: k.name,
+      maskedKey: `rlt_live_${'•'.repeat(10)}${k.key.slice(-4)}`,
+      lastFour: k.key.slice(-4),
+      createdAt: k.createdAt.toISOString(),
+      revokedAt: null,
+    })),
   }
 }
 
@@ -296,71 +309,113 @@ export async function updateProfile(userId: string, data: {
 
 export async function updateNotifications(userId: string, prefs: NotificationPrefs) {
   const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) return prefs
+  if (isSupabaseConfigured() && sb) {
+    const { error } = await sb
+      .from('user_settings')
+      .upsert({ user_id: userId, notification_prefs: prefs }, { onConflict: 'user_id' })
+    if (error) throw error
+    return prefs
+  }
 
-  const { error } = await sb
-    .from('user_settings')
-    .upsert({ user_id: userId, notification_prefs: prefs }, { onConflict: 'user_id' })
-  if (error) throw error
+  await prisma.userSettings.upsert({
+    where: { userId },
+    create: { userId, notifications: prefs as object },
+    update: { notifications: prefs as object },
+  })
   return prefs
 }
 
 export async function updateModules(userId: string, modules: Partial<AppModules>) {
   const sb = getSupabaseAdmin()
   const next = normalizeModules(modules)
-  if (!isSupabaseConfigured() || !sb) return next
+  if (isSupabaseConfigured() && sb) {
+    const { error } = await sb
+      .from('user_settings')
+      .upsert({ user_id: userId, app_modules: next }, { onConflict: 'user_id' })
+    if (error) throw error
+    return next
+  }
 
-  const { error } = await sb
-    .from('user_settings')
-    .upsert({ user_id: userId, app_modules: next }, { onConflict: 'user_id' })
-  if (error) throw error
+  await prisma.userSettings.upsert({
+    where: { userId },
+    create: { userId, modules: next as object },
+    update: { modules: next as object },
+  })
   return next
 }
 
 export async function updateTeamMember(userId: string, memberId: string, role: 'admin' | 'agent') {
   const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) throw new Error('SUPABASE_NOT_CONFIGURED')
-  const { data, error } = await sb
-    .from('team_members')
-    .update({ role })
-    .eq('id', memberId)
-    .eq('user_id', userId)
-    .neq('role', 'owner')
-    .select('*')
-    .single()
-  if (error || !data) throw error || new Error('NOT_FOUND')
-  return mapTeamMember(data as TeamMemberRow)
+  if (isSupabaseConfigured() && sb) {
+    const { data, error } = await sb
+      .from('team_members')
+      .update({ role })
+      .eq('id', memberId)
+      .eq('user_id', userId)
+      .neq('role', 'owner')
+      .select('*')
+      .single()
+    if (error || !data) throw error || new Error('NOT_FOUND')
+    return mapTeamMember(data as TeamMemberRow)
+  }
+
+  const member = await prisma.teamMember.findFirst({ where: { id: memberId, ownerId: userId } })
+  if (!member) throw new Error('NOT_FOUND')
+  const updated = await prisma.teamMember.update({ where: { id: memberId }, data: { role } })
+  return { id: updated.id, userId: updated.ownerId, fullName: updated.email, email: updated.email, role: updated.role, avatarUrl: '', isCurrentUser: false }
 }
 
 export async function deleteTeamMember(userId: string, memberId: string) {
   const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) throw new Error('SUPABASE_NOT_CONFIGURED')
-  const { error } = await sb.from('team_members').delete().eq('id', memberId).eq('user_id', userId).neq('role', 'owner')
-  if (error) throw error
+  if (isSupabaseConfigured() && sb) {
+    const { error } = await sb.from('team_members').delete().eq('id', memberId).eq('user_id', userId).neq('role', 'owner')
+    if (error) throw error
+    return
+  }
+
+  await prisma.teamMember.deleteMany({ where: { id: memberId, ownerId: userId } })
 }
 
 export async function createApiKey(userId: string, name: string) {
   const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) throw new Error('SUPABASE_NOT_CONFIGURED')
+  if (isSupabaseConfigured() && sb) {
+    const token = `rlt_live_${crypto.randomBytes(18).toString('hex')}`
+    const hash = crypto.createHash('sha256').update(token).digest('hex')
+    const { data, error } = await sb
+      .from('api_keys')
+      .insert({ user_id: userId, name: name || 'Production', key_hash: hash, last_four: token.slice(-4) })
+      .select('id,name,last_four,created_at,revoked_at')
+      .single()
+    if (error || !data) throw error || new Error('CREATE_FAILED')
+    return { ...mapApiKey(data as ApiKeyRow), token }
+  }
 
   const token = `rlt_live_${crypto.randomBytes(18).toString('hex')}`
-  const hash = crypto.createHash('sha256').update(token).digest('hex')
-  const { data, error } = await sb
-    .from('api_keys')
-    .insert({ user_id: userId, name: name || 'Production', key_hash: hash, last_four: token.slice(-4) })
-    .select('id,name,last_four,created_at,revoked_at')
-    .single()
-  if (error || !data) throw error || new Error('CREATE_FAILED')
-  return { ...mapApiKey(data as ApiKeyRow), token }
+  const apiKey = await prisma.apiKey.create({
+    data: { userId, name: name || 'Production', key: token },
+  })
+  return {
+    id: apiKey.id,
+    name: apiKey.name,
+    maskedKey: `rlt_live_${'•'.repeat(10)}${token.slice(-4)}`,
+    lastFour: token.slice(-4),
+    createdAt: apiKey.createdAt.toISOString(),
+    revokedAt: null,
+    token,
+  }
 }
 
 export async function revokeApiKey(userId: string, id: string) {
   const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) throw new Error('SUPABASE_NOT_CONFIGURED')
-  const { error } = await sb
-    .from('api_keys')
-    .update({ revoked_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('user_id', userId)
-  if (error) throw error
+  if (isSupabaseConfigured() && sb) {
+    const { error } = await sb
+      .from('api_keys')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('user_id', userId)
+    if (error) throw error
+    return
+  }
+
+  await prisma.apiKey.deleteMany({ where: { id, userId } })
 }

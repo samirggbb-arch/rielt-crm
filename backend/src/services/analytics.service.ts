@@ -182,11 +182,25 @@ export async function getAnalytics(userId: string) {
     return buildAnalytics(deals, viewingsWeek)
   }
 
-  try {
-    await prisma.user.findUnique({ where: { id: userId } })
-  } catch {
-    // Local Prisma schema does not yet contain deals/properties analytics entities.
-  }
+  const deals = await prisma.deal.findMany({
+    where: { userId },
+    select: { id: true, budget: true, commission: true, status: true, stage: true, createdAt: true, updatedAt: true },
+  })
 
-  return emptyAnalytics()
+  const mappedDeals: AnalyticsDeal[] = deals.map((d) => ({
+    id: d.id,
+    amount: d.budget ?? 0,
+    commission_percent: d.commission,
+    commissionPercent: d.commission ?? null,
+    status: d.status as DealStatus,
+    pipeline_stage: d.stage,
+    created_at: d.createdAt.toISOString(),
+    updated_at: d.updatedAt.toISOString(),
+    closed_at: d.status === 'closed' ? d.updatedAt.toISOString() : null,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+    closedAt: d.status === 'closed' ? d.updatedAt : null,
+  }))
+
+  return buildAnalytics(mappedDeals, 0)
 }

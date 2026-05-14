@@ -12,6 +12,7 @@ import settingsRoutes from './routes/settings.routes'
 import adminRoutes from './routes/admin.routes'
 import telegramRoutes from './routes/telegram.routes'
 import avitoRoutes from './routes/avito.routes'
+import tasksRoutes from './routes/tasks.routes'
 
 dotenv.config()
 
@@ -45,13 +46,17 @@ app.use('/api/settings', settingsRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/telegram', telegramRoutes)
 app.use('/api/avito', avitoRoutes)
+app.use('/api/tasks', tasksRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })
 })
 
+
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
+console.log('Frontend dist path:', frontendDistPath)
+console.log('Index exists:', fs.existsSync(frontendIndexPath))
 
 if (fs.existsSync(frontendIndexPath)) {
   app.use(express.static(frontendDistPath))

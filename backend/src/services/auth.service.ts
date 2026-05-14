@@ -52,7 +52,7 @@ export async function register(fullName: string, email: string, password: string
     select: { id: true, fullName: true, email: true, companyName: true },
   })
 
-  const token = signToken({ userId: user.id })
+  const token = signToken({ userId: user.id, email: user.email })
   return { user, token, expiresIn: 604800 }
 }
 
@@ -75,7 +75,7 @@ export async function login(email: string, password: string) {
   const match = await bcrypt.compare(password, user.password)
   if (!match) throw new Error('INVALID_CREDENTIALS')
 
-  const token = signToken({ userId: user.id })
+  const token = signToken({ userId: user.id, email: user.email })
   const { password: _pw, ...safeUser } = user
   return { user: safeUser, token, expiresIn: 604800 }
 }

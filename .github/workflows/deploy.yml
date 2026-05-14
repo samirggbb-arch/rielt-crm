@@ -5,6 +5,15 @@ on:
     branches:
       - main
       - dev
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   REGISTRY: ghcr.io
@@ -13,6 +22,10 @@ env:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.environment) || (github.ref_name == 'main' && 'production') || 'staging' }}
+    concurrency:
+      group: deploy-${{ (github.event_name == 'workflow_dispatch' && inputs.environment) || (github.ref_name == 'main' && 'production') || 'staging' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
@@ -21,15 +34,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate manual deployment target
+        if: github.event_name == 'workflow_dispatch' && inputs.environment == 'production' && github.ref_name != 'main'
+        shell: bash
+        run: |
+          echo "Production deployments must run from the main branch."
+          exit 1
+
       - name: Determine tag and environment
         id: meta
+        shell: bash
         run: |
-          if [[ "${{ github.ref_name }}" == "main" ]]; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            ENVIRONMENT="${{ inputs.environment }}"
+          elif [[ "${{ github.ref_name }}" == "main" ]]; then
+            ENVIRONMENT="production"
+          else
+            ENVIRONMENT="staging"
+          fi
+
+          if [[ "$ENVIRONMENT" == "production" ]]; then
             echo "tag=latest" >> "$GITHUB_OUTPUT"
-            echo "env=prod" >> "$GITHUB_OUTPUT"
+            echo "environment=production" >> "$GITHUB_OUTPUT"
           else
             echo "tag=staging" >> "$GITHUB_OUTPUT"
-            echo "env=staging" >> "$GITHUB_OUTPUT"
+            echo "environment=staging" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Login to GitHub Container Registry
@@ -53,12 +82,39 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Trigger Coolify deployment (prod)
-        if: github.ref_name == 'main'
+      - name: Trigger Coolify deployment
+        shell: bash
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
         run: |
-          curl -fsSL -X GET "${{ secrets.COOLIFY_WEBHOOK_PROD }}"
+          if [[ -n "$COOLIFY_DEPLOY_WEBHOOK" ]]; then
+            curl -fsSL -X GET "$COOLIFY_DEPLOY_WEBHOOK"
+            exit 0
+          fi
 
-      - name: Trigger Coolify deployment (staging)
-        if: github.ref_name == 'dev'
-        run: |
-          curl -fsSL -X GET "${{ secrets.COOLIFY_WEBHOOK_STAGING }}"
+          if [[ -z "$COOLIFY_URL" ]]; then
+            COOLIFY_URL="http://217.18.60.125:8000"
+          fi
+
+          if [[ -z "$COOLIFY_APP_UUID" ]]; then
+            if [[ "${{ steps.meta.outputs.environment }}" == "production" ]]; then
+              COOLIFY_APP_UUID="lpijtp2qsv9y24ukbaps8rqo"
+            else
+              COOLIFY_APP_UUID="n4gyjvsch70af9hdyjl80oo3"
+            fi
+          fi
+
+          COOLIFY_URL="${COOLIFY_URL%/}"
+
+          if [[ -z "$COOLIFY_TOKEN" ]]; then
+            echo "COOLIFY_TOKEN is empty. Add it to GitHub repository secrets or to the selected GitHub environment secrets."
+            echo "Alternatively add COOLIFY_DEPLOY_WEBHOOK with the full deploy webhook URL from Coolify."
+            exit 1
+          fi
+
+          curl -fsSL -X GET \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false"

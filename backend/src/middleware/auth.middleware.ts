@@ -57,9 +57,12 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
 
     const payload = verifyToken(token)
     req.userId = payload.userId
+    req.userEmail = payload.email
+    console.log('[AUTH]', { userId: payload.userId, email: payload.email, rawPayload: payload })
     authDebug('legacy jwt verification ok', {
       path: req.originalUrl,
       userId: payload.userId,
+      userEmail: payload.email,
     })
     next()
   } catch (error) {

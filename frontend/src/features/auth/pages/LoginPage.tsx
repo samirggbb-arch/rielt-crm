@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
+import { adminApi } from '@/api/admin'
 import { useAuthStore } from '@/store/authStore'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
@@ -31,7 +32,12 @@ export default function LoginPage() {
     try {
       const body = await authApi.login(data)
       setAuth(body.user, body.token)
-      navigate('/app/dashboard')
+      try {
+        const { data: adminData } = await adminApi.access()
+        navigate(adminData.isAdmin ? '/admin' : '/app/dashboard')
+      } catch {
+        navigate('/app/dashboard')
+      }
     } catch {
       setServerError('Неверный email или пароль')
     }
