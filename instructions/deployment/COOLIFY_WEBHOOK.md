@@ -32,15 +32,7 @@ staging
 production
 ```
 
-Recommended: put the full Coolify deploy webhook URL into each environment:
-
-```text
-COOLIFY_DEPLOY_WEBHOOK
-```
-
-Use the staging deploy webhook URL in the `staging` environment and the production deploy webhook URL in the `production` environment.
-
-Alternative: use the Coolify API token setup:
+Use the Coolify API token setup:
 
 ```text
 COOLIFY_URL
@@ -57,7 +49,7 @@ COOLIFY_APP_UUID=<uuid of this environment's Coolify app>
 
 Use the staging Coolify app UUID in the `staging` environment and the production Coolify app UUID in the `production` environment.
 
-The workflow currently has fallback values for the existing Coolify URL and app UUIDs, so the minimum required API-token secret is:
+The workflow currently has fallback values for the existing Coolify URL and app UUIDs, so the minimum required secret is:
 
 ```text
 COOLIFY_TOKEN
@@ -65,7 +57,7 @@ COOLIFY_TOKEN
 
 For stricter separation, set `COOLIFY_URL`, `COOLIFY_TOKEN`, and `COOLIFY_APP_UUID` inside both GitHub environments and remove the fallback values from `.github/workflows/deploy.yml`.
 
-If Coolify returns `401`, the workflow reached Coolify but the token is empty, expired, or does not have access to deploy the app. Using `COOLIFY_DEPLOY_WEBHOOK` avoids token/header mistakes because the full deploy URL is stored as one secret.
+If Coolify returns `401`, the workflow reached Coolify but the token is empty, expired, or does not have access to deploy the app.
 
 ## Coolify Separation
 
