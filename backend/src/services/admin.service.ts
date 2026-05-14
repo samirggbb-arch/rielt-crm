@@ -32,8 +32,10 @@ function parseAdminEmails() {
 
 export async function checkAdminAccess(userId: string, _userEmail?: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } })
+  const adminEmails = parseAdminEmails()
+  console.log('[ADMIN CHECK]', { userId, userEmail: user?.email, adminEmails, rawEnv: process.env.ADMIN_EMAILS })
   if (!user) return false
-  return parseAdminEmails().includes(user.email.toLowerCase())
+  return adminEmails.includes(user.email.toLowerCase())
 }
 
 export async function getAdminOverview() {
