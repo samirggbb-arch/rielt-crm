@@ -52,6 +52,15 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })
 })
 
+app.get('/api/admin/debug', (_req, res) => {
+  const raw = process.env.ADMIN_EMAILS ?? ''
+  res.json({
+    adminEmailsEnv: raw,
+    adminEmailsParsed: raw.split(',').map((e) => e.trim()).filter(Boolean),
+    nodeEnv: process.env.NODE_ENV,
+  })
+})
+
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
 console.log('Frontend dist path:', frontendDistPath)
