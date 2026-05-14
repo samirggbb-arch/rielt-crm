@@ -18,6 +18,7 @@
 
 ### `deployment/`
 
+- `COOLIFY_WEBHOOK.md` — automatic GitHub Actions -> Coolify deploy setup.
 - `DEPLOYMENT_REG_RU.md` — staging deployment на REG.RU.
 - `ENVIRONMENTS.md` — окружения и конфигурация.
 - `STAGING_SETUP.md` — staging setup.
