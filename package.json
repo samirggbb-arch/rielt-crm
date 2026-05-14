@@ -1,0 +1,24 @@
+{
+  "name": "rielt-crm-mvp",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "telegram-bot"
+  ],
+  "scripts": {
+    "postinstall": "npm run db:generate --workspace backend",
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend -- --host 127.0.0.1",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "build:backend": "npm run build --workspace backend",
+    "build:frontend": "npm run build --workspace frontend",
+    "start": "npm run start --workspace backend",
+    "dev:telegram": "npm run dev --workspace telegram-bot"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
