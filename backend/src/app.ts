@@ -1,10 +1,11 @@
-import express from 'express'
+import express, { type Request, type Response, type NextFunction } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
+import { logger } from './utils/logger'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
 import analyticsRoutes from './routes/analytics.routes'
@@ -46,7 +47,6 @@ const allowedOrigins = [
   'https://test.evometr.ru',
   'http://localhost:5173',
   'http://localhost:3000',
-  // Additional origins from env (comma-separated), e.g. production domain
   ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),
 ]
 
@@ -81,38 +81,46 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })
 })
 
-
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
-console.log('Frontend dist path:', frontendDistPath)
-console.log('Index exists:', fs.existsSync(frontendIndexPath))
+logger.info(`Frontend dist path: ${frontendDistPath}`)
+logger.info(`Index exists: ${fs.existsSync(frontendIndexPath)}`)
 
 if (fs.existsSync(frontendIndexPath)) {
   app.use(express.static(frontendDistPath))
-
   app.get(/^(?!\/api).*/, (_req, res) => {
     res.sendFile(frontendIndexPath)
   })
 }
 
+// ── Global error handler ──────────────────────────────────────────────────────
+app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+  logger.error({
+    message: err.message,
+    stack: err.stack,
+    url: req.url,
+    method: req.method,
+  })
+  res.status(500).json({ error: 'Internal server error' })
+})
+
 const server = app.listen(Number(PORT), HOST, () => {
-  console.log(`RieltCRM API running on http://${HOST}:${PORT}`)
+  logger.info(`RieltCRM API running on http://${HOST}:${PORT}`)
 })
 
 server.keepAliveTimeout = 65_000
 
 // ── Graceful shutdown ─────────────────────────────────────────────────────────
 const shutdown = (signal: string) => {
-  console.log(`[${signal}] Shutting down gracefully...`)
+  logger.info(`[${signal}] Shutting down gracefully...`)
 
   server.close(() => {
-    console.log('HTTP server closed')
+    logger.info('HTTP server closed')
     process.exit(0)
   })
 
-  // Force exit if server hasn't closed within 10 seconds
   setTimeout(() => {
-    console.log('Forcing exit after timeout...')
+    logger.warn('Forcing exit after timeout...')
     process.exit(1)
   }, 10_000).unref()
 }

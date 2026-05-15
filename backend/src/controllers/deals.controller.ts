@@ -1,6 +1,7 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as dealsService from '../services/deals.service'
+import { logger } from '../utils/logger'
 import {
   validateCreateDealBody,
   validateCreateDealShowingBody,
@@ -43,7 +44,7 @@ export async function list(req: AuthRequest, res: Response) {
     const deals = await dealsService.listDeals(req.userId!)
     res.json(deals)
   } catch (err) {
-    console.error('Failed to fetch deals:', err)
+    logger.error('Failed to fetch deals', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to fetch deals' })
   }
 }
@@ -82,7 +83,7 @@ export async function create(req: AuthRequest, res: Response) {
     if (isValidationError(err)) {
       res.status(400).json({ error: validationMessage((err as Error).message) })
     } else {
-      console.error('Failed to create deal', err)
+      logger.error('Failed to create deal', { error: err instanceof Error ? err.message : err })
       res.status(500).json({ error: 'Failed to create deal' })
     }
   }

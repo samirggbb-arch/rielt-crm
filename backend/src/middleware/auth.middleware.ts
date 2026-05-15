@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express'
 import { verifyToken } from '../utils/jwt'
 import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
+import { logger } from '../utils/logger'
 
 export interface AuthRequest extends Request {
   userId?: string
@@ -9,7 +10,7 @@ export interface AuthRequest extends Request {
 
 function authDebug(message: string, meta?: Record<string, unknown>) {
   if (process.env.AUTH_DEBUG !== 'true') return
-  console.log('[auth]', message, meta ?? {})
+  logger.debug(`[auth] ${message}`, meta)
 }
 
 export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
@@ -58,7 +59,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
     const payload = verifyToken(token)
     req.userId = payload.userId
     req.userEmail = payload.email
-    console.log('[AUTH]', { userId: payload.userId, email: payload.email, rawPayload: payload })
+    logger.info('[AUTH] JWT verified', { userId: payload.userId, email: payload.email })
     authDebug('legacy jwt verification ok', {
       path: req.originalUrl,
       userId: payload.userId,
