@@ -1,5 +1,7 @@
 import express from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
 import dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
@@ -19,6 +21,25 @@ dotenv.config()
 const app = express()
 const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
+
+// ── Security headers ──────────────────────────────────────────────────────────
+app.use(helmet())
+
+// ── Global rate limit ─────────────────────────────────────────────────────────
+app.use(rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { error: 'Слишком много запросов, попробуйте позже' },
+}))
+
+// ── Auth rate limit (stricter) ────────────────────────────────────────────────
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: 'Слишком много попыток входа, попробуйте через 15 минут' },
+})
+app.use('/api/auth/login', authLimiter)
+app.use('/api/auth/signup', authLimiter)
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 const allowedOrigins = [
