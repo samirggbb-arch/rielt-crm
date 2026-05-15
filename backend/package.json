@@ -10,7 +10,9 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:push": "echo '🚨 ЗАПРЕЩЕНО! prisma db push удаляет данные. Используй: npm run db:migrate -- --name описание' && exit 1",
+    "db:push:force-dev": "bash scripts/db-push-guard.sh --force-dev && npx prisma db push"
   },
   "keywords": [],
   "author": "",

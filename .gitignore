@@ -4,6 +4,7 @@
 !.env*.example
 !frontend/.env.production
 backend/.env
+backend/.env.production
 frontend/.env
 supabase/.temp
 supabase/.branches
