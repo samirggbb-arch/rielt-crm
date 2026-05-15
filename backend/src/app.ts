@@ -20,21 +20,29 @@ const app = express()
 const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
 
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean)
+// ── CORS ──────────────────────────────────────────────────────────────────────
+const allowedOrigins = [
+  'https://test.evometr.ru',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  // Additional origins from env (comma-separated), e.g. production domain
+  ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),
+]
 
 app.use(cors({
-  origin(origin, callback) {
+  origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true)
-      return
+    } else {
+      callback(new Error('Not allowed by CORS'))
     }
-    callback(new Error('CORS_ORIGIN_DENIED'))
   },
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }))
+
+// ── Body parser ───────────────────────────────────────────────────────────────
 app.use(express.json())
 
 app.use('/api/auth', authRoutes)
