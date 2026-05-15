@@ -78,7 +78,7 @@ app.use('/api/avito', avitoRoutes)
 app.use('/api/tasks', tasksRoutes)
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() })
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })
 })
 
 
