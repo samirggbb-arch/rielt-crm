@@ -101,4 +101,23 @@ const server = app.listen(Number(PORT), HOST, () => {
 
 server.keepAliveTimeout = 65_000
 
+// ── Graceful shutdown ─────────────────────────────────────────────────────────
+const shutdown = (signal: string) => {
+  console.log(`[${signal}] Shutting down gracefully...`)
+
+  server.close(() => {
+    console.log('HTTP server closed')
+    process.exit(0)
+  })
+
+  // Force exit if server hasn't closed within 10 seconds
+  setTimeout(() => {
+    console.log('Forcing exit after timeout...')
+    process.exit(1)
+  }, 10_000).unref()
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT',  () => shutdown('SIGINT'))
+
 export default app
