@@ -1,4 +1,5 @@
 import prisma from '../utils/prisma'
+import { logger } from '../utils/logger'
 
 export type AdminAccess = {
   id: string
@@ -35,7 +36,7 @@ export async function checkAdminAccess(userId: string, _userEmail?: string) {
   const adminEmails = parseAdminEmails() // already .trim().toLowerCase()
   const userEmailLower = (user?.email ?? '').toLowerCase()
   const isAdmin = Boolean(userEmailLower) && adminEmails.includes(userEmailLower)
-  console.log('[ADMIN CHECK]', { userId, userEmail: user?.email, userEmailLower, adminEmails, rawEnv: process.env.ADMIN_EMAILS, isAdmin })
+  logger.info('[ADMIN CHECK]', { userId, userEmail: user?.email, userEmailLower, adminEmails, isAdmin })
   return isAdmin
 }
 

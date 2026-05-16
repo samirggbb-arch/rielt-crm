@@ -25,7 +25,7 @@ RUN npm run build
 
 # ── Stage 3: Production image ─────────────────────────────────────────────────
 FROM node:20-slim
-RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -y && apt-get install -y openssl curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Backend runtime
@@ -42,6 +42,9 @@ ENV PORT=5001
 ENV HOST=0.0.0.0
 
 EXPOSE 5001
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:5001/api/health || exit 1
 
 # Run migrations then start the server
 CMD ["sh", "-c", "node /app/backend/node_modules/.bin/prisma migrate deploy --schema=/app/backend/prisma/schema.prisma && node /app/backend/dist/app.js"]

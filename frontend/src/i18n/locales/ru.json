@@ -1,0 +1,65 @@
+{
+  "common": {
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "delete": "Удалить",
+    "search": "Поиск",
+    "loading": "Загрузка...",
+    "error": "Произошла ошибка",
+    "refresh": "Обновить",
+    "searchPlaceholder": "Поиск по клиентам, объектам, сделкам..."
+  },
+  "nav": {
+    "dashboard": "Дашборд",
+    "clients": "Клиенты",
+    "deals": "Сделки",
+    "properties": "Объекты",
+    "tasks": "Задачи",
+    "calendar": "Календарь",
+    "settings": "Настройки",
+    "reports": "Отчёты",
+    "integrations": "Интеграции",
+    "mainSection": "Главное",
+    "analyticsSection": "Аналитика",
+    "adminSection": "Управление",
+    "adminPanel": "Админ-панель",
+    "home": "Главная",
+    "upgradePro": "Перейти на Pro"
+  },
+  "clients": {
+    "title": "Клиенты",
+    "add": "Добавить клиента",
+    "name": "Имя",
+    "phone": "Телефон",
+    "email": "Email",
+    "budget": "Бюджет",
+    "status": "Статус"
+  },
+  "deals": {
+    "title": "Сделки",
+    "add": "Новая сделка",
+    "stages": {
+      "inquiry": "Запрос",
+      "viewing": "Показ",
+      "offer": "Оффер",
+      "closed": "Закрыто"
+    }
+  },
+  "auth": {
+    "login": "Войти",
+    "register": "Регистрация",
+    "email": "Email",
+    "password": "Пароль",
+    "logout": "Выйти"
+  },
+  "dashboard": {
+    "title": "Дашборд",
+    "loadingData": "Загружаем реальные данные...",
+    "todayTasks": "Задачи на сегодня",
+    "recentDeals": "Последние сделки"
+  },
+  "settings": {
+    "language": "Язык интерфейса",
+    "languageDesc": "Переключайте язык между русским и английским."
+  }
+}

@@ -1,8 +1,11 @@
-import express from 'express'
+import express, { type Request, type Response, type NextFunction } from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
 import dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
+import { logger } from './utils/logger'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
 import analyticsRoutes from './routes/analytics.routes'
@@ -20,21 +23,47 @@ const app = express()
 const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
 
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean)
+// ── Security headers ──────────────────────────────────────────────────────────
+app.use(helmet())
+
+// ── Global rate limit ─────────────────────────────────────────────────────────
+app.use(rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { error: 'Слишком много запросов, попробуйте позже' },
+}))
+
+// ── Auth rate limit (stricter) ────────────────────────────────────────────────
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: 'Слишком много попыток входа, попробуйте через 15 минут' },
+})
+app.use('/api/auth/login', authLimiter)
+app.use('/api/auth/signup', authLimiter)
+
+// ── CORS ──────────────────────────────────────────────────────────────────────
+const allowedOrigins = [
+  'https://test.evometr.ru',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),
+]
 
 app.use(cors({
-  origin(origin, callback) {
+  origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true)
-      return
+    } else {
+      callback(new Error('Not allowed by CORS'))
     }
-    callback(new Error('CORS_ORIGIN_DENIED'))
   },
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }))
+
+// ── Body parser ───────────────────────────────────────────────────────────────
 app.use(express.json())
 
 app.use('/api/auth', authRoutes)
@@ -49,27 +78,54 @@ app.use('/api/avito', avitoRoutes)
 app.use('/api/tasks', tasksRoutes)
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() })
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })
 })
-
 
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
-console.log('Frontend dist path:', frontendDistPath)
-console.log('Index exists:', fs.existsSync(frontendIndexPath))
+logger.info(`Frontend dist path: ${frontendDistPath}`)
+logger.info(`Index exists: ${fs.existsSync(frontendIndexPath)}`)
 
 if (fs.existsSync(frontendIndexPath)) {
   app.use(express.static(frontendDistPath))
-
   app.get(/^(?!\/api).*/, (_req, res) => {
     res.sendFile(frontendIndexPath)
   })
 }
 
+// ── Global error handler ──────────────────────────────────────────────────────
+app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+  logger.error({
+    message: err.message,
+    stack: err.stack,
+    url: req.url,
+    method: req.method,
+  })
+  res.status(500).json({ error: 'Internal server error' })
+})
+
 const server = app.listen(Number(PORT), HOST, () => {
-  console.log(`RieltCRM API running on http://${HOST}:${PORT}`)
+  logger.info(`RieltCRM API running on http://${HOST}:${PORT}`)
 })
 
 server.keepAliveTimeout = 65_000
+
+// ── Graceful shutdown ─────────────────────────────────────────────────────────
+const shutdown = (signal: string) => {
+  logger.info(`[${signal}] Shutting down gracefully...`)
+
+  server.close(() => {
+    logger.info('HTTP server closed')
+    process.exit(0)
+  })
+
+  setTimeout(() => {
+    logger.warn('Forcing exit after timeout...')
+    process.exit(1)
+  }, 10_000).unref()
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT',  () => shutdown('SIGINT'))
 
 export default app

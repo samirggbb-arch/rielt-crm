@@ -1,4 +1,6 @@
 import type { Request, Response } from 'express'
+import type { AuthRequest } from '../middleware/auth.middleware'
+import prisma from '../utils/prisma'
 import * as authService from '../services/auth.service'
 
 export async function register(req: Request, res: Response) {
@@ -41,5 +43,17 @@ export async function resetPassword(req: Request, res: Response) {
     res.json({ success: true, message: 'Password updated' })
   } catch {
     res.status(400).json({ error: 'Invalid or expired token' })
+  }
+}
+
+export async function me(req: AuthRequest, res: Response) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { id: true, email: true, fullName: true, createdAt: true },
+    })
+    res.json({ user })
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch user' })
   }
 }

@@ -4,16 +4,6 @@ import * as adminController from '../controllers/admin.controller'
 
 const router = Router()
 
-// Public — no auth required
-router.get('/debug', (_req, res) => {
-  const raw = process.env.ADMIN_EMAILS ?? ''
-  res.json({
-    adminEmailsEnv: raw,
-    adminEmailsParsed: raw.split(',').map((e) => e.trim()).filter(Boolean),
-    nodeEnv: process.env.NODE_ENV,
-  })
-})
-
 // All routes below require authentication
 router.use(authMiddleware)
 

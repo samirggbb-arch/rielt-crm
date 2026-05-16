@@ -11,5 +11,6 @@ supabase/.branches
 node_modules
 backend/dist
 frontend/dist
+backend/logs
 backend/dev.db
 backend/prisma/dev.db

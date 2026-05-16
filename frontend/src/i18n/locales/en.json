@@ -1,0 +1,65 @@
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "search": "Search",
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "refresh": "Refresh",
+    "searchPlaceholder": "Search clients, properties, deals..."
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "clients": "Clients",
+    "deals": "Deals",
+    "properties": "Properties",
+    "tasks": "Tasks",
+    "calendar": "Calendar",
+    "settings": "Settings",
+    "reports": "Reports",
+    "integrations": "Integrations",
+    "mainSection": "Main",
+    "analyticsSection": "Analytics",
+    "adminSection": "Administration",
+    "adminPanel": "Admin Panel",
+    "home": "Home",
+    "upgradePro": "Upgrade to Pro"
+  },
+  "clients": {
+    "title": "Clients",
+    "add": "Add client",
+    "name": "Name",
+    "phone": "Phone",
+    "email": "Email",
+    "budget": "Budget",
+    "status": "Status"
+  },
+  "deals": {
+    "title": "Deals",
+    "add": "New deal",
+    "stages": {
+      "inquiry": "Inquiry",
+      "viewing": "Viewing",
+      "offer": "Offer",
+      "closed": "Closed"
+    }
+  },
+  "auth": {
+    "login": "Sign in",
+    "register": "Register",
+    "email": "Email",
+    "password": "Password",
+    "logout": "Sign out"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loadingData": "Loading real-time data...",
+    "todayTasks": "Today's tasks",
+    "recentDeals": "Recent deals"
+  },
+  "settings": {
+    "language": "Interface language",
+    "languageDesc": "Switch between Russian and English."
+  }
+}

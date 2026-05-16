@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '@/api/admin'
 import { authApi } from '@/api/auth'
@@ -209,6 +210,7 @@ function NavGroup({
 }
 
 export default function DashboardLayout() {
+  const { t } = useTranslation()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
@@ -288,7 +290,7 @@ export default function DashboardLayout() {
 
           <nav className="flex-1">
             <NavGroup
-              title="Главное"
+              title={t('nav.mainSection')}
               items={mainNav.filter((item) => modules[item.module])}
               badgeOverrides={
                 {
@@ -297,7 +299,7 @@ export default function DashboardLayout() {
                 }
               }
             />
-            <NavGroup title="Аналитика" items={analyticsNav.filter((item) => modules[item.module])} />
+            <NavGroup title={t('nav.analyticsSection')} items={analyticsNav.filter((item) => modules[item.module])} />
             {isAdmin ? (
               <div>
                 <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
@@ -334,7 +336,7 @@ export default function DashboardLayout() {
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
               </Icon>
-              Настройки
+              {t('nav.settings')}
             </NavLink>
             {!/pro/i.test(planName) ? <div className="mt-2 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a3fc7] to-[#2D5BFF] p-3.5 text-white">
               <h4 className="font-display text-sm font-bold">Обновитесь до Pro</h4>
@@ -367,7 +369,7 @@ export default function DashboardLayout() {
                 <circle cx="11" cy="11" r="7" />
                 <path d="M21 21l-4.3-4.3" />
               </Icon>
-              <span className="truncate">Поиск по клиентам, объектам, сделкам...</span>
+              <span className="truncate">{t('common.searchPlaceholder')}</span>
               <span className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
                 Ctrl K
               </span>
@@ -407,7 +409,7 @@ export default function DashboardLayout() {
                     <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
                     <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
                     <div className="user-dropdown-divider" />
-                    <button type="button" onClick={handleLogout} className="logout-btn">Выйти</button>
+                    <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
                   </div>
                 ) : null}
               </div>
