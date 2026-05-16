@@ -37,6 +37,10 @@ COPY --from=backend-builder /app/backend/prisma    ./backend/prisma
 # Frontend static files served by the backend
 COPY --from=frontend-builder /app/frontend/dist    ./frontend/dist
 
+# Runtime env injection entrypoint
+COPY frontend/docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
 ENV NODE_ENV=production
 ENV PORT=5001
 ENV HOST=0.0.0.0
@@ -46,5 +50,6 @@ EXPOSE 5001
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:5001/api/health || exit 1
 
-# Run migrations then start the server
+# Entrypoint patches index.html with runtime env vars, then runs the server
+ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["sh", "-c", "node /app/backend/node_modules/.bin/prisma migrate deploy --schema=/app/backend/prisma/schema.prisma && node /app/backend/dist/app.js"]
