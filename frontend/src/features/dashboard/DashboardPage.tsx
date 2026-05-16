@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
 import { dealsApi } from '@/api/deals'
@@ -396,6 +397,7 @@ function TasksList({
 }
 
 export default function DashboardPage() {
+  const { t } = useTranslation()
   const user = useAuthStore((state) => state.user)
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
@@ -517,7 +519,7 @@ export default function DashboardPage() {
     <div className="px-4 py-6 md:px-7 md:py-7">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-[28px] font-extrabold tracking-normal">Дашборд</h1>
+          <h1 className="font-display text-[28px] font-extrabold tracking-normal">{t('dashboard.title')}</h1>
           <p className="mt-1 text-sm text-slate-500">
             {displayName} · {today} · реальные данные из CRM
           </p>
@@ -529,7 +531,7 @@ export default function DashboardPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-[12.5px] font-medium text-slate-700"
           >
             <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-            Обновить
+            {t('common.refresh')}
           </button>
           <button
             type="button"
@@ -537,7 +539,7 @@ export default function DashboardPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45)]"
           >
             <Icon><path d="M12 5v14M5 12h14" /></Icon>
-            Новая сделка
+            {t('deals.add')}
           </button>
         </div>
       </div>
@@ -551,7 +553,7 @@ export default function DashboardPage() {
 
       {loading ? (
         <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">
-          Загружаем реальные данные...
+          {t('dashboard.loadingData')}
         </div>
       ) : (
         <>

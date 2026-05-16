@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { authApi } from '@/api/auth'
 import { getApiErrorMessage } from '@/api/errors'
 import { settingsApi } from '@/api/settings'
 import { Button } from '@/components/ui/Button'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { useAuthStore } from '@/store/authStore'
 import type { ApiKey, AppModules, NotificationPrefs, SettingsProfile, SettingsResponse, TeamMember } from '@/types/settings'
@@ -123,6 +125,7 @@ function dateRu(value: string) {
 }
 
 export default function SettingsPage() {
+  const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab') as SettingsTab | null
   const activeTab = tabs.some((tab) => tab.id === tabParam) ? tabParam! : 'profile'
@@ -350,6 +353,13 @@ export default function SettingsPage() {
                     <p className="mt-1 text-sm font-semibold text-slate-500">Светлая, тёмная или системная тема.</p>
                   </div>
                   <ThemeSwitcher />
+                </div>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
+                  <div>
+                    <div className="font-display text-base font-extrabold">{t('settings.language')}</div>
+                    <p className="mt-1 text-sm font-semibold text-slate-500">{t('settings.languageDesc')}</p>
+                  </div>
+                  <LanguageSwitcher />
                 </div>
               </Card>
               <Card
