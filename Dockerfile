@@ -25,7 +25,7 @@ RUN npm run build
 
 # ── Stage 3: Production image ─────────────────────────────────────────────────
 FROM node:20-slim
-RUN apt-get update -y && apt-get install -y openssl curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -y && apt-get install -y openssl curl sed && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Backend runtime
