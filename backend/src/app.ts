@@ -24,7 +24,26 @@ const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
 
 // ── Security headers ──────────────────────────────────────────────────────────
-app.use(helmet())
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      connectSrc: [
+        "'self'",
+        "https://*.evometr.ru",
+        process.env.FRONTEND_URL || "",
+      ].filter(Boolean),
+      fontSrc: ["'self'", "data:"],
+      objectSrc: ["'none'"],
+      mediaSrc: ["'self'"],
+      frameSrc: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}))
 
 // ── Global rate limit ─────────────────────────────────────────────────────────
 app.use(rateLimit({
