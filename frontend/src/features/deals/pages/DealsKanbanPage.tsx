@@ -364,13 +364,9 @@ export function CreateDealModal({
       notes: notes.trim() || null,
     }
 
-    // eslint-disable-next-line no-console
-    console.log('[CreateDeal] payload:', JSON.stringify({ dealType: payload.dealType, pipelineStage: payload.pipelineStage, status: payload.status }))
     setSaving(true)
     try {
       const res = await dealsApi.create(payload)
-      // eslint-disable-next-line no-console
-      console.log('[CreateDeal] response dealType:', res.data.dealType)
       onCreated(res.data)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось создать сделку'))
@@ -626,17 +622,17 @@ export default function DealsKanbanPage() {
     void load()
   }, [])
 
-  async function load() {
-    setLoading(true)
+  async function load(silent = false) {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const res = await dealsApi.getAll()
       setDeals(res.data)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось загрузить сделки'))
-      setDeals([])
+      if (!silent) setDeals([])
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -683,10 +679,10 @@ export default function DealsKanbanPage() {
     setCreateOpen(true)
   }
 
-  function handleCreated(deal: Deal) {
+  function handleCreated(_deal: Deal) {
     setCreateOpen(false)
-    setDeals((prev) => [deal, ...prev])
     setNotice('Сделка создана')
+    void load(true)
   }
 
   async function exportCsv() {
