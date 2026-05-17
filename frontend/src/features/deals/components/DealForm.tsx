@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dealsApi } from '@/api/deals'
 import { Button } from '@/components/ui/Button'
-import type { Deal, DealFormData, DealStatus } from '@/types/deal'
+import type { Deal, DealFormData, DealStatus, DealType } from '@/types/deal'
 
 interface ClientOption { id: string; fullName: string; status: string }
 interface PropertyOption { id: string; address: string; price: number }
@@ -45,6 +45,7 @@ export function DealForm({
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [loadOptionsError, setLoadOptionsError] = useState('')
 
+  const [dealType, setDealType] = useState<DealType>(initial?.dealType ?? 'purchase')
   const [clientId, setClientId] = useState(initial?.clientId ?? '')
   const [propertyId, setPropertyId] = useState(initial?.propertyId ?? '')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
@@ -102,6 +103,7 @@ export function DealForm({
     e.preventDefault()
     if (!validate()) return
     onSubmit({
+      dealType,
       clientId,
       propertyId: propertyId || null,
       amount: parseFloat(amount),
@@ -119,6 +121,20 @@ export function DealForm({
           {loadOptionsError}
         </div>
       )}
+
+      <div className={fieldClass}>
+        <label className={labelClass}>Тип сделки *</label>
+        <select
+          value={dealType}
+          onChange={(e) => setDealType(e.target.value as DealType)}
+          className={inputClass}
+        >
+          <option value="purchase">Покупка</option>
+          <option value="sale">Продажа</option>
+          <option value="rent">Аренда</option>
+          <option value="commercial">Коммерция</option>
+        </select>
+      </div>
 
       <div className={fieldClass}>
         <label className={labelClass}>Клиент *</label>

@@ -148,6 +148,7 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('propertyId' in input) data['propertyId'] = input.propertyId || null
   if ('notes' in input) data['notes'] = input.notes
   if ('dealType' in input) data['dealType'] = input.dealType
+  if ('expectedCloseDate' in input) data['expectedCloseDate'] = input.expectedCloseDate ? new Date(input.expectedCloseDate) : null
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })
   }
