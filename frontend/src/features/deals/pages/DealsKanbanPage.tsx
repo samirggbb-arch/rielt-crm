@@ -364,9 +364,13 @@ export function CreateDealModal({
       notes: notes.trim() || null,
     }
 
+    // eslint-disable-next-line no-console
+    console.log('[CreateDeal] payload:', JSON.stringify({ dealType: payload.dealType, pipelineStage: payload.pipelineStage, status: payload.status }))
     setSaving(true)
     try {
       const res = await dealsApi.create(payload)
+      // eslint-disable-next-line no-console
+      console.log('[CreateDeal] response dealType:', res.data.dealType)
       onCreated(res.data)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось создать сделку'))
