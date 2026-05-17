@@ -72,6 +72,7 @@ model Deal {
   userId            String
   clientId          String?
   propertyId        String?
+  dealType          String    @default("purchase")
   expectedCloseDate DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

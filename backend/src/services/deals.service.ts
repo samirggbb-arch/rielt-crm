@@ -60,7 +60,7 @@ function mapDeal(deal: FetchedDeal) {
     id: deal.id,
     userId: deal.userId,
     title: deal.title,
-    dealType: 'purchase' as string,
+    dealType: deal.dealType,
     clientId: deal.clientId ?? null,
     propertyId: deal.propertyId ?? null,
     amount: deal.budget ?? 0,
@@ -114,6 +114,7 @@ export async function createDeal(userId: string, input: DealCreateInput) {
       title,
       status: input.status,
       stage: input.pipelineStage,
+      dealType: input.dealType,
       budget: input.amount,
       commission: input.commissionPercent,
       notes: input.notes,
@@ -146,6 +147,7 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('clientId' in input) data['clientId'] = input.clientId || null
   if ('propertyId' in input) data['propertyId'] = input.propertyId || null
   if ('notes' in input) data['notes'] = input.notes
+  if ('dealType' in input) data['dealType'] = input.dealType
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })
   }
