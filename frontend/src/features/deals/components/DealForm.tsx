@@ -45,7 +45,7 @@ export function DealForm({
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [loadOptionsError, setLoadOptionsError] = useState('')
 
-  const [dealType, setDealType] = useState<DealType>(initial?.dealType ?? 'purchase')
+  const [dealType, setDealType] = useState<DealType | ''>(initial?.dealType ?? '')
   const [clientId, setClientId] = useState(initial?.clientId ?? '')
   const [propertyId, setPropertyId] = useState(initial?.propertyId ?? '')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
@@ -87,6 +87,7 @@ export function DealForm({
 
   function validate(): boolean {
     const next: Record<string, string> = {}
+    if (!dealType) next['dealType'] = 'Выберите тип сделки'
     if (!clientId) next['clientId'] = 'Выберите клиента'
     const amountNum = parseFloat(amount)
     if (!amount || isNaN(amountNum) || amountNum < 0) next['amount'] = 'Введите корректную сумму'
@@ -103,7 +104,7 @@ export function DealForm({
     e.preventDefault()
     if (!validate()) return
     onSubmit({
-      dealType,
+      dealType: dealType as DealType,
       clientId,
       propertyId: propertyId || null,
       amount: parseFloat(amount),
@@ -126,14 +127,16 @@ export function DealForm({
         <label className={labelClass}>Тип сделки *</label>
         <select
           value={dealType}
-          onChange={(e) => setDealType(e.target.value as DealType)}
+          onChange={(e) => setDealType(e.target.value as DealType | '')}
           className={inputClass}
         >
+          <option value="">— Выберите тип —</option>
+          <option value="rent">Аренда</option>
           <option value="purchase">Покупка</option>
           <option value="sale">Продажа</option>
-          <option value="rent">Аренда</option>
           <option value="commercial">Коммерция</option>
         </select>
+        {errors['dealType'] && <p className="text-xs text-red-500">{errors['dealType']}</p>}
       </div>
 
       <div className={fieldClass}>
