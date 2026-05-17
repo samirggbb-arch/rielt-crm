@@ -83,16 +83,36 @@ export default function CalendarPage() {
 
       if (deals.status === 'fulfilled') {
         for (const d of deals.value.data) {
-          if (!d.expectedCloseDate) continue
-          if (d.expectedCloseDate < from || d.expectedCloseDate > to) continue
-          calEvents.push({
-            id: `deal-${d.id}`,
-            entityId: d.id,
-            title: `Сделка ${Number(d.amount).toLocaleString('ru-RU')} ₽`,
-            date: d.expectedCloseDate,
-            type: 'deal',
-            status: d.status,
-          })
+          // deal close date
+          if (d.expectedCloseDate && d.expectedCloseDate >= from && d.expectedCloseDate <= to) {
+            calEvents.push({
+              id: `deal-${d.id}`,
+              entityId: d.id,
+              title: `Сделка ${Number(d.amount).toLocaleString('ru-RU')} ₽`,
+              date: d.expectedCloseDate,
+              type: 'deal',
+              status: d.status,
+            })
+          }
+
+          // showings for this deal
+          for (const s of d.showings) {
+            const scheduled = new Date(s.scheduledAt)
+            const dateStr = toYMD(scheduled)
+            if (dateStr < from || dateStr > to) continue
+            const hasTime = s.scheduledAt.includes('T') && !s.scheduledAt.includes('T00:00:00')
+            calEvents.push({
+              id: `showing-${s.id}`,
+              entityId: d.id,
+              title: `Показ${d.client?.fullName ? ` · ${d.client.fullName}` : ''}${d.property?.address ? ` · ${d.property.address}` : ''}`,
+              date: dateStr,
+              time: hasTime
+                ? `${String(scheduled.getHours()).padStart(2, '0')}:${String(scheduled.getMinutes()).padStart(2, '0')}`
+                : undefined,
+              type: 'showing',
+              status: s.result,
+            })
+          }
         }
       }
 

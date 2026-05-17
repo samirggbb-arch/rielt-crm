@@ -69,7 +69,7 @@ function mapDeal(deal: FetchedDeal) {
     status: deal.status,
     pipelineStage: deal.stage,
     probability: 25,
-    expectedCloseDate: null as string | null,
+    expectedCloseDate: deal.expectedCloseDate ? deal.expectedCloseDate.toISOString().slice(0, 10) : null,
     closedAt: deal.status === 'closed' ? deal.updatedAt.toISOString() : null,
     lostReason: null as string | null,
     rentDetails: {} as Record<string, unknown>,
