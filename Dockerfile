@@ -1,16 +1,20 @@
 # ── Stage 1: Build frontend ───────────────────────────────────────────────────
 FROM node:20-alpine AS frontend-builder
-WORKDIR /app/frontend
+WORKDIR /app
 
-COPY frontend/package*.json ./
-RUN npm ci
+# Copy root workspace lockfile + all workspace package.json files
+COPY package.json package-lock.json ./
+COPY frontend/package.json ./frontend/package.json
+COPY backend/package.json ./backend/package.json
 
-COPY frontend/ ./
+RUN npm ci --workspace=frontend
+
+COPY frontend/ ./frontend/
 
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 
-RUN npm run build
+RUN npm run build --workspace=frontend
 
 # ── Stage 2: Build backend ────────────────────────────────────────────────────
 FROM node:20-alpine AS backend-builder
