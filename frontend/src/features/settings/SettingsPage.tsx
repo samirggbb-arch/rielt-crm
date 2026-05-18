@@ -10,6 +10,26 @@ import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { useAuthStore } from '@/store/authStore'
 import type { ApiKey, AppModules, NotificationPrefs, SettingsProfile, SettingsResponse, TeamMember } from '@/types/settings'
 
+function compressAvatar(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onerror = reject
+    img.onload = () => {
+      const MAX = 200
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1)
+      const w = Math.round(img.width * scale)
+      const h = Math.round(img.height * scale)
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      canvas.getContext('2d')!.drawImage(img, 0, 0, w, h)
+      URL.revokeObjectURL(img.src)
+      resolve(canvas.toDataURL('image/jpeg', 0.85))
+    }
+    img.src = URL.createObjectURL(file)
+  })
+}
+
 type SettingsTab = 'profile' | 'security' | 'notifications' | 'modules' | 'team' | 'billing' | 'api'
 
 const tabs: Array<{ id: SettingsTab; label: string; group: string; icon: ReactNode }> = [
@@ -201,8 +221,17 @@ export default function SettingsPage() {
     }
   }
 
-  async function uploadAvatar(_file: File) {
-    setError('Загрузка аватара будет доступна после настройки файлового хранилища на сервере')
+  async function uploadAvatar(file: File) {
+    setError('')
+    try {
+      const dataUrl = await compressAvatar(file)
+      const updated = await settingsApi.updateProfile({ ...profileForm, avatarUrl: dataUrl })
+      setProfileForm((p) => ({ ...p, avatarUrl: dataUrl }))
+      if (token) setAuth({ id: updated.id, fullName: updated.fullName, email: updated.email, companyName: updated.companyName, avatarUrl: dataUrl }, token)
+      setNotice('Аватар обновлён')
+    } catch {
+      setError('Не удалось загрузить аватар')
+    }
   }
 
   async function saveNotifications(next: NotificationPrefs) {

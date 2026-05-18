@@ -222,14 +222,14 @@ export async function getSettings(userId: string) {
       position: 'Риэлтор',
       companyName: user.companyName ?? '',
       city: 'Москва',
-      avatarUrl: '',
+      avatarUrl: user.avatarUrl ?? '',
       currency: 'RUB',
     },
     notifications: { ...DEFAULT_PREFS, ...(settingsData?.notifications as Partial<NotificationPrefs> | null) },
     modules: normalizeModules(settingsData?.modules),
     plan: settingsDefaults().plan,
     usage: { clients: clientsCount, properties: propertiesCount, agents: 1 },
-    team: [{ id: user.id, userId: user.id, fullName: user.fullName, email: user.email, role: 'owner', avatarUrl: '', isCurrentUser: true }],
+    team: [{ id: user.id, userId: user.id, fullName: user.fullName, email: user.email, role: 'owner', avatarUrl: user.avatarUrl ?? '', isCurrentUser: true }],
     apiKeys: keys.map((k) => ({
       id: k.id,
       name: k.name,
@@ -291,7 +291,14 @@ export async function updateProfile(userId: string, data: {
     })
   }
 
-  const user = await prisma.user.update({ where: { id: userId }, data: { fullName, companyName: data.companyName } })
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      fullName,
+      companyName: data.companyName,
+      ...(data.avatarUrl !== undefined ? { avatarUrl: data.avatarUrl || null } : {}),
+    },
+  })
   return {
     id: user.id,
     fullName: user.fullName,
@@ -302,7 +309,7 @@ export async function updateProfile(userId: string, data: {
     position: data.position ?? '',
     companyName: user.companyName ?? '',
     city: data.city ?? '',
-    avatarUrl: data.avatarUrl ?? '',
+    avatarUrl: user.avatarUrl ?? '',
     currency: 'RUB',
   }
 }
