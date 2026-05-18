@@ -7,7 +7,7 @@ import { WeekView } from './components/WeekView'
 import { CreateEventModal } from './components/CreateEventModal'
 import { GoogleSyncModal } from './components/GoogleSyncModal'
 import type { CalendarEvent } from './utils'
-import { toYMD, addDays, startOfWeek, MONTH_NAMES } from './utils'
+import { addDays, startOfWeek, MONTH_NAMES } from './utils'
 import { localYMD } from '@/utils/date'
 
 type ViewMode = 'month' | 'week'
