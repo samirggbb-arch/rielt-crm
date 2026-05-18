@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealType, PropertySelectOption } from '@/types/deal'
 
@@ -862,17 +863,19 @@ export default function DealsKanbanPage() {
             Загрузка сделок...
           </div>
         ) : filteredDeals.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-16 text-center">
-            <div className="text-lg font-extrabold text-slate-800">Сделок нет</div>
-            <p className="mt-2 text-sm font-medium text-slate-500">
-              {search ? 'По текущему поиску ничего не найдено.' : 'Создай первую сделку, и она появится в воронке.'}
-            </p>
-            {!search && (
-              <div className="mt-5 inline-flex">
-                <Button type="button" onClick={() => openCreate()}>Новая сделка</Button>
-              </div>
-            )}
-          </div>
+          search ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm font-semibold text-slate-400">
+              По текущему поиску ничего не найдено.
+            </div>
+          ) : (
+            <EmptyState
+              icon="🤝"
+              title="Нет сделок"
+              text="Создайте первую сделку и она появится в воронке"
+              buttonText="+ Новая сделка"
+              onButtonClick={() => openCreate()}
+            />
+          )
         ) : viewMode === 'kanban' ? (
           <div className={`${pipelineFilter === 'rent' ? 'flex min-h-[450px] gap-3 overflow-x-auto pb-2' : 'grid min-h-[450px] grid-cols-1 gap-3 xl:grid-cols-5'}`}>
             {columns.map((column) => {

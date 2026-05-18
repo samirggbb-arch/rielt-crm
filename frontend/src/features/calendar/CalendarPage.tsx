@@ -9,6 +9,7 @@ import { GoogleSyncModal } from './components/GoogleSyncModal'
 import type { CalendarEvent } from './utils'
 import { addDays, startOfWeek, MONTH_NAMES } from './utils'
 import { localYMD } from '@/utils/date'
+import { EmptyState } from '@/components/EmptyState'
 
 type ViewMode = 'month' | 'week'
 
@@ -244,7 +245,15 @@ export default function CalendarPage() {
 
       {/* ─── View ────────────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-hidden">
-        {view === 'month' ? (
+        {!loading && events.length === 0 ? (
+          <div className="flex h-full items-center justify-center p-8">
+            <EmptyState
+              icon="📅"
+              title="Нет событий"
+              text="Показы и задачи появятся здесь"
+            />
+          </div>
+        ) : view === 'month' ? (
           <MonthView
             year={year}
             month={month}

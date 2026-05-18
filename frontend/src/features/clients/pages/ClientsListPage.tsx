@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
+import { EmptyState } from '@/components/EmptyState'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
@@ -399,23 +400,20 @@ export default function ClientsListPage() {
                 </tr>
               ) : clients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-16 text-center">
-                    <div className="mx-auto max-w-sm">
-                      <div className="font-display text-lg font-extrabold text-slate-900">Клиенты не найдены</div>
-                      <p className="mt-2 text-sm font-semibold leading-6 text-slate-400">
-                        {search || status
-                          ? 'Измените фильтр или очистите поиск.'
-                          : 'Создайте первого клиента, чтобы начать работу с CRM.'}
-                      </p>
-                      {!search && !status ? (
-                        <Link
-                          to="/app/dashboard/clients/new"
-                          className="mt-4 inline-flex h-10 items-center rounded-lg bg-[#2D5BFF] px-4 text-sm font-extrabold text-white"
-                        >
-                          Добавить клиента
-                        </Link>
-                      ) : null}
-                    </div>
+                  <td colSpan={9} className="px-4 py-8">
+                    {search || status ? (
+                      <div className="text-center text-sm font-semibold text-slate-400">
+                        Измените фильтр или очистите поиск.
+                      </div>
+                    ) : (
+                      <EmptyState
+                        icon="👤"
+                        title="Нет клиентов"
+                        text="Добавьте первого клиента и начните работу"
+                        buttonText="+ Добавить клиента"
+                        onButtonClick={() => navigate('/app/dashboard/clients/new')}
+                      />
+                    )}
                   </td>
                 </tr>
               ) : clients.map((client, index) => {

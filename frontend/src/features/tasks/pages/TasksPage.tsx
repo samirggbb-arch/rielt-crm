@@ -4,6 +4,7 @@ import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
@@ -389,10 +390,19 @@ export default function TasksPage() {
           {loading ? (
             <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">Загружаем задачи...</div>
           ) : visibleTasks.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-16 text-center">
-              <div className="text-sm font-bold text-slate-700">Здесь пока пусто</div>
-              <p className="mt-1 text-sm text-slate-400">Создайте задачу или переключите фильтр.</p>
-            </div>
+            filter === 'all' || filter === 'active' ? (
+              <EmptyState
+                icon="✅"
+                title="Нет задач"
+                text="Все задачи выполнены или создайте новую"
+                buttonText="+ Новая задача"
+                onButtonClick={() => setCreateOpen(true)}
+              />
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center text-sm font-semibold text-slate-400">
+                В этом фильтре задач нет
+              </div>
+            )
           ) : (
             <div className="grid gap-3">
               {visibleTasks.map((task) => (

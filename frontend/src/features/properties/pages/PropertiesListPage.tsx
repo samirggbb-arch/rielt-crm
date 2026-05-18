@@ -4,6 +4,7 @@ import { propertiesApi } from '@/api/properties'
 import { avitoApi } from '@/api/avito'
 import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/EmptyState'
 import { PhotoUpload, type UploadedPhoto } from '../components/PhotoUpload'
 import type { ListingCategory, Property, PropertyStatus, PropertyType, PropertiesListParams } from '@/types/property'
 
@@ -784,13 +785,13 @@ export default function PropertiesListPage() {
           {loading ? (
             <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm font-semibold text-slate-400">Загрузка объектов...</div>
           ) : properties.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
-              <div className="text-lg font-bold text-slate-800">В этом блоке пока нет объектов</div>
-              <p className="mt-2 text-sm text-slate-500">Нажми «{config.addLabel}», чтобы добавить первый объект в эту категорию.</p>
-              <div className="mt-5 inline-flex">
-                <Button type="button" onClick={() => setCreateOpen(true)} style={{ backgroundColor: config.accent }}>{config.addLabel}</Button>
-              </div>
-            </div>
+            <EmptyState
+              icon="🏠"
+              title="Нет объектов"
+              text="Добавьте первый объект недвижимости"
+              buttonText={`+ ${config.addLabel}`}
+              onButtonClick={() => setCreateOpen(true)}
+            />
           ) : viewMode === 'grid' ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {properties.map((property, index) => (
