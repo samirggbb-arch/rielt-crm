@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { tasksApi } from '@/api/tasks'
 import { Button } from '@/components/ui/Button'
+import { toUTC } from '@/utils/date'
 
 interface Props {
   defaultDate: string   // YYYY-MM-DD
@@ -34,7 +35,7 @@ export function CreateEventModal({ defaultDate, defaultTime, onCreated, onClose 
     setSaving(true)
     setError('')
 
-    const dueAt = time ? `${date}T${time}:00` : `${date}T00:00:00`
+    const dueAt = time ? toUTC(`${date}T${time}`) : `${date}T00:00:00`
 
     try {
       await tasksApi.create({
