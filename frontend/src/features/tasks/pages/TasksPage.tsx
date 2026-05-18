@@ -329,11 +329,11 @@ export default function TasksPage() {
   ]
 
   return (
-    <div className="px-4 py-6 md:px-7 md:py-7">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div className="px-4 py-5 md:px-7 md:py-7">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#2D5BFF]">Задачи</p>
-          <h1 className="mt-1 font-display text-[28px] font-extrabold tracking-normal">Операционный день</h1>
+          <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-normal sm:text-[28px]">Операционный день</h1>
           <p className="mt-1 text-sm text-slate-500">Активные действия по клиентам, сделкам и календарю.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

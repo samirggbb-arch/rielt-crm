@@ -596,3 +596,22 @@ body {
     display: none;
   }
 }
+
+/* ── Mobile: ensure tappable min-height everywhere ─────────────────────── */
+@media (max-width: 768px) {
+  button, a[role="button"], [type="button"], [type="submit"] {
+    min-height: 36px;
+  }
+
+  /* Keep nav items readable on small screens */
+  .calendar-legend {
+    display: none;
+  }
+}
+
+/* ── Sidebar slide-in animation ────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  aside[class*="transition-transform"] {
+    will-change: transform;
+  }
+}

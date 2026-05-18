@@ -162,10 +162,12 @@ function NavGroup({
   title,
   items,
   badgeOverrides = {},
+  onItemClick,
 }: {
   title: string
   items: NavItem[]
   badgeOverrides?: Record<string, string>
+  onItemClick?: () => void
 }) {
   return (
     <div>
@@ -180,6 +182,7 @@ function NavGroup({
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={onItemClick}
               className={({ isActive }) =>
                 `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] transition-colors ${
                   isActive
@@ -220,6 +223,12 @@ export default function DashboardLayout() {
   const [modules, setModules] = useState<AppModules>(defaultModules)
   const [planName, setPlanName] = useState('Starter')
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  // Close sidebar when route changes (mobile nav tap)
+  useEffect(() => {
+    setSidebarOpen(false)
+  }, [location.pathname])
 
   useEffect(() => {
     void (async () => {
@@ -277,84 +286,137 @@ export default function DashboardLayout() {
     navigate('/auth/login')
   }
 
-  return (
-    <div className="theme-page min-h-screen">
-      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
-        <aside className="sticky top-0 hidden h-screen flex-col border-r border-slate-100 bg-white px-3.5 py-4 lg:flex">
-          <div className="mb-2 flex items-center gap-2.5 border-b border-slate-100 px-2.5 pb-5 font-display text-[17px] font-extrabold tracking-normal">
-            <span className="relative h-7 w-7 rounded-lg bg-[#2D5BFF] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-1.5 before:top-[9px] before:h-0.5 before:w-2.5 before:rounded-sm before:bg-white after:absolute after:left-[13px] after:top-2 after:h-3.5 after:w-0.5 after:rounded-sm after:bg-white" />
-            <span>
-              Rielt<span className="text-[#2D5BFF]">CRM</span>
-            </span>
-          </div>
+  const badgeOverrides = {
+    ...(activeDealCount !== null ? { '/app/deals': String(activeDealCount) } : {}),
+    ...(activeTaskCount !== null ? { '/app/tasks': String(activeTaskCount) } : {}),
+  }
 
-          <nav className="flex-1">
-            <NavGroup
-              title={t('nav.mainSection')}
-              items={mainNav.filter((item) => modules[item.module])}
-              badgeOverrides={
-                {
-                  ...(activeDealCount !== null ? { '/app/deals': String(activeDealCount) } : {}),
-                  ...(activeTaskCount !== null ? { '/app/tasks': String(activeTaskCount) } : {}),
-                }
-              }
-            />
-            <NavGroup title={t('nav.analyticsSection')} items={analyticsNav.filter((item) => modules[item.module])} />
-            {isAdmin ? (
-              <div>
-                <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-                  Управление
-                </div>
-                <button
-                  type="button"
-                  onClick={() => window.open('/admin', '_blank', 'noopener,noreferrer')}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] text-slate-700 transition-colors hover:bg-slate-100"
-                >
-                  <Icon>
-                    <path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7l8-4z" />
-                    <path d="M9 12l2 2 4-5" />
-                  </Icon>
-                  <span>Админ-панель</span>
-                  <span className="ml-auto rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">
-                    new
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </nav>
+  const sidebarContent = (
+    <>
+      <div className="mb-2 flex items-center gap-2.5 border-b border-slate-100 px-2.5 pb-5 font-display text-[17px] font-extrabold tracking-normal">
+        <span className="relative h-7 w-7 rounded-lg bg-[#2D5BFF] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-1.5 before:top-[9px] before:h-0.5 before:w-2.5 before:rounded-sm before:bg-white after:absolute after:left-[13px] after:top-2 after:h-3.5 after:w-0.5 after:rounded-sm after:bg-white" />
+        <span>
+          Rielt<span className="text-[#2D5BFF]">CRM</span>
+        </span>
+      </div>
 
-          <div className="border-t border-slate-100 pt-4">
-            <NavLink
-              to="/app/settings"
-              className={({ isActive }) =>
-                `flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors ${
-                  isActive ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]' : 'text-slate-700 hover:bg-slate-100'
-                }`
-              }
+      <nav className="flex-1 overflow-y-auto">
+        <NavGroup
+          title={t('nav.mainSection')}
+          items={mainNav.filter((item) => modules[item.module])}
+          badgeOverrides={badgeOverrides}
+          onItemClick={() => setSidebarOpen(false)}
+        />
+        <NavGroup
+          title={t('nav.analyticsSection')}
+          items={analyticsNav.filter((item) => modules[item.module])}
+          onItemClick={() => setSidebarOpen(false)}
+        />
+        {isAdmin ? (
+          <div>
+            <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Управление
+            </div>
+            <button
+              type="button"
+              onClick={() => window.open('/admin', '_blank', 'noopener,noreferrer')}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] text-slate-700 transition-colors hover:bg-slate-100"
             >
               <Icon>
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                <path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7l8-4z" />
+                <path d="M9 12l2 2 4-5" />
               </Icon>
-              {t('nav.settings')}
-            </NavLink>
-            {!/pro/i.test(planName) ? <div className="mt-2 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a3fc7] to-[#2D5BFF] p-3.5 text-white">
-              <h4 className="font-display text-sm font-bold">Обновитесь до Pro</h4>
-              <p className="mt-1 text-[11.5px] leading-5 text-white/80">
-                Безлимит сделок, Telegram-бот и расширенная аналитика.
-              </p>
-              <NavLink
-                to="/app/settings"
-                className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white px-3 text-xs font-semibold text-[#2D5BFF]"
-              >
-                Перейти на Pro
-              </NavLink>
-            </div> : null}
+              <span>Админ-панель</span>
+              <span className="ml-auto rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">
+                new
+              </span>
+            </button>
           </div>
+        ) : null}
+      </nav>
+
+      <div className="border-t border-slate-100 pt-4">
+        <NavLink
+          to="/app/settings"
+          onClick={() => setSidebarOpen(false)}
+          className={({ isActive }) =>
+            `flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors ${
+              isActive ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]' : 'text-slate-700 hover:bg-slate-100'
+            }`
+          }
+        >
+          <Icon>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </Icon>
+          {t('nav.settings')}
+        </NavLink>
+        {!/pro/i.test(planName) ? (
+          <div className="mt-2 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a3fc7] to-[#2D5BFF] p-3.5 text-white">
+            <h4 className="font-display text-sm font-bold">Обновитесь до Pro</h4>
+            <p className="mt-1 text-[11.5px] leading-5 text-white/80">
+              Безлимит сделок, Telegram-бот и расширенная аналитика.
+            </p>
+            <NavLink
+              to="/app/settings"
+              onClick={() => setSidebarOpen(false)}
+              className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white px-3 text-xs font-semibold text-[#2D5BFF]"
+            >
+              Перейти на Pro
+            </NavLink>
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
+
+  return (
+    <div className="theme-page min-h-screen">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
+        {/* Sidebar — fixed overlay on mobile, sticky column on desktop */}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-100 bg-white px-3.5 py-4 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {/* Mobile close button */}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 lg:hidden"
+            aria-label="Закрыть меню"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+
+          {sidebarContent}
         </aside>
 
         <main className="min-w-0">
-          <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-slate-100 bg-white/85 px-4 py-3.5 backdrop-blur md:px-7">
+          <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-100 bg-white/85 px-4 py-3.5 backdrop-blur md:gap-4 md:px-7">
+            {/* Hamburger — mobile only */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+              aria-label="Открыть меню"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                <path d="M3 6h18M3 12h18M3 18h18" />
+              </svg>
+            </button>
+
             <div className="hidden items-center gap-1.5 text-sm text-slate-500 sm:flex">
               <span>Главная</span>
               <span className="text-slate-300">/</span>

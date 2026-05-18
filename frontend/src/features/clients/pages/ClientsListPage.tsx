@@ -263,9 +263,9 @@ export default function ClientsListPage() {
 
   return (
     <div className="px-4 py-7 md:px-8 md:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-[30px] font-extrabold tracking-normal text-[#0B1020]">
+          <h1 className="font-display text-[26px] font-extrabold tracking-normal text-[#0B1020] sm:text-[30px]">
             Клиенты
           </h1>
           <p className="mt-2 text-sm font-semibold text-slate-500">
@@ -275,24 +275,24 @@ export default function ClientsListPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50 sm:h-11 sm:px-4"
           >
             <Icon><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-            Импорт CSV
+            <span className="hidden xs:inline">Импорт CSV</span>
           </button>
           <button
             type="button"
-            className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50 sm:h-11 sm:px-4"
           >
             <Icon><path d="M12 21V9" /><path d="m7 14 5-5 5 5" /><path d="M5 3h14" /></Icon>
-            Экспорт
+            <span className="hidden xs:inline">Экспорт</span>
           </button>
           <Link
             to="/app/dashboard/clients/new"
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#2D5BFF] px-5 text-sm font-extrabold text-white shadow-[0_10px_22px_-10px_rgba(45,91,255,0.9)] transition hover:bg-[#234CE5]"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2D5BFF] px-4 text-sm font-extrabold text-white shadow-[0_10px_22px_-10px_rgba(45,91,255,0.9)] transition hover:bg-[#234CE5] sm:h-11 sm:px-5"
           >
             <Icon><path d="M12 5v14M5 12h14" /></Icon>
-            Добавить клиента
+            <span>Добавить клиента</span>
           </Link>
         </div>
       </div>

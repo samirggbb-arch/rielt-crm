@@ -516,12 +516,12 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="px-4 py-6 md:px-7 md:py-7">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div className="px-4 py-5 md:px-7 md:py-7">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-[28px] font-extrabold tracking-normal">{t('dashboard.title')}</h1>
+          <h1 className="font-display text-[24px] font-extrabold tracking-normal sm:text-[28px]">{t('dashboard.title')}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {displayName} · {today} · реальные данные из CRM
+            {displayName} · {today}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
