@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { Button } from '@/components/ui/Button'
+import { formatLocalDate, formatLocalDateTime, toUTC } from '@/utils/date'
 import type { Deal, DealRentDetails, DealShowingResult, DealStage, DealStatus, DealTaskPriority, DealType, RentAction } from '@/types/deal'
 
 type Tab = 'overview' | 'tasks' | 'showings' | 'history' | 'documents'
@@ -60,14 +61,8 @@ function formatMoney(value: number) {
   return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(value)
 }
 
-function formatDate(value: string | null) {
-  if (!value) return 'Не указана'
-  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value))
-}
-
-function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
-}
+const formatDate = formatLocalDate
+const formatDateTime = formatLocalDateTime
 
 function stageTone(stageValue: DealStage, dealType: DealType) {
   return (dealType === 'rent' ? RENT_STAGES : STAGES).find((stage) => stage.value === stageValue)?.tone || 'bg-slate-100 text-slate-700'
@@ -260,7 +255,7 @@ export default function DealEditPage() {
     setShowingSaving(true)
     setError('')
     try {
-      await dealsApi.createShowing(id, { scheduledAt: showingAt, result: showingResult, notes: showingNotes.trim() || null })
+      await dealsApi.createShowing(id, { scheduledAt: toUTC(showingAt), result: showingResult, notes: showingNotes.trim() || null })
       setShowingAt('')
       setShowingResult('planned')
       setShowingNotes('')
@@ -279,7 +274,7 @@ export default function DealEditPage() {
 
     if (action === 'schedule_showing') {
       if (!quickShowingAt) return setError('Укажите дату и время показа')
-      payload.scheduledAt = quickShowingAt
+      payload.scheduledAt = toUTC(quickShowingAt)
     }
 
     if (action === 'reject') {

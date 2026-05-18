@@ -8,6 +8,7 @@ import { CreateEventModal } from './components/CreateEventModal'
 import { GoogleSyncModal } from './components/GoogleSyncModal'
 import type { CalendarEvent } from './utils'
 import { toYMD, addDays, startOfWeek, MONTH_NAMES } from './utils'
+import { localYMD } from '@/utils/date'
 
 type ViewMode = 'month' | 'week'
 
@@ -47,11 +48,11 @@ export default function CalendarPage() {
       let from: string
       let to: string
       if (view === 'month') {
-        from = toYMD(new Date(year, month - 1, 1))
-        to   = toYMD(new Date(year, month + 2, 0))
+        from = localYMD(new Date(year, month - 1, 1))
+        to   = localYMD(new Date(year, month + 2, 0))
       } else {
-        from = toYMD(monday)
-        to   = toYMD(addDays(monday, 6))
+        from = localYMD(monday)
+        to   = localYMD(addDays(monday, 6))
       }
 
       const calEvents: CalendarEvent[] = []
@@ -65,7 +66,7 @@ export default function CalendarPage() {
         for (const t of tasks.value) {
           if (!t.dueAt) continue
           const due = new Date(t.dueAt)
-          const dateStr = toYMD(due)
+          const dateStr = localYMD(due)
           if (dateStr < from || dateStr > to) continue
           const hasTime = t.dueAt.includes('T') && !t.dueAt.includes('T00:00:00')
           calEvents.push({
@@ -98,7 +99,7 @@ export default function CalendarPage() {
           // showings for this deal
           for (const s of d.showings) {
             const scheduled = new Date(s.scheduledAt)
-            const dateStr = toYMD(scheduled)
+            const dateStr = localYMD(scheduled)
             if (dateStr < from || dateStr > to) continue
             const hasTime = s.scheduledAt.includes('T') && !s.scheduledAt.includes('T00:00:00')
             calEvents.push({
@@ -222,7 +223,7 @@ export default function CalendarPage() {
         </div>
 
         {/* + New event */}
-        <Button size="sm" onClick={() => setCreateModal({ date: toYMD(today) })}>
+        <Button size="sm" onClick={() => setCreateModal({ date: localYMD(today) })}>
           + Событие
         </Button>
 
