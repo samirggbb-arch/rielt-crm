@@ -5,6 +5,8 @@ import { adminApi } from '@/api/admin'
 import { authApi } from '@/api/auth'
 import { settingsApi } from '@/api/settings'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
+import { BottomNav } from '@/components/BottomNav'
+import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { useAuthStore } from '@/store/authStore'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
@@ -404,53 +406,42 @@ export default function DashboardLayout() {
         </aside>
 
         <main className="min-w-0">
-          <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-100 bg-white/85 px-4 py-3.5 backdrop-blur md:gap-4 md:px-7">
-            {/* Hamburger — mobile only */}
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
-              aria-label="Открыть меню"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-                <path d="M3 6h18M3 12h18M3 18h18" />
-              </svg>
-            </button>
-
-            <div className="hidden items-center gap-1.5 text-sm text-slate-500 sm:flex">
-              <span>Главная</span>
-              <span className="text-slate-300">/</span>
-              <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/app/dashboard/clients')}
-              className="flex h-9 flex-1 items-center gap-2.5 rounded-lg border border-slate-100 bg-[#F4F6FB] px-3 text-sm text-slate-500 md:ml-6 md:max-w-[420px]"
-            >
-              <Icon>
-                <circle cx="11" cy="11" r="7" />
-                <path d="M21 21l-4.3-4.3" />
-              </Icon>
-              <span className="truncate">{t('common.searchPlaceholder')}</span>
-              <span className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
-                Ctrl K
-              </span>
-            </button>
-            <div className="ml-auto flex items-center gap-2">
+          <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
+            {/* ── Mobile header ───────────────────────────────────── */}
+            <div className="flex h-14 items-center justify-between px-4 md:hidden">
               <button
                 type="button"
-                onClick={() => navigate('/app/notifications')}
-                className="relative grid h-9 w-9 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:border-slate-200"
-                aria-label="Уведомления"
+                onClick={() => setSidebarOpen(true)}
+                className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+                aria-label="Открыть меню"
               >
-                <Icon>
-                  <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-                </Icon>
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                  <path d="M3 6h18M3 12h18M3 18h18" />
+                </svg>
               </button>
-              <ThemeSwitcher compact />
-              <div className="user-menu">
-                <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
+
+              <span className="font-display text-[17px] font-extrabold tracking-normal">
+                Rielt<span className="text-[#2D5BFF]">CRM</span>
+              </span>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/notifications')}
+                  className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+                  aria-label="Уведомления"
+                >
+                  <Icon>
+                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+                  </Icon>
+                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  className="grid h-10 w-10 place-items-center rounded-xl active:bg-slate-100"
+                  title="Профиль"
+                >
                   {user?.avatarUrl ? (
                     <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
                   ) : (
@@ -458,26 +449,98 @@ export default function DashboardLayout() {
                       {initials}
                     </span>
                   )}
-                  <Icon><path d="m6 9 6 6 6-6" /></Icon>
                 </button>
-                {userMenuOpen ? (
-                  <div className="user-dropdown">
-                    <div className="user-dropdown-header">
-                      <strong>{displayName}</strong>
-                      <span>{user?.email || 'email не указан'}</span>
-                      <span className="plan-badge">{planName} план</span>
-                    </div>
-                    <div className="user-dropdown-divider" />
-                    <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
-                    <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
-                    <div className="user-dropdown-divider" />
-                    <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
-                  </div>
-                ) : null}
               </div>
             </div>
+
+            {/* ── Desktop header ──────────────────────────────────── */}
+            <div className="hidden items-center gap-2 px-7 py-3.5 md:flex md:gap-4">
+              <div className="flex items-center gap-1.5 text-sm text-slate-500">
+                <span>Главная</span>
+                <span className="text-slate-300">/</span>
+                <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/app/dashboard/clients')}
+                className="flex h-9 flex-1 items-center gap-2.5 rounded-lg border border-slate-100 bg-[#F4F6FB] px-3 text-sm text-slate-500 md:ml-6 md:max-w-[420px]"
+              >
+                <Icon>
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </Icon>
+                <span className="truncate">{t('common.searchPlaceholder')}</span>
+                <span className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
+                  Ctrl K
+                </span>
+              </button>
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/notifications')}
+                  className="relative grid h-9 w-9 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:border-slate-200"
+                  aria-label="Уведомления"
+                >
+                  <Icon>
+                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+                  </Icon>
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+                </button>
+                <ThemeSwitcher compact />
+                <div className="user-menu">
+                  <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
+                    {user?.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    ) : (
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+                        {initials}
+                      </span>
+                    )}
+                    <Icon><path d="m6 9 6 6 6-6" /></Icon>
+                  </button>
+                  {userMenuOpen ? (
+                    <div className="user-dropdown">
+                      <div className="user-dropdown-header">
+                        <strong>{displayName}</strong>
+                        <span>{user?.email || 'email не указан'}</span>
+                        <span className="plan-badge">{planName} план</span>
+                      </div>
+                      <div className="user-dropdown-divider" />
+                      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
+                      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
+                      <div className="user-dropdown-divider" />
+                      <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            {/* Shared user dropdown for mobile (rendered outside header row) */}
+            {userMenuOpen ? (
+              <div className="user-dropdown md:hidden" style={{ position: 'absolute', top: '56px', right: '16px', zIndex: 100 }}>
+                <div className="user-dropdown-header">
+                  <strong>{displayName}</strong>
+                  <span>{user?.email || 'email не указан'}</span>
+                  <span className="plan-badge">{planName} план</span>
+                </div>
+                <div className="user-dropdown-divider" />
+                <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
+                <div className="user-dropdown-divider" />
+                <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
+              </div>
+            ) : null}
           </header>
-          <Outlet />
+
+          <div className="mobile-outlet">
+            <Outlet />
+          </div>
+
+          {/* Bottom navigation — mobile only */}
+          <BottomNav onMoreClick={() => setSidebarOpen(true)} />
+
+          {/* Floating action button — mobile only */}
+          <FloatingActionButton />
         </main>
       </div>
     </div>

@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
@@ -36,11 +36,11 @@ const statusClasses: Record<DealStatus, string> = {
   cancelled: 'bg-rose-100 text-rose-700',
 }
 
-const toneClasses: Record<KpiTone, { icon: string }> = {
-  blue: { icon: 'bg-[#E6ECFF] text-[#2D5BFF]' },
-  green: { icon: 'bg-emerald-100 text-emerald-700' },
-  amber: { icon: 'bg-amber-100 text-amber-700' },
-  rose: { icon: 'bg-rose-100 text-rose-700' },
+const toneClasses: Record<KpiTone, { icon: string; gradient: string }> = {
+  blue: { icon: 'bg-[#E6ECFF] text-[#2D5BFF]', gradient: 'from-[#EEF3FF] to-[#E5EBFF]' },
+  green: { icon: 'bg-emerald-100 text-emerald-700', gradient: 'from-emerald-50 to-teal-50' },
+  amber: { icon: 'bg-amber-100 text-amber-700', gradient: 'from-amber-50 to-yellow-50' },
+  rose: { icon: 'bg-rose-100 text-rose-700', gradient: 'from-rose-50 to-pink-50' },
 }
 
 const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -138,21 +138,26 @@ function KpiCard({
   helper,
   tone,
   icon,
+  onClick,
 }: {
   label: string
   value: string
   helper: string
   tone: KpiTone
   icon: ReactNode
+  onClick?: () => void
 }) {
   return (
-    <article className="rounded-[14px] border border-slate-100 bg-white p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500">{label}</span>
+    <article
+      onClick={onClick}
+      className={`rounded-2xl border border-slate-100 bg-gradient-to-br ${toneClasses[tone].gradient} p-4 shadow-sm transition-all duration-150 active:scale-[0.97] md:rounded-[14px] md:bg-none md:bg-white md:shadow-none ${onClick ? 'cursor-pointer md:cursor-default' : ''}`}
+    >
+      <div className="mb-2 flex items-center justify-between md:mb-3">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 md:text-[11.5px] md:tracking-[0.04em]">{label}</span>
         <span className={`grid h-7 w-7 place-items-center rounded-lg ${toneClasses[tone].icon}`}>{icon}</span>
       </div>
-      <div className="font-display text-2xl font-extrabold leading-none tracking-normal">{value}</div>
-      <div className="mt-2 text-[12px] font-medium text-slate-400">{helper}</div>
+      <div className="font-display text-[26px] font-extrabold leading-none tracking-normal md:text-2xl">{value}</div>
+      <div className="mt-1.5 text-[11px] font-medium text-slate-400 md:mt-2 md:text-[12px]">{helper}</div>
     </article>
   )
 }
@@ -191,10 +196,10 @@ function RevenueChart({ data }: { data: AnalyticsData['revenueChart'] }) {
   return (
     <div className="mt-2 h-[260px]">
       <div className="flex h-[220px] items-end gap-3 border-b border-slate-100 px-2">
-        {data.map((point) => {
+        {data.map((point, i) => {
           const height = Math.max(8, Math.round((point.revenue / maxRevenue) * 190))
           return (
-            <div key={point.date} className="flex flex-1 flex-col items-center justify-end gap-2">
+            <div key={point.date} className={`flex flex-1 flex-col items-center justify-end gap-2 ${i < data.length - 3 ? 'hidden md:flex' : ''}`}>
               <div className="text-[11px] font-semibold text-slate-500">{formatMoney(point.revenue)}</div>
               <div
                 className="w-full max-w-[54px] rounded-t-lg bg-[#2D5BFF]"
@@ -206,8 +211,8 @@ function RevenueChart({ data }: { data: AnalyticsData['revenueChart'] }) {
         })}
       </div>
       <div className="mt-3 flex justify-between px-2 text-[11px] font-medium text-slate-400">
-        {data.map((point) => (
-          <span key={point.date}>{point.date}</span>
+        {data.map((point, i) => (
+          <span key={point.date} className={i < data.length - 3 ? 'hidden md:block' : ''}>{point.date}</span>
         ))}
       </div>
     </div>
@@ -228,21 +233,34 @@ function Funnel({ data }: { data: AnalyticsData['funnel'] }) {
   }
 
   return (
-    <div className="space-y-3.5">
-      {steps.map((step) => {
+    <div className="space-y-1 md:space-y-3.5">
+      {steps.map((step, i) => {
         const percent = Math.max(4, Math.round((step.value / max) * 100))
+        const nextStep = steps[i + 1]
+        const conversion = nextStep && step.value > 0
+          ? Math.round((nextStep.value / step.value) * 100)
+          : null
+
         return (
-          <div key={step.key} className="grid grid-cols-[84px_1fr_56px] items-center gap-3">
-            <div className="text-[13px] font-semibold text-slate-700">{step.label}</div>
-            <div className="h-7 overflow-hidden rounded-lg bg-[#F4F6FB]">
-              <div
-                className={`flex h-full items-center rounded-lg bg-gradient-to-r px-2.5 text-xs font-bold text-white ${step.color}`}
-                style={{ width: `${percent}%` }}
-              >
-                {step.value}
+          <div key={step.key}>
+            <div className="grid grid-cols-[84px_1fr_56px] items-center gap-3 py-1 md:py-0">
+              <div className="text-[13px] font-semibold text-slate-700">{step.label}</div>
+              <div className="h-7 overflow-hidden rounded-lg bg-[#F4F6FB]">
+                <div
+                  className={`flex h-full items-center rounded-lg bg-gradient-to-r px-2.5 text-xs font-bold text-white ${step.color}`}
+                  style={{ width: `${percent}%` }}
+                >
+                  {step.value}
+                </div>
               </div>
+              <div className="text-right font-display text-base font-extrabold">{step.value}</div>
             </div>
-            <div className="text-right font-display text-base font-extrabold">{step.value}</div>
+            {conversion !== null ? (
+              <div className="flex items-center gap-1.5 pl-[84px] pb-1 md:hidden">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 text-slate-400" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg>
+                <span className="text-[11px] font-semibold text-slate-400">{conversion}% перешли</span>
+              </div>
+            ) : null}
           </div>
         )
       })}
@@ -338,6 +356,50 @@ function formatTaskDue(dueAt: string | null) {
   return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
 }
 
+function SwipeableRow({ onSwipeRight, children }: { onSwipeRight: () => void; children: ReactNode }) {
+  const [offsetX, setOffsetX] = useState(0)
+  const startX = useRef(0)
+  const active = useRef(false)
+
+  function onTouchStart(e: React.TouchEvent) {
+    startX.current = e.touches[0].clientX
+    active.current = true
+  }
+
+  function onTouchMove(e: React.TouchEvent) {
+    if (!active.current) return
+    const diff = e.touches[0].clientX - startX.current
+    if (diff > 0) setOffsetX(Math.min(diff, 88))
+  }
+
+  function onTouchEnd() {
+    active.current = false
+    if (offsetX > 64) onSwipeRight()
+    setOffsetX(0)
+  }
+
+  const revealed = offsetX > 32
+
+  return (
+    <div className="relative overflow-hidden rounded-xl">
+      <div
+        className={`absolute inset-0 flex items-center bg-emerald-50 pl-5 transition-opacity duration-150 ${revealed ? 'opacity-100' : 'opacity-0'}`}
+        aria-hidden="true"
+      >
+        <span className="text-[13px] font-bold text-emerald-600">✓ Выполнено</span>
+      </div>
+      <div
+        style={{ transform: `translateX(${offsetX}px)`, transition: offsetX === 0 ? 'transform 0.2s ease' : undefined }}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 function TasksList({
   tasks,
   onToggle,
@@ -359,37 +421,39 @@ function TasksList({
       {tasks.map((task) => {
         const overdue = isTaskOverdue(task)
         return (
-          <div key={task.id} className="rounded-xl border border-slate-100 bg-[#FAFBFE] p-3">
-            <div className="flex items-start gap-3">
-              <button
-                type="button"
-                onClick={() => onToggle(task)}
-                className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${
-                  task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
-                }`}
-                aria-label={task.status === 'done' ? 'Вернуть задачу' : 'Закрыть задачу'}
-              >
-                <Icon><path d="M5 12l4 4 10-10" /></Icon>
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link to="/app/tasks" className={`text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
-                    {task.title}
-                  </Link>
-                  {overdue ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
+          <SwipeableRow key={task.id} onSwipeRight={() => onToggle(task)}>
+            <div className="min-h-[56px] rounded-xl border border-slate-100 bg-[#FAFBFE] p-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onToggle(task)}
+                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                    task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
+                  }`}
+                  aria-label={task.status === 'done' ? 'Вернуть задачу' : 'Закрыть задачу'}
+                >
+                  <Icon><path d="M5 12l4 4 10-10" /></Icon>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link to="/app/tasks" className={`text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
+                      {task.title}
+                    </Link>
+                    {overdue ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
+                  </div>
+                  {task.client ? (
+                    <Link to={`/app/dashboard/clients/${task.client.id}`} className="mt-1 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
+                      {task.client.fullName}
+                    </Link>
+                  ) : null}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
-                </div>
-                {task.client ? (
-                  <Link to={`/app/dashboard/clients/${task.client.id}`} className="mt-2 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
-                    {task.client.fullName}
-                  </Link>
-                ) : null}
               </div>
             </div>
-          </div>
+          </SwipeableRow>
         )
       })}
     </div>
@@ -398,6 +462,7 @@ function TasksList({
 
 export default function DashboardPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
@@ -467,6 +532,7 @@ export default function DashboardPage() {
       helper: 'по закрытым сделкам',
       tone: 'blue' as const,
       icon: <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>,
+      onClick: () => navigate('/app/deals'),
     },
     {
       label: 'Показы недели',
@@ -474,6 +540,7 @@ export default function DashboardPage() {
       helper: 'запланировано с понедельника',
       tone: 'green' as const,
       icon: <Icon><path d="M12 2v20M16 6H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H8" /></Icon>,
+      onClick: () => navigate('/app/calendar'),
     },
     {
       label: 'Активные сделки',
@@ -481,6 +548,7 @@ export default function DashboardPage() {
       helper: 'без закрытых и отказов',
       tone: 'green' as const,
       icon: <Icon><path d="M5 12l5 5 9-10" /></Icon>,
+      onClick: () => navigate('/app/deals'),
     },
     {
       label: 'Думают',
@@ -488,6 +556,7 @@ export default function DashboardPage() {
       helper: 'нужен follow-up',
       tone: 'amber' as const,
       icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>,
+      onClick: () => navigate('/app/deals'),
     },
     {
       label: 'Застряли',
@@ -495,6 +564,7 @@ export default function DashboardPage() {
       helper: 'без движения 5+ дней',
       tone: 'blue' as const,
       icon: <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>,
+      onClick: () => navigate('/app/deals'),
     },
     {
       label: 'Средний чек',
@@ -502,6 +572,7 @@ export default function DashboardPage() {
       helper: 'по закрытым сделкам',
       tone: 'rose' as const,
       icon: <Icon><path d="M3 7l9 6 9-6M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7M3 7l9-4 9 4" /></Icon>,
+      onClick: () => navigate('/app/deals'),
     },
   ].filter((item) => item.label !== 'Средний чек' || (kpi?.avgDeal ?? 0) > 0)
 
@@ -557,7 +628,7 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <section className="mb-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-6">
+          <section className="mb-4 grid grid-cols-2 gap-3 md:gap-3.5 xl:grid-cols-6">
             {kpis.map((item) => (
               <KpiCard key={item.label} {...item} />
             ))}

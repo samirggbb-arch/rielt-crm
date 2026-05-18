@@ -607,11 +607,40 @@ body {
   .calendar-legend {
     display: none;
   }
+
+  /* Content padding for bottom nav */
+  .mobile-outlet {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── KPI card gradients — mobile only ──────────────────────────────────── */
+@media (max-width: 767px) {
+  /* Scale micro-interaction on touch */
+  article:active {
+    transform: scale(0.98);
+  }
+
+  /* Section headers mobile typography */
+  .mobile-section-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
 }
 
 /* ── Sidebar slide-in animation ────────────────────────────────────────── */
 @media (prefers-reduced-motion: no-preference) {
   aside[class*="transition-transform"] {
     will-change: transform;
+  }
+}
+
+/* ── Safe area support ──────────────────────────────────────────────────── */
+@supports (padding: max(0px)) {
+  .mobile-outlet {
+    padding-bottom: max(80px, calc(64px + env(safe-area-inset-bottom) + 16px));
   }
 }
