@@ -407,7 +407,7 @@ export default function SettingsPage() {
                     <div className="mt-3 flex flex-wrap gap-2">
                       <label className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#2D5BFF] px-4 text-sm font-bold text-white shadow-[0_8px_16px_-8px_rgba(45,91,255,0.8)]">
                         Загрузить фото
-                        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => event.target.files?.[0] && void uploadAvatar(event.target.files[0])} />
+                        <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && void uploadAvatar(event.target.files[0])} />
                       </label>
                       <Button variant="secondary" onClick={() => setProfileForm((current) => ({ ...current, avatarUrl: '' }))}>Удалить</Button>
                     </div>
