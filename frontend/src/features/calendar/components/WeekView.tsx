@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { CalendarEvent } from '../utils'
-import { toYMD, weekDays, DAY_NAMES_SHORT, eventColor, GRID_START, GRID_END, HOUR_PX, timeToTop } from '../utils'
+import { weekDays, DAY_NAMES_SHORT, eventColor, GRID_START, GRID_END, HOUR_PX, timeToTop } from '../utils'
+import { localYMD } from '@/utils/date'
 
 interface Props {
   monday: Date
@@ -20,18 +21,18 @@ function getCurrentTimePct() {
 }
 
 export function WeekView({ monday, events, onSlotClick }: Props) {
-  const today = toYMD(new Date())
+  const today = localYMD(new Date())
   const days = weekDays(monday)
   const nowPct = getCurrentTimePct()
   const gridRef = useRef<HTMLDivElement>(null)
 
   function allDayEvents(day: Date) {
-    const ymd = toYMD(day)
+    const ymd = localYMD(day)
     return events.filter((e) => e.date === ymd && !e.time)
   }
 
   function timedEvents(day: Date) {
-    const ymd = toYMD(day)
+    const ymd = localYMD(day)
     return events.filter((e) => e.date === ymd && !!e.time)
   }
 
@@ -52,7 +53,7 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
       <div className="flex border-b border-gray-200 bg-white z-10 shrink-0">
         <div className="w-14 shrink-0" />
         {days.map((day) => {
-          const ymd = toYMD(day)
+          const ymd = localYMD(day)
           const isToday = ymd === today
           const dow = (day.getDay() + 6) % 7
           return (
@@ -73,7 +74,7 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
           <span className="text-[10px] text-gray-400">весь день</span>
         </div>
         {days.map((day) => {
-          const ymd = toYMD(day)
+          const ymd = localYMD(day)
           const evs = allDayEvents(day)
           return (
             <div key={ymd} className="flex-1 border-l border-gray-100 first:border-l-0 px-1 py-1 flex flex-col gap-0.5">
@@ -105,7 +106,7 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
 
           {/* Day columns */}
           {days.map((day) => {
-            const ymd = toYMD(day)
+            const ymd = localYMD(day)
             const isToday = ymd === today
             const evs = timedEvents(day)
 

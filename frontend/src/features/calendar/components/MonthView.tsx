@@ -1,5 +1,6 @@
 import type { CalendarEvent } from '../utils'
-import { toYMD, monthGrid, DAY_NAMES_SHORT, eventColor } from '../utils'
+import { monthGrid, DAY_NAMES_SHORT, eventColor } from '../utils'
+import { localYMD } from '@/utils/date'
 
 interface Props {
   year: number
@@ -9,7 +10,7 @@ interface Props {
 }
 
 export function MonthView({ year, month, events, onDayClick }: Props) {
-  const today = toYMD(new Date())
+  const today = localYMD(new Date())
   const days = monthGrid(year, month)
   const weeks: Date[][] = []
   for (let i = 0; i < 42; i += 7) weeks.push(days.slice(i, i + 7))
@@ -18,7 +19,7 @@ export function MonthView({ year, month, events, onDayClick }: Props) {
   const visibleWeeks = weeks[5]?.every((d) => d.getMonth() !== month) ? weeks.slice(0, 5) : weeks
 
   function eventsOnDay(d: Date) {
-    const ymd = toYMD(d)
+    const ymd = localYMD(d)
     return events.filter((e) => e.date === ymd)
   }
 
@@ -38,7 +39,7 @@ export function MonthView({ year, month, events, onDayClick }: Props) {
         {visibleWeeks.map((week, wi) => (
           <div key={wi} className="grid grid-cols-7">
             {week.map((day) => {
-              const ymd = toYMD(day)
+              const ymd = localYMD(day)
               const isToday = ymd === today
               const isCurrentMonth = day.getMonth() === month
               const dayEvents = eventsOnDay(day)
