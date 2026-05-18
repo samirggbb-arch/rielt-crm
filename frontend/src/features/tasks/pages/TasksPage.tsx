@@ -4,7 +4,7 @@ import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { Button } from '@/components/ui/Button'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
@@ -392,7 +392,7 @@ export default function TasksPage() {
           ) : visibleTasks.length === 0 ? (
             filter === 'all' || filter === 'active' ? (
               <EmptyState
-                icon="✅"
+                icon={EmptyIcons.tasks}
                 title="Нет задач"
                 text="Все задачи выполнены или создайте новую"
                 buttonText="+ Новая задача"

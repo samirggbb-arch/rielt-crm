@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 interface Props {
-  icon: string | ReactNode
+  icon: ReactNode
   title: string
   text: string
   buttonText?: string
@@ -11,7 +11,9 @@ interface Props {
 export function EmptyState({ icon, title, text, buttonText, onButtonClick }: Props) {
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center">
-      <div className="mb-4 text-5xl leading-none">{icon}</div>
+      <div className="mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+        {icon}
+      </div>
       <h3 className="text-lg font-extrabold text-slate-800">{title}</h3>
       <p className="mt-2 max-w-xs text-sm font-medium leading-6 text-slate-500">{text}</p>
       {buttonText && onButtonClick && (
@@ -25,4 +27,47 @@ export function EmptyState({ icon, title, text, buttonText, onButtonClick }: Pro
       )}
     </div>
   )
+}
+
+function Svg({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+export const EmptyIcons = {
+  clients: (
+    <Svg>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+    </Svg>
+  ),
+  deals: (
+    <Svg>
+      <path d="M17 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16l4-4h10a2 2 0 0 0 2-2v-2" />
+      <path d="m16 16 2 2 4-4" />
+    </Svg>
+  ),
+  properties: (
+    <Svg>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V20h14V9.5" />
+      <path d="M9 20v-6h6v6" />
+    </Svg>
+  ),
+  tasks: (
+    <Svg>
+      <path d="M9 11l3 3 8-8" />
+      <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" />
+    </Svg>
+  ),
+  calendar: (
+    <Svg>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M3 9h18M8 2v4M16 2v4" />
+    </Svg>
+  ),
 }

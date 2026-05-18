@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
@@ -407,7 +407,7 @@ export default function ClientsListPage() {
                       </div>
                     ) : (
                       <EmptyState
-                        icon="👤"
+                        icon={EmptyIcons.clients}
                         title="Нет клиентов"
                         text="Добавьте первого клиента и начните работу"
                         buttonText="+ Добавить клиента"

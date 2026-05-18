@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealType, PropertySelectOption } from '@/types/deal'
 
@@ -869,7 +869,7 @@ export default function DealsKanbanPage() {
             </div>
           ) : (
             <EmptyState
-              icon="🤝"
+              icon={EmptyIcons.deals}
               title="Нет сделок"
               text="Создайте первую сделку и она появится в воронке"
               buttonText="+ Новая сделка"

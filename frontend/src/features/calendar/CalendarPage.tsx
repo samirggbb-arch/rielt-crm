@@ -9,7 +9,7 @@ import { GoogleSyncModal } from './components/GoogleSyncModal'
 import type { CalendarEvent } from './utils'
 import { addDays, startOfWeek, MONTH_NAMES } from './utils'
 import { localYMD } from '@/utils/date'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 
 type ViewMode = 'month' | 'week'
 
@@ -248,7 +248,7 @@ export default function CalendarPage() {
         {!loading && events.length === 0 ? (
           <div className="flex h-full items-center justify-center p-8">
             <EmptyState
-              icon="📅"
+              icon={EmptyIcons.calendar}
               title="Нет событий"
               text="Показы и задачи появятся здесь"
             />

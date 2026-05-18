@@ -4,7 +4,7 @@ import { propertiesApi } from '@/api/properties'
 import { avitoApi } from '@/api/avito'
 import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import { PhotoUpload, type UploadedPhoto } from '../components/PhotoUpload'
 import type { ListingCategory, Property, PropertyStatus, PropertyType, PropertiesListParams } from '@/types/property'
 
@@ -786,7 +786,7 @@ export default function PropertiesListPage() {
             <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm font-semibold text-slate-400">Загрузка объектов...</div>
           ) : properties.length === 0 ? (
             <EmptyState
-              icon="🏠"
+              icon={EmptyIcons.properties}
               title="Нет объектов"
               text="Добавьте первый объект недвижимости"
               buttonText={`+ ${config.addLabel}`}
