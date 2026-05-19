@@ -693,6 +693,13 @@ body {
   }
 }
 
+/* ── Settings page — prevent content hidden behind bottom nav ───────────── */
+@media (max-width: 767px) {
+  .settings-content-pad {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom) + 16px) !important;
+  }
+}
+
 /* ── Sidebar slide-in animation ────────────────────────────────────────── */
 @media (prefers-reduced-motion: no-preference) {
   aside[class*="transition-transform"] {

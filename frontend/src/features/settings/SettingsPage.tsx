@@ -343,7 +343,7 @@ export default function SettingsPage() {
   return (
     <div className="bg-white">
       <div className="grid min-h-[calc(100vh-65px)] lg:grid-cols-[260px_1fr]">
-        <aside className="border-r border-slate-100 px-4 py-7">
+        <aside className="settings-content-pad border-r border-slate-100 px-4 py-7">
           {['Аккаунт', 'Организация', 'Разработка'].map((group) => (
             <div key={group} className="mb-4">
               <div className="mb-2 px-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{group}</div>
@@ -364,7 +364,7 @@ export default function SettingsPage() {
           ))}
         </aside>
 
-        <main className="px-4 py-8 md:px-8">
+        <main className="settings-content-pad px-4 py-8 md:px-8">
           <div className="mb-6">
             <h1 className="font-display text-[28px] font-extrabold tracking-normal text-[#0B1020]">{tabTitle[0]}</h1>
             <p className="mt-1 text-base font-semibold text-slate-500">{tabTitle[1]}</p>
