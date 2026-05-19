@@ -41,7 +41,7 @@ export function FloatingActionButton() {
   return (
     <div
       className="fixed right-4 z-30 flex flex-col items-end gap-3 md:hidden"
-      style={{ bottom: 'calc(80px + env(safe-area-inset-bottom))' }}
+      style={{ bottom: 'calc(60px + 16px + env(safe-area-inset-bottom))' }}
     >
       {open && (
         <>
@@ -53,7 +53,7 @@ export function FloatingActionButton() {
           />
           {[...actions].reverse().map((action) => (
             <div key={action.label} className="flex items-center gap-3">
-              <span className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg">
+              <span className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg dark:bg-slate-800 dark:text-white">
                 {action.label}
               </span>
               <button

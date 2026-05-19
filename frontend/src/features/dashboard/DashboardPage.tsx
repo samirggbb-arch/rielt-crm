@@ -139,6 +139,7 @@ function KpiCard({
   tone,
   icon,
   onClick,
+  cardClassName,
 }: {
   label: string
   value: string
@@ -146,17 +147,18 @@ function KpiCard({
   tone: KpiTone
   icon: ReactNode
   onClick?: () => void
+  cardClassName?: string
 }) {
   return (
     <article
       onClick={onClick}
-      className={`rounded-2xl border border-slate-100 bg-gradient-to-br ${toneClasses[tone].gradient} p-4 shadow-sm transition-all duration-150 active:scale-[0.97] md:rounded-[14px] md:bg-none md:bg-white md:shadow-none ${onClick ? 'cursor-pointer md:cursor-default' : ''}`}
+      className={`kpi-card kpi-card-${tone} rounded-2xl p-3.5 transition-all duration-150 active:scale-[0.97] md:rounded-[14px] md:p-4 ${onClick ? 'cursor-pointer' : ''} ${cardClassName ?? ''}`}
     >
       <div className="mb-2 flex items-center justify-between md:mb-3">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 md:text-[11.5px] md:tracking-[0.04em]">{label}</span>
+        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 md:text-[11.5px] md:tracking-[0.04em]">{label}</span>
         <span className={`grid h-7 w-7 place-items-center rounded-lg ${toneClasses[tone].icon}`}>{icon}</span>
       </div>
-      <div className="font-display text-[26px] font-extrabold leading-none tracking-normal md:text-2xl">{value}</div>
+      <div className="font-display text-[28px] font-extrabold leading-none tracking-tight md:text-2xl">{value}</div>
       <div className="mt-1.5 text-[11px] font-medium text-slate-400 md:mt-2 md:text-[12px]">{helper}</div>
     </article>
   )
@@ -174,7 +176,7 @@ function Panel({
   children: ReactNode
 }) {
   return (
-    <section className="rounded-[14px] border border-slate-100 bg-white px-4 py-5 md:px-5">
+    <section className="rounded-2xl border border-slate-100 bg-white px-4 py-4 md:rounded-[14px] md:py-5 md:px-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-display text-base font-bold">{title}</h3>
@@ -628,13 +630,17 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <section className="mb-4 grid grid-cols-2 gap-3 md:gap-3.5 xl:grid-cols-6">
-            {kpis.map((item) => (
-              <KpiCard key={item.label} {...item} />
+          <section className="mb-5 grid grid-cols-2 gap-2 md:mb-4 md:gap-3.5 xl:grid-cols-6">
+            {kpis.map((item, i) => (
+              <KpiCard
+                key={item.label}
+                {...item}
+                cardClassName={kpis.length % 2 !== 0 && i === kpis.length - 1 ? 'col-span-2 md:col-span-1' : undefined}
+              />
             ))}
           </section>
 
-          <div className="mb-4 grid gap-3.5 xl:grid-cols-[1.6fr_1fr]">
+          <div className="mb-5 grid gap-5 md:mb-4 md:gap-3.5 xl:grid-cols-[1.6fr_1fr]">
             <Panel title="Комиссия" subtitle="Последние 6 месяцев: сумма и число закрытых сделок">
               <RevenueChart data={analytics?.revenueChart ?? []} />
             </Panel>
@@ -648,7 +654,7 @@ export default function DashboardPage() {
             </Panel>
           </div>
 
-          <div className="grid gap-3.5 xl:grid-cols-[1fr_1.4fr]">
+          <div className="grid gap-5 md:gap-3.5 xl:grid-cols-[1fr_1.4fr]">
             <Panel
               title="Задачи на сегодня"
               subtitle={`${activeTasks} активных · ${overdueTasks} просрочено`}

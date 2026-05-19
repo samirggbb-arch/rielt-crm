@@ -406,13 +406,13 @@ export default function DashboardLayout() {
         </aside>
 
         <main className="min-w-0">
-          <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
+          <header className="mobile-app-header sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
             {/* ── Mobile header ───────────────────────────────────── */}
-            <div className="flex h-14 items-center justify-between px-4 md:hidden">
+            <div className="relative flex h-14 items-center justify-between px-4 md:hidden">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+                className="relative z-10 grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
                 aria-label="Открыть меню"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
@@ -420,11 +420,12 @@ export default function DashboardLayout() {
                 </svg>
               </button>
 
-              <span className="font-display text-[17px] font-extrabold tracking-normal">
+              {/* Absolutely centered logo — independent of side button widths */}
+              <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-display text-[17px] font-extrabold tracking-normal">
                 Rielt<span className="text-[#2D5BFF]">CRM</span>
               </span>
 
-              <div className="flex items-center gap-1">
+              <div className="relative z-10 flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => navigate('/app/notifications')}

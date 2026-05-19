@@ -614,20 +614,56 @@ body {
   }
 }
 
-/* ── KPI card gradients — mobile only ──────────────────────────────────── */
-@media (max-width: 767px) {
-  /* Scale micro-interaction on touch */
-  article:active {
-    transform: scale(0.98);
-  }
+/* ── KPI cards — theme-aware ────────────────────────────────────────────── */
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
 
-  /* Section headers mobile typography */
-  .mobile-section-label {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
+/* Mobile light gradients */
+@media (max-width: 767px) {
+  .kpi-card-blue  { background: linear-gradient(135deg, #EEF3FF 0%, #E5EBFF 100%); border-color: rgba(45,91,255,0.12); }
+  .kpi-card-green { background: linear-gradient(135deg, #f0fdf4 0%, #d1fae5 100%); border-color: rgba(16,185,129,0.12); }
+  .kpi-card-amber { background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border-color: rgba(245,158,11,0.12); }
+  .kpi-card-rose  { background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); border-color: rgba(244,63,94,0.12); }
+}
+
+/* Dark theme — always overrides gradients */
+[data-theme="dark"] .kpi-card,
+[data-theme="dark"] .kpi-card-blue,
+[data-theme="dark"] .kpi-card-green,
+[data-theme="dark"] .kpi-card-amber,
+[data-theme="dark"] .kpi-card-rose {
+  background: var(--bg-secondary) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
+}
+
+/* ── Mobile app header ──────────────────────────────────────────────────── */
+[data-theme="dark"] .mobile-app-header {
+  background: rgba(26, 29, 35, 0.94) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ── Bottom navigation ──────────────────────────────────────────────────── */
+.bottom-nav {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .bottom-nav {
+  background: rgba(26, 29, 35, 0.94) !important;
+  border-top-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ── Mobile micro-interactions ──────────────────────────────────────────── */
+@media (max-width: 767px) {
+  /* Content padding for bottom nav */
+  .mobile-outlet {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }
 
