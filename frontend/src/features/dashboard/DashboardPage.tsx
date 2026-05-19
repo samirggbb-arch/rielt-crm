@@ -277,56 +277,92 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-100 bg-white">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-slate-100 bg-[#FAFBFE]">
-              {['Объект', 'Клиент', 'Статус', 'Сумма', 'Обновлено'].map((head) => (
-                <th
-                  key={head}
-                  className={`px-3.5 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500 ${
-                    head === 'Сумма' ? 'text-right' : ''
-                  }`}
-                >
-                  {head}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {deals.map((deal) => (
-              <tr key={deal.id} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFBFE]">
-                <td className="px-3.5 py-3">
-                  <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
-                      <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
-                    </div>
-                    <div>
-                      <div className="text-[13px] font-semibold text-[#0B1020]">
-                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
-                      </div>
-                      <div className="mt-0.5 text-[11.5px] text-slate-400">
-                        {deal.property?.address ?? 'Объект не указан'}
-                      </div>
-                    </div>
-                  </Link>
-                </td>
-                <td className="px-3.5 py-3 text-slate-700">{deal.client?.fullName ?? 'Без клиента'}</td>
-                <td className="px-3.5 py-3">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${statusClasses[deal.status]}`}>
-                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                    {DEAL_STATUS_LABELS[deal.status]}
-                  </span>
-                </td>
-                <td className="px-3.5 py-3 text-right font-display text-[13.5px] font-bold text-[#0B1020]">
-                  {formatMoney(deal.amount)}
-                </td>
-                <td className="px-3.5 py-3 text-slate-500">{timeAgo(deal.updatedAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* ── Mobile card list (< md) ───────────────────────────── */}
+      <div className="divide-y divide-slate-100 md:hidden">
+        {deals.map((deal) => (
+          <Link
+            key={deal.id}
+            to={`/app/deals/${deal.id}`}
+            className="flex min-h-[60px] items-start gap-3 px-4 py-3.5 active:bg-slate-50"
+          >
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
+              <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-semibold text-[#0B1020]">
+                {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+              </div>
+              <div className="mt-0.5 truncate text-[12px] text-slate-400">
+                {deal.client?.fullName ?? 'Без клиента'}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClasses[deal.status]}`}>
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {DEAL_STATUS_LABELS[deal.status]}
+              </span>
+              <span className="font-display text-[13px] font-bold text-[#0B1020]">
+                {formatMoney(deal.amount)}
+              </span>
+            </div>
+          </Link>
+        ))}
       </div>
+
+      {/* ── Desktop table (≥ md) ──────────────────────────────── */}
+      <div className="hidden md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 bg-[#FAFBFE]">
+                {['Объект', 'Клиент', 'Статус', 'Сумма', 'Обновлено'].map((head) => (
+                  <th
+                    key={head}
+                    className={`px-3.5 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500 ${
+                      head === 'Сумма' ? 'text-right' : ''
+                    }`}
+                  >
+                    {head}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {deals.map((deal) => (
+                <tr key={deal.id} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFBFE]">
+                  <td className="px-3.5 py-3">
+                    <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
+                        <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
+                      </div>
+                      <div>
+                        <div className="text-[13px] font-semibold text-[#0B1020]">
+                          {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+                        </div>
+                        <div className="mt-0.5 text-[11.5px] text-slate-400">
+                          {deal.property?.address ?? 'Объект не указан'}
+                        </div>
+                      </div>
+                    </Link>
+                  </td>
+                  <td className="px-3.5 py-3 text-slate-700">{deal.client?.fullName ?? 'Без клиента'}</td>
+                  <td className="px-3.5 py-3">
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${statusClasses[deal.status]}`}>
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {DEAL_STATUS_LABELS[deal.status]}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-3 text-right font-display text-[13.5px] font-bold text-[#0B1020]">
+                    {formatMoney(deal.amount)}
+                  </td>
+                  <td className="px-3.5 py-3 text-slate-500">{timeAgo(deal.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between border-t border-slate-100 bg-[#FAFBFE] px-3.5 py-3 text-[12.5px] text-slate-500">
         <span>Показано {deals.length}</span>
         <Link to="/app/deals" className="font-semibold text-[#2D5BFF]">
@@ -437,11 +473,11 @@ function TasksList({
                   <Icon><path d="M5 12l4 4 10-10" /></Icon>
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link to="/app/tasks" className={`text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
+                  <div className="flex items-center gap-2">
+                    <Link to="/app/tasks" className={`min-w-0 flex-1 truncate text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
                       {task.title}
                     </Link>
-                    {overdue ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
+                    {overdue ? <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>

@@ -55,8 +55,7 @@ const tabs: TabItem[] = [
 export function BottomNav({ onMoreClick }: BottomNavProps) {
   return (
     <nav
-      className="bottom-nav fixed bottom-0 left-0 right-0 z-30 md:hidden"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      className="bottom-nav md:hidden"
       aria-label="Навигация"
     >
       <div className="flex h-[60px] items-stretch">
