@@ -607,11 +607,6 @@ body {
   .calendar-legend {
     display: none;
   }
-
-  /* Content padding for bottom nav */
-  .mobile-outlet {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  }
 }
 
 /* ── KPI cards — theme-aware ────────────────────────────────────────────── */
@@ -669,7 +664,13 @@ body {
 @media (max-width: 767px) {
   /* Content padding so bottom nav doesn't cover page content */
   .mobile-outlet {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: calc(64px + env(safe-area-inset-bottom) + 16px);
+  }
+
+  @supports (padding: max(0px)) {
+    .mobile-outlet {
+      padding-bottom: max(80px, calc(60px + env(safe-area-inset-bottom) + 20px));
+    }
   }
 }
 
@@ -677,12 +678,5 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   aside[class*="transition-transform"] {
     will-change: transform;
-  }
-}
-
-/* ── Safe area support ──────────────────────────────────────────────────── */
-@supports (padding: max(0px)) {
-  .mobile-outlet {
-    padding-bottom: max(64px, calc(60px + env(safe-area-inset-bottom) + 4px));
   }
 }

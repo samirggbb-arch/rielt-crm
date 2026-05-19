@@ -177,12 +177,12 @@ function Panel({
 }) {
   return (
     <section className="rounded-2xl border border-slate-100 bg-white px-4 py-4 md:rounded-[14px] md:py-5 md:px-5">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h3 className="font-display text-base font-bold">{title}</h3>
           <p className="mt-0.5 text-[12.5px] text-slate-500">{subtitle}</p>
         </div>
-        {action}
+        {action ? <div className="shrink-0 pl-2">{action}</div> : null}
       </div>
       {children}
     </section>
@@ -283,7 +283,7 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
           <Link
             key={deal.id}
             to={`/app/deals/${deal.id}`}
-            className="flex min-h-[60px] items-start gap-3 px-4 py-3.5 active:bg-slate-50"
+            className="flex w-full min-h-[56px] items-center gap-3 px-4 py-3 active:bg-slate-50"
           >
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
               <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
@@ -625,7 +625,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="px-4 py-5 md:px-7 md:py-7">
+    <div className="overflow-x-hidden px-4 py-5 md:px-7 md:py-7">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-[24px] font-extrabold tracking-normal sm:text-[28px]">{t('dashboard.title')}</h1>
