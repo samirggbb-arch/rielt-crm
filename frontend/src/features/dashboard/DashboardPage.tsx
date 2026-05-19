@@ -176,7 +176,7 @@ function Panel({
   children: ReactNode
 }) {
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white px-4 py-4 md:rounded-[14px] md:py-5 md:px-5">
+    <section className="w-full overflow-hidden rounded-2xl border border-slate-100 bg-white px-4 py-4 md:rounded-[14px] md:py-5 md:px-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-display text-base font-bold">{title}</h3>
@@ -276,9 +276,9 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-100 bg-white">
+    <div className="w-full overflow-hidden rounded-xl border border-slate-100 bg-white">
       {/* ── Mobile card list (< md) ───────────────────────────── */}
-      <div className="divide-y divide-slate-100 md:hidden">
+      <div className="w-full divide-y divide-slate-100 md:hidden">
         {deals.map((deal) => (
           <Link
             key={deal.id}
@@ -363,9 +363,9 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 bg-[#FAFBFE] px-3.5 py-3 text-[12.5px] text-slate-500">
-        <span>Показано {deals.length}</span>
-        <Link to="/app/deals" className="font-semibold text-[#2D5BFF]">
+      <div className="flex w-full items-center justify-between border-t border-slate-100 bg-[#FAFBFE] px-3.5 py-3 text-[12.5px] text-slate-500">
+        <span className="shrink-0">Показано {deals.length}</span>
+        <Link to="/app/deals" className="shrink-0 font-semibold text-[#2D5BFF]">
           Открыть все сделки
         </Link>
       </div>
@@ -455,13 +455,13 @@ function TasksList({
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="w-full overflow-hidden space-y-2">
       {tasks.map((task) => {
         const overdue = isTaskOverdue(task)
         return (
           <SwipeableRow key={task.id} onSwipeRight={() => onToggle(task)}>
-            <div className="min-h-[56px] rounded-xl border border-slate-100 bg-[#FAFBFE] p-3">
-              <div className="flex items-center gap-3">
+            <div className="w-full min-h-[56px] overflow-hidden rounded-xl border border-slate-100 bg-[#FAFBFE] px-3 py-2.5">
+              <div className="flex w-full items-center gap-3">
                 <button
                   type="button"
                   onClick={() => onToggle(task)}
@@ -472,14 +472,14 @@ function TasksList({
                 >
                   <Icon><path d="M5 12l4 4 10-10" /></Icon>
                 </button>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 overflow-hidden">
+                  <div className="flex min-w-0 items-center gap-2">
                     <Link to="/app/tasks" className={`min-w-0 flex-1 truncate text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
                       {task.title}
                     </Link>
                     {overdue ? <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <div className="mt-1 min-w-0 flex flex-wrap items-center gap-1.5">
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
                   </div>
@@ -690,7 +690,7 @@ export default function DashboardPage() {
             </Panel>
           </div>
 
-          <div className="grid gap-5 md:gap-3.5 xl:grid-cols-[1fr_1.4fr]">
+          <div className="dashboard-overflow-guard grid gap-5 md:gap-3.5 xl:grid-cols-[1fr_1.4fr]">
             <Panel
               title="Задачи на сегодня"
               subtitle={`${activeTasks} активных · ${overdueTasks} просрочено`}

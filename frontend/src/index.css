@@ -607,6 +607,25 @@ body {
   .calendar-legend {
     display: none;
   }
+
+  /* Prevent dashboard section overflow */
+  .dashboard-overflow-guard {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .dashboard-overflow-guard * {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  /* Force deal/task rows to not exceed container */
+  .dashboard-overflow-guard a,
+  .dashboard-overflow-guard div {
+    min-width: 0;
+  }
 }
 
 /* ── KPI cards — theme-aware ────────────────────────────────────────────── */
