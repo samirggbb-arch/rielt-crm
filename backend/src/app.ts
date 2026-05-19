@@ -51,9 +51,10 @@ app.use(helmet({
 }))
 
 // ── Global rate limit ─────────────────────────────────────────────────────────
+// 300/15min: SPA makes 3-5 requests per page load; 100 was too tight for normal usage
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 300,
   message: { error: 'Слишком много запросов, попробуйте позже' },
 }))
 
@@ -65,6 +66,16 @@ const authLimiter = rateLimit({
 })
 app.use('/api/auth/login', authLimiter)
 app.use('/api/auth/signup', authLimiter)
+
+// ── Upload rate limit (avatar / photos) ───────────────────────────────────────
+// Separate counter, independent from global — allows up to 20 uploads per 15 min.
+// Must be registered before the settings route handler.
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: 'Слишком много загрузок, попробуйте позже' },
+})
+app.use('/api/settings/avatar', uploadLimiter)
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 const allowedOrigins = [
