@@ -91,9 +91,9 @@ export async function listClients({ userId, page, limit, status, search, sortBy,
   if (status) where.status = status
   if (search) {
     where.OR = [
-      { fullName: { contains: search } },
-      { phone: { contains: search } },
-      { email: { contains: search } },
+      { fullName: { contains: search, mode: 'insensitive' } },
+      { phone: { contains: search, mode: 'insensitive' } },
+      { email: { contains: search, mode: 'insensitive' } },
     ]
   }
 

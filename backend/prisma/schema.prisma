@@ -59,6 +59,7 @@ model Client {
   user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   deals Deal[]
 
+  @@index([userId])
   @@map("clients")
 }
 
@@ -87,6 +88,7 @@ model Deal {
   activities DealActivity[]
   showings   DealShowing[]
 
+  @@index([userId])
   @@map("deals")
 }
 
@@ -97,6 +99,7 @@ model DealTask {
   priority    String    @default("medium")
   completed   Boolean   @default(false)
   dueDate     DateTime?
+  completedAt DateTime?
   dealId    String?
   userId    String
   createdAt DateTime  @default(now())
@@ -104,6 +107,8 @@ model DealTask {
   deal Deal? @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User  @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
+  @@index([userId])
   @@map("deal_tasks")
 }
 
@@ -118,6 +123,7 @@ model DealActivity {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
   @@map("deal_activities")
 }
 
@@ -133,6 +139,7 @@ model DealShowing {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
   @@map("deal_showings")
 }
 
@@ -156,6 +163,7 @@ model Property {
   photos PropertyPhoto[]
   deals  Deal[]
 
+  @@index([userId])
   @@map("properties")
 }
 
@@ -193,6 +201,7 @@ model ApiKey {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
   @@map("api_keys")
 }
 
@@ -205,5 +214,6 @@ model TeamMember {
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
+  @@index([ownerId])
   @@map("team_members")
 }

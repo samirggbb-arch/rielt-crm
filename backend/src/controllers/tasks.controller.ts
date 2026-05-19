@@ -5,7 +5,7 @@ import prisma from '../utils/prisma'
 function mapTask(task: {
   id: string; dealId: string | null; userId: string; title: string
   description?: string | null; priority?: string
-  completed: boolean; dueDate: Date | null; createdAt: Date
+  completed: boolean; dueDate: Date | null; completedAt: Date | null; createdAt: Date
   deal?: { id: string; budget: number | null; status: string } | null
 }) {
   return {
@@ -18,7 +18,7 @@ function mapTask(task: {
     status: task.completed ? 'done' : 'open',
     priority: task.priority ?? 'medium',
     dueAt: task.dueDate ? task.dueDate.toISOString() : null,
-    completedAt: task.completed ? task.createdAt.toISOString() : null,
+    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.createdAt.toISOString(),
     client: null,
@@ -72,9 +72,13 @@ export async function update(req: AuthRequest, res: Response) {
     const { status } = req.body
     const existing = await prisma.dealTask.findFirst({ where: { id, userId: req.userId! } })
     if (!existing) return res.status(404).json({ error: 'Task not found' })
+    const isDone = status === 'done'
     const task = await prisma.dealTask.update({
       where: { id },
-      data: { completed: status === 'done' },
+      data: {
+        completed: isDone,
+        completedAt: isDone ? new Date() : null,
+      },
       include: { deal: { select: { id: true, budget: true, status: true } } },
     })
     res.json(mapTask(task))
