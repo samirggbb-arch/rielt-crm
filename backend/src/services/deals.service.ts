@@ -68,11 +68,11 @@ function mapDeal(deal: FetchedDeal) {
     commissionAmount: deal.commission != null ? Math.round((deal.budget ?? 0) * deal.commission / 100) : null,
     status: deal.status,
     pipelineStage: deal.stage,
-    probability: 25,
+    probability: deal.probability,
     expectedCloseDate: deal.expectedCloseDate ? deal.expectedCloseDate.toISOString().slice(0, 10) : null,
     closedAt: deal.status === 'closed' ? deal.updatedAt.toISOString() : null,
     lostReason: null as string | null,
-    rentDetails: {} as Record<string, unknown>,
+    rentDetails: (deal.rentDetails as Record<string, unknown>) ?? {},
     notes: deal.notes ?? null,
     createdAt: deal.createdAt.toISOString(),
     updatedAt: deal.updatedAt.toISOString(),
@@ -117,7 +117,10 @@ export async function createDeal(userId: string, input: DealCreateInput) {
       dealType: input.dealType,
       budget: input.amount,
       commission: input.commissionPercent,
+      probability: input.probability ?? 25,
       notes: input.notes,
+      rentDetails: Object.keys(input.rentDetails).length ? (input.rentDetails as object) : undefined,
+      expectedCloseDate: input.expectedCloseDate ? new Date(input.expectedCloseDate) : null,
       userId,
       clientId: input.clientId || null,
       propertyId: input.propertyId || null,
@@ -148,6 +151,8 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('propertyId' in input) data['propertyId'] = input.propertyId || null
   if ('notes' in input) data['notes'] = input.notes
   if ('dealType' in input) data['dealType'] = input.dealType
+  if ('probability' in input) data['probability'] = input.probability
+  if ('rentDetails' in input) data['rentDetails'] = input.rentDetails
   if ('expectedCloseDate' in input) data['expectedCloseDate'] = input.expectedCloseDate ? new Date(input.expectedCloseDate) : null
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })

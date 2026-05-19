@@ -67,9 +67,11 @@ model Deal {
   title      String
   status     String   @default("inquiry")
   stage      String   @default("inquiry")
-  budget     Float?
-  commission Float?
-  notes      String?
+  budget      Float?
+  commission  Float?
+  probability Int    @default(25)
+  notes       String?
+  rentDetails Json?
   userId            String
   clientId          String?
   propertyId        String?
@@ -89,10 +91,12 @@ model Deal {
 }
 
 model DealTask {
-  id        String    @id @default(cuid())
-  title     String
-  completed Boolean   @default(false)
-  dueDate   DateTime?
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  priority    String    @default("medium")
+  completed   Boolean   @default(false)
+  dueDate     DateTime?
   dealId    String?
   userId    String
   createdAt DateTime  @default(now())

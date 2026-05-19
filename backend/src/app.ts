@@ -75,7 +75,7 @@ const uploadLimiter = rateLimit({
   max: 20,
   message: { error: 'Слишком много загрузок, попробуйте позже' },
 })
-app.use('/api/settings/avatar', uploadLimiter)
+app.use('/api/settings/profile', uploadLimiter)
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 const allowedOrigins = [

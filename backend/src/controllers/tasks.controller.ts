@@ -4,6 +4,7 @@ import prisma from '../utils/prisma'
 
 function mapTask(task: {
   id: string; dealId: string | null; userId: string; title: string
+  description?: string | null; priority?: string
   completed: boolean; dueDate: Date | null; createdAt: Date
   deal?: { id: string; budget: number | null; status: string } | null
 }) {
@@ -13,9 +14,9 @@ function mapTask(task: {
     dealId: task.dealId,
     clientId: null,
     title: task.title,
-    description: null,
+    description: task.description ?? null,
     status: task.completed ? 'done' : 'open',
-    priority: 'medium',
+    priority: task.priority ?? 'medium',
     dueAt: task.dueDate ? task.dueDate.toISOString() : null,
     completedAt: task.completed ? task.createdAt.toISOString() : null,
     createdAt: task.createdAt.toISOString(),
@@ -52,11 +53,12 @@ export async function create(req: AuthRequest, res: Response) {
         userId: req.userId!,
         dealId: dealId || null,
         title: String(title).trim(),
+        description: typeof description === 'string' && description.trim() ? description.trim().slice(0, 2000) : null,
+        priority: typeof priority === 'string' && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
         dueDate: dueAt ? new Date(dueAt) : null,
       },
       include: { deal: { select: { id: true, budget: true, status: true } } },
     })
-    void priority; void description
     res.status(201).json(mapTask(task))
   } catch (err) {
     console.error('Failed to create task:', err)
