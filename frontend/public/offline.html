@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RieltCRM — Нет соединения</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f1117;
+      color: #f1f3f5;
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+      padding: 24px;
+      text-align: center;
+      gap: 24px;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #2D5BFF;
+      box-shadow: 0 8px 20px rgba(45,91,255,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 22px;
+      color: #fff;
+    }
+    .logo-text {
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .logo-text span { color: #2D5BFF; }
+    .icon-wrap {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-wrap svg { width: 36px; height: 36px; color: #6b7280; }
+    h1 { font-size: 20px; font-weight: 700; color: #f1f3f5; }
+    p  { font-size: 14px; color: #6b7280; max-width: 300px; line-height: 1.6; }
+    button {
+      margin-top: 8px;
+      padding: 12px 28px;
+      border-radius: 12px;
+      border: none;
+      background: #2D5BFF;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <div class="logo">
+    <div class="logo-icon">R</div>
+    <div class="logo-text">Rielt<span>CRM</span></div>
+  </div>
+
+  <div class="icon-wrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 6l5 5 5-5"/>
+      <path d="M6 11V2"/>
+      <path d="M23 18a5 5 0 0 0-5-5H8"/>
+      <path d="M18 13l5 5-5 5"/>
+    </svg>
+  </div>
+
+  <div>
+    <h1>Нет соединения</h1>
+    <p>Проверьте подключение к интернету и повторите попытку</p>
+  </div>
+
+  <button onclick="location.reload()">Повторить</button>
+</body>
+</html>
