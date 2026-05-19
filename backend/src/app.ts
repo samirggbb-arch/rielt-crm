@@ -24,6 +24,15 @@ const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
 
 // ── Security headers ──────────────────────────────────────────────────────────
+const extraOrigin = process.env.FRONTEND_URL
+const connectSrc = [
+  "'self'",
+  "https://*.evometr.ru",
+]
+if (extraOrigin && extraOrigin.startsWith('http')) {
+  connectSrc.push(extraOrigin)
+}
+
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -31,11 +40,7 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
-      connectSrc: [
-        "'self'",
-        "https://*.evometr.ru",
-        process.env.FRONTEND_URL || "",
-      ].filter(Boolean),
+      connectSrc,
       fontSrc: ["'self'", "data:"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
