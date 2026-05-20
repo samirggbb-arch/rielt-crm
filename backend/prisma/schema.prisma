@@ -132,6 +132,7 @@ model DealShowing {
   date      DateTime
   address   String?
   notes     String?
+  result    String   @default("planned")
   dealId    String
   userId    String
   createdAt DateTime @default(now())

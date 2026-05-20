@@ -232,23 +232,31 @@ export default function DashboardLayout() {
     setSidebarOpen(false)
   }, [location.pathname])
 
+  async function refreshBadges() {
+    try {
+      const deals = await dealsApi.getAll()
+      const active = deals.data.filter((d) => ['inquiry', 'viewing', 'offer'].includes(d.status)).length
+      setActiveDealCount(active)
+    } catch {
+      // Counter is non-critical for navigation.
+    }
+    try {
+      const tasks = await tasksApi.getAll()
+      const open = tasks.filter((t) => ['open', 'in_progress'].includes(t.status)).length
+      setActiveTaskCount(open)
+    } catch {
+      // Counter is non-critical for navigation.
+    }
+  }
+
   useEffect(() => {
-    void (async () => {
-      try {
-        const deals = await dealsApi.getAll()
-        const active = deals.data.filter((d) => ['inquiry', 'viewing', 'offer'].includes(d.status)).length
-        setActiveDealCount(active)
-      } catch {
-        // Counter is non-critical for navigation.
-      }
-      try {
-        const tasks = await tasksApi.getAll()
-        const open = tasks.filter((t) => ['open', 'in_progress'].includes(t.status)).length
-        setActiveTaskCount(open)
-      } catch {
-        // Counter is non-critical for navigation.
-      }
-    })()
+    void refreshBadges()
+  }, [])
+
+  useEffect(() => {
+    const handler = () => { void refreshBadges() }
+    window.addEventListener('tasks-changed', handler)
+    return () => window.removeEventListener('tasks-changed', handler)
   }, [])
 
   useEffect(() => {

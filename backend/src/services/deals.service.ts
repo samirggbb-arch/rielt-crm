@@ -42,14 +42,14 @@ function mapActivity(a: { id: string; dealId: string; type: string; description:
   }
 }
 
-function mapShowing(s: { id: string; dealId: string; date: Date; address: string | null; notes: string | null; createdAt: Date }) {
+function mapShowing(s: { id: string; dealId: string; date: Date; address: string | null; notes: string | null; result: string; createdAt: Date }) {
   return {
     id: s.id,
     dealId: s.dealId,
     clientId: null,
     propertyId: null,
     scheduledAt: s.date.toISOString(),
-    result: 'planned' as const,
+    result: s.result,
     notes: s.notes,
     createdAt: s.createdAt.toISOString(),
   }
@@ -240,6 +240,22 @@ export async function createDealShowing(dealId: string, userId: string, input: D
   await prisma.dealActivity.create({
     data: { dealId, userId, type: 'showing_created', description: 'Показ запланирован' },
   })
+  return mapShowing(showing)
+}
+
+const SHOWING_RESULTS = ['planned', 'completed', 'cancelled'] as const
+
+export async function updateDealShowing(dealId: string, showingId: string, userId: string, result: string) {
+  await fetchDeal(dealId, userId)
+  if (!SHOWING_RESULTS.includes(result as typeof SHOWING_RESULTS[number])) throw new Error('RESULT_INVALID')
+  const existing = await prisma.dealShowing.findFirst({ where: { id: showingId, dealId } })
+  if (!existing) throw new Error('NOT_FOUND')
+  const showing = await prisma.dealShowing.update({ where: { id: showingId }, data: { result } })
+  if (result === 'completed') {
+    await prisma.dealActivity.create({
+      data: { dealId, userId, type: 'showing_completed', description: 'Показ завершён' },
+    })
+  }
   return mapShowing(showing)
 }
 

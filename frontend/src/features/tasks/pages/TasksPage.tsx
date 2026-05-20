@@ -291,6 +291,7 @@ export default function TasksPage() {
       })
       setTasks((prev) => [created, ...prev])
       setNotice('Задача создана')
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось создать задачу'))
     } finally {
@@ -303,6 +304,7 @@ export default function TasksPage() {
     try {
       const updated = await tasksApi.updateStatus(id, status)
       setTasks((prev) => prev.map((task) => (task.id === id ? updated : task)))
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось обновить задачу'))
     }
@@ -315,6 +317,7 @@ export default function TasksPage() {
       await tasksApi.delete(id)
       setTasks((prev) => prev.filter((task) => task.id !== id))
       setNotice('Задача удалена')
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось удалить задачу'))
     }

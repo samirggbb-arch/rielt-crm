@@ -15,9 +15,11 @@ function getFrontendUrl() {
   return (process.env.FRONTEND_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '')
 }
 
-function avitoWebhookAuthorized(req: Request) {
+function avitoWebhookAuthorized(req: Request): boolean {
   const secret = process.env.AVITO_WEBHOOK_SECRET
-  return Boolean(secret && req.headers['x-avito-webhook-secret'] === secret)
+  if (!secret) return false
+  const incoming = req.headers['x-avito-secret']
+  return incoming === secret
 }
 
 // ─── account ──────────────────────────────────────────────────────────────────

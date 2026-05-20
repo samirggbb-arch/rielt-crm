@@ -1,5 +1,7 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
+import { adminApi } from '@/api/admin'
 
 import LandingPage from '@/features/landing/LandingPage'
 import LoginPage from '@/features/auth/pages/LoginPage'
@@ -33,8 +35,25 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
   return token ? <>{children}</> : <Navigate to="/auth/login" replace />
 }
 
+function AdminRoute() {
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
 
+  useEffect(() => {
+    adminApi.access()
+      .then(({ data }) => setIsAdmin(Boolean(data.isAdmin)))
+      .catch(() => setIsAdmin(false))
+  }, [])
 
+  if (isAdmin === null) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+      </div>
+    )
+  }
+  if (!isAdmin) return <Navigate to="/app/dashboard" replace />
+  return <Outlet />
+}
 
 function ReportsPage() {
   return (
@@ -82,9 +101,12 @@ export const router = createBrowserRouter([
     path: '/admin',
     element: (
       <PrivateRoute>
-        <AdminPage />
+        <AdminRoute />
       </PrivateRoute>
     ),
+    children: [
+      { index: true, element: <AdminPage /> },
+    ],
   },
   {
     path: '/app',

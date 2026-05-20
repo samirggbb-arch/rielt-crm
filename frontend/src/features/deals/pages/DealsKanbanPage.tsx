@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
+import { showToast } from '@/store/toastStore'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
@@ -645,7 +646,7 @@ export default function DealsKanbanPage() {
       setDeals((prev) => prev.filter((deal) => deal.id !== id))
       setNotice('Сделка удалена')
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Не удалось удалить сделку'))
+      showToast(getApiErrorMessage(err, 'Не удалось удалить сделку'), 'error')
     } finally {
       setDeletingId(null)
     }
@@ -669,7 +670,7 @@ export default function DealsKanbanPage() {
       setDeals((prev) => prev.map((item) => (item.id === id ? res.data : item)))
     } catch {
       setDeals((prev) => prev.map((item) => (item.id === id ? deal : item)))
-      alert('Не удалось обновить этап')
+      showToast('Не удалось обновить этап', 'error')
     }
   }
 
@@ -699,7 +700,7 @@ export default function DealsKanbanPage() {
       link.remove()
       URL.revokeObjectURL(url)
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Не удалось выгрузить CSV'))
+      showToast(getApiErrorMessage(err, 'Не удалось выгрузить CSV'), 'error')
     } finally {
       setExporting(false)
     }

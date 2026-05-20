@@ -222,6 +222,28 @@ export async function createShowing(req: AuthRequest, res: Response) {
   }
 }
 
+export async function updateShowing(req: AuthRequest, res: Response) {
+  try {
+    const dealId = req.params['id'] as string
+    const showingId = req.params['showingId'] as string
+    const { result } = req.body
+    if (!result || typeof result !== 'string') {
+      res.status(400).json({ error: 'Укажите результат показа' })
+      return
+    }
+    const showing = await dealsService.updateDealShowing(dealId, showingId, req.userId!, result)
+    res.json(showing)
+  } catch (err) {
+    if (err instanceof Error && (err.message === 'NOT_FOUND' || err.message === 'DEAL_NOT_FOUND')) {
+      res.status(404).json({ error: 'Показ или сделка не найдены' })
+    } else if (err instanceof Error && err.message === 'RESULT_INVALID') {
+      res.status(400).json({ error: 'Допустимые значения: planned, completed, cancelled' })
+    } else {
+      res.status(500).json({ error: 'Failed to update showing' })
+    }
+  }
+}
+
 export async function propertiesForSelect(req: AuthRequest, res: Response) {
   try {
     const properties = await dealsService.listPropertiesForSelect(req.userId!)

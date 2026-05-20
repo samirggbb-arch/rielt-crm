@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { propertiesApi } from '@/api/properties'
 import { avitoApi } from '@/api/avito'
 import { getApiErrorMessage } from '@/api/errors'
+import { showToast } from '@/store/toastStore'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import { PhotoUpload, type UploadedPhoto } from '../components/PhotoUpload'
@@ -552,7 +553,7 @@ export default function PropertiesListPage() {
       setCategoryCounts((prev) => ({ ...prev, [category]: Math.max(0, prev[category] - 1) }))
       setNotice('Объект удалён')
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Не удалось удалить объект'))
+      showToast(getApiErrorMessage(err, 'Не удалось удалить объект'), 'error')
     } finally {
       setDeletingId(null)
     }

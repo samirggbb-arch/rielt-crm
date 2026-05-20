@@ -18,6 +18,7 @@ router.post('/:id/rent-action', dealsController.rentAction)
 router.post('/:id/tasks', dealsController.createTask)
 router.patch('/:id/tasks/:taskId/complete', dealsController.completeTask)
 router.post('/:id/showings', dealsController.createShowing)
+router.patch('/:id/showings/:showingId', dealsController.updateShowing)
 router.delete('/:id', dealsController.remove)
 
 export default router

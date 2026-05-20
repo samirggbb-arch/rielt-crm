@@ -1,6 +1,7 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import prisma from '../utils/prisma'
+import { logger } from '../utils/logger'
 
 function mapTask(task: {
   id: string; dealId: string | null; userId: string; title: string
@@ -37,7 +38,7 @@ export async function list(req: AuthRequest, res: Response) {
     })
     res.json(tasks.map(mapTask))
   } catch (err) {
-    console.error('Failed to fetch tasks:', err)
+    logger.error('Failed to fetch tasks', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to fetch tasks' })
   }
 }
@@ -61,7 +62,7 @@ export async function create(req: AuthRequest, res: Response) {
     })
     res.status(201).json(mapTask(task))
   } catch (err) {
-    console.error('Failed to create task:', err)
+    logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to create task' })
   }
 }
@@ -83,7 +84,7 @@ export async function update(req: AuthRequest, res: Response) {
     })
     res.json(mapTask(task))
   } catch (err) {
-    console.error('Failed to update task:', err)
+    logger.error('Failed to update task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to update task' })
   }
 }
@@ -96,7 +97,7 @@ export async function remove(req: AuthRequest, res: Response) {
     await prisma.dealTask.delete({ where: { id } })
     res.json({ success: true })
   } catch (err) {
-    console.error('Failed to delete task:', err)
+    logger.error('Failed to delete task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to delete task' })
   }
 }
