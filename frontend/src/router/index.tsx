@@ -29,10 +29,10 @@ import IntegrationsPage from '@/features/integrations/IntegrationsPage'
 /* eslint-disable react-refresh/only-export-components */
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((s) => s.token)
+  const user = useAuthStore((s) => s.user)
   const initialized = useAuthStore((s) => s.initialized)
   if (!initialized) return null
-  return token ? <>{children}</> : <Navigate to="/auth/login" replace />
+  return user ? <>{children}</> : <Navigate to="/auth/login" replace />
 }
 
 function AdminRoute() {

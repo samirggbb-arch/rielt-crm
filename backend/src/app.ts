@@ -2,6 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
+import cookieParser from 'cookie-parser'
 import dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
@@ -98,6 +99,9 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }))
 
+// ── Cookie parser ─────────────────────────────────────────────────────────────
+app.use(cookieParser())
+
 // ── Body parser ───────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '2mb' }))
 
@@ -136,7 +140,7 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
     url: req.url,
     method: req.method,
   })
-  res.status(500).json({ error: 'Internal server error' })
+  res.status(500).json({ error: 'Внутренняя ошибка сервера' })
 })
 
 const server = app.listen(Number(PORT), HOST, () => {

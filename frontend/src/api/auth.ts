@@ -29,6 +29,6 @@ export const authApi = {
   },
 
   async logout(): Promise<void> {
-    // JWT is stateless — token is cleared from store by the caller
+    await api.post('/auth/logout')
   },
 }

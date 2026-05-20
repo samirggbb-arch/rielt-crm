@@ -3,11 +3,20 @@ import type { AuthRequest } from '../middleware/auth.middleware'
 import prisma from '../utils/prisma'
 import * as authService from '../services/auth.service'
 
+const COOKIE_OPTS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict' as const,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+}
+
 export async function register(req: Request, res: Response) {
   try {
     const { fullName, email, password, companyName } = req.body
     const result = await authService.register(fullName, email, password, companyName)
-    res.status(201).json(result)
+    if (result.token) res.cookie('token', result.token, COOKIE_OPTS)
+    const { token: _t, ...safe } = result
+    res.status(201).json(safe)
   } catch (err: unknown) {
     if (err instanceof Error && err.message === 'EMAIL_TAKEN') {
       res.status(409).json({ error: 'Email already in use' })
@@ -21,10 +30,17 @@ export async function login(req: Request, res: Response) {
   try {
     const { email, password } = req.body
     const result = await authService.login(email, password)
-    res.json(result)
+    if (result.token) res.cookie('token', result.token, COOKIE_OPTS)
+    const { token: _t, ...safe } = result
+    res.json(safe)
   } catch {
     res.status(401).json({ error: 'Invalid email or password' })
   }
+}
+
+export function logout(_req: Request, res: Response) {
+  res.clearCookie('token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict' })
+  res.json({ success: true })
 }
 
 export async function forgotPassword(req: Request, res: Response) {

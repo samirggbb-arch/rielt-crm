@@ -31,7 +31,7 @@ export default function LoginPage() {
     setServerError('')
     try {
       const body = await authApi.login(data)
-      setAuth(body.user, body.token)
+      setAuth(body.user)
       try {
         const { data: adminData } = await adminApi.access()
         navigate(adminData.isAdmin ? '/admin' : '/app/dashboard')

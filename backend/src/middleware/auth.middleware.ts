@@ -15,20 +15,23 @@ function authDebug(message: string, meta?: Record<string, unknown>) {
 
 export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization
+  const cookieToken: string | undefined = (req as Request & { cookies?: Record<string, string> }).cookies?.['token']
+  const bearerToken = header?.startsWith('Bearer ') ? header.slice(7) : undefined
+  const token = cookieToken || bearerToken
+
   authDebug('incoming request', {
     method: req.method,
     path: req.originalUrl,
-    hasAuthorization: Boolean(header),
-    bearer: header?.startsWith('Bearer ') ?? false,
+    hasCookie: Boolean(cookieToken),
+    hasBearer: Boolean(bearerToken),
   })
 
-  if (!header?.startsWith('Bearer ')) {
-    authDebug('missing bearer token', { path: req.originalUrl })
+  if (!token) {
+    authDebug('missing token', { path: req.originalUrl })
     res.status(401).json({ error: 'Unauthorized' })
     return
   }
 
-  const token = header.slice(7)
   const tokenPreview = token.slice(0, 24)
 
   try {

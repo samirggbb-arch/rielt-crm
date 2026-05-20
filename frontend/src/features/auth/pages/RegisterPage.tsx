@@ -53,7 +53,7 @@ export default function RegisterPage() {
         setServerSuccess(`Аккаунт создан. Подтвердите email: ${result.email}`)
         return
       }
-      setAuth(result.auth.user, result.auth.token)
+      setAuth(result.auth.user)
       navigate('/app/dashboard')
     } catch (error) {
       const msg = error instanceof Error ? error.message.toLowerCase() : ''
