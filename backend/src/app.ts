@@ -56,13 +56,40 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }))
 
-// ── Body parser (early — required before Telegram webhook below) ──────────────
+// ── CORS ─────────────────────────────────────────────────────────────────────
+// Must be before all routes so preflight OPTIONS requests get the right headers.
+const allowedOrigins = [
+  'https://test.evometr.ru',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),
+]
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true)
+    } else {
+      callback(new Error('Not allowed by CORS'))
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}))
+
+// ── Cookie parser ─────────────────────────────────────────────────────────────
+// Must be before all routes that use authMiddleware (reads req.cookies.token).
+app.use(cookieParser())
+
+// ── Body parser ───────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '2mb' }))
 
 // ── Telegram routes — BEFORE rate limiter ─────────────────────────────────────
 // Webhook POSTs come from Telegram servers; rate-limiting their IP would silently
 // drop all incoming bot messages. Bot endpoints are self-authenticated via
 // x-telegram-bot-secret / x-telegram-bot-api-secret-token headers.
+// cookieParser and cors must already be registered above so authMiddleware works.
 app.use('/api/telegram', telegramRoutes)
 
 // ── Global rate limit ─────────────────────────────────────────────────────────
@@ -91,30 +118,6 @@ const uploadLimiter = rateLimit({
   message: { error: 'Слишком много загрузок, попробуйте позже' },
 })
 app.use('/api/settings/profile', uploadLimiter)
-
-// ── CORS ──────────────────────────────────────────────────────────────────────
-const allowedOrigins = [
-  'https://test.evometr.ru',
-  'http://localhost:5173',
-  'http://localhost:3000',
-  ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),
-]
-
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true)
-    } else {
-      callback(new Error('Not allowed by CORS'))
-    }
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-}))
-
-// ── Cookie parser ─────────────────────────────────────────────────────────────
-app.use(cookieParser())
 
 app.use('/api/auth', authRoutes)
 app.use('/api/clients', clientsRoutes)
