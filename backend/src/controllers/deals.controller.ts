@@ -17,7 +17,9 @@ function validationMessage(code: string) {
     PAYLOAD_INVALID: 'Некорректное тело запроса',
     PAYLOAD_EMPTY: 'Нет данных для обновления',
     CLIENT_ID_INVALID: 'Некорректный клиент',
+    CLIENT_NOT_OWNED: 'Клиент не найден или недоступен',
     PROPERTY_ID_INVALID: 'Некорректный объект',
+    PROPERTY_NOT_OWNED: 'Объект не найден или недоступен',
     AMOUNT_INVALID: 'Некорректная сумма сделки',
     COMMISSION_INVALID: 'Комиссия должна быть от 0 до 100%',
     STATUS_INVALID: 'Некорректный статус',
@@ -37,6 +39,10 @@ function validationMessage(code: string) {
 
 function isValidationError(err: unknown): err is Error {
   return err instanceof Error && (err.message.endsWith('_INVALID') || err.message === 'PAYLOAD_EMPTY')
+}
+
+function isOwnershipError(err: unknown): err is Error {
+  return err instanceof Error && (err.message === 'CLIENT_NOT_OWNED' || err.message === 'PROPERTY_NOT_OWNED')
 }
 
 export async function list(req: AuthRequest, res: Response) {
@@ -80,7 +86,9 @@ export async function create(req: AuthRequest, res: Response) {
     const deal = await dealsService.createDeal(req.userId!, payload)
     res.status(201).json(deal)
   } catch (err) {
-    if (isValidationError(err)) {
+    if (isOwnershipError(err)) {
+      res.status(400).json({ error: validationMessage((err as Error).message) })
+    } else if (isValidationError(err)) {
       res.status(400).json({ error: validationMessage((err as Error).message) })
     } else {
       logger.error('Failed to create deal', { error: err instanceof Error ? err.message : err })
@@ -98,6 +106,8 @@ export async function update(req: AuthRequest, res: Response) {
   } catch (err) {
     if (err instanceof Error && err.message === 'NOT_FOUND') {
       res.status(404).json({ error: 'Deal not found' })
+    } else if (isOwnershipError(err)) {
+      res.status(400).json({ error: validationMessage((err as Error).message) })
     } else if (isValidationError(err)) {
       res.status(400).json({ error: validationMessage((err as Error).message) })
     } else {

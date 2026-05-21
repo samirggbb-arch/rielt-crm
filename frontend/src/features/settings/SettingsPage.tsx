@@ -288,7 +288,7 @@ export default function SettingsPage() {
     setSaving(true)
     setError('')
     try {
-      await authApi.resetPassword({ currentPassword: passwords.current, newPassword: passwords.next })
+      await authApi.changePassword({ currentPassword: passwords.current, newPassword: passwords.next })
       setPasswords({ current: '', next: '', confirm: '' })
       setNotice('Пароль обновлен')
     } catch (saveError) {

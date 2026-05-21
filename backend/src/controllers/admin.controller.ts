@@ -35,47 +35,23 @@ export async function overview(req: AuthRequest, res: Response) {
 }
 
 export async function grantAccess(req: AuthRequest, res: Response) {
-  try {
-    const allowed = await hasAdminAccess(req)
-    if (!allowed) {
-      res.status(403).json({ error: 'Недостаточно прав для админ-панели' })
-      return
-    }
-
-    const body = req.body as Record<string, unknown>
-    const email = typeof body['email'] === 'string' ? body['email'] : ''
-    const role = typeof body['role'] === 'string' ? body['role'] : 'admin'
-    if (!['superadmin', 'admin', 'support', 'finance'].includes(role)) {
-      res.status(400).json({ error: 'Некорректная роль' })
-      return
-    }
-
-    const access = await adminService.grantAdminAccess(email, role as 'superadmin' | 'admin' | 'support' | 'finance', req.userId!)
-    res.status(201).json(access)
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'EMAIL_INVALID') {
-      res.status(400).json({ error: 'Укажите корректный email' })
-      return
-    }
-    res.status(500).json({ error: 'Не удалось выдать доступ' })
+  const allowed = await hasAdminAccess(req)
+  if (!allowed) {
+    res.status(403).json({ error: 'Недостаточно прав для админ-панели' })
+    return
   }
+  res.status(501).json({
+    error: 'Управление доступом через панель пока недоступно. Добавьте email в переменную окружения ADMIN_EMAILS на сервере.',
+  })
 }
 
 export async function revokeAccess(req: AuthRequest, res: Response) {
-  try {
-    const allowed = await hasAdminAccess(req)
-    if (!allowed) {
-      res.status(403).json({ error: 'Недостаточно прав для админ-панели' })
-      return
-    }
-
-    await adminService.revokeAdminAccess(req.params['id'] as string)
-    res.json({ success: true })
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'ENV_ACCESS_READONLY') {
-      res.status(400).json({ error: 'Доступ из ADMIN_EMAILS нельзя отозвать из панели' })
-      return
-    }
-    res.status(500).json({ error: 'Не удалось отозвать доступ' })
+  const allowed = await hasAdminAccess(req)
+  if (!allowed) {
+    res.status(403).json({ error: 'Недостаточно прав для админ-панели' })
+    return
   }
+  res.status(501).json({
+    error: 'Отзыв доступа через панель пока недоступен. Удалите email из ADMIN_EMAILS на сервере.',
+  })
 }

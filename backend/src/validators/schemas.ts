@@ -15,6 +15,20 @@ export const RegisterSchema = z.object({
   companyName: z.string().max(200).optional(),
 })
 
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email('Некорректный email'),
+})
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().min(1, 'Токен обязателен'),
+  newPassword: z.string().min(8, 'Пароль должен быть не короче 8 символов').max(128),
+})
+
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Текущий пароль обязателен').max(128),
+  newPassword: z.string().min(8, 'Новый пароль должен быть не короче 8 символов').max(128),
+})
+
 // ── Tasks ─────────────────────────────────────────────────────────────────────
 
 export const CreateTaskSchema = z.object({

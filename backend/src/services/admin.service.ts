@@ -36,7 +36,7 @@ export async function checkAdminAccess(userId: string, _userEmail?: string) {
   const adminEmails = parseAdminEmails() // already .trim().toLowerCase()
   const userEmailLower = (user?.email ?? '').toLowerCase()
   const isAdmin = Boolean(userEmailLower) && adminEmails.includes(userEmailLower)
-  logger.info('[ADMIN CHECK]', { userId, userEmail: user?.email, userEmailLower, adminEmails, isAdmin })
+  logger.debug('[ADMIN CHECK]', { userId, isAdmin })
   return isAdmin
 }
 

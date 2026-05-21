@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as telegramService from '../services/telegram.service'
+import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 
@@ -250,16 +251,15 @@ export async function botPendingFollowUps(req: Request, res: Response) {
   }
 }
 
+function telegramWebhookAuthorized(req: Request): boolean {
+  const secret = process.env.TELEGRAM_BOT_SECRET?.trim()
+  if (!secret) return false
+  return req.headers['x-telegram-bot-api-secret-token'] === secret
+}
+
 export async function botWebhook(req: Request, res: Response) {
-  const secret = process.env.TELEGRAM_BOT_SECRET
-  const receivedSecret = req.headers['x-telegram-bot-api-secret-token']
-
-  console.log('[TG WEBHOOK] received:', JSON.stringify(req.body))
-  console.log('[TG WEBHOOK] secret header:', receivedSecret)
-  console.log('[TG WEBHOOK] secret match:', !secret || receivedSecret === secret)
-
-  if (secret && receivedSecret !== secret) {
-    console.log('[TG WEBHOOK] 401 — secret mismatch. env secret:', secret)
+  if (!telegramWebhookAuthorized(req)) {
+    logger.warn('[TG WEBHOOK] unauthorized request')
     res.status(401).json({ error: 'Unauthorized' })
     return
   }
@@ -269,11 +269,14 @@ export async function botWebhook(req: Request, res: Response) {
   try {
     await telegramService.handleBotWebhook(req.body ?? {})
   } catch (err) {
-    console.error('[TG WEBHOOK] handler error:', err)
+    logger.error('[TG WEBHOOK] handler error', { error: err instanceof Error ? err.message : err })
   }
 }
 
 export async function botWebhookTest(req: Request, res: Response) {
-  console.log('[TG TEST]', JSON.stringify(req.body))
-  res.json({ ok: true, received: req.body })
+  if (!telegramWebhookAuthorized(req)) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  res.json({ ok: true })
 }

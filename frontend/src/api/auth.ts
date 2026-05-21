@@ -4,7 +4,8 @@ import type { AuthResponse } from '@/types/auth'
 export interface LoginPayload { email: string; password: string; rememberMe?: boolean }
 export interface RegisterPayload { fullName: string; email: string; password: string; companyName?: string }
 export interface ForgotPayload { email: string }
-export interface ResetPayload { token?: string; currentPassword?: string; newPassword: string }
+export interface ResetPayload { token: string; newPassword: string }
+export interface ChangePasswordPayload { currentPassword: string; newPassword: string }
 export type RegisterResult =
   | { kind: 'authenticated'; auth: AuthResponse }
   | { kind: 'pending_confirmation'; email: string }
@@ -26,6 +27,10 @@ export const authApi = {
 
   async resetPassword(data: ResetPayload): Promise<void> {
     await api.post('/auth/reset-password', data)
+  },
+
+  async changePassword(data: ChangePasswordPayload): Promise<void> {
+    await api.post('/auth/change-password', data)
   },
 
   async logout(): Promise<void> {

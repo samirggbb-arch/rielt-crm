@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser'
 import dotenv from 'dotenv'
 import path from 'path'
 import fs from 'fs'
+import { validateProductionEnv } from './config/env'
 import { logger } from './utils/logger'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
@@ -20,6 +21,7 @@ import tasksRoutes from './routes/tasks.routes'
 import './scheduler'
 
 dotenv.config()
+validateProductionEnv()
 
 const app = express()
 // Trust the first proxy (Coolify/Nginx) so express-rate-limit reads the real

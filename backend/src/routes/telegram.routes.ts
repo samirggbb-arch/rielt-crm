@@ -21,16 +21,10 @@ router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)
 router.get('/bot/pending-follow-ups', telegramController.botPendingFollowUps)
 
-router.post('/webhook', (req, res, next) => {
-  console.log('[TG ROUTE HIT]', {
-    secret: req.headers['x-telegram-bot-api-secret-token'],
-    contentType: req.headers['content-type'],
-    bodyKeys: req.body ? Object.keys(req.body) : null,
-    body: JSON.stringify(req.body ?? {}).slice(0, 120),
-  })
-  next()
-}, telegramController.botWebhook)
+router.post('/webhook', telegramController.botWebhook)
 
-router.post('/webhook/test', telegramController.botWebhookTest)
+if (process.env.NODE_ENV !== 'production') {
+  router.post('/webhook/test', telegramController.botWebhookTest)
+}
 
 export default router

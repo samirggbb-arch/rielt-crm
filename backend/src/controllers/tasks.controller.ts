@@ -1,6 +1,7 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import prisma from '../utils/prisma'
+import { assertDealOwned } from '../utils/ownership'
 import { logger } from '../utils/logger'
 
 function mapTask(task: {
@@ -49,6 +50,9 @@ export async function create(req: AuthRequest, res: Response) {
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Title required' })
     }
+    if (dealId) {
+      await assertDealOwned(String(dealId), req.userId!)
+    }
     const task = await prisma.dealTask.create({
       data: {
         userId: req.userId!,
@@ -62,6 +66,9 @@ export async function create(req: AuthRequest, res: Response) {
     })
     res.status(201).json(mapTask(task))
   } catch (err) {
+    if (err instanceof Error && err.message === 'DEAL_NOT_OWNED') {
+      return res.status(404).json({ error: 'Deal not found' })
+    }
     logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to create task' })
   }

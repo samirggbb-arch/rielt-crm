@@ -1,4 +1,5 @@
 import prisma from '../utils/prisma'
+import { resolveOwnedClientId, resolveOwnedPropertyId } from '../utils/ownership'
 import type { DealCreateInput, DealShowingCreateInput, DealTaskCreateInput, DealUpdateInput, RentActionInput } from '../validators/deals.validator'
 import * as telegramService from './telegram.service'
 
@@ -110,6 +111,10 @@ export async function getDeal(id: string, userId: string) {
 
 export async function createDeal(userId: string, input: DealCreateInput) {
   const title = input.title || `Сделка #${Date.now().toString(36)}`
+  const [clientId, propertyId] = await Promise.all([
+    resolveOwnedClientId(input.clientId, userId),
+    resolveOwnedPropertyId(input.propertyId, userId),
+  ])
   const deal = await prisma.deal.create({
     data: {
       title,
@@ -123,8 +128,8 @@ export async function createDeal(userId: string, input: DealCreateInput) {
       rentDetails: Object.keys(input.rentDetails).length ? (input.rentDetails as object) : undefined,
       expectedCloseDate: input.expectedCloseDate ? new Date(input.expectedCloseDate) : null,
       userId,
-      clientId: input.clientId || null,
-      propertyId: input.propertyId || null,
+      clientId,
+      propertyId,
     },
     include: {
       client: true,
@@ -148,8 +153,8 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('commissionPercent' in input) data['commission'] = input.commissionPercent
   if ('status' in input) data['status'] = input.status
   if ('pipelineStage' in input) data['stage'] = input.pipelineStage
-  if ('clientId' in input) data['clientId'] = input.clientId || null
-  if ('propertyId' in input) data['propertyId'] = input.propertyId || null
+  if ('clientId' in input) data['clientId'] = await resolveOwnedClientId(input.clientId, userId)
+  if ('propertyId' in input) data['propertyId'] = await resolveOwnedPropertyId(input.propertyId, userId)
   if ('notes' in input) data['notes'] = input.notes
   if ('dealType' in input) data['dealType'] = input.dealType
   if ('probability' in input) data['probability'] = input.probability

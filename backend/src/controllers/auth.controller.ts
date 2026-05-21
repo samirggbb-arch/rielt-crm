@@ -62,6 +62,20 @@ export async function resetPassword(req: Request, res: Response) {
   }
 }
 
+export async function changePassword(req: AuthRequest, res: Response) {
+  try {
+    const { currentPassword, newPassword } = req.body
+    await authService.changePassword(req.userId!, currentPassword, newPassword)
+    res.json({ success: true, message: 'Password updated' })
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'INVALID_CURRENT_PASSWORD') {
+      res.status(400).json({ error: 'Неверный текущий пароль' })
+      return
+    }
+    res.status(500).json({ error: 'Failed to change password' })
+  }
+}
+
 export async function me(req: AuthRequest, res: Response) {
   try {
     const user = await prisma.user.findUnique({

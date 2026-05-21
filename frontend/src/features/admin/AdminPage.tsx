@@ -160,68 +160,20 @@ function TenantRow({ tenant }: { tenant: AdminTenant }) {
   )
 }
 
-function AccessPanel({
-  access,
-  onChanged,
-}: {
-  access: AdminAccess[]
-  onChanged: () => void
-}) {
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<AdminAccess['role']>('admin')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await adminApi.grantAccess({ email, role })
-      setEmail('')
-      setRole('admin')
-      onChanged()
-    } catch {
-      setError('Не удалось выдать доступ. Проверь email и права текущего аккаунта.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function revoke(item: AdminAccess) {
-    if (item.source === 'env') return
-    if (!confirm(`Отозвать доступ у ${item.email}?`)) return
-    try {
-      await adminApi.revokeAccess(item.id)
-      onChanged()
-    } catch {
-      setError('Не удалось отозвать доступ')
-    }
-  }
-
+function AccessPanel({ access }: { access: AdminAccess[] }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-      <form onSubmit={submit} className="rounded-[14px] border border-slate-100 bg-white p-5">
-        <h2 className="font-display text-lg font-extrabold">Выдать доступ</h2>
-        <p className="mt-1 text-sm font-medium text-slate-500">Пользователь входит обычным способом. После выдачи доступа у него появится кнопка админки слева.</p>
-        <label className="mt-5 block">
-          <span className="text-xs font-semibold text-slate-700">Email профиля</span>
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-rose-300" />
-        </label>
-        <label className="mt-3 block">
-          <span className="text-xs font-semibold text-slate-700">Роль</span>
-          <select value={role} onChange={(event) => setRole(event.target.value as AdminAccess['role'])} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-rose-300">
-            <option value="admin">Admin</option>
-            <option value="support">Support</option>
-            <option value="finance">Finance</option>
-            <option value="superadmin">Superadmin</option>
-          </select>
-        </label>
-        {error ? <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600">{error}</div> : null}
-        <button type="submit" disabled={saving} className="mt-5 h-10 rounded-lg bg-rose-500 px-4 text-sm font-semibold text-white disabled:opacity-60">
-          {saving ? 'Сохраняю...' : 'Выдать доступ'}
-        </button>
-      </form>
+      <div className="rounded-[14px] border border-slate-100 bg-white p-5">
+        <h2 className="font-display text-lg font-extrabold">Управление доступом</h2>
+        <p className="mt-2 text-sm font-medium text-slate-500">
+          Список администраторов задаётся на сервере через переменную окружения{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">ADMIN_EMAILS</code>
+          {' '}(через запятую). После изменения env перезапустите backend.
+        </p>
+        <p className="mt-3 text-xs font-medium text-slate-400">
+          Выдача и отзыв через панель появятся после переноса ролей в базу данных.
+        </p>
+      </div>
 
       <div className="overflow-hidden rounded-[14px] border border-slate-100 bg-white">
         <table className="w-full text-left">
@@ -241,11 +193,7 @@ function AccessPanel({
                 <td className="border-b border-slate-100 px-3.5 py-3"><span className="rounded-md bg-rose-50 px-2 py-1 text-xs font-bold text-rose-600">{item.role}</span></td>
                 <td className="border-b border-slate-100 px-3.5 py-3 text-xs font-semibold text-slate-500">{item.source === 'env' ? 'ADMIN_EMAILS' : 'База данных'}</td>
                 <td className="border-b border-slate-100 px-3.5 py-3"><span className={item.isActive ? 'rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-700' : 'rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-500'}>{item.isActive ? 'Активен' : 'Отключен'}</span></td>
-                <td className="border-b border-slate-100 px-3.5 py-3 text-right">
-                  <button type="button" disabled={item.source === 'env' || !item.isActive} onClick={() => void revoke(item)} className="h-8 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-500 hover:border-rose-200 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40">
-                    Отозвать
-                  </button>
-                </td>
+                <td className="border-b border-slate-100 px-3.5 py-3 text-right text-xs text-slate-400">—</td>
               </tr>
             ))}
           </tbody>
@@ -436,7 +384,7 @@ export default function AdminPage() {
             </TablePanel>
           ) : null}
 
-          {section === 'access' ? <AccessPanel access={overview.access} onChanged={() => void load()} /> : null}
+          {section === 'access' ? <AccessPanel access={overview.access} /> : null}
 
           {section === 'billing' ? (
             <Placeholder title="Биллинг" text="Пока в базе нет таблиц payments/subscriptions. Блок показывает структуру будущего раздела: ошибки оплат, MRR, тарифы, возвраты. После подключения платежного провайдера заменим заглушку реальными транзакциями." />
