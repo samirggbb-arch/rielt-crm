@@ -22,6 +22,10 @@ import './scheduler'
 dotenv.config()
 
 const app = express()
+// Trust the first proxy (Coolify/Nginx) so express-rate-limit reads the real
+// client IP from X-Forwarded-For instead of throwing a ValidationError.
+app.set('trust proxy', 1)
+
 const PORT = process.env.PORT || 5000
 const HOST = process.env.HOST || '127.0.0.1'
 
@@ -51,6 +55,15 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false,
 }))
+
+// ── Body parser (early — required before Telegram webhook below) ──────────────
+app.use(express.json({ limit: '2mb' }))
+
+// ── Telegram routes — BEFORE rate limiter ─────────────────────────────────────
+// Webhook POSTs come from Telegram servers; rate-limiting their IP would silently
+// drop all incoming bot messages. Bot endpoints are self-authenticated via
+// x-telegram-bot-secret / x-telegram-bot-api-secret-token headers.
+app.use('/api/telegram', telegramRoutes)
 
 // ── Global rate limit ─────────────────────────────────────────────────────────
 // 300/15min: SPA makes 3-5 requests per page load; 100 was too tight for normal usage
@@ -103,9 +116,6 @@ app.use(cors({
 // ── Cookie parser ─────────────────────────────────────────────────────────────
 app.use(cookieParser())
 
-// ── Body parser ───────────────────────────────────────────────────────────────
-app.use(express.json({ limit: '2mb' }))
-
 app.use('/api/auth', authRoutes)
 app.use('/api/clients', clientsRoutes)
 app.use('/api/analytics', analyticsRoutes)
@@ -113,7 +123,6 @@ app.use('/api/deals', dealsRoutes)
 app.use('/api/properties', propertiesRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/admin', adminRoutes)
-app.use('/api/telegram', telegramRoutes)
 app.use('/api/avito', avitoRoutes)
 app.use('/api/tasks', tasksRoutes)
 
