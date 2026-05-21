@@ -252,14 +252,28 @@ export async function botPendingFollowUps(req: Request, res: Response) {
 
 export async function botWebhook(req: Request, res: Response) {
   const secret = process.env.TELEGRAM_BOT_SECRET
-  if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) {
-    res.status(401).end()
+  const receivedSecret = req.headers['x-telegram-bot-api-secret-token']
+
+  console.log('[TG WEBHOOK] received:', JSON.stringify(req.body))
+  console.log('[TG WEBHOOK] secret header:', receivedSecret)
+  console.log('[TG WEBHOOK] secret match:', !secret || receivedSecret === secret)
+
+  if (secret && receivedSecret !== secret) {
+    console.log('[TG WEBHOOK] 401 — secret mismatch. env secret:', secret)
+    res.status(401).json({ error: 'Unauthorized' })
     return
   }
-  res.status(200).end()
+
+  res.sendStatus(200)
+
   try {
     await telegramService.handleBotWebhook(req.body ?? {})
   } catch (err) {
-    console.error('Telegram webhook error', err)
+    console.error('[TG WEBHOOK] handler error:', err)
   }
+}
+
+export async function botWebhookTest(req: Request, res: Response) {
+  console.log('[TG TEST]', JSON.stringify(req.body))
+  res.json({ ok: true, received: req.body })
 }
