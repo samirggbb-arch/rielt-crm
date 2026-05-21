@@ -8,7 +8,7 @@ COPY frontend/package.json ./frontend/package.json
 COPY backend/package.json ./backend/package.json
 COPY telegram-bot/package.json ./telegram-bot/package.json
 
-RUN npm ci --workspace=frontend --ignore-scripts
+RUN npm ci --ignore-scripts
 
 COPY frontend/ ./frontend/
 
