@@ -21,12 +21,20 @@ const STATUS_MESSAGES: Record<number, string> = {
   503: 'Сервис недоступен, попробуйте позже',
 }
 
+// Endpoints that poll status in the background — a 401 here means the session
+// expired quietly; the component handles it gracefully rather than hard-redirecting.
+const STATUS_CHECK_URLS = ['/telegram/connection', '/avito/account']
+
 api.interceptors.response.use(
   (res) => res,
   (error) => {
     if (error.response?.status === 401) {
-      useAuthStore.getState().logout()
-      window.location.href = '/auth/login'
+      const url: string = error.config?.url ?? ''
+      const isStatusCheck = STATUS_CHECK_URLS.some((path) => url.includes(path))
+      if (!isStatusCheck) {
+        useAuthStore.getState().logout()
+        window.location.href = '/auth/login'
+      }
       return Promise.reject(error)
     }
 
