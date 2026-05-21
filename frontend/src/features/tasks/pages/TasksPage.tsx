@@ -120,7 +120,7 @@ function TaskCard({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
             {task.client ? (
-              <Link to={`/app/dashboard/clients/${task.client.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
+              <Link to={`/app/clients/${task.client.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
                 {task.client.fullName}
               </Link>
             ) : null}

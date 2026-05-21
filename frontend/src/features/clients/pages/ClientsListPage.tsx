@@ -435,11 +435,11 @@ export default function ClientsListPage() {
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <Link to={`/app/dashboard/clients/${client.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]} font-display text-sm font-extrabold text-white`}>
+                        <Link to={`/app/clients/${client.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]} font-display text-sm font-extrabold text-white`}>
                           {initials(client.fullName)}
                         </Link>
                         <div>
-                          <Link to={`/app/dashboard/clients/${client.id}`} className="font-display text-[15px] font-extrabold text-slate-900 hover:text-[#2D5BFF]">
+                          <Link to={`/app/clients/${client.id}`} className="font-display text-[15px] font-extrabold text-slate-900 hover:text-[#2D5BFF]">
                             {client.fullName}
                           </Link>
                           <div className="mt-0.5 text-xs font-semibold text-slate-400">
@@ -485,7 +485,7 @@ export default function ClientsListPage() {
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
                         <Link
-                          to={`/app/dashboard/clients/${client.id}?mode=edit`}
+                          to={`/app/clients/${client.id}?mode=edit`}
                           className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-700 transition hover:border-[#2D5BFF] hover:text-[#2D5BFF]"
                           title="Редактировать"
                         >

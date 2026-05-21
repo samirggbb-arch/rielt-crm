@@ -78,6 +78,7 @@ model Deal {
   propertyId        String?
   dealType          String    @default("purchase")
   expectedCloseDate DateTime?
+  closedAt          DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -97,7 +98,7 @@ model DealTask {
   title       String
   description String?
   priority    String    @default("medium")
-  completed   Boolean   @default(false)
+  status      String    @default("open")
   dueDate     DateTime?
   completedAt DateTime?
   dealId    String?

@@ -18,16 +18,16 @@ async function fetchDeal(id: string, userId: string) {
 
 type FetchedDeal = Awaited<ReturnType<typeof fetchDeal>>
 
-function mapTask(task: { id: string; dealId: string | null; title: string; completed: boolean; dueDate: Date | null; createdAt: Date }) {
+function mapTask(task: { id: string; dealId: string | null; title: string; status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date }) {
   return {
     id: task.id,
     dealId: task.dealId,
     title: task.title,
     dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
-    status: task.completed ? 'done' as const : 'open' as const,
+    status: task.status,
     priority: 'normal' as const,
     createdAt: task.createdAt.toISOString(),
-    completedAt: task.completed ? task.createdAt.toISOString() : null,
+    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
   }
 }
 
@@ -70,7 +70,7 @@ function mapDeal(deal: FetchedDeal) {
     pipelineStage: deal.stage,
     probability: deal.probability,
     expectedCloseDate: deal.expectedCloseDate ? deal.expectedCloseDate.toISOString().slice(0, 10) : null,
-    closedAt: deal.status === 'closed' ? deal.updatedAt.toISOString() : null,
+    closedAt: deal.closedAt ? deal.closedAt.toISOString() : null,
     lostReason: null as string | null,
     rentDetails: (deal.rentDetails as Record<string, unknown>) ?? {},
     notes: deal.notes ?? null,
@@ -154,6 +154,7 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('probability' in input) data['probability'] = input.probability
   if ('rentDetails' in input) data['rentDetails'] = input.rentDetails
   if ('expectedCloseDate' in input) data['expectedCloseDate'] = input.expectedCloseDate ? new Date(input.expectedCloseDate) : null
+  if ('status' in input) data['closedAt'] = input.status === 'closed' ? new Date() : null
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })
   }
@@ -162,7 +163,7 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
 
 export async function patchDealStatus(id: string, userId: string, status: string) {
   await fetchDeal(id, userId)
-  await prisma.deal.update({ where: { id }, data: { status, stage: status } })
+  await prisma.deal.update({ where: { id }, data: { status, stage: status, closedAt: status === 'closed' ? new Date() : null } })
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Статус изменён: ${status}` },
   })
@@ -171,7 +172,7 @@ export async function patchDealStatus(id: string, userId: string, status: string
 
 export async function patchDealStage(id: string, userId: string, pipelineStage: string, status: string) {
   await fetchDeal(id, userId)
-  await prisma.deal.update({ where: { id }, data: { stage: pipelineStage, status } })
+  await prisma.deal.update({ where: { id }, data: { stage: pipelineStage, status, closedAt: status === 'closed' ? new Date() : null } })
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Этап изменён: ${pipelineStage}` },
   })
@@ -191,7 +192,8 @@ export async function performRentAction(id: string, userId: string, input: RentA
   await fetchDeal(id, userId)
   const next = RENT_STAGE_MAP[input.action]
   if (!next) throw new Error('ACTION_INVALID')
-  await prisma.deal.update({ where: { id }, data: { stage: next.stage, status: next.status } })
+  const closedAt = next.status === 'closed' ? new Date() : null
+  await prisma.deal.update({ where: { id }, data: { stage: next.stage, status: next.status, closedAt } })
   if (input.action === 'schedule_showing' && input.scheduledAt) {
     await prisma.dealShowing.create({
       data: { dealId: id, userId, date: new Date(input.scheduledAt), notes: input.notes },
@@ -228,7 +230,7 @@ export async function completeDealTask(dealId: string, taskId: string, userId: s
   await fetchDeal(dealId, userId)
   const tasks = await prisma.dealTask.findMany({ where: { id: taskId, dealId } })
   if (!tasks.length) throw new Error('TASK_NOT_FOUND')
-  const task = await prisma.dealTask.update({ where: { id: taskId }, data: { completed: true } })
+  const task = await prisma.dealTask.update({ where: { id: taskId }, data: { status: 'done', completedAt: new Date() } })
   return mapTask(task)
 }
 

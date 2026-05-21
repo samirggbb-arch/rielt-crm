@@ -6,7 +6,7 @@ import { logger } from '../utils/logger'
 function mapTask(task: {
   id: string; dealId: string | null; userId: string; title: string
   description?: string | null; priority?: string
-  completed: boolean; dueDate: Date | null; completedAt: Date | null; createdAt: Date
+  status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date
   deal?: { id: string; budget: number | null; status: string } | null
 }) {
   return {
@@ -16,7 +16,7 @@ function mapTask(task: {
     clientId: null,
     title: task.title,
     description: task.description ?? null,
-    status: task.completed ? 'done' : 'open',
+    status: task.status,
     priority: task.priority ?? 'medium',
     dueAt: task.dueDate ? task.dueDate.toISOString() : null,
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
@@ -77,7 +77,7 @@ export async function update(req: AuthRequest, res: Response) {
     const task = await prisma.dealTask.update({
       where: { id },
       data: {
-        completed: isDone,
+        status,
         completedAt: isDone ? new Date() : null,
       },
       include: { deal: { select: { id: true, budget: true, status: true } } },

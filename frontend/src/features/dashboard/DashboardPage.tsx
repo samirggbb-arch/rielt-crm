@@ -484,7 +484,7 @@ function TasksList({
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
                   </div>
                   {task.client ? (
-                    <Link to={`/app/dashboard/clients/${task.client.id}`} className="mt-1 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
+                    <Link to={`/app/clients/${task.client.id}`} className="mt-1 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
                       {task.client.fullName}
                     </Link>
                   ) : null}

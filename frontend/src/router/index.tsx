@@ -123,7 +123,6 @@ export const router = createBrowserRouter([
       { path: 'deals/:id', element: <DealEditPage /> },
       { path: 'dashboard/clients', element: <ClientsListPage /> },
       { path: 'dashboard/clients/new', element: <ClientNewPage /> },
-      { path: 'dashboard/clients/:id', element: <ClientEditPage /> },
       { path: 'clients/:id', element: <ClientEditPage /> },
       { path: 'properties', element: <PropertiesListPage /> },
       { path: 'properties/new', element: <PropertyNewPage /> },
