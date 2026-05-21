@@ -221,7 +221,7 @@ export default function SettingsPage() {
         profile: updated,
         team: current.team.map((member) => member.isCurrentUser ? { ...member, fullName: updated.fullName, email: updated.email, avatarUrl: updated.avatarUrl } : member),
       } : current)
-      if (token) setAuth({ id: updated.id, fullName: updated.fullName, email: updated.email, companyName: updated.companyName, avatarUrl: updated.avatarUrl }, token)
+      if (token) setAuth({ id: updated.id, fullName: updated.fullName, email: updated.email, companyName: updated.companyName, avatarUrl: updated.avatarUrl })
       setNotice('Профиль сохранен')
     } catch (saveError) {
       setError(getApiErrorMessage(saveError, 'Не удалось сохранить профиль'))
@@ -236,7 +236,7 @@ export default function SettingsPage() {
       const dataUrl = await compressAvatar(file)
       const updated = await settingsApi.updateProfile({ ...profileForm, avatarUrl: dataUrl })
       setProfileForm((p) => ({ ...p, avatarUrl: dataUrl }))
-      if (token) setAuth({ id: updated.id, fullName: updated.fullName, email: updated.email, companyName: updated.companyName, avatarUrl: dataUrl }, token)
+      if (token) setAuth({ id: updated.id, fullName: updated.fullName, email: updated.email, companyName: updated.companyName, avatarUrl: dataUrl })
       setNotice('Аватар обновлён')
     } catch {
       setError('Не удалось загрузить аватар')
