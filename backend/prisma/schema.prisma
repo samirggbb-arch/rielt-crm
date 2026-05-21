@@ -18,16 +18,17 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  clients        Client[]
-  resetTokens    PasswordResetToken[]
-  deals          Deal[]
-  properties     Property[]
-  settings       UserSettings?
-  apiKeys        ApiKey[]
-  teamMembers    TeamMember[]
-  dealTasks      DealTask[]
-  dealActivities DealActivity[]
-  dealShowings   DealShowing[]
+  clients              Client[]
+  resetTokens          PasswordResetToken[]
+  deals                Deal[]
+  properties           Property[]
+  settings             UserSettings?
+  apiKeys              ApiKey[]
+  teamMembers          TeamMember[]
+  dealTasks            DealTask[]
+  dealActivities       DealActivity[]
+  dealShowings         DealShowing[]
+  telegramLinkTokens   TelegramLinkToken[]
 
   @@map("users")
 }
@@ -79,6 +80,7 @@ model Deal {
   dealType          String    @default("purchase")
   expectedCloseDate DateTime?
   closedAt          DateTime?
+  followUpSentAt    DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -129,14 +131,16 @@ model DealActivity {
 }
 
 model DealShowing {
-  id        String   @id @default(cuid())
-  date      DateTime
-  address   String?
-  notes     String?
-  result    String   @default("planned")
-  dealId    String
-  userId    String
-  createdAt DateTime @default(now())
+  id                    String   @id @default(cuid())
+  date                  DateTime
+  address               String?
+  notes                 String?
+  result                String   @default("planned")
+  reminderSent          Boolean  @default(false)
+  postShowingPromptSent Boolean  @default(false)
+  dealId                String
+  userId                String
+  createdAt             DateTime @default(now())
 
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
@@ -181,16 +185,31 @@ model PropertyPhoto {
 }
 
 model UserSettings {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  notifications Json?
-  modules       Json?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  notifications  Json?
+  modules        Json?
+  telegramChatId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
+}
+
+model TelegramLinkToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("telegram_link_tokens")
 }
 
 model ApiKey {

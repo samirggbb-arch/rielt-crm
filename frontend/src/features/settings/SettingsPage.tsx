@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { authApi } from '@/api/auth'
 import { getApiErrorMessage } from '@/api/errors'
 import { settingsApi } from '@/api/settings'
+import { telegramApi, type TelegramConnectionStatus } from '@/api/telegram'
 import { Button } from '@/components/ui/Button'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
@@ -161,17 +162,25 @@ export default function SettingsPage() {
   const [notice, setNotice] = useState('')
   const [newKey, setNewKey] = useState('')
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
+  const [telegramStatus, setTelegramStatus] = useState<TelegramConnectionStatus | null>(null)
+  const [telegramToken, setTelegramToken] = useState<string | null>(null)
+  const [telegramTokenExpiry, setTelegramTokenExpiry] = useState<string | null>(null)
+  const [telegramLoading, setTelegramLoading] = useState(false)
 
   useEffect(() => {
     async function load() {
       setLoading(true)
       setError('')
       try {
-        const data = await settingsApi.get()
+        const [data, tgStatus] = await Promise.all([
+          settingsApi.get(),
+          telegramApi.status().catch(() => null),
+        ])
         setSettings(data)
         setProfileForm(data.profile)
         setNotifications(data.notifications)
         setModules({ ...defaultModules, ...data.modules })
+        setTelegramStatus(tgStatus)
       } catch (loadError) {
         setError(getApiErrorMessage(loadError, 'Не удалось загрузить настройки'))
       } finally {
@@ -336,6 +345,39 @@ export default function SettingsPage() {
     }
   }
 
+  async function connectTelegram() {
+    setTelegramLoading(true)
+    setError('')
+    try {
+      const result = await telegramApi.createToken()
+      setTelegramToken(result.command)
+      setTelegramTokenExpiry(result.expiresAt)
+      if (result.botUrl) {
+        window.open(result.botUrl, '_blank', 'noopener,noreferrer')
+      }
+    } catch {
+      setError('Не удалось создать код привязки Telegram')
+    } finally {
+      setTelegramLoading(false)
+    }
+  }
+
+  async function disconnectTelegram() {
+    if (!confirm('Отключить Telegram от CRM?')) return
+    setTelegramLoading(true)
+    try {
+      await telegramApi.revoke()
+      setTelegramStatus((current) => current ? { ...current, connected: false, connection: null } : null)
+      setTelegramToken(null)
+      setTelegramTokenExpiry(null)
+      setNotice('Telegram отключён')
+    } catch {
+      setError('Не удалось отключить Telegram')
+    } finally {
+      setTelegramLoading(false)
+    }
+  }
+
   if (loading) {
     return <div className="px-4 py-8 md:px-7"><div className="rounded-[14px] border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">Загружаем настройки...</div></div>
   }
@@ -459,6 +501,59 @@ export default function SettingsPage() {
               <Card title="Браузерные push-уведомления">
                 <SettingRow title="Показы и встречи" text="Напоминание за 30 минут до запланированного показа" checked={notifications.pushShowings} onChange={(checked) => saveNotifications({ ...notifications, pushShowings: checked })} />
                 <SettingRow title="Горячий клиент добавлен" text="Когда новый клиент получает статус «Горячий»" checked={notifications.pushHotClient} onChange={(checked) => saveNotifications({ ...notifications, pushHotClient: checked })} />
+              </Card>
+              <Card title="Подключить Telegram">
+                {telegramStatus?.connected && telegramStatus.connection ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 flex-shrink-0 text-emerald-600"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-bold text-emerald-700">Telegram подключён</div>
+                        {telegramStatus.connection.username && (
+                          <div className="text-xs font-semibold text-emerald-600">@{telegramStatus.connection.username}</div>
+                        )}
+                      </div>
+                      <Button variant="secondary" className="border-rose-200 text-rose-500 hover:bg-rose-50 flex-shrink-0" onClick={() => void disconnectTelegram()} disabled={telegramLoading}>
+                        Отключить
+                      </Button>
+                    </div>
+                    <p className="text-sm font-semibold text-slate-500">Вы получаете уведомления о новых клиентах, показах и закрытых сделках прямо в Telegram.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-sm font-semibold text-slate-600">
+                      Подключите Telegram-бот, чтобы получать уведомления о новых клиентах, напоминания о показах и оповещения о закрытых сделках.
+                    </p>
+                    {telegramToken ? (
+                      <div className="space-y-3">
+                        <div className="rounded-xl border border-[#C8D5FF] bg-[#EEF3FF] p-4">
+                          <div className="mb-2 text-sm font-bold text-[#2D5BFF]">Отправьте боту эту команду:</div>
+                          <div className="flex items-center gap-2">
+                            <code className="flex-1 rounded-lg bg-white px-3 py-2 font-mono text-sm font-bold text-slate-800 border border-slate-200">{telegramToken}</code>
+                            <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(telegramToken)}>
+                              Копировать
+                            </Button>
+                          </div>
+                          {telegramTokenExpiry && (
+                            <p className="mt-2 text-xs font-semibold text-slate-400">
+                              Действует до {new Date(telegramTokenExpiry).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          )}
+                        </div>
+                        {telegramStatus?.botUrl && (
+                          <a href={telegramStatus.botUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#229ED9] px-4 text-sm font-bold text-white hover:bg-[#1a8cbf]">
+                            <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.833.94z" /></svg>
+                            Открыть бота в Telegram
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <Button loading={telegramLoading} onClick={() => void connectTelegram()}>
+                        Подключить Telegram
+                      </Button>
+                    )}
+                  </div>
+                )}
               </Card>
             </div>
           )}

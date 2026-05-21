@@ -21,7 +21,6 @@ function messageForError(err: unknown) {
     TOKEN_INVALID: 'Код привязки не найден или уже использован',
     TOKEN_EXPIRED: 'Код привязки истек',
     TELEGRAM_NOT_LINKED: 'Telegram не привязан к CRM',
-    SUPABASE_NOT_CONFIGURED: 'Supabase не настроен',
     PHONE_INVALID: 'Телефон должен быть в формате +7 (999) 000-00-00',
   }
   return messages[err.message] || 'Telegram integration failed'
@@ -248,5 +247,19 @@ export async function botPendingFollowUps(req: Request, res: Response) {
     res.json(await telegramService.listPendingFollowUps())
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botWebhook(req: Request, res: Response) {
+  const secret = process.env.TELEGRAM_BOT_SECRET
+  if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) {
+    res.status(401).end()
+    return
+  }
+  res.status(200).end()
+  try {
+    await telegramService.handleBotWebhook(req.body ?? {})
+  } catch (err) {
+    console.error('Telegram webhook error', err)
   }
 }

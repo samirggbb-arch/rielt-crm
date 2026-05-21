@@ -21,4 +21,6 @@ router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)
 router.get('/bot/pending-follow-ups', telegramController.botPendingFollowUps)
 
+router.post('/webhook', telegramController.botWebhook)
+
 export default router
