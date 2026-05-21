@@ -17,6 +17,7 @@ import adminRoutes from './routes/admin.routes'
 import telegramRoutes from './routes/telegram.routes'
 import avitoRoutes from './routes/avito.routes'
 import tasksRoutes from './routes/tasks.routes'
+import './scheduler'
 
 dotenv.config()
 

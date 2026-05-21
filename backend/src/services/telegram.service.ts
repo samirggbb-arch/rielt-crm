@@ -428,19 +428,43 @@ export async function newClientNotification(userId: string, client: { fullName: 
   await sendTelegramMessage(settings.telegramChatId, `🆕 Новый клиент: ${client.fullName}, ${client.phone}`)
 }
 
-export async function showingReminderNotification(userId: string, showing: { address?: string | null; scheduledAt: string }) {
+export async function showingReminderNotification(userId: string, showing: { address?: string | null; date: Date }) {
   const settings = await prisma.userSettings.findUnique({ where: { userId } })
   if (!settings?.telegramChatId) return
-  const time = new Date(showing.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  const time = showing.date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
   const address = showing.address || 'адрес не указан'
   await sendTelegramMessage(settings.telegramChatId, `📅 Показ завтра: ${address} в ${time}`)
 }
 
-export async function dealClosedNotification(userId: string, deal: { title: string; commission?: number | null }) {
+export async function dealClosedNotification(userId: string, deal: { title: string; commissionAmount?: number | null }) {
   const settings = await prisma.userSettings.findUnique({ where: { userId } })
   if (!settings?.telegramChatId) return
-  const amount = deal.commission ? `${deal.commission.toLocaleString('ru-RU')}₽` : '—'
+  const amount = deal.commissionAmount ? `${deal.commissionAmount.toLocaleString('ru-RU')}₽` : '—'
   await sendTelegramMessage(settings.telegramChatId, `🎉 Сделка закрыта: ${deal.title}, комиссия ${amount}`)
+}
+
+export async function noContactNotification(userId: string, client: { fullName: string; phone: string }) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  await sendTelegramMessage(
+    settings.telegramChatId,
+    `⚠️ Клиент без контакта 3+ дня\n👤 ${client.fullName}\n📱 ${client.phone}\n🔴 Статус: горящий\n→ Позвонить сейчас`,
+  )
+}
+
+export async function matchingReadyNotification(
+  userId: string,
+  property: { address: string },
+  matchedClients: Array<{ fullName: string }>,
+) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  const names = matchedClients.slice(0, 5).map((c) => c.fullName).join(', ')
+  const more = matchedClients.length > 5 ? ` и ещё ${matchedClients.length - 5}` : ''
+  await sendTelegramMessage(
+    settings.telegramChatId,
+    `🏠 Объект подобран ${matchedClients.length} клиентам\n📍 ${property.address}\n👥 Клиенты: ${names}${more}\n→ Отправить подборку`,
+  )
 }
 
 // ─── Bot webhook handler ─────────────────────────────────────────────────────
@@ -527,10 +551,48 @@ export async function handleBotWebhook(update: Record<string, unknown>) {
     return
   }
 
+  if (text.startsWith('/add_client')) {
+    try {
+      const settings = await findSettingsByChatId(chatId)
+      const args = text.slice('/add_client'.length).trim()
+      // Last token is phone, everything before is name
+      const parts = args.split(/\s+/)
+      if (parts.length < 2) {
+        await sendTelegramMessage(chatId, '❌ Формат: /add_client Имя Фамилия +79001234567')
+        return
+      }
+      const phone = parts[parts.length - 1]!
+      const fullName = parts.slice(0, parts.length - 1).join(' ')
+      if (!TELEGRAM_PHONE_RE.test(phone)) {
+        await sendTelegramMessage(chatId, '❌ Телефон должен быть в формате +7 (999) 999-99-99\nПример: /add_client Иван Петров +79001234567')
+        return
+      }
+      const client = await prisma.client.create({
+        data: {
+          userId: settings.userId,
+          fullName,
+          phone,
+          email: `telegram-${Date.now()}@rieltcrm.local`,
+          status: 'Hot',
+          notes: 'Добавлен через Telegram-бот',
+        },
+      })
+      await sendTelegramMessage(chatId, `✅ Клиент ${client.fullName} добавлен.\nСтатус: Горячий 🔥\nИщем подходящие объекты...`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      if (msg === 'TELEGRAM_NOT_LINKED') {
+        await sendTelegramMessage(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+      } else {
+        await sendTelegramMessage(chatId, '❌ Не удалось добавить клиента. Проверьте формат: /add_client Имя +79001234567')
+      }
+    }
+    return
+  }
+
   if (text === '/help') {
     await sendTelegramMessage(
       chatId,
-      `ℹ️ Доступные команды:\n\n/start — приветствие и подключение\n/mydeals — список активных сделок (топ 5)\n/stats — статистика за текущий месяц\n/help — список команд\n\nПодключите Telegram в настройках CRM для получения уведомлений.`,
+      `ℹ️ Доступные команды:\n\n/start — приветствие и подключение\n/mydeals — список активных сделок (топ 5)\n/stats — статистика за текущий месяц\n/add_client Имя +7999... — добавить клиента\n/help — список команд\n\nПодключите Telegram в настройках CRM для получения уведомлений.`,
     )
   }
 }

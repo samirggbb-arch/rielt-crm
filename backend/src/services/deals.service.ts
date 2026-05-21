@@ -1,5 +1,6 @@
 import prisma from '../utils/prisma'
 import type { DealCreateInput, DealShowingCreateInput, DealTaskCreateInput, DealUpdateInput, RentActionInput } from '../validators/deals.validator'
+import * as telegramService from './telegram.service'
 
 async function fetchDeal(id: string, userId: string) {
   const deal = await prisma.deal.findFirst({
@@ -158,7 +159,11 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })
   }
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if ('status' in input && input.status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function patchDealStatus(id: string, userId: string, status: string) {
@@ -167,7 +172,11 @@ export async function patchDealStatus(id: string, userId: string, status: string
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Статус изменён: ${status}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function patchDealStage(id: string, userId: string, pipelineStage: string, status: string) {
@@ -176,7 +185,11 @@ export async function patchDealStage(id: string, userId: string, pipelineStage: 
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Этап изменён: ${pipelineStage}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 const RENT_STAGE_MAP: Record<string, { stage: string; status: string }> = {
@@ -202,7 +215,11 @@ export async function performRentAction(id: string, userId: string, input: RentA
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'rent_action', description: `Действие: ${input.action}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (next.status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function deleteDeal(id: string, userId: string) {
