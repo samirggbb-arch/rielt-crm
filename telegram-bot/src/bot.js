@@ -15,6 +15,36 @@ if (!botSecret) {
 }
 
 const telegramApi = `https://api.telegram.org/bot${token}`
+
+function getAppUrl() {
+  if (process.env.CRM_APP_URL) return process.env.CRM_APP_URL
+  if (process.env.CRM_API_URL) return process.env.CRM_API_URL.replace(/\/api\/?$/, '')
+  return null
+}
+
+async function registerBotCommands() {
+  try {
+    await fetch(`${telegramApi}/setMyCommands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        commands: [
+          { command: 'start', description: 'Главное меню и подключение' },
+          { command: 'add_client', description: 'Добавить клиента' },
+          { command: 'lead', description: 'Добавить лида пошагово' },
+          { command: 'today', description: 'Что важно сегодня' },
+          { command: 'mydeals', description: 'Мои сделки' },
+          { command: 'rent', description: 'Активные арендаторы' },
+          { command: 'stats', description: 'Статистика за месяц' },
+          { command: 'cancel', description: 'Отменить текущее действие' },
+        ],
+      }),
+    })
+    console.log('Telegram bot commands registered')
+  } catch (err) {
+    console.error('Failed to register Telegram commands:', err.message)
+  }
+}
 const leadStates = new Map()
 const showingStates = new Map()
 const aiLeadStates = new Map()
@@ -137,6 +167,30 @@ function aiConfirmKeyboard(key) {
   ])
 }
 
+const MAIN_REPLY_KEYBOARD = {
+  reply_markup: {
+    keyboard: [
+      [{ text: '➕ Добавить клиента' }, { text: '🔥 Сегодня' }],
+      [{ text: '🏘 Сделки' }, { text: '📊 Статистика' }],
+      [{ text: '🌐 Открыть Comisio' }, { text: '⚙️ Помощь' }],
+    ],
+    resize_keyboard: true,
+  },
+}
+
+const CONNECTED_TEXT = [
+  '✅ Telegram привязан к Comisio.',
+  '',
+  'Вы можете быстро работать с лидами и сделками прямо из Telegram:',
+  '',
+  '➕ Добавить клиента',
+  '🔥 Посмотреть задачи на сегодня',
+  '🏘 Открыть активные сделки',
+  '📊 Посмотреть статистику',
+  '',
+  'Для полного интерфейса откройте Comisio.',
+].join('\n')
+
 async function send(chatId, text, extra = {}) {
   return tg('sendMessage', {
     chat_id: chatId,
@@ -174,14 +228,7 @@ async function handleStart(message) {
   if (!linkToken) {
     const linked = await isChatLinked(chatId)
     if (linked) {
-      await send(chatId, [
-        '✅ Telegram уже привязан к вашему аккаунту Comisio.',
-        '',
-        'Команды:',
-        COMMAND_MENU,
-        '',
-        'Если хотите отвязать Telegram, откройте CRM → Настройки → Уведомления → Telegram → Отключить.',
-      ].join('\n'))
+      await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
     } else {
       await send(chatId, 'Откройте CRM: <b>Настройки → Уведомления → Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
     }
@@ -197,14 +244,7 @@ async function handleStart(message) {
         ...userFromMessage(message),
       }),
     })
-    await send(chatId, [
-      '✅ Telegram подключён к Comisio!',
-      '',
-      'Теперь вы будете получать уведомления о новых клиентах, показах и сделках.',
-      '',
-      'Команды:',
-      COMMAND_MENU,
-    ].join('\n'))
+    await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
   } catch (err) {
     console.error('[/start] link error:', err.message)
     if (err.message.includes('истек') || err.message.includes('EXPIRED')) {
@@ -510,7 +550,7 @@ async function handleMessage(message) {
     leadStates.delete(chatId)
     showingStates.delete(chatId)
     rejectionStates.delete(chatId)
-    await send(chatId, 'Ввод сброшен.')
+    await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
     return
   }
 
@@ -533,6 +573,41 @@ async function handleMessage(message) {
   if (text === '/lead') return handleLeadStart(chatId)
   if (text === '/today') return handleToday(chatId)
   if (text === '/rent') return handleRentList(chatId)
+
+  if (text === '➕ Добавить клиента') return handleLeadStart(chatId)
+  if (text === '🔥 Сегодня') return handleToday(chatId)
+  if (text === '🏘 Сделки') return handleRentList(chatId)
+
+  if (text === '📊 Статистика') {
+    try {
+      const stats = await crm(`/telegram/bot/stats?chatId=${encodeURIComponent(chatId)}`)
+      const month = new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(new Date())
+      await send(
+        chatId,
+        `<b>Статистика за ${month}:</b>\n\n🏠 Новых сделок: <b>${stats.dealsCount}</b>\n✅ Закрытых: <b>${stats.closedCount}</b>\n👤 Новых клиентов: <b>${stats.clientsCount}</b>`,
+        MAIN_REPLY_KEYBOARD,
+      )
+    } catch (err) {
+      console.error('[📊] error:', err.message)
+      await send(chatId, 'Не удалось загрузить статистику. Проверьте подключение Telegram в настройках CRM.')
+    }
+    return
+  }
+
+  if (text === '🌐 Открыть Comisio') {
+    const appUrl = getAppUrl()
+    if (appUrl) {
+      await send(chatId, `Откройте Comisio:\n${appUrl}`, MAIN_REPLY_KEYBOARD)
+    } else {
+      await send(chatId, 'URL приложения не настроен. Спросите администратора.')
+    }
+    return
+  }
+
+  if (text === '⚙️ Помощь') {
+    await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+    return
+  }
 
   if (text === '/mydeals') {
     try {
@@ -602,16 +677,12 @@ async function handleMessage(message) {
 
   if (await handleFreeTextLead(message)) return
 
-  await send(chatId, [
-    'Команды:',
-    '/lead — добавить лида (пошагово)',
-    '/add_client Имя +79001234567 — быстро добавить клиента',
-    '/mydeals — активные сделки',
-    '/rent — арендаторы с действиями',
-    '/today — задачи и показы на сегодня',
-    '/stats — статистика за месяц',
-    '/cancel — сбросить ввод',
-  ].join('\n'))
+  const linked = await isChatLinked(chatId)
+  if (linked) {
+    await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+  } else {
+    await send(chatId, 'Откройте CRM: <b>Настройки → Уведомления → Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
+  }
 }
 
 async function sendAutomations() {
@@ -670,6 +741,7 @@ async function sendAutomations() {
 async function poll() {
   let offset = 0
   console.log('Telegram bot polling started')
+  void registerBotCommands()
   setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
 
