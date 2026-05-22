@@ -73,6 +73,7 @@ const leadSteps = [
 ]
 
 const leadConfirmStates = new Map()
+const leadPhoneStates = new Map()
 
 async function tg(method, payload) {
   const res = await fetch(`${telegramApi}/${method}`, {
@@ -178,7 +179,6 @@ async function showLeadConfirmation(chatId, data) {
     reply_markup: {
       inline_keyboard: [
         [{ text: '✅ Создать клиента и сделку', callback_data: 'lead:create' }],
-        [{ text: '👤 Только клиента', callback_data: 'lead:client_only' }],
         [{ text: '❌ Отмена', callback_data: 'lead:cancel' }],
       ],
     },
@@ -511,6 +511,7 @@ async function handleCallback(callback) {
     if (dealId === 'cancel') {
       leadStates.delete(chatId)
       leadConfirmStates.delete(chatId)
+      leadPhoneStates.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
       await send(chatId, 'Создание лида отменено.', MAIN_REPLY_KEYBOARD)
       return
@@ -522,7 +523,17 @@ async function handleCallback(callback) {
         await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сессия устарела. Начните заново с /lead.' })
         return
       }
-      leadConfirmStates.delete(chatId)
+
+      if (!pendingData.phone) {
+        leadConfirmStates.delete(chatId)
+        leadPhoneStates.set(chatId, pendingData)
+        await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+        await send(chatId, 'Укажите телефон клиента для сохранения:\n\nФормат: <code>+79001234567</code>', {
+          reply_markup: { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]] },
+        })
+        return
+      }
+
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Создаю...' })
       try {
         const rawBudget = pendingData.budget
@@ -532,7 +543,7 @@ async function handleCallback(callback) {
           body: JSON.stringify({
             chatId,
             fullName: pendingData.fullName,
-            phone: pendingData.phone || '',
+            phone: pendingData.phone,
             budget: budget && !Number.isNaN(budget) ? budget : null,
             area: pendingData.area || null,
             residents: pendingData.residents || null,
@@ -541,6 +552,7 @@ async function handleCallback(callback) {
             notes: pendingData.notes || null,
           }),
         })
+        leadConfirmStates.delete(chatId)
         await send(
           chatId,
           `✅ Лид создан!\n\n<b>${result.client.fullName}</b>\nСтатус: Горячий 🔥\nБюджет: ${result.deal.amount ? `${money(result.deal.amount)} ₽/мес` : '—'}\nЭтап: ${stageLabels[result.deal.pipelineStage] || result.deal.pipelineStage}`,
@@ -549,19 +561,20 @@ async function handleCallback(callback) {
       } catch (err) {
         console.error('[lead:create] error:', err.message)
         if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
-          await send(chatId, '❌ Для сохранения нужен телефон клиента.\n\nУкажите номер в формате +79001234567 или создайте через CRM.', MAIN_REPLY_KEYBOARD)
+          const draft = leadConfirmStates.get(chatId)
+          leadConfirmStates.delete(chatId)
+          leadPhoneStates.set(chatId, draft || pendingData)
+          await send(chatId, '❌ Неверный формат телефона.\n\nВведите номер ещё раз:', {
+            reply_markup: { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]] },
+          })
         } else if (err.message.includes('TELEGRAM_NOT_LINKED')) {
+          leadConfirmStates.delete(chatId)
           await send(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
         } else {
+          leadConfirmStates.delete(chatId)
           await send(chatId, `❌ Не удалось создать лида: ${err.message}\n\nПопробуйте через CRM.`, MAIN_REPLY_KEYBOARD)
         }
       }
-      return
-    }
-
-    if (dealId === 'client_only') {
-      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
-      await send(chatId, 'Пока можно создать только клиента со сделкой. Отдельное создание клиента добавим в следующем обновлении.', MAIN_REPLY_KEYBOARD)
       return
     }
 
@@ -670,9 +683,24 @@ async function handleMessage(message) {
   if (text === '/cancel') {
     leadStates.delete(chatId)
     leadConfirmStates.delete(chatId)
+    leadPhoneStates.delete(chatId)
     showingStates.delete(chatId)
     rejectionStates.delete(chatId)
     await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
+    return
+  }
+
+  if (leadPhoneStates.has(chatId)) {
+    const draft = leadPhoneStates.get(chatId)
+    if (normalizeSkip(text) === null) {
+      await send(chatId, 'Для сохранения нужен телефон. Укажите номер или создайте лида через CRM.', {
+        reply_markup: { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]] },
+      })
+      return
+    }
+    leadPhoneStates.delete(chatId)
+    draft.phone = text.trim()
+    await showLeadConfirmation(chatId, draft)
     return
   }
 
