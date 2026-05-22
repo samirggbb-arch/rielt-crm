@@ -60,6 +60,20 @@ export async function revoke(req: AuthRequest, res: Response) {
   }
 }
 
+export async function botStatus(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getBotStatus(String(chatId)))
+  } catch (err) {
+    res.status(500).json({ error: 'Status check failed' })
+  }
+}
+
 export async function botLink(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
@@ -117,6 +131,20 @@ export async function botToday(req: Request, res: Response) {
       return
     }
     res.json(await telegramService.getTodayForChat(String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botStats(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getStatsForChat(String(chatId)))
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }

@@ -89,6 +89,11 @@ async function findSettingsByChatId(chatId: string) {
   return settings
 }
 
+export async function getBotStatus(chatId: string) {
+  const settings = await prisma.userSettings.findFirst({ where: { telegramChatId: chatId } })
+  return { linked: Boolean(settings) }
+}
+
 export async function getConnectionStatus(userId: string) {
   const settings = await prisma.userSettings.findUnique({ where: { userId } })
   const chatId = settings?.telegramChatId ?? null
@@ -297,6 +302,20 @@ export async function getTodayForChat(chatId: string) {
   return { tasks, showings }
 }
 
+export async function getStatsForChat(chatId: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const now = new Date()
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+
+  const [dealsCount, closedCount, clientsCount] = await Promise.all([
+    prisma.deal.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+    prisma.deal.count({ where: { userId: settings.userId, closedAt: { gte: startOfMonth } } }),
+    prisma.client.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+  ])
+
+  return { dealsCount, closedCount, clientsCount }
+}
+
 export async function performRentActionFromTelegram(chatId: string, dealId: string, action: RentAction, reason?: string | null) {
   const settings = await findSettingsByChatId(chatId)
   return dealsService.performRentAction(dealId, settings.userId, {
@@ -469,6 +488,10 @@ export async function matchingReadyNotification(
 
 // ─── Bot webhook handler ─────────────────────────────────────────────────────
 
+/**
+ * @deprecated ADR-009 (2026-05-22): command delivery moved to polling bot.js.
+ * Do not add new commands here. Push notifications (sendTelegramMessage) remain active.
+ */
 export async function handleBotWebhook(update: Record<string, unknown>) {
   const message = update.message as Record<string, unknown> | undefined
   if (!message) return

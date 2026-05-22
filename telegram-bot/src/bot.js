@@ -147,26 +147,74 @@ async function send(chatId, text, extra = {}) {
   })
 }
 
+const COMMAND_MENU = [
+  '/add_client Имя +79001234567 — добавить клиента',
+  '/today — что важно сегодня',
+  '/mydeals — мои сделки',
+  '/rent — арендаторы с действиями',
+  '/stats — статистика за месяц',
+  '/lead — добавить лида пошагово',
+].join('\n')
+
+async function isChatLinked(chatId) {
+  try {
+    const result = await crm(`/telegram/bot/status?chatId=${encodeURIComponent(chatId)}`)
+    return result.linked === true
+  } catch (err) {
+    console.error('[/start] status check failed:', err.message)
+    return false
+  }
+}
+
 async function handleStart(message) {
   const chatId = String(message.chat.id)
   const parts = textOf(message).split(/\s+/)
   const linkToken = parts[1]
 
   if (!linkToken) {
-    await send(chatId, 'Откройте CRM: <b>Интеграции -> Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
+    const linked = await isChatLinked(chatId)
+    if (linked) {
+      await send(chatId, [
+        '✅ Telegram уже привязан к вашему аккаунту Comisio.',
+        '',
+        'Команды:',
+        COMMAND_MENU,
+        '',
+        'Если хотите отвязать Telegram, откройте CRM → Настройки → Уведомления → Telegram → Отключить.',
+      ].join('\n'))
+    } else {
+      await send(chatId, 'Откройте CRM: <b>Настройки → Уведомления → Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
+    }
     return
   }
 
-  await crm('/telegram/bot/link', {
-    method: 'POST',
-    body: JSON.stringify({
-      token: linkToken,
-      chatId,
-      ...userFromMessage(message),
-    }),
-  })
-
-  await send(chatId, 'Telegram подключен к CRM.\n\nКоманды:\n/lead - добавить арендного лида\n/rent - активные арендаторы\n/today - задачи и показы на сегодня')
+  try {
+    await crm('/telegram/bot/link', {
+      method: 'POST',
+      body: JSON.stringify({
+        token: linkToken,
+        chatId,
+        ...userFromMessage(message),
+      }),
+    })
+    await send(chatId, [
+      '✅ Telegram подключён к Comisio!',
+      '',
+      'Теперь вы будете получать уведомления о новых клиентах, показах и сделках.',
+      '',
+      'Команды:',
+      COMMAND_MENU,
+    ].join('\n'))
+  } catch (err) {
+    console.error('[/start] link error:', err.message)
+    if (err.message.includes('истек') || err.message.includes('EXPIRED')) {
+      await send(chatId, '⏰ Код привязки истёк.\n\nСоздайте новый: CRM → Настройки → Уведомления → Telegram-бот → Создать код.')
+    } else if (err.message.includes('не найден') || err.message.includes('INVALID') || err.message.includes('использован')) {
+      await send(chatId, '❌ Код привязки не найден или уже использован.\n\nСоздайте новый: CRM → Настройки → Уведомления → Telegram-бот → Создать код.')
+    } else {
+      await send(chatId, '❌ Не удалось привязать Telegram. Попробуйте снова или создайте новый код в настройках CRM.')
+    }
+  }
 }
 
 async function handleLeadStart(chatId) {
@@ -486,18 +534,107 @@ async function handleMessage(message) {
   if (text === '/today') return handleToday(chatId)
   if (text === '/rent') return handleRentList(chatId)
 
+  if (text === '/mydeals') {
+    try {
+      const deals = await crm(`/telegram/bot/rent-deals?chatId=${encodeURIComponent(chatId)}`)
+      if (!deals.length) {
+        await send(chatId, 'Активных сделок нет.\n\nДобавьте лида через /lead.')
+        return
+      }
+      const lines = deals
+        .slice(0, 5)
+        .map((d, i) => `${i + 1}. <b>${d.clientName}</b> · ${stageLabels[d.pipelineStage] || d.pipelineStage}`)
+      const suffix = deals.length > 5 ? `\n\n...и ещё ${deals.length - 5}` : ''
+      await send(chatId, `<b>Активные сделки (${deals.length}):</b>\n\n${lines.join('\n')}${suffix}`)
+    } catch (err) {
+      console.error('[/mydeals] error:', err.message)
+      await send(chatId, 'Не удалось загрузить сделки. Проверьте подключение Telegram в настройках CRM.')
+    }
+    return
+  }
+
+  if (text === '/stats') {
+    try {
+      const stats = await crm(`/telegram/bot/stats?chatId=${encodeURIComponent(chatId)}`)
+      const month = new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(new Date())
+      await send(
+        chatId,
+        `<b>Статистика за ${month}:</b>\n\n🏠 Новых сделок: <b>${stats.dealsCount}</b>\n✅ Закрытых: <b>${stats.closedCount}</b>\n👤 Новых клиентов: <b>${stats.clientsCount}</b>`,
+      )
+    } catch (err) {
+      console.error('[/stats] error:', err.message)
+      await send(chatId, 'Не удалось загрузить статистику. Проверьте подключение Telegram в настройках CRM.')
+    }
+    return
+  }
+
+  if (text.startsWith('/add_client')) {
+    try {
+      const args = text.slice('/add_client'.length).trim()
+      const parts = args.split(/\s+/)
+      if (parts.length < 2) {
+        await send(chatId, '❌ Формат: /add_client Имя Фамилия +79001234567\n\nПример: /add_client Иван Петров +79001234567')
+        return
+      }
+      const phone = parts[parts.length - 1]
+      const fullName = parts.slice(0, parts.length - 1).join(' ')
+      const result = await crm('/telegram/bot/leads', {
+        method: 'POST',
+        body: JSON.stringify({ chatId, fullName, phone, budget: null, area: null, moveInDate: null, residents: null, pets: null, notes: null }),
+      })
+      await send(
+        chatId,
+        `✅ Клиент добавлен.\n\n<b>${result.client.fullName}</b>\nСтатус: Горячий 🔥\nИщем подходящие объекты...`,
+        dealKeyboard(result.deal.id),
+      )
+    } catch (err) {
+      console.error('[/add_client] error:', err.message)
+      if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
+        await send(chatId, '❌ Неверный формат телефона.\n\nФормат: /add_client Имя +79001234567')
+      } else if (err.message.includes('TELEGRAM_NOT_LINKED')) {
+        await send(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+      } else {
+        await send(chatId, '❌ Не удалось добавить клиента. Проверьте формат: /add_client Имя +79001234567')
+      }
+    }
+    return
+  }
+
   if (await handleFreeTextLead(message)) return
 
-  await send(chatId, 'Команды:\n/lead - добавить арендного лида\n/rent - активные арендаторы\n/today - задачи и показы на сегодня\n/cancel - сбросить ввод')
+  await send(chatId, [
+    'Команды:',
+    '/lead — добавить лида (пошагово)',
+    '/add_client Имя +79001234567 — быстро добавить клиента',
+    '/mydeals — активные сделки',
+    '/rent — арендаторы с действиями',
+    '/today — задачи и показы на сегодня',
+    '/stats — статистика за месяц',
+    '/cancel — сбросить ввод',
+  ].join('\n'))
 }
 
 async function sendAutomations() {
   try {
-    const [reminders, prompts, followUps] = await Promise.all([
+    const [remindersRaw, promptsRaw, followUpsRaw] = await Promise.all([
       crm('/telegram/bot/pending-reminders'),
       crm('/telegram/bot/pending-post-showing'),
       crm('/telegram/bot/pending-follow-ups'),
     ])
+
+    if (!Array.isArray(remindersRaw)) {
+      console.error('[automations] pending-reminders returned non-array:', JSON.stringify(remindersRaw))
+    }
+    if (!Array.isArray(promptsRaw)) {
+      console.error('[automations] pending-post-showing returned non-array:', JSON.stringify(promptsRaw))
+    }
+    if (!Array.isArray(followUpsRaw)) {
+      console.error('[automations] pending-follow-ups returned non-array:', JSON.stringify(followUpsRaw))
+    }
+
+    const reminders = Array.isArray(remindersRaw) ? remindersRaw : []
+    const prompts = Array.isArray(promptsRaw) ? promptsRaw : []
+    const followUps = Array.isArray(followUpsRaw) ? followUpsRaw : []
 
     for (const item of reminders) {
       await send(
