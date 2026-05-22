@@ -62,15 +62,17 @@ const stageLabels = {
 }
 
 const leadSteps = [
-  { key: 'fullName', question: 'Имя клиента?' },
-  { key: 'phone', question: 'Телефон в формате +7 (999) 000-00-00?' },
-  { key: 'budget', question: 'Бюджет в месяц, руб.? Можно написать 0.' },
-  { key: 'area', question: 'Район или локация?' },
-  { key: 'residents', question: 'Кто будет жить? Например: 1 человек, пара, семья с ребенком.' },
-  { key: 'pets', question: 'Животные есть? Если нет, напишите нет.' },
-  { key: 'moveInDate', question: 'Дата заезда? Например 2026-05-20. Если неизвестно, напишите нет.' },
-  { key: 'notes', question: 'Комментарий по запросу? Если нечего добавить, напишите нет.' },
+  { key: 'fullName', question: 'Как зовут клиента?', required: true },
+  { key: 'phone', question: 'Телефон клиента?\n\nМожно пропустить, если пока нет.', required: false },
+  { key: 'budget', question: 'Бюджет клиента? Например: <code>45000</code>', required: false },
+  { key: 'area', question: 'Район или локация? Можно указать несколько.', required: false },
+  { key: 'residents', question: 'Кто будет жить? Например: один человек, пара, семья.', required: false },
+  { key: 'pets', question: 'Есть ли животные?', required: false },
+  { key: 'moveInDate', question: 'Желаемая дата заезда?', required: false },
+  { key: 'notes', question: 'Комментарий или важные детали?', required: false },
 ]
+
+const leadConfirmStates = new Map()
 
 async function tg(method, payload) {
   const res = await fetch(`${telegramApi}/${method}`, {
@@ -133,6 +135,54 @@ function formatDateTime(value) {
 
 function normalizeEmpty(value) {
   return value.toLowerCase() === 'нет' ? '' : value
+}
+
+function normalizeSkip(value) {
+  const lower = value.toLowerCase().trim()
+  if (lower === 'нет' || lower === 'пропустить' || lower === '-' || lower === '/пропустить' || lower === 'нет.' || lower === '') return null
+  return value.trim() || null
+}
+
+function buildLeadSummary(data) {
+  const lines = [
+    '<b>Проверьте лида:</b>',
+    '',
+    `👤 Имя: ${data.fullName || '—'}`,
+    `📱 Телефон: ${data.phone || '—'}`,
+    `💰 Бюджет: ${data.budget ? `${money(data.budget)} ₽/мес` : '—'}`,
+    `📍 Локация: ${data.area || '—'}`,
+    `🏠 Жильцы: ${data.residents || '—'}`,
+    `🐾 Животные: ${data.pets || '—'}`,
+    `📅 Заезд: ${data.moveInDate || '—'}`,
+    `💬 Комментарий: ${data.notes || '—'}`,
+  ]
+  if (!data.phone) {
+    lines.push('')
+    lines.push('⚠️ Телефон не указан. Для сохранения потребуется номер.')
+  }
+  return lines.join('\n')
+}
+
+async function askLeadStep(chatId, state) {
+  const step = leadSteps[state.step]
+  const inlineButtons = step.required
+    ? [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]]
+    : [[{ text: 'Пропустить →', callback_data: 'lead:skip' }, { text: '❌ Отмена', callback_data: 'lead:cancel' }]]
+  leadStates.set(chatId, state)
+  await send(chatId, step.question, { reply_markup: { inline_keyboard: inlineButtons } })
+}
+
+async function showLeadConfirmation(chatId, data) {
+  leadConfirmStates.set(chatId, data)
+  await send(chatId, `${buildLeadSummary(data)}\n\n<b>Что сделать?</b>`, {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '✅ Создать клиента и сделку', callback_data: 'lead:create' }],
+        [{ text: '👤 Только клиента', callback_data: 'lead:client_only' }],
+        [{ text: '❌ Отмена', callback_data: 'lead:cancel' }],
+      ],
+    },
+  })
 }
 
 function keyboard(rows) {
@@ -260,8 +310,8 @@ async function handleStart(message) {
 async function handleLeadStart(chatId) {
   showingStates.delete(chatId)
   rejectionStates.delete(chatId)
-  leadStates.set(chatId, { step: 0, data: {} })
-  await send(chatId, leadSteps[0].question)
+  leadConfirmStates.delete(chatId)
+  await askLeadStep(chatId, { step: 0, data: {} })
 }
 
 async function handleLeadStep(message) {
@@ -270,39 +320,27 @@ async function handleLeadStep(message) {
   if (!state) return false
 
   const step = leadSteps[state.step]
-  const value = textOf(message)
-  state.data[step.key] = normalizeEmpty(value)
-  state.step += 1
+  const rawValue = textOf(message)
+
+  const value = step.required ? (rawValue.trim() || null) : normalizeSkip(rawValue)
+
+  if (step.required && !value) {
+    await send(chatId, `Это поле обязательно. ${step.question}`, {
+      reply_markup: { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]] },
+    })
+    return true
+  }
+
+  state.data[step.key] = value
+  state.step++
 
   if (state.step < leadSteps.length) {
-    leadStates.set(chatId, state)
-    await send(chatId, leadSteps[state.step].question)
+    await askLeadStep(chatId, state)
     return true
   }
 
   leadStates.delete(chatId)
-
-  const budget = Number(String(state.data.budget || '0').replace(/\s/g, '').replace(',', '.'))
-  const result = await crm('/telegram/bot/leads', {
-    method: 'POST',
-    body: JSON.stringify({
-      chatId,
-      fullName: state.data.fullName,
-      phone: state.data.phone,
-      budget: Number.isNaN(budget) ? 0 : budget,
-      area: state.data.area || null,
-      residents: state.data.residents || null,
-      pets: state.data.pets || null,
-      moveInDate: state.data.moveInDate || null,
-      notes: state.data.notes || null,
-    }),
-  })
-
-  await send(
-    chatId,
-    `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>\nЭтап: <b>${stageLabels[result.deal.pipelineStage] || result.deal.pipelineStage}</b>`,
-    dealKeyboard(result.deal.id),
-  )
+  await showLeadConfirmation(chatId, state.data)
   return true
 }
 
@@ -449,7 +487,90 @@ async function handleRentList(chatId) {
 async function handleCallback(callback) {
   const chatId = String(callback.message.chat.id)
   const data = callback.data || ''
-  const [type, dealId, value] = data.split(':')
+  const [type, dealId] = data.split(':')
+
+  if (type === 'lead') {
+    if (dealId === 'skip') {
+      const state = leadStates.get(chatId)
+      if (!state) {
+        await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сессия устарела. Начните заново с /lead.' })
+        return
+      }
+      state.data[leadSteps[state.step].key] = null
+      state.step++
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Пропущено' })
+      if (state.step < leadSteps.length) {
+        await askLeadStep(chatId, state)
+      } else {
+        leadStates.delete(chatId)
+        await showLeadConfirmation(chatId, state.data)
+      }
+      return
+    }
+
+    if (dealId === 'cancel') {
+      leadStates.delete(chatId)
+      leadConfirmStates.delete(chatId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
+      await send(chatId, 'Создание лида отменено.', MAIN_REPLY_KEYBOARD)
+      return
+    }
+
+    if (dealId === 'create') {
+      const pendingData = leadConfirmStates.get(chatId)
+      if (!pendingData) {
+        await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сессия устарела. Начните заново с /lead.' })
+        return
+      }
+      leadConfirmStates.delete(chatId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Создаю...' })
+      try {
+        const rawBudget = pendingData.budget
+        const budget = rawBudget ? Number(String(rawBudget).replace(/\s/g, '').replace(',', '.')) : null
+        const result = await crm('/telegram/bot/leads', {
+          method: 'POST',
+          body: JSON.stringify({
+            chatId,
+            fullName: pendingData.fullName,
+            phone: pendingData.phone || '',
+            budget: budget && !Number.isNaN(budget) ? budget : null,
+            area: pendingData.area || null,
+            residents: pendingData.residents || null,
+            pets: pendingData.pets || null,
+            moveInDate: pendingData.moveInDate || null,
+            notes: pendingData.notes || null,
+          }),
+        })
+        await send(
+          chatId,
+          `✅ Лид создан!\n\n<b>${result.client.fullName}</b>\nСтатус: Горячий 🔥\nБюджет: ${result.deal.amount ? `${money(result.deal.amount)} ₽/мес` : '—'}\nЭтап: ${stageLabels[result.deal.pipelineStage] || result.deal.pipelineStage}`,
+          dealKeyboard(result.deal.id),
+        )
+      } catch (err) {
+        console.error('[lead:create] error:', err.message)
+        if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
+          await send(chatId, '❌ Для сохранения нужен телефон клиента.\n\nУкажите номер в формате +79001234567 или создайте через CRM.', MAIN_REPLY_KEYBOARD)
+        } else if (err.message.includes('TELEGRAM_NOT_LINKED')) {
+          await send(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+        } else {
+          await send(chatId, `❌ Не удалось создать лида: ${err.message}\n\nПопробуйте через CRM.`, MAIN_REPLY_KEYBOARD)
+        }
+      }
+      return
+    }
+
+    if (dealId === 'client_only') {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+      await send(chatId, 'Пока можно создать только клиента со сделкой. Отдельное создание клиента добавим в следующем обновлении.', MAIN_REPLY_KEYBOARD)
+      return
+    }
+
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+    return
+  }
+
+  // restore value for existing handlers that use it
+  const value = data.split(':')[2]
 
   if (type === 'showing' && dealId) {
     showingStates.set(chatId, { dealId })
@@ -548,6 +669,7 @@ async function handleMessage(message) {
 
   if (text === '/cancel') {
     leadStates.delete(chatId)
+    leadConfirmStates.delete(chatId)
     showingStates.delete(chatId)
     rejectionStates.delete(chatId)
     await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
