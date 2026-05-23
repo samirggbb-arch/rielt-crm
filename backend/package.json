@@ -5,6 +5,7 @@
   "main": "dist/app.js",
   "scripts": {
     "dev": "ts-node src/app.ts",
+    "test": "TS_NODE_PROJECT=tsconfig.test.json node --test -r ts-node/register \"test/**/*.test.ts\"",
     "build": "tsc",
     "start": "node dist/app.js",
     "db:migrate": "prisma migrate dev",
