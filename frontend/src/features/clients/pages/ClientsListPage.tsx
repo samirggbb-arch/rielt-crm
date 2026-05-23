@@ -112,10 +112,9 @@ function sourceFor(client: Client, index: number) {
 }
 
 function clientSubtitle(client: Client) {
-  if (client.status === 'Closed') return 'Юр. лицо · инвест'
-  if (client.status === 'Cold') return 'Покупатель · студия'
-  if (client.status === 'Warm') return 'Покупатель · наличные'
-  return client.budget && client.budget > 60_000_000 ? 'Покупатель · загород' : 'Покупатель · ипотека'
+  if (client.budget) return `до ${client.budget.toLocaleString('ru-RU')} ₽`
+  if (client.notes) return client.notes.length > 40 ? client.notes.slice(0, 40) + '…' : client.notes
+  return ''
 }
 
 function PageButton({
