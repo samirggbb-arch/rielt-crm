@@ -472,16 +472,35 @@ async function handleRentList(chatId) {
     return
   }
 
-  await send(chatId, `<b>Активные арендаторы: ${deals.length}</b>`)
-  for (const deal of deals) {
-    const lines = [
-      `<b>${deal.clientName}</b> · ${stageLabels[deal.pipelineStage] || deal.pipelineStage}`,
-      `Бюджет: ${money(deal.amount)} руб.`,
-      deal.clientPhone ? `Телефон: ${deal.clientPhone}` : null,
-      deal.moveInDate ? `Заезд: ${deal.moveInDate}` : null,
-    ].filter(Boolean)
-    await send(chatId, lines.join('\n'), dealKeyboard(deal.id))
-  }
+  const visible = deals.slice(0, 5)
+  const rest = deals.length - visible.length
+
+  const lines = [`🏘 <b>Активные арендаторы: ${deals.length}</b>`, '']
+  visible.forEach((deal, i) => {
+    const budget = deal.amount ? `${money(deal.amount)} ₽` : 'бюджет не указан'
+    lines.push(`${i + 1}. ${deal.clientName} · ${stageLabels[deal.pipelineStage] || deal.pipelineStage} · ${budget}`)
+  })
+  if (rest > 0) lines.push(`\n…и ещё ${rest}`)
+  lines.push('\n<b>Выберите сделку:</b>')
+
+  const buttons = visible.map((deal, i) => [
+    { text: `${i + 1}. ${(deal.clientName || 'Клиент').split(' ')[0]}`, callback_data: `rentlist:${deal.id}` },
+  ])
+
+  await send(chatId, lines.join('\n'), { reply_markup: { inline_keyboard: buttons } })
+}
+
+function dealDetailKeyboard(dealId) {
+  const appUrl = getAppUrl()
+  const rows = [
+    [{ text: 'Созвон назначен', callback_data: `stage:${dealId}:call` }, { text: 'Запланировать показ', callback_data: `showing:${dealId}` }],
+    [{ text: 'Понравилось', callback_data: `rent:${dealId}:showing_liked` }, { text: 'Готов к депозиту', callback_data: `rent:${dealId}:ready_deposit` }],
+    [{ text: 'В договор', callback_data: `rent:${dealId}:to_contract` }, { text: 'Заселён', callback_data: `rent:${dealId}:move_in` }],
+    [{ text: 'Отказ', callback_data: `rent:${dealId}:reject` }],
+  ]
+  if (appUrl) rows.push([{ text: '🌐 Открыть в Comisio', url: appUrl }])
+  rows.push([{ text: '← Назад к списку', callback_data: 'rentback:list' }])
+  return keyboard(rows)
 }
 
 async function handleCallback(callback) {
@@ -579,6 +598,31 @@ async function handleCallback(callback) {
     }
 
     await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+    return
+  }
+
+  if (type === 'rentlist' && dealId) {
+    const deals = await crm(`/telegram/bot/rent-deals?chatId=${encodeURIComponent(chatId)}`)
+    const deal = deals.find(d => String(d.id) === String(dealId))
+    if (!deal) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сделка не найдена' })
+      return
+    }
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+    const lines = [
+      `<b>${deal.clientName}</b>`,
+      `Этап: ${stageLabels[deal.pipelineStage] || deal.pipelineStage}`,
+      `Бюджет: ${deal.amount ? `${money(deal.amount)} ₽` : 'не указан'}`,
+      deal.clientPhone ? `Телефон: ${deal.clientPhone}` : null,
+      deal.nextAction ? `Следующее действие: ${deal.nextAction}` : null,
+    ].filter(Boolean)
+    await send(chatId, lines.join('\n'), dealDetailKeyboard(deal.id))
+    return
+  }
+
+  if (type === 'rentback') {
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: '' })
+    await handleRentList(chatId)
     return
   }
 
