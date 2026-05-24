@@ -1,0 +1,185 @@
+# Product Roadmap — Comisio (RieltCRM)
+
+**Обновлён:** 2026-05-21  
+**Язык:** русский  
+**Статус выполненного:** в `ai-workspace/history/completed-work.md`
+
+> Этот файл — живой roadmap. Обновляй статусы при каждом значимом прогрессе.
+> Детальные task-файлы в `/tasks/`. Execution order — в `next-execution-plan.md`.
+
+---
+
+## Легенда
+
+| Статус | Значение |
+|---|---|
+| `planned` | Понятно что делать, нет task-файла |
+| `design-only` | Требует дизайн-задачи перед реализацией |
+| `in progress` | Активная работа |
+| `done` | Завершено |
+| `postponed` | Отложено с причиной |
+
+| Приоритет | Значение |
+|---|---|
+| P0 | Блокирует работу / безопасность |
+| P1 | Важно для продукта — следующий шаг |
+| P2 | Нужно, не срочно |
+| Later | Хорошая идея |
+
+---
+
+## P0.1 — Ребрендинг Comisio
+
+Внутри кода всё остаётся RieltCRM. Rebrand = публичные тексты, домен, PWA, маркетинг.
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| R0 | Стратегия ребрендинга — ADR + решения | design-only | P1 | planned | BL-001; что меняем, что нет, порядок |
+| R1 | UI тексты: RieltCRM → Comisio (публичные) | implementation | P1 | planned | Только visible strings, без переименования переменных |
+| R2 | Домен comisio.ru — DNS + Coolify | deployment | P1 | planned | Зависит от R9 |
+| R3 | Логотип и фирменные цвета | design-only | P1 | planned | Нужен дизайн-файл / ресурсы |
+| R4 | PWA manifest: имя, иконки | implementation | P1 | planned | Только manifest.json + иконки |
+| R5 | Лендинг redesign под Comisio | design-only | P2 | planned | BL-011; сначала дизайн |
+| R6 | Email sender noreply@comisio.ru | deployment | P2 | planned | Настройка nodemailer + домен |
+| R7 | Telegram bot rename @ComisioBot | deployment | P2 | planned | BotFather + обновление env |
+| R8 | GitHub repo rename | infra | Later | planned | Низкий риск, низкий приоритет |
+| R9 | Coolify domains plan | deployment | P1 | planned | Архитектура доменов dev/staging/prod |
+| R10 | Упоминания в коде — ревизия | implementation | Later | planned | Не blind global rename; только осмысленные |
+
+**Зависимости:** R0 → R1, R2, R3, R5, R10. R9 → R2.
+
+---
+
+## P0.5 — Оставшаяся безопасность
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| S6 | SSH: только key-based auth, отключить пароль | infra | P1 | planned | Checklist в security/ |
+| S7 | Cloudflare Proxy — DDoS защита + WAF | infra | P1 | planned | Для comisio.ru |
+| S8 | npm audit в CI — финализация | security | P1 | planned | GitHub Actions step |
+
+---
+
+## P4 — Telegram bot (продолжение)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| T4 | Команды /mydeals, /stats, /add_client — E2E тест | test-fix | P0 | planned | Реализованы, не протестированы |
+| T5 | Settings: Telegram connection end-to-end | test-fix | P0 | planned | UI готов; нужна полная проверка |
+
+---
+
+## P5 — Монетизация
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| B1 | Тарифные планы в БД: Starter/Pro/Enterprise | design-only | P1 | planned | Schema + seed + design |
+| B2 | Middleware лимитов по тарифу | implementation | P1 | planned | Зависит от B1 |
+| B3 | YooKassa интеграция | implementation | P2 | planned | Зависит от B1, B2 |
+| B4 | Страница /app/billing | frontend | P1 | planned | Зависит от B1 |
+| B5 | Онбординг после регистрации | implementation | P2 | planned | UX flow + welcome email |
+
+**Зависимости:** B1 → B2 → B3. B1 → B4.
+
+---
+
+## P5.5 — Smart client workflows
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| F1 | Расширить модель Client: budgetMin/Max, propertyType, districts, rooms, urgency, deadline, source | design-only | P1 | planned | Schema change — нужен ADR |
+| F2 | Алгоритм matching клиент–объект | design-only | P1 | planned | BL-006; design first |
+| F3 | Hot/warm/cold статус — полировка | implementation | P1 | done | BL-005 закрыт 2026-05-22; 005a + 005b реализованы |
+| F4 | Dashboard «что горит» | implementation | P2 | planned | BL-009 |
+| F5 | Lead parsing через Claude API | implementation | P2 | planned | BL-007 частично |
+| F6 | Channel onboarding: Avito → TG → сайт | design-only | Later | planned | |
+| F7 | Первое smart-уведомление «wow moment» | implementation | P2 | planned | |
+
+---
+
+## P5.6 — Custom dashboard
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| D1 | react-grid-layout drag/drop виджеты | implementation | P2 | planned | Новая зависимость — нужен ADR |
+| D2 | Библиотека виджетов 10+ | implementation | P2 | planned | Зависит от D1 |
+| D3 | Сохранение layout в БД | implementation | P2 | planned | Schema change |
+| D4 | Виджет быстрых действий | implementation | P2 | planned | |
+| D5 | Виджет Avito/Cian inbox | implementation | Later | planned | Зависит от AV1/AV2 |
+
+---
+
+## P6 — Admin panel
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| A1 | Реальные метрики обзора | implementation | P2 | planned | Убрать хардкод |
+| A2 | Управление пользователями: блок, роли | implementation | P2 | planned | |
+| A3 | Audit log — лог действий | implementation | P2 | planned | Schema change |
+| A4 | Управление тарифами пользователей | implementation | P2 | planned | Зависит от B1 |
+| A5 | Micro changes через UI | implementation | Later | planned | |
+| A6 | Support tickets | implementation | Later | planned | |
+
+---
+
+## P7 — Platform integrations
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AV1 | Avito: листинги + лиды + статистика | implementation | P2 | planned | BL-010 частично; ADR нужен |
+| AV2 | Cian интеграция | design-only | Later | planned | API сложнее Avito |
+| AV3 | Bayut / Property Finder | design-only | Later | postponed | Международный рынок |
+| AV4 | Krysha.kz | design-only | Later | postponed | Казахстан |
+| AV5 | Sahibinden | design-only | Later | postponed | Турция |
+| AV6 | Idealista / Rightmove | design-only | Later | postponed | Европа |
+
+---
+
+## P8 — Product polish
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| P1 | Глобальный поиск — реальный | implementation | P2 | planned | Сейчас заглушка |
+| P2 | Экспорт PDF/Excel | implementation | Later | planned | |
+| P3 | i18n — все страницы | implementation | Later | planned | Фундамент есть |
+
+---
+
+## P9 — Mobile app
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| MOB1 | Брендированные PWA иконки | implementation | P1 | planned | Часть R4 |
+| MOB2 | Offline mode | implementation | Later | planned | Service worker |
+| MOB3 | React Native / Capacitor | design-only | Later | postponed | После PWA готова |
+
+---
+
+## P10 — Landing и маркетинг
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| L1 | Реальные скриншоты продукта | marketing | P1 | planned | Для лендинга и BL-011 |
+| L2 | SEO: title, description, OG, sitemap | implementation | P1 | planned | |
+| L3 | Yandex Metrica | implementation | P2 | planned | |
+| L4 | Marketing plan: VC.ru, TG группы, outreach | marketing | P2 | planned | |
+
+---
+
+## P11 — Enterprise subdomains
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| E1 | Multi-tenancy архитектура | design-only | Later | planned | Большой ADR |
+| E2 | Авто-создание subdomain после Enterprise | implementation | Later | planned | Зависит от E1 |
+| E3 | Agency branding: логотип/цвета | implementation | Later | planned | Зависит от E1 |
+| E4 | White-label | design-only | Later | planned | |
+
+---
+
+## Связанные документы
+
+- [completed-work.md](../history/completed-work.md) — архив выполненного
+- [next-execution-plan.md](next-execution-plan.md) — ближайшие 15 задач
+- [backlog.md](backlog.md) — BL-001..BL-020
+- [architecture-decisions.md](../decisions/architecture-decisions.md) — ADR лог

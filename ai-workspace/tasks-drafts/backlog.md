@@ -1,0 +1,674 @@
+# Бэклог задач — Comisio (RieltCRM)
+
+**Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
+**Язык:** русский.  
+**Обновлён:** 2026-05-21  
+
+> Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
+> Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
+> из `ai-workspace/tasks-drafts/task-template.md`.
+
+---
+
+## Как пользоваться
+
+1. **Добавить задачу** — скопируй карточку ниже, заполни поля, выбери статус и приоритет.
+2. **Взять в работу** — смени статус на `in progress`, создай `/tasks/NNN-название.md`.
+3. **Закрыть** — смени статус на `done`, добавь ссылку на task-файл.
+4. **Отложить** — смени статус на `postponed`, укажи почему.
+
+---
+
+## Легенда
+
+### Статусы
+
+| Статус | Значение |
+|---|---|
+| `💡 idea` | Сырая идея, ещё не оформлена |
+| `📋 planned` | Идея понята, нужен task-файл |
+| `✅ ready` | Task-файл готов, можно брать в работу |
+| `🔄 in progress` | Агент работает |
+| `✔️ done` | Реализовано, закоммичено |
+| `⏸️ postponed` | Отложено с причиной |
+
+### Приоритеты
+
+| Приоритет | Значение |
+|---|---|
+| **P0** | Блокирует работу или безопасность — сделать немедленно |
+| **P1** | Важно для продукта — следующий sprint |
+| **P2** | Нужно, но не срочно |
+| **Later** | Хорошая идея, не в ближайших планах |
+
+---
+
+## Сводная таблица
+
+| ID | Задача | Тип | Приоритет | Статус |
+|---|---|---|---|---|
+| BL-001 | Стратегия ребрендинга → Comisio | documentation | P1 | 📋 planned |
+| BL-002 | Снимок архитектуры для агентов | documentation | P1 | ✔️ done |
+| BL-003 | Security checklist перед main | documentation | P1 | ✔️ done |
+| BL-004 | Разбор ошибок агентов | documentation | P2 | ✔️ done |
+| BL-005 | Urgency-статусы клиентов | implementation | P1 | ✔️ done |
+| BL-006 | Matching клиентов и объектов MVP | implementation | P1 | 📋 planned |
+| BL-007 | Lead inbox | implementation | P2 | 💡 idea |
+| BL-008 | Telegram notification triggers | implementation | P1 | 📋 planned |
+| BL-009 | Dashboard «что горит» | implementation | P2 | 💡 idea |
+| BL-010 | Avito/Cian adapter design | design-only | P2 | 💡 idea |
+| BL-011 | Лендинг Comisio | product | Later | 💡 idea |
+| BL-012 | Telegram T4/T5 — E2E тест и фикс команд | test-fix | P0 | 📋 planned |
+| BL-013 | Монетизация: тарифы, middleware, billing UI | design-only | P1 | 📋 planned |
+| BL-014 | S6 SSH keys only — infra | infra | P1 | 📋 planned |
+| BL-015 | S7 Cloudflare Proxy — infra | infra | P1 | 📋 planned |
+| BL-016 | PWA manifest: имя Comisio + иконки (R4) | implementation | P1 | 📋 planned |
+| BL-017 | Расширение модели Client (F1) | design-only | P1 | 📋 planned |
+| BL-018 | Lead parsing через Claude API (F5) | implementation | P2 | 💡 idea |
+| BL-019 | Custom dashboard drag/drop виджеты (D1-D5) | design-only | P2 | 💡 idea |
+| BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
+
+---
+
+---
+
+## AI Workspace задачи
+
+---
+
+### BL-001 — Стратегия ребрендинга → Comisio
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Продукт публично будет называться Comisio / comisio.ru. Внутри кода всё остаётся
+как RieltCRM — переменные, имена схем, пакетов, папок. Ребрендинг начинается
+с маркетинга и UI-строк, не с кода.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/decisions/rebrand-comisio.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Определение: Comisio — продуктовый бренд, не технический
+- [ ] Что меняется в первую очередь:
+  - UI-строки (заголовки, приветствия)
+  - Telegram-бот: сообщение при подключении
+  - Meta title / description
+  - README
+  - Лендинг
+- [ ] Что НЕ меняется сейчас:
+  - `package.json` name
+  - папки `rielt_crm_mvp/`
+  - имена переменных окружения
+  - схема Supabase
+  - внутренние идентификаторы
+- [ ] Список конкретных строк которые нужно поменять и где они живут
+- [ ] Правило: запрещён глобальный blind rename — только точечные изменения
+- [ ] Создание task-файла для поэтапной реализации
+
+**Промпт для создания файла:**
+```
+Прочитай AGENTS.md и ai-workspace/decisions/architecture-decisions.md (ADR-006).
+Это задача только для документации.
+Создай ai-workspace/decisions/rebrand-comisio.md согласно плану из BL-001 в backlog.md.
+Не меняй ни одного runtime-файла.
+```
+
+**Связанные ADR:** ADR-006
+
+---
+
+### BL-002 — Снимок текущей архитектуры для AI-агентов
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+AI-агент приходящий в проект впервые тратит время на изучение структуры. Нужен
+один файл который даёт полную картину: сервисы, домены, переменные, команды, риски.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/agent-training/current-architecture-snapshot.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Схема сервисов (текстовая диаграмма)
+- [ ] Frontend:
+  - технологии, точка входа, порт в dev
+  - команды: dev, build, preview
+- [ ] Backend:
+  - технологии, точка входа, порт
+  - команды: dev, build, start
+  - ключевые маршруты API
+- [ ] Telegram-bot:
+  - как работает (webhook vs polling)
+  - как соединяется с backend
+- [ ] База данных:
+  - Prisma + PostgreSQL
+  - Supabase legacy layer
+  - что где хранится
+- [ ] Домены и окружения:
+  - production
+  - staging (test.evometr.ru)
+  - localhost
+- [ ] Переменные окружения — список без значений
+- [ ] Dockerfile / docker-compose: что делает каждый шаг
+- [ ] Coolify deployment flow
+- [ ] Интеграции: Avito, Telegram Bot API, Claude API
+- [ ] Зоны риска: что нельзя трогать без понимания
+- [ ] Известные ограничения / технический долг
+
+**Промпт для создания файла:**
+```
+Прочитай AGENTS.md, backend/src/app.ts, Dockerfile, docker-compose.yml,
+ai-workspace/decisions/architecture-decisions.md.
+Это задача только для документации. Не меняй runtime-файлы.
+Создай ai-workspace/agent-training/current-architecture-snapshot.md
+согласно плану из BL-002 в backlog.md.
+```
+
+---
+
+### BL-003 — Security checklist перед слиянием в main
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — `ai-workspace/security/pre-main-security-checklist.md` создан 2026-05-21  
+
+**Контекст:**  
+Несколько раз Docker build или TypeScript компиляция падали уже после деплоя.
+Нужен повторяемый ручной checklist который выполняется до `git push origin main`.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/security/pre-main-security-checklist.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Блок 1 — Git состояние:
+  ```bash
+  git status --short
+  git diff --stat main...dev
+  ```
+  Что проверять: нет ли изменений в запрещённых файлах
+
+- [ ] Блок 2 — Сборка:
+  ```bash
+  npm run build --workspace backend
+  npm run build --workspace frontend
+  npm ci
+  ```
+
+- [ ] Блок 3 — Тесты:
+  ```bash
+  npm test --workspace backend
+  ```
+
+- [ ] Блок 4 — Security checks (ручной ревью):
+  - [ ] Auth изменения: authMiddleware, JWT, cookies
+  - [ ] userId isolation: каждый DB-запрос фильтрует по userId?
+  - [ ] Утечка токенов: access_token, refresh_token, feedToken в ответах?
+  - [ ] Публичные эндпоинты без authMiddleware — намеренно?
+  - [ ] Prisma/Supabase симметрия: обе ветки обновлены?
+  - [ ] Telegram bot secret: hasBotAccess проверяется?
+  - [ ] Avito feedToken: возвращается ли фронтенду?
+  - [ ] Новые зависимости в package.json: зачем, не вредоносные?
+  - [ ] Миграции: schema и lockfile закоммичены вместе?
+
+- [ ] Блок 5 — Промпт для QA перед main:
+  ```
+  [Готовый промпт для ChatGPT — вставь git diff и попроси QA]
+  ```
+
+- [ ] Чек-лист Definition of Done перед merge
+
+**Связанные ADR:** ADR-008
+
+---
+
+### BL-004 — Разбор реальных ошибок агентов
+
+**Тип:** documentation / agent-training  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Несколько реальных ошибок уже произошли в этом проекте. Их нужно задокументировать
+чтобы не повторять и чтобы агенты учились на них.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/agent-training/common-mistakes.md`
+
+**Случаи для включения:**
+
+- [ ] **node-cron не закоммичен в lockfile**
+  - Что: `npm install node-cron` обновил `package-lock.json`, но файл не попал в коммит
+  - Почему: `git add backend/package.json` без `git add package-lock.json`
+  - Последствие: Docker `npm ci` падал с exit code 1
+  - Профилактика + промпт
+
+- [ ] **cookieParser после telegram routes**
+  - Что: `cookieParser()` зарегистрирован на строке 117, telegram routes на строке 66
+  - Почему: при рефакторинге порядка middleware агент не учёл зависимость
+  - Последствие: все `/api/telegram/*` возвращали 401
+  - Профилактика + промпт
+
+- [ ] **tsc --noEmit vs tsc -b**
+  - Что: `npx tsc --noEmit` прошёл без ошибок, `npm run build` (tsc -b) упал
+  - Почему: разные tsconfig и поведение project references
+  - Последствие: Docker build падал уже в Coolify
+  - Профилактика: всегда запускать `npm run build`, не только `--noEmit`
+
+- [ ] **git add . с лишними файлами**
+  - Что: в git status были `??` файлы (.env.local, debug.log, артефакты)
+  - Почему: промпт не запрещал `git add .`
+  - Последствие: чувствительные данные едва не попали в репозиторий
+  - Профилактика + промпт
+
+- [ ] **Промпт без Forbidden → слишком много изменений**
+  - Что: промпт «улучши сервис» без явного списка файлов
+  - Почему: агент трогал всё что казалось ему «улучшаемым»
+  - Последствие: 8 изменённых файлов вместо 1
+  - Профилактика + промпт
+
+---
+
+---
+
+## Product задачи
+
+---
+
+### BL-005 — Urgency-статусы клиентов: hot / warm / cold
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-22. 005a: `clients.service.ts` write isolation. 005b: `clientSubtitle` заменён реальными данными. Build: ✅ backend + frontend.  
+
+**Контекст:**  
+Сейчас у клиента есть поле `status: Hot | Warm | Cold | Closed`. Нужно сделать
+urgency-статус более явным: вычисляемый или задаваемый вручную, с визуальным
+индикатором в списке и карточке клиента.
+
+**Что нужно сделать:**
+
+- [ ] Определить: urgency вычисляемый (по давности контакта) или задаётся вручную?
+- [ ] Backend: добавить поле или вычислять в сервисе (без schema change если возможно)
+- [ ] Frontend: цветовой индикатор в ClientsListPage и ClientCard
+- [ ] Фильтрация по urgency в списке клиентов
+- [ ] Если вычисляемый — определить пороговые значения (например: hot < 2 дня, warm 2-7, cold > 7)
+
+**Что НЕ менять:**
+- существующее поле `status` — это отдельный статус (не urgency)
+- Prisma schema — если можно вычислять на лету
+
+**Связанные ADR:** ADR-005
+
+---
+
+### BL-006 — Matching клиентов и объектов MVP
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Базовый matching уже реализован в `scheduler.ts` (ежедневный cron, ±30% бюджета).
+Нужно добавить возможность запускать matching вручную и видеть результаты в UI.
+
+**Что нужно сделать:**
+
+- [ ] Endpoint `POST /api/clients/:id/match` — найти подходящие объекты для клиента
+- [ ] Endpoint `GET /api/clients/:id/matches` — список совпадений
+- [ ] Frontend: кнопка «Найти объекты» в карточке клиента
+- [ ] Показать список подходящих объектов с адресом и ценой
+- [ ] Ручной запуск matching не должен дублировать cron-уведомления
+
+**Что НЕ менять:**
+- существующий cron-scheduler — он остаётся как есть
+- алгоритм matching — ±30% без изменений для MVP
+
+**Связанные ADR:** ADR-004
+
+---
+
+### BL-007 — Lead inbox
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Лиды приходят из разных источников: Telegram-бот, Avito, ручной ввод. Сейчас они
+сразу создаются как клиенты. Нужен промежуточный этап — «входящие» где можно
+проверить лида до добавления в CRM.
+
+**Что нужно продумать:**
+
+- [ ] Нужна ли отдельная модель `Lead` или это свойство `Client` (status: 'new')?
+- [ ] Какие действия доступны: принять, отклонить, дублировать?
+- [ ] Откуда приходят лиды: Telegram, Avito webhook, форма на сайте
+- [ ] Уведомления о новых лидах в Telegram
+
+**Статус:** требует design-only задачи перед реализацией
+
+---
+
+### BL-008 — Telegram notification triggers
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Базовые уведомления уже подключены в коде (`newClientNotification`,
+`dealClosedNotification`, `showingReminderNotification`). Но они не всегда
+срабатывают — нужно проверить все точки подключения и дописать недостающие.
+
+**Что нужно сделать:**
+
+- [ ] Аудит: где вызываются notification-функции сейчас?
+- [ ] Проверить: `newClientNotification` вызывается из `clients.controller.ts`?
+- [ ] Проверить: `dealClosedNotification` вызывается во всех local-close-путях?
+- [ ] Добавить: уведомление когда задача просрочена (dueDate < today, status: open)
+- [ ] Добавить: уведомление когда клиент получает статус Hot
+- [ ] Убедиться что fire-and-forget (`void`) не ломает основной flow при ошибке сети
+
+**Что НЕ менять:**
+- логику отправки сообщений (`sendTelegramMessage`) — она уже правильная
+
+---
+
+### BL-009 — Dashboard «что горит»
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Текущий дашборд показывает KPI-цифры. Не хватает секции «что нужно сделать
+прямо сейчас»: просроченные задачи, горячие клиенты без контакта, показы сегодня.
+
+**Что нужно продумать:**
+
+- [ ] Виджет «Горит сегодня»:
+  - задачи с dueDate = сегодня
+  - показы сегодня
+  - горячие клиенты без контакта 3+ дня
+- [ ] Максимум 5-7 элементов — не перегружать
+- [ ] Клик → переход в соответствующую сущность
+- [ ] Данные из существующих endpoints или нужен новый?
+
+**Статус:** требует design-only задачи перед реализацией
+
+---
+
+### BL-010 — Avito / Cian adapter design
+
+**Тип:** design-only  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Avito интеграция сделана напрямую в `avito.service.ts`. Если добавить Cian или
+другой источник — придётся дублировать логику. Нужно спроектировать абстракцию.
+
+**Что нужно продумать:**
+
+- [ ] Интерфейс `ListingAdapter`: `importItems()`, `publishProperty()`, `getStats()`
+- [ ] Как хранить токены/аккаунты для разных провайдеров (отдельные таблицы?)
+- [ ] Что является общим: нормализация объявлений, matching с `Property`
+- [ ] Риски: Cian API гораздо сложнее Avito, нет официального SDK
+
+**Статус:** требует design-only задачи, не implementation  
+**Ограничение:** не трогать существующий `avito.service.ts` до принятия решения
+
+---
+
+### BL-011 — Лендинг Comisio
+
+**Тип:** product  
+**Приоритет:** Later  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Нужна публичная страница для comisio.ru. Ориентирована на риэлторов и агентства.
+Подчёркивает: быстрый старт, Telegram-бот, воронка аренды, Avito-интеграция.
+
+**Что нужно продумать:**
+
+- [ ] Основной месседж: «CRM для риэлтора которая не требует обучения»
+- [ ] Ключевые блоки: hero, features, screenshots, pricing, CTA
+- [ ] Технология: отдельная страница или `/frontend/src/features/landing/`?
+- [ ] SEO: meta title/description на русском языке
+- [ ] Связь с ребрендингом: ждать пока Comisio будет определён (BL-001)
+
+**Зависимость:** ждать BL-001 (rebrand strategy)
+
+---
+
+### BL-012 — Telegram T4/T5: E2E тест и фикс команд
+
+**Тип:** test-fix  
+**Приоритет:** P0  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+T1 (Prisma migration), T2 (notifications), T3 (cron) выполнены. Команды `/mydeals`, `/stats`,
+`/add_client` реализованы в `telegram.service.ts`, но не прошли E2E-проверку через реальный webhook.
+Также: `Settings → Telegram connection` (T5) — UI готов, полная цепочка не протестирована.
+
+**Что нужно сделать:**
+
+- [ ] T4: Проверить каждую команду через реальный Telegram-бот (webhook dev или ngrok)
+- [ ] T4: Убедиться что `TELEGRAM_BOT_SECRET` проверяется жёстко (не только `if (secret && ...)`)
+- [ ] T5: Пройти полный flow link-token: получить токен → `/start [token]` → `telegramChatId` в БД
+- [ ] T5: Проверить disconnect и expiry токена через 10 минут
+- [ ] Исправить найденные баги
+
+**Связанные файлы:**  
+`backend/src/services/telegram.service.ts`, `backend/src/controllers/telegram.controller.ts`,  
+`frontend/src/features/settings/SettingsPage.tsx`
+
+---
+
+### BL-013 — Монетизация: тарифы, middleware лимитов, billing UI
+
+**Тип:** design-only → implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Starter/Pro/Enterprise тарифы. Нужны: модель в БД, middleware для проверки лимитов (клиенты,
+сделки, пользователи в команде), YooKassa интеграция, страница `/app/billing`.
+
+**Что нужно продумать:**
+
+- [ ] Модель `Subscription` или `UserPlan` в Prisma: поля, лимиты, даты
+- [ ] Middleware: как внедряется, какие 402-ответы возвращает
+- [ ] YooKassa: webhook безопасность, idempotency
+- [ ] Billing UI: текущий план, лимиты, кнопка upgrade
+
+**Ограничение:** сначала design-only задача (B1), потом реализация поэтапно (B2 → B3 → B4)  
+**Зависимость:** B1 → B2 → B3; B1 → B4
+
+---
+
+### BL-014 — S6: SSH только по ключам
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+На VPS Timeweb доступ по паролю потенциально уязвим. Fail2ban есть (S5 done), но
+password auth должен быть отключён полностью.
+
+**Что нужно сделать:**
+
+- [ ] Убедиться что SSH-ключ добавлен в `authorized_keys`
+- [ ] Выполнить: `PasswordAuthentication no` в `/etc/ssh/sshd_config`
+- [ ] Перезапустить sshd, проверить подключение по ключу не закрывая текущую сессию
+- [ ] Создать checklist в `ai-workspace/security/ssh-hardening.md`
+
+**Риск:** если ключ не добавлен до отключения пароля — потеря доступа к серверу.
+
+---
+
+### BL-015 — S7: Cloudflare Proxy
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Для comisio.ru нужна защита от DDoS и WAF. Cloudflare Proxy скрывает IP VPS.
+
+**Что нужно продумать:**
+
+- [ ] DNS comisio.ru → Cloudflare → VPS (NGINX → Coolify)
+- [ ] SSL mode: Full (strict) чтобы не ломать httpOnly cookies
+- [ ] Проверить что `app.set('trust proxy', 1)` уже есть (есть — ADR-007)
+- [ ] WAF: минимальный managed ruleset
+- [ ] Rate limiting на Cloudflare vs rate limiting в приложении
+
+**Зависимость:** R9 (Coolify domains plan), R2 (comisio.ru DNS)
+
+---
+
+### BL-016 — R4: PWA manifest: имя Comisio + иконки
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+PWA manifest сейчас содержит «RieltCRM» или дефолтное имя. После rebrand strategy (R0)
+нужно обновить manifest.json и добавить branded иконки.
+
+**Что нужно сделать:**
+
+- [ ] `frontend/public/manifest.json`: name → «Comisio», short_name → «Comisio»
+- [ ] Добавить иконки 192x192 и 512x512 PNG
+- [ ] Проверить PWA install prompt на iOS Safari и Android Chrome
+
+**Зависимость:** R0 (rebrand strategy), R3 (логотип/иконки готовы)
+
+---
+
+### BL-017 — F1: Расширение модели Client
+
+**Тип:** design-only  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Текущая модель Client слишком простая для smart workflows. Нужно добавить поля для
+точного matching и приоритизации.
+
+**Предполагаемые новые поля:**
+
+- [ ] `budgetMin / budgetMax` (Float) — диапазон вместо одного budget
+- [ ] `propertyType` (String) — квартира, дом, коммерция
+- [ ] `districts` (String[]) — желаемые районы
+- [ ] `rooms` (Int) — количество комнат
+- [ ] `urgency` (String) — отдельное поле или оставить status?
+- [ ] `deadline` (DateTime) — до когда нужно найти
+- [ ] `source` (String) — откуда пришёл лид
+
+**Ограничение:** это Schema change — нужен ADR + design-only задача перед реализацией.  
+**Зависимость:** сначала BL-005 закрыт (F3 done), потом это
+
+---
+
+### BL-018 — F5: Lead parsing через Claude API
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+AI-помощник уже частично реализован. Парсинг лида из Telegram-сообщения через Claude API.
+Текущая проблема: неверное имя модели, cache-заголовок не отправляется.
+
+**Что нужно продумать:**
+
+- [ ] Исправить имя модели: `claude-sonnet-4-6` (текущий Sonnet)
+- [ ] Добавить `cache_control` заголовок для снижения стоимости
+- [ ] Fallback: если Claude возвращает невалидный JSON — graceful degradation
+- [ ] Лимиты использования через `ai-limits.service.ts` (уже есть)
+
+**Связан с:** BL-007 (Lead inbox)
+
+---
+
+### BL-019 — D1-D5: Custom dashboard drag/drop виджеты
+
+**Тип:** design-only  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Дашборд сейчас статичный. Хотим: drag/drop виджеты, сохранение layout в БД,
+библиотека из 10+ виджетов включая Avito/Cian inbox.
+
+**Что нужно продумать:**
+
+- [ ] Библиотека: `react-grid-layout` — новая зависимость, нужен ADR
+- [ ] Schema: `UserDashboardLayout` — где хранить, как версионировать
+- [ ] Виджеты: список 10+, API данных для каждого
+- [ ] Авто-fallback если layout повреждён
+
+**Ограничение:** большая задача, требует design-only + ADR перед реализацией
+
+---
+
+### BL-020 — A1-A6: Admin panel реальные функции
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Admin panel существует, но метрики — хардкод, управление пользователями — заглушка.
+
+**Что нужно:**
+
+- [ ] A1: Реальные метрики (users count, deals, revenue) из БД
+- [ ] A2: Управление пользователями: block/unblock, смена роли
+- [ ] A3: Audit log — `AuditEvent` модель, логирование ключевых действий
+- [ ] A4: Управление тарифами пользователей (зависит от BL-013)
+- [ ] A5/A6: Micro changes UI, support tickets — later
+
+**Ограничение:** A4 зависит от BL-013 (монетизация)
+
+---
+
+---
+
+## Как перевести задачу из бэклога в /tasks/
+
+Когда задача готова к реализации:
+
+1. Смени статус на `✅ ready`
+2. Скопируй шаблон из `ai-workspace/tasks-drafts/task-template.md`
+3. Создай `/tasks/NNN-название.md` с заполненным шаблоном
+4. В этом файле добавь ссылку на task-файл: `Задача → tasks/NNN-название.md`
+5. Отправь Claude Code промпт:
+
+```
+Прочитай AGENTS.md.
+Прочитай tasks/NNN-название.md.
+[Тип задачи]-задача. [Покажи план перед изменениями / только анализ / и т.д.]
+```
+
+---
+
+*Обновляй этот файл когда берёшь задачу в работу или добавляешь новую идею.*
