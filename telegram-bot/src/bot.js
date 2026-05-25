@@ -34,8 +34,16 @@ function getUserFriendlyError(err, context) {
   const msg = err.message || ''
 
   // Phone errors — always highest priority
-  if (msg.includes('PHONE_INVALID') || msg.toLowerCase().includes('phone')) {
-    return 'Не удалось сохранить клиента: проверьте номер телефона. Используйте формат +79001234567.'
+  const msgLower = msg.toLowerCase()
+  if (
+    msg.includes('PHONE_INVALID') ||
+    msgLower.includes('phone') ||
+    msg.includes('Телефон должен быть') ||
+    msg.includes('формате +7') ||
+    msg.includes('номер телефона') ||
+    msgLower.includes('телефон')
+  ) {
+    return 'Не удалось сохранить клиента: проверьте номер телефона. Например: +79001234567.'
   }
 
   // Not linked to CRM
