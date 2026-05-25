@@ -794,6 +794,12 @@ async function handleCallback(callback) {
     return
   }
 
+  if (type === 'noop') {
+    const noopText = { call: 'Созвон можно отметить через карточку сделки.', tg: 'Откройте чат клиента или карточку в Comisio.', sleep: 'Ок, действие пропущено.' }[value] || 'Ок, принято.'
+    await tg('answerCallbackQuery', { callback_query_id: callback.id, text: noopText })
+    return
+  }
+
   await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Неизвестное действие' })
 }
 
