@@ -1001,12 +1001,31 @@ async function sendAutomations() {
   }
 }
 
+async function drainPendingUpdates() {
+  try {
+    const pending = await tg('getUpdates', { timeout: 0 })
+    if (!pending.length) return 0
+    const maxId = pending.reduce((max, u) => Math.max(max, u.update_id), 0)
+    const startOffset = maxId + 1
+    // Acknowledge all pending updates so they are not delivered again
+    await tg('getUpdates', { timeout: 0, offset: startOffset })
+    console.log(`[telegram-bot] Skipped ${pending.length} pending update(s) on startup (last id: ${maxId})`)
+    return startOffset
+  } catch (err) {
+    console.error('[telegram-bot] Failed to drain pending updates on startup:', err.message)
+    return 0
+  }
+}
+
 async function poll() {
-  let offset = 0
   console.log('Telegram bot polling started')
   void registerBotCommands()
   setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
+
+  // Skip updates queued before this process started to prevent duplicate processing
+  // after crash/deploy. Trade-off: messages sent while bot was down are ignored.
+  let offset = await drainPendingUpdates()
 
   for (;;) {
     try {
@@ -1017,6 +1036,8 @@ async function poll() {
       })
 
       for (const update of updates) {
+        // Advance offset before processing — if handler throws, update is still
+        // acknowledged on the next getUpdates call and not retried.
         offset = update.update_id + 1
         try {
           if (update.callback_query) await handleCallback(update.callback_query)
