@@ -68,7 +68,7 @@
 | BL-018 | Lead parsing через Claude API (F5) | implementation | P2 | 💡 idea |
 | BL-019 | Custom dashboard drag/drop виджеты (D1-D5) | design-only | P2 | 💡 idea |
 | BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
-| BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | 📋 planned |
+| BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | ✔️ done |
 | BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | ✔️ done |
 | BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | ✔️ done |
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
@@ -661,22 +661,22 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `telegram-bot/src/bot.js`
 
-**Контекст:**  
-Кнопка «🌐 Открыть в Comisio» в деталях сделки ведёт на корень приложения. Нужно добавить
-прямые ссылки на конкретного клиента/сделку. `CRM_APP_URL` env переменная уже есть в боте.
-
-**Что нужно сделать:**
-
-- [ ] В dealDetailKeyboard и clientDetailKeyboard заменить `url: appUrl` на `url: ${appUrl}/app/deals/${dealId}`
-- [ ] Аналогично для клиентов: `/app/clients/${clientId}`
-- [ ] Design-only: оценить стратегию Telegram Mini App (не реализовывать сейчас)
-
-**Что НЕ менять:**
-- backend, schema, env файлы
-
-**Связанный task-файл:** создать `tasks/009-tg-ux4-deep-links.md`
+**Что сделано:**
+- Все 10 точек отправки сообщений включают `🌐 Открыть в Comisio` с `/app/deals/:id`:
+  - `/start` connected menu → `/app/dashboard`
+  - bottom keyboard `🌐 Открыть Comisio` → `/app/dashboard`
+  - `/rent` deal detail card → `/app/deals/:id`
+  - `/add_client` success → `/app/deals/:id`
+  - `/lead` create success → `/app/deals/:id`
+  - `ai:save` success → `/app/deals/:id`
+  - showing scheduled confirmation → `/app/deals/:id` *(TG-UX-4b)*
+  - `post:thinking` / `post:contract` → `/app/deals/:id` *(TG-UX-4b)*
+  - `stage:call` success → `/app/deals/:id` *(TG-UX-4b)*
+  - `rent:action` success → `/app/deals/:id` *(TG-UX-4b)*
+- Frontend routes verified: `/app/dashboard` ✅, `/app/deals/:id` ✅
+- Client links (`/app/clients/:id`) — nice-to-have later; route exists but no clientId in rent list response
 
 ---
 

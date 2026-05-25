@@ -37,6 +37,7 @@
 | F-04 | isChatLinked() gate перед handleFreeTextLead — unlinked users | ✅ done |
 | F-05 | ensurePollingMode() — webhook guard on startup | ✅ done |
 | TG-UX-6 | Telegram MVP manual staging E2E — все сценарии PASS (BL-023) | ✅ done |
+| TG-UX-4 | Deep links — все 10 точек с `/app/deals/:id` или `/app/dashboard` (BL-021) | ✅ done |
 | F3 | clients.service.ts write isolation + clientSubtitle реальные данные | ✅ done |
 | CI | npm audit qs fix + backend tsconfig/test setup (7/7 tests pass) | ✅ done |
 | infra | telegram-bot-staging в Coolify, lightweight Dockerfile, ADR-009 | ✅ done |
@@ -46,34 +47,14 @@
 
 ## Следующие задачи
 
-### ~~#1 — TG-UX-6: Telegram MVP финальный E2E~~ ✅ DONE 2026-05-25
+### ~~TG-UX-6~~ ✅ DONE 2026-05-25 | ~~TG-UX-4~~ ✅ DONE 2026-05-25
 
-Manual staging run пройден успешно. Все сценарии 2.1–2.14 — PASS.  
-Аудит: `ai-workspace/audits/telegram-mvp-final-e2e.md`
-
----
-
-### #1 — TG-UX-4: Open Comisio / deep links
-
-| Поле | Значение |
-|---|---|
-| **Код** | TG-UX-4 / BL-021 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | TG-UX-3 (done) |
-
-**Что делать:**  
-- Кнопки «🌐 Открыть в Comisio» вести на конкретный объект/сделку/клиента, не только на корень
-- Прямые ссылки: `/app/clients/:id`, `/app/deals/:id`
-- Стратегия Telegram Mini App — только design/ADR, не реализация
-
-**Scope:** `telegram-bot/src/bot.js` — только URL-генерация  
-**Запрещено:** не трогать backend, не менять schema, не добавлять Mini App сейчас
+- TG-UX-6: Manual staging E2E пройден, все сценарии PASS
+- TG-UX-4: Все 10 точек отправки имеют deep link `/app/deals/:id` или `/app/dashboard`
 
 ---
 
-### #3 — F4: Compact /today — «что горит»
+### #1 — F4: Compact /today — «что горит»
 
 | Поле | Значение |
 |---|---|
@@ -155,10 +136,11 @@ Manual staging run пройден успешно. Все сценарии 2.1–
 | — | TG-UX-5 | Качество текстов ошибок (BL-022) | implementation | P1 | ✅ done |
 | — | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✅ done |
 | — | TG-UX-6 | Telegram MVP E2E чек-лист (BL-023) | test-fix | P1 | ✅ done |
-| 1 | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ⬜ todo |
-| 2 | F4 | Compact /today | implementation | P2 | ⬜ todo |
-| 3 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
-| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ✅ done |
+| 1 | F4 | Compact /today dashboard | implementation | P2 | ⬜ todo |
+| 2 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
+| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| Later | Bot Studio | Telegram App / Mini App architecture | design-only | Later | ⬜ todo |
 
 ---
 

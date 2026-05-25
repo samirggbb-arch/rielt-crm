@@ -193,6 +193,27 @@
 
 ---
 
+## TG-UX-4 — Telegram deep links (выполнено 2026-05-25)
+
+Только `telegram-bot/src/bot.js`. Все 10 точек отправки сообщений включают `🌐 Открыть в Comisio`:
+
+| Точка | Ссылка |
+|---|---|
+| `/start` connected menu | `/app/dashboard` |
+| bottom keyboard `🌐 Открыть Comisio` | `/app/dashboard` |
+| `/rent` deal detail card | `/app/deals/:id` |
+| `/add_client` success | `/app/deals/:id` |
+| `/lead` create success | `/app/deals/:id` |
+| `ai:save` success | `/app/deals/:id` |
+| showing scheduled confirmation *(TG-UX-4b)* | `/app/deals/:id` |
+| `post:thinking` / `post:contract` *(TG-UX-4b)* | `/app/deals/:id` |
+| `stage:call` success *(TG-UX-4b)* | `/app/deals/:id` |
+| `rent:action` success *(TG-UX-4b)* | `/app/deals/:id` |
+
+Frontend routes verified: `/app/dashboard` ✅ `DashboardPage`, `/app/deals/:id` ✅ `DealEditPage`, `/app/clients/:id` ✅ exists (nice-to-have future).
+
+---
+
 ## Agent system / Документация (выполнено 2026-05-25)
 
 | Файл | Статус |
