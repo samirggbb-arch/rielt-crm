@@ -28,7 +28,9 @@ function buildAppLink(path) {
   return base.replace(/\/$/, '') + '/' + path.replace(/^\//, '')
 }
 
-// TODO: Telegram Mini App/Web App packaging — future task (TG-UX-4+). Not implemented here.
+function buildMiniAppLink() {
+  return buildAppLink('/tg/auth')
+}
 
 function isPhoneError(err) {
   const msg = err.message || ''
@@ -330,10 +332,12 @@ const COMMAND_MENU = [
 async function sendConnectedMenu(chatId) {
   await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
   const dashLink = buildAppLink('/app/dashboard')
-  if (dashLink) {
-    await send(chatId, 'Открыть полный интерфейс:', {
-      reply_markup: { inline_keyboard: [[{ text: '🌐 Открыть Comisio', url: dashLink }]] },
-    })
+  const miniAppLink = buildMiniAppLink()
+  if (miniAppLink || dashLink) {
+    const buttons = []
+    if (miniAppLink) buttons.push([{ text: '📱 Открыть Mini App', web_app: { url: miniAppLink } }])
+    if (dashLink) buttons.push([{ text: '🌐 Открыть полную версию', url: dashLink }])
+    await send(chatId, 'Открыть Comisio:', { reply_markup: { inline_keyboard: buttons } })
   }
 }
 
@@ -873,10 +877,12 @@ async function handleMessage(message) {
 
   if (text === '🌐 Открыть Comisio') {
     const dashLink = buildAppLink('/app/dashboard')
-    if (dashLink) {
-      await send(chatId, 'Открыть полный интерфейс Comisio:', {
-        reply_markup: { inline_keyboard: [[{ text: '🌐 Открыть Comisio', url: dashLink }]] },
-      })
+    const miniAppLink = buildMiniAppLink()
+    if (miniAppLink || dashLink) {
+      const buttons = []
+      if (miniAppLink) buttons.push([{ text: '📱 Открыть Mini App', web_app: { url: miniAppLink } }])
+      if (dashLink) buttons.push([{ text: '🌐 Открыть полную версию', url: dashLink }])
+      await send(chatId, 'Открыть Comisio:', { reply_markup: { inline_keyboard: buttons } })
     } else {
       await send(chatId, 'Ссылка на Comisio пока не настроена.')
     }
