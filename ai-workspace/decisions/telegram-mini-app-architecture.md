@@ -1,7 +1,8 @@
 # ADR-011: Telegram Mini App — Архитектура
 
-**Статус:** proposed  
+**Статус:** in progress — TG-APP-1 ✅, TG-APP-2 ✅, TG-APP-3 next  
 **Дата:** 2026-05-25  
+**Обновлён:** 2026-05-25  
 **Автор:** AI architecture session (TG-APP-1)  
 **Реализация:** не начата
 
@@ -164,14 +165,15 @@ BotFather → Bot Settings → Menu Button → URL = `https://app.comisio.ru/tg/
 
 ## Фазы реализации
 
-### Phase 1 — Backend auth foundation (TG-APP-2)
+### Phase 1 — Backend auth foundation (TG-APP-3)
+> **Примечание о порядке:** фронтенд-шелл был реализован первым (TG-APP-2, 2026-05-25) без зависимости от backend auth, чтобы верифицировать роуты визуально. Backend HMAC auth — следующий шаг (TG-APP-3).
 - `POST /api/auth/telegram-miniapp` endpoint
 - HMAC verification утилита
 - Тест: validdatа → JWT cookie; невалидная → 401; не связан → 401
 
 **Scope:** `backend/src/controllers/auth.controller.ts`, `backend/src/middleware/auth.middleware.ts`, новый util файл
 
-### Phase 2 — Frontend router + auth shell (TG-APP-3)
+### Phase 2 — Frontend router + auth shell (TG-APP-2) ✅ done 2026-05-25
 - Добавить `/tg/*` роуты в `frontend/src/router/index.tsx`
 - `TelegramAuthPage` — initData → backend → cookie → redirect
 - `TelegramNotLinkedPage` — инструкция

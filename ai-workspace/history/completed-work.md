@@ -214,6 +214,37 @@ Frontend routes verified: `/app/dashboard` ✅ `DashboardPage`, `/app/deals/:id`
 
 ---
 
+## TG-APP-1 — Telegram Mini App Architecture (выполнено 2026-05-25)
+
+| Файл | Статус |
+|---|---|
+| `ai-workspace/decisions/telegram-mini-app-architecture.md` (ADR-011) | ✔️ done |
+
+Описаны: Bot vs Mini App vs PWA, `/tg/*` роуты, auth flow (initData HMAC → JWT cookie), 5 фаз реализации (TG-APP-2..TG-APP-5), таблица безопасности.
+
+---
+
+## TG-APP-2 — Telegram Mini App Frontend Shell (выполнено 2026-05-25)
+
+Реализован frontend-шелл для Telegram Mini App. Только `frontend/src/`.
+
+| Файл | Что сделано |
+|---|---|
+| `frontend/src/router/index.tsx` | Добавлен `/tg` parent route + 5 children без PrivateRoute и DashboardLayout |
+| `frontend/src/features/telegram/TelegramLayout.tsx` | Обёртка: mobile-first, CSS vars, safe-area insets |
+| `frontend/src/features/telegram/TgAuthPage.tsx` | `/tg/auth` — spinner, note о TG-APP-3, ссылка на `/app/dashboard` |
+| `frontend/src/features/telegram/TgNotLinkedPage.tsx` | `/tg/not-linked` — 4-шаговая инструкция привязки, ссылка на `/app/integrations` |
+| `frontend/src/features/telegram/TgDashboardPage.tsx` | `/tg/dashboard` — Comisio header + 4 tappable cards (Сегодня, Сделки, Лид, Статистика) |
+| `frontend/src/features/telegram/TgDealPage.tsx` | `/tg/deals/:id` — карточка-placeholder + link `/app/deals/:id` |
+| `frontend/src/features/telegram/TgClientPage.tsx` | `/tg/clients/:id` — карточка-placeholder + link `/app/clients/:id` |
+
+**Staging verified:** `https://staging.evometr.ru/tg/auth`, `/tg/not-linked`, `/tg/dashboard`, `/tg/deals/test-id`, `/tg/clients/test-id` — все открываются ✅  
+**Frontend build:** `npm run build --workspace frontend` — ✅ 252 модуля, 0 ошибок TypeScript  
+**Не тронуто:** backend, telegram-bot, Prisma schema, package.json, Dockerfile  
+**Примечание:** Telegram initData auth (HMAC) — следующий шаг TG-APP-3. Порядок фаз изменён: frontend shell реализован до backend auth (упрощает визуальную проверку без зависимости от бэкенда).
+
+---
+
 ## Agent system / Документация (выполнено 2026-05-25)
 
 | Файл | Статус |

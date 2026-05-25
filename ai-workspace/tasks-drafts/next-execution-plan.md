@@ -42,6 +42,9 @@
 | CI | npm audit qs fix + backend tsconfig/test setup (7/7 tests pass) | ✅ done |
 | infra | telegram-bot-staging в Coolify, lightweight Dockerfile, ADR-009 | ✅ done |
 | docs | AGENTS.md, ai-workspace/, instructions/, tasks/, ADR-001..ADR-010 | ✅ done |
+| TG-APP-1 | Telegram Mini App architecture doc (ADR-011, BL-026) | ✅ done |
+| TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | ✅ done |
+| TG-APP-2 | Frontend Mini App shell — `/tg/*` routes (BL-028) | ✅ done |
 
 ---
 
@@ -54,7 +57,53 @@
 
 ---
 
-### #1 — F4: Compact /today — «что горит»
+### ~~TG-APP-2~~ ✅ DONE 2026-05-25 — Frontend Mini App shell
+
+- 5 роутов: `/tg/auth`, `/tg/not-linked`, `/tg/dashboard`, `/tg/deals/:id`, `/tg/clients/:id`
+- Без `PrivateRoute`, без `DashboardLayout` — mobile-first `TelegramLayout`
+- Staging verified: staging.evometr.ru/tg/* все 5 роутов ✅
+- Build: 252 модулей, 0 ошибок ✅
+
+---
+
+### #1 — TG-APP-3: Backend Telegram Mini App auth endpoint
+
+| Поле | Значение |
+|---|---|
+| **Код** | TG-APP-3 / BL-027 |
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | TG-APP-2 (frontend shell done ✅) |
+
+**Что делать:**  
+Создать `POST /api/auth/telegram-miniapp` endpoint в backend:
+- HMAC verify `initData` (Telegram Web App SDK): `secret_key = HMAC_SHA256(BOT_TOKEN, "WebAppData")`, verify `hash` (constant-time compare)
+- Проверка `auth_date`: не старше 600 секунд (replay protection)
+- Найти `User` по `telegramChatId` из initData `user.id` — если не найден → 401
+- Выдать JWT, установить `httpOnly cookie 'token'`, вернуть `{ userId, email }`
+
+**Scope:** `backend/src/controllers/auth.controller.ts`, новый util-файл `backend/src/utils/telegramInitData.ts`  
+**Запрещено:** не менять Prisma schema (`telegramChatId` уже есть на `UserSettings`), не менять `authMiddleware`, не менять frontend/telegram-bot  
+**Промпт:**
+```
+Прочитай AGENTS.md.
+Прочитай ai-workspace/decisions/telegram-mini-app-architecture.md — раздел "Phase 1".
+Backend-задача. Изменить только backend/src/controllers/auth.controller.ts и добавить backend/src/utils/telegramInitData.ts.
+Создать POST /api/auth/telegram-miniapp.
+HMAC verification: secret_key = HMAC_SHA256(TELEGRAM_BOT_TOKEN, "WebAppData").
+Constant-time compare для hash.
+auth_date: не старше 600 секунд.
+Найти User по telegramChatId из initData user.id → если не найден 401.
+Выдать JWT cookie 'token' как POST /api/auth/login.
+Вернуть { userId, email }.
+Не менять authMiddleware, Prisma schema, frontend, telegram-bot.
+Не коммитить.
+```
+
+---
+
+### #3 — TODAY-2a + TODAY-2b: Compact /today — «что горит»
 
 | Поле | Значение |
 |---|---|
@@ -77,7 +126,7 @@
 
 ---
 
-### #4 — BL-018: AI lead parsing improvement
+### #4 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
 
 | Поле | Значение |
 |---|---|
@@ -137,12 +186,14 @@
 | — | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✅ done |
 | — | TG-UX-6 | Telegram MVP E2E чек-лист (BL-023) | test-fix | P1 | ✅ done |
 | — | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ✅ done |
-| 1 | F4 | Compact /today dashboard | implementation | P2 | ⬜ todo |
-| 2 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
-| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
-| Later | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
-| Later | TG-APP-2 | Backend Mini App auth endpoint (HMAC) | implementation | P1 | ⬜ todo |
-| Later | TG-APP-3 | Frontend `/tg/*` router + auth shell | implementation | P1 | ⬜ todo |
+| — | TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | audit | P2 | ✅ done |
+| 3 | TODAY-2a | Backend: расширить getTodayForChat (BL-032) | implementation | P2 | ⬜ todo |
+| 3 | TODAY-2b | Bot: переписать handleToday (BL-033) | implementation | P2 | ⬜ todo |
+| 4 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
+| 5 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
+| — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
+| 4 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ⬜ todo |
 | Later | TG-APP-4 | Mini App dashboard MVP | implementation | P2 | ⬜ todo |
 | Later | TG-APP-5 | Bot web_app buttons + BotFather menu | implementation | P2 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |

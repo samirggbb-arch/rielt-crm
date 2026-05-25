@@ -74,10 +74,13 @@
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
 | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
 | BL-026 | TG-APP-1: Telegram Mini App — architecture plan | architecture | P1 | ✔️ done |
-| BL-027 | TG-APP-2: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) | implementation | P1 | 📋 planned |
-| BL-028 | TG-APP-3: Frontend `/tg/*` router + auth shell | implementation | P1 | 📋 planned |
+| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) | implementation | P1 | 📋 planned |
+| BL-028 | TG-APP-2: Frontend `/tg/*` router + auth shell | implementation | P1 | ✔️ done |
 | BL-029 | TG-APP-4: Mini App dashboard MVP (`/tg/dashboard`) | implementation | P2 | 📋 planned |
 | BL-030 | TG-APP-5: Bot integration — `web_app` кнопки + BotFather menu | implementation | P2 | 📋 planned |
+| BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
+| BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | 📋 planned |
+| BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | 📋 planned |
 
 ---
 
@@ -778,11 +781,12 @@ Admin panel существует, но метрики — хардкод, упр
 
 ---
 
-### BL-027 — TG-APP-2: Backend Telegram Mini App auth endpoint
+### BL-027 — TG-APP-3: Backend Telegram Mini App auth endpoint
 
 **Тип:** implementation  
 **Приоритет:** P1  
 **Статус:** 📋 planned  
+**Переименован:** был TG-APP-2 в architecture doc; фазы переставлены — frontend shell сделан первым (TG-APP-2 done).
 
 **Контекст:**  
 Telegram Mini App передаёт `initData` (HMAC-подписанная строка) при открытии.
@@ -803,27 +807,26 @@ Backend должен верифицировать подпись и выдать
 
 ---
 
-### BL-028 — TG-APP-3: Frontend `/tg/*` router + auth shell
+### BL-028 — TG-APP-2: Frontend `/tg/*` router + shell
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `frontend/src/`  
+**Примечание:** переименован с TG-APP-3 → TG-APP-2 (frontend shell реализован до backend auth)
 
-**Контекст:**  
-Добавить роут `/tg/*` в существующий React router. `TelegramAuthPage` обменивает
-`initData` на JWT сессию. После auth — переход в Mini App dashboard.
+**Что сделано:**
 
-**Что нужно сделать:**
+- [x] `frontend/src/router/index.tsx` — `/tg` parent + 5 children (без PrivateRoute/DashboardLayout)
+- [x] `TelegramLayout.tsx` — mobile-first shell, CSS vars, safe-area insets
+- [x] `TgAuthPage.tsx` — `/tg/auth`: spinner + note о TG-APP-3 + link `/app/dashboard`
+- [x] `TgNotLinkedPage.tsx` — `/tg/not-linked`: 4-шаговая инструкция + link `/app/integrations`
+- [x] `TgDashboardPage.tsx` — `/tg/dashboard`: Comisio header + 4 tappable cards
+- [x] `TgDealPage.tsx` — `/tg/deals/:id`: placeholder + link `/app/deals/:id`
+- [x] `TgClientPage.tsx` — `/tg/clients/:id`: placeholder + link `/app/clients/:id`
 
-- [ ] Добавить `/tg/auth`, `/tg/not-linked` в `frontend/src/router/index.tsx`
-- [ ] `TelegramAuthPage`: `window.Telegram.WebApp.initData` → `POST /api/auth/telegram-miniapp` → cookie → redirect `/tg/dashboard`
-- [ ] `TelegramNotLinkedPage`: инструкция «Откройте CRM → Интеграции → Telegram»
-- [ ] Типы для `window.Telegram.WebApp` (inline declare или `@types/telegram-web-app`)
-- [ ] Layout: скрыть sidebar/desktop nav на всех `/tg/*` страницах
-
-**Scope:** `frontend/src/router/index.tsx`, новые компоненты в `frontend/src/features/telegram/`  
-**Запрещено:** не менять backend, не менять Prisma schema  
-**Зависимость:** BL-027 (backend endpoint готов)
+**Staging:** все 5 роутов верифицированы на staging.evometr.ru ✅  
+**Build:** 252 модуля, 0 ошибок ✅  
+**Следующий шаг:** BL-027 / TG-APP-3 — backend HMAC auth endpoint
 
 ---
 
@@ -874,6 +877,68 @@ Mini App вместо текстовых ответов. Настроить BotF
 **Запрещено:** не менять backend, не менять schema  
 **Зависимость:** BL-029 (Mini App dashboard готов и задеплоен на HTTPS)  
 **Риск:** Telegram требует HTTPS для web_app.url; staging.evometr.ru уже HTTPS ✅
+
+### BL-031 — TODAY-1: Аудит /today и дизайн «что горит»
+
+**Тип:** audit  
+**Приоритет:** P2  
+**Статус:** ✔️ done — аудит выполнен 2026-05-25
+
+**Что сделано:**
+- Инспектированы: `telegram-bot/src/bot.js` (handleToday), `backend/src/controllers/telegram.controller.ts` (botToday), `backend/src/services/telegram.service.ts` (getTodayForChat), `backend/prisma/schema.prisma`
+- Задокументированы текущие данные (tasks today + showings today only)
+- Выявлены гэпы: overdue tasks, showings tomorrow, hot clients без контакта, stuck deals
+- Спроектированы секции v2 с urgency-скорингом (6 секций, приоритет 1–6)
+- Разработаны промпты для TODAY-2a (backend) и TODAY-2b (bot)
+- Принято решение: split TODAY-2a + TODAY-2b (bot-only невозможно)
+
+**Аудит:** `ai-workspace/audits/telegram-today-audit.md`
+
+---
+
+### BL-032 — TODAY-2a: Backend расширение getTodayForChat
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Что нужно сделать:**
+
+- [ ] Расширить `getTodayForChat` в `telegram.service.ts`
+- [ ] Добавить 4 новых Prisma-запроса в `Promise.all`:
+  - `tasksOverdue`: `DealTask.dueDate < today && status = 'open'`, take: 3
+  - `showingsTomorrow`: `DealShowing.date >= tomorrow && < dayAfter, result = 'planned'`, take: 2
+  - `hotNoContact`: `Client.status = 'Hot' && updatedAt < 3d`, take: 3 — добавить `daysSinceContact`
+  - `stuckDeals`: `Deal.stage IN ['call','thinking','documents'] && updatedAt < 7d && status != 'closed'`, take: 2 — добавить `daysStuck`
+- [ ] Вернуть `{ tasksDue, tasksOverdue, showingsToday, showingsTomorrow, hotNoContact, stuckDeals }`
+- [ ] Все запросы с `take:` лимитами и `userId` фильтром
+
+**Scope:** только `backend/src/services/telegram.service.ts`  
+**Запрещено:** не менять controller, route, schema, Dockerfile  
+**Зависимость:** ничего — TODAY-2b зависит от этой задачи
+
+---
+
+### BL-033 — TODAY-2b: Bot handleToday formatting
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Что нужно сделать:**
+
+- [ ] Переписать `handleToday(chatId)` в `bot.js`
+- [ ] 6 секций с иконками: showingsToday, showingsTomorrow, hotNoContact, tasksOverdue, tasksDue, stuckDeals
+- [ ] Лимит 2 элемента на секцию (избежать длинного сообщения)
+- [ ] Показывать только непустые секции
+- [ ] Пустое состояние: `'🌟 На сегодня всё в порядке.'`
+- [ ] Заголовок с датой: `🔥 Что важно сегодня, 15 мая`
+- [ ] Inline кнопки: `[🏘 Сделки] [➕ Лид]` + `[🌐 Открыть Comisio]`
+- [ ] Graceful fallback: `data.tasksDue || data.tasks || []` (совместимость)
+
+**Scope:** только `telegram-bot/src/bot.js`, функция `handleToday`  
+**Запрещено:** не менять backend, schema, Dockerfile  
+**Зависимость:** TODAY-2a (backend must return new fields)
 
 ---
 
