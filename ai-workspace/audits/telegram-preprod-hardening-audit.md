@@ -11,7 +11,7 @@
 
 | | |
 |---|---|
-| **Общий статус** | **P1 hardening complete** — все 5 P1 исправлены 2026-05-25. Осталось: финальный manual E2E на staging, P2 cleanup |
+| **Общий статус** | **MVP READY** — все P1 исправлены 2026-05-25, manual staging E2E пройден 2026-05-25. Остаётся P2 cleanup |
 | **P0 блокеры** | 0 |
 | **P1 — fix before first users** | 5 → **все исправлены** |
 | **P2 — nice to have** | 7 (остаются, не блокируют) |
@@ -318,8 +318,8 @@ OPENAI_API_KEY=sk-...
 
 **P1 hardening завершён. Остатки:**
 
-### Task 1 — TG-UX-6: Final manual E2E on staging (следующий приоритет)
-Пройти все сценарии вручную через staging-бот (@ComisioBot dev). Зафиксировать результаты в `ai-workspace/audits/telegram-mvp-final-e2e.md`.
+### ~~Task 1 — TG-UX-6: Final manual E2E on staging~~ ✅ DONE 2026-05-25
+Все сценарии пройдены. Результаты: `ai-workspace/audits/telegram-mvp-final-e2e.md` — все PASS.
 
 ### Task 2 — P2 cleanup in bot.js (F-06..F-08)
 **Scope:** только `telegram-bot/src/bot.js`  

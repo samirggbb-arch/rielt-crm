@@ -79,7 +79,7 @@
 |---|---|---|---|---|---|
 | TG-HARD | Preprod P1 hardening: F-01..F-05 | implementation | P1 | done | BL-025; выполнено 2026-05-25 |
 | TG-UX-5 | Качество текстов ошибок | implementation | P1 | done | BL-022; getUserFriendlyError + isPhoneError |
-| TG-UX-6 | Telegram MVP финальный E2E чек-лист | test-fix | P1 | planned | BL-023; manual staging run pending |
+| TG-UX-6 | Telegram MVP финальный E2E чек-лист | test-fix | P1 | done | BL-023; manual staging E2E пройден 2026-05-25 — все PASS |
 | TG-UX-4 | Open Comisio deep links | implementation | P1 | planned | BL-021; deep links на клиентов/сделки |
 | Bot Studio | Admin panel для управления текстами бота | design-only | Later | planned | BL-024; после стабилизации MVP |
 

@@ -181,6 +181,18 @@
 
 ---
 
+## Telegram MVP — Manual Staging E2E (выполнено 2026-05-25)
+
+| Задача | Статус | Примечание |
+|---|---|---|
+| TG-UX-6 / BL-023 | ✔️ done | Все сценарии 2.1–2.14 пройдены вручную на staging — все PASS |
+
+Покрыто: /start (linked/unlinked), /lead полный flow, /lead missing-phone, /lead phone re-entry, /rent list + detail + actions, /today задачи + показы, /stats, /mydeals, /add_client, keyboard buttons, deep links, error messages, Coolify logs.
+
+**Аудит:** `ai-workspace/audits/telegram-mvp-final-e2e.md`
+
+---
+
 ## Agent system / Документация (выполнено 2026-05-25)
 
 | Файл | Статус |

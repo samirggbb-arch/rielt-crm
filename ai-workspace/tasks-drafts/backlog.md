@@ -70,7 +70,7 @@
 | BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
 | BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | 📋 planned |
 | BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | ✔️ done |
-| BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | 📋 planned |
+| BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | ✔️ done |
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
 | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
 
@@ -698,29 +698,17 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** test-fix  
 **Приоритет:** P1  
-**Статус:** 📋 planned — P1 hardening complete, manual E2E pending
+**Статус:** ✔️ done — manual staging E2E пройден 2026-05-25, все сценарии PASS
 
-**Контекст:**  
-Полный финальный прогон всех сценариев через staging бот.
-Цель: убедиться что MVP готов к первым пользователям.
-
-**Что сделано до этого:**
-- Static code audit завершён: `ai-workspace/audits/telegram-mvp-final-e2e.md`
+**Что сделано:**
+- Static code audit: `ai-workspace/audits/telegram-mvp-final-e2e.md`
 - TG-BUG-1 исправлен (F-02 / isPhoneError)
 - TG-BUG-2 исправлен (showing.date + showing.deal?.title)
 - P1 hardening F-01..F-05 выполнен (BL-025)
 - TG-UX-5 выполнен (BL-022)
+- **Manual staging E2E — все сценарии 2.1–2.14 пройдены, все PASS**
 
-**Что осталось сделать:**
-
-- [ ] Пройти manual checklist на staging (разделы 2.1–2.14 в аудит-файле)
-- [ ] Проверить Coolify логи после хардения
-- [ ] Отметить TG-UX-6 done после прогона
-
-**Что НЕ менять без согласования:**
-- schema, новые backend endpoints
-
-**Связанный аудит:** `ai-workspace/audits/telegram-mvp-final-e2e.md`
+**Аудит:** `ai-workspace/audits/telegram-mvp-final-e2e.md`
 
 ---
 
