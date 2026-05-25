@@ -541,27 +541,97 @@ async function handleFreeTextLead(message) {
 async function handleToday(chatId) {
   try {
     const data = await crm(`/telegram/bot/today?chatId=${encodeURIComponent(chatId)}`)
-    const tasks = data.tasks || []
-    const showings = data.showings || []
+    const {
+      showingsToday = [],
+      showingsTomorrow = [],
+      overdueTasks = [],
+      tasksToday = [],
+      staleDeals = [],
+      stuckDeals = [],
+    } = data
 
-    if (tasks.length === 0 && showings.length === 0) {
-      await send(chatId, 'На сегодня задач и показов нет.')
+    const appLink = buildAppLink('/app/dashboard')
+    const miniAppLink = buildMiniAppLink()
+    const navButtons = []
+    if (appLink) navButtons.push([{ text: '🌐 Открыть Comisio', url: appLink }])
+    if (miniAppLink) navButtons.push([{ text: '📱 Mini App', web_app: { url: miniAppLink } }])
+    const navMarkup = navButtons.length ? { reply_markup: { inline_keyboard: navButtons } } : {}
+
+    const isEmpty =
+      showingsToday.length === 0 &&
+      showingsTomorrow.length === 0 &&
+      overdueTasks.length === 0 &&
+      tasksToday.length === 0 &&
+      staleDeals.length === 0 &&
+      stuckDeals.length === 0
+
+    if (isEmpty) {
+      await send(chatId, '✅ <b>Всё спокойно</b>\n\nНа сегодня задач, показов и горящих дел нет.\n\nДобавить лида: /lead', navMarkup)
       return
     }
 
-    const lines = ['<b>Сегодня</b>']
-    if (tasks.length) {
-      lines.push('\n<b>Задачи:</b>')
-      for (const task of tasks) lines.push(`- ${task.title}`)
-    }
-    if (showings.length) {
-      lines.push('\n<b>Показы:</b>')
-      for (const showing of showings) {
-        lines.push(`- ${formatTime(showing.date)} · ${showing.deal?.title || 'Сделка'}`)
-      }
+    const lines = ['🔥 <b>Что горит сегодня</b>']
+
+    if (showingsToday.length) {
+      lines.push('\n🏠 <b>Показы сегодня</b>')
+      showingsToday.slice(0, 3).forEach(s => {
+        const who = s.clientName || s.dealTitle || 'Клиент'
+        const where = s.address ? ` · ${s.address}` : ''
+        lines.push(`• ${formatTime(s.scheduledAt)} · ${who}${where}`)
+      })
+      if (showingsToday.length > 3) lines.push(`  …ещё ${showingsToday.length - 3}`)
     }
 
-    await send(chatId, lines.join('\n'))
+    if (showingsTomorrow.length) {
+      lines.push('\n🗓 <b>Показы завтра</b>')
+      showingsTomorrow.slice(0, 3).forEach(s => {
+        const who = s.clientName || s.dealTitle || 'Клиент'
+        const where = s.address ? ` · ${s.address}` : ''
+        lines.push(`• ${formatTime(s.scheduledAt)} · ${who}${where}`)
+      })
+      if (showingsTomorrow.length > 3) lines.push(`  …ещё ${showingsTomorrow.length - 3}`)
+    }
+
+    if (overdueTasks.length) {
+      lines.push('\n⚠️ <b>Просроченные задачи</b>')
+      overdueTasks.slice(0, 3).forEach(t => {
+        const deal = t.dealTitle ? ` [${t.dealTitle}]` : ''
+        const age = t.daysOverdue > 0 ? ` — ${t.daysOverdue} дн.` : ''
+        lines.push(`• ${t.title}${deal}${age}`)
+      })
+      if (overdueTasks.length > 3) lines.push(`  …ещё ${overdueTasks.length - 3}`)
+    }
+
+    if (tasksToday.length) {
+      lines.push('\n📋 <b>Задачи сегодня</b>')
+      tasksToday.slice(0, 3).forEach(t => {
+        const deal = t.dealTitle ? ` [${t.dealTitle}]` : ''
+        lines.push(`• ${t.title}${deal}`)
+      })
+      if (tasksToday.length > 3) lines.push(`  …ещё ${tasksToday.length - 3}`)
+    }
+
+    if (staleDeals.length) {
+      lines.push('\n📞 <b>Без контакта 3+ дней</b>')
+      staleDeals.slice(0, 3).forEach(d => {
+        const who = d.clientName || d.dealTitle
+        const stage = stageLabels[d.stage] || d.stage
+        lines.push(`• ${who} · ${stage} · ${d.daysSinceUpdate} дн.`)
+      })
+      if (staleDeals.length > 3) lines.push(`  …ещё ${staleDeals.length - 3}`)
+    }
+
+    if (stuckDeals.length) {
+      lines.push('\n🤔 <b>Зависшие сделки 7+ дней</b>')
+      stuckDeals.slice(0, 3).forEach(d => {
+        const who = d.clientName || d.dealTitle
+        const stage = stageLabels[d.stage] || d.stage
+        lines.push(`• ${who} · ${stage} · ${d.daysSinceUpdate} дн.`)
+      })
+      if (stuckDeals.length > 3) lines.push(`  …ещё ${stuckDeals.length - 3}`)
+    }
+
+    await send(chatId, lines.join('\n'), navMarkup)
   } catch (err) {
     console.error('[telegram-bot] /today failed:', err)
     await send(chatId, `❌ ${getUserFriendlyError(err, 'today')}`)
