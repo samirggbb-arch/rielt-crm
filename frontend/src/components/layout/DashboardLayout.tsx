@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '@/api/admin'
 import { authApi } from '@/api/auth'
 import { settingsApi } from '@/api/settings'
+import { aiApi, type CoinsBalance } from '@/api/ai'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { BottomNav } from '@/components/BottomNav'
 import { FloatingActionButton } from '@/components/FloatingActionButton'
@@ -224,6 +225,7 @@ export default function DashboardLayout() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [modules, setModules] = useState<AppModules>(defaultModules)
   const [planName, setPlanName] = useState('Starter')
+  const [coinsBalance, setCoinsBalance] = useState<CoinsBalance | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -262,13 +264,16 @@ export default function DashboardLayout() {
   useEffect(() => {
     let active = true
 
-    void Promise.allSettled([adminApi.access(), settingsApi.get()])
-      .then(([adminResult, settingsResult]) => {
+    void Promise.allSettled([adminApi.access(), settingsApi.get(), aiApi.getBalance()])
+      .then(([adminResult, settingsResult, coinsResult]) => {
         if (!active) return
         setIsAdmin(adminResult.status === 'fulfilled' ? Boolean(adminResult.value.data.isAdmin) : false)
         if (settingsResult.status === 'fulfilled') {
           setModules({ ...defaultModules, ...settingsResult.value.modules })
           setPlanName(settingsResult.value.plan.name)
+        }
+        if (coinsResult.status === 'fulfilled') {
+          setCoinsBalance(coinsResult.value)
         }
       })
 
@@ -300,6 +305,36 @@ export default function DashboardLayout() {
     ...(activeDealCount !== null ? { '/app/deals': String(activeDealCount) } : {}),
     ...(activeTaskCount !== null ? { '/app/tasks': String(activeTaskCount) } : {}),
   }
+
+  const coinsBlock = coinsBalance ? (
+    <>
+      <div className="user-dropdown-divider" />
+      <div style={{ padding: '8px 14px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {coinsBalance.isAiBlocked ? (
+          <span style={{ fontSize: '11px', color: '#ef4444', fontWeight: 600 }}>AI временно отключён</span>
+        ) : (
+          <>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Comisio Coins
+            </span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {coinsBalance.monthlyRemaining} / {coinsBalance.monthlyLimit}
+            </span>
+            {coinsBalance.purchasedBalance > 0 && (
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                Купленные: {coinsBalance.purchasedBalance}
+              </span>
+            )}
+            {coinsBalance.resetInDays > 0 && (
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                Обновятся через {coinsBalance.resetInDays} дн.
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  ) : null
 
   const sidebarContent = (
     <>
@@ -514,6 +549,7 @@ export default function DashboardLayout() {
                         <span>{user?.email || 'email не указан'}</span>
                         <span className="plan-badge">{planName} план</span>
                       </div>
+                      {coinsBlock}
                       <div className="user-dropdown-divider" />
                       <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
                       <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
@@ -533,6 +569,7 @@ export default function DashboardLayout() {
                   <span>{user?.email || 'email не указан'}</span>
                   <span className="plan-badge">{planName} план</span>
                 </div>
+                {coinsBlock}
                 <div className="user-dropdown-divider" />
                 <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
                 <div className="user-dropdown-divider" />

@@ -18,6 +18,7 @@ import adminRoutes from './routes/admin.routes'
 import telegramRoutes from './routes/telegram.routes'
 import avitoRoutes from './routes/avito.routes'
 import tasksRoutes from './routes/tasks.routes'
+import aiRoutes from './routes/ai.routes'
 import './scheduler'
 
 dotenv.config()
@@ -131,6 +132,7 @@ app.use('/api/settings', settingsRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/avito', avitoRoutes)
 app.use('/api/tasks', tasksRoutes)
+app.use('/api/ai', aiRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })

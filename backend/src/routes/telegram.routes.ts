@@ -22,6 +22,7 @@ router.post('/bot/parsed-leads', telegramController.botCreateParsedLead)
 router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)
 router.get('/bot/pending-follow-ups', telegramController.botPendingFollowUps)
+router.get('/bot/ai-balance', telegramController.botGetAiBalance)
 
 router.post('/webhook', telegramController.botWebhook)
 

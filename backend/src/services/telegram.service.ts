@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import prisma from '../utils/prisma'
 import { checkAiLimit, shouldWarnLimit } from './ai-limits.service'
 import { parseLeadText, type ParsedLead } from './claude.service'
+import { getAiBalance } from './ai-credits.service'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 
@@ -755,5 +756,23 @@ export async function handleBotWebhook(update: Record<string, unknown>) {
       chatId,
       `ℹ️ Доступные команды:\n\n/start — приветствие и подключение\n/mydeals — список активных сделок (топ 5)\n/stats — статистика за текущий месяц\n/add_client Имя +7999... — добавить клиента\n/help — список команд\n\nПодключите Telegram в настройках CRM для получения уведомлений.`,
     )
+  }
+}
+
+export async function getAiBalanceForChat(chatId: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const balance = await getAiBalance(settings.userId)
+  const periodEnd = balance.periodEnd
+  const resetInDays = periodEnd
+    ? Math.max(0, Math.ceil((new Date(periodEnd).getTime() - Date.now()) / 86_400_000))
+    : 0
+  return {
+    monthlyLimit: balance.monthlyCreditsLimit,
+    monthlyUsed: balance.monthlyCreditsUsed,
+    monthlyRemaining: balance.monthlyCreditsRemaining,
+    purchasedBalance: balance.purchasedCreditsBalance,
+    totalAvailable: balance.totalCreditsAvailable,
+    resetInDays,
+    isAiBlocked: balance.isAiBlocked,
   }
 }

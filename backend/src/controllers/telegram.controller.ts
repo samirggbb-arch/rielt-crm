@@ -308,3 +308,17 @@ export async function botWebhookTest(req: Request, res: Response) {
   }
   res.json({ ok: true })
 }
+
+export async function botGetAiBalance(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getAiBalanceForChat(String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}

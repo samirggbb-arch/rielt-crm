@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
+import { aiApi, type CoinsBalance } from '@/api/ai'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Deal, DealStage } from '@/types/deal'
@@ -112,18 +113,21 @@ export default function TgDashboardPage() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
+  const [coins, setCoins] = useState<CoinsBalance | null>(null)
 
   async function load() {
     setLoading(true)
     setAllFailed(false)
-    const [analyticsRes, dealsRes, tasksRes] = await Promise.allSettled([
+    const [analyticsRes, dealsRes, tasksRes, coinsRes] = await Promise.allSettled([
       analyticsApi.getAll(),
       dealsApi.getAll(),
       tasksApi.getAll(),
+      aiApi.getBalance(),
     ])
     setAnalytics(analyticsRes.status === 'fulfilled' ? analyticsRes.value.data : null)
     setDeals(dealsRes.status === 'fulfilled' ? dealsRes.value.data : [])
     setTasks(tasksRes.status === 'fulfilled' ? tasksRes.value : [])
+    setCoins(coinsRes.status === 'fulfilled' ? coinsRes.value : null)
     if (analyticsRes.status === 'rejected' && dealsRes.status === 'rejected' && tasksRes.status === 'rejected') {
       setAllFailed(true)
     }
@@ -258,6 +262,44 @@ export default function TgDashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Comisio Coins card */}
+      {coins !== null && (
+        <div
+          className="mb-5 rounded-xl px-4 py-3"
+          style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-default)' }}
+        >
+          <div className="mb-1 text-[10px] font-extrabold uppercase tracking-widest" style={{ color: 'var(--text-tertiary)' }}>
+            Comisio Coins
+          </div>
+          {coins.isAiBlocked ? (
+            <div className="text-[13px] font-semibold" style={{ color: '#ef4444' }}>
+              AI временно отключён
+            </div>
+          ) : (
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="text-[20px] font-extrabold leading-none" style={{ color: 'var(--text-primary)' }}>
+                  {coins.monthlyRemaining}
+                  <span className="text-[13px] font-normal" style={{ color: 'var(--text-tertiary)' }}>
+                    {' '}/ {coins.monthlyLimit}
+                  </span>
+                </div>
+                {coins.purchasedBalance > 0 && (
+                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    Купленные: {coins.purchasedBalance}
+                  </div>
+                )}
+              </div>
+              {coins.resetInDays > 0 && (
+                <div className="text-right text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                  Обновятся<br />через {coins.resetInDays} дн.
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

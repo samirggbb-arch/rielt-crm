@@ -103,6 +103,7 @@ async function registerBotCommands() {
           { command: 'mydeals', description: 'Мои сделки' },
           { command: 'rent', description: 'Активные арендаторы' },
           { command: 'stats', description: 'Статистика за месяц' },
+          { command: 'ai_balance', description: 'Баланс Comisio Coins' },
           { command: 'cancel', description: 'Отменить текущее действие' },
         ],
       }),
@@ -363,6 +364,36 @@ async function sendConnectedMenu(chatId) {
     if (miniAppLink) buttons.push([{ text: '📱 Открыть Mini App', web_app: { url: miniAppLink } }])
     if (dashLink) buttons.push([{ text: '🌐 Открыть полную версию', url: dashLink }])
     await send(chatId, 'Открыть Comisio:', { reply_markup: { inline_keyboard: buttons } })
+  }
+}
+
+async function handleAiBalance(chatId) {
+  try {
+    const data = await crm(`/telegram/bot/ai-balance?chatId=${encodeURIComponent(chatId)}`)
+    if (data.isAiBlocked) {
+      await send(chatId, '🔴 <b>Comisio Coins</b>\n\nAI временно отключён для аккаунта.')
+      return
+    }
+    const lines = [
+      '🪙 <b>Comisio Coins</b>',
+      '',
+      `Осталось: <b>${data.monthlyRemaining}</b>`,
+      `В тарифе: <b>${data.monthlyUsed} / ${data.monthlyLimit}</b>`,
+    ]
+    if (data.purchasedBalance > 0) {
+      lines.push(`Купленные: <b>${data.purchasedBalance}</b>`)
+    }
+    if (data.resetInDays > 0) {
+      lines.push(`Обновятся: через ${data.resetInDays} дн.`)
+    }
+    await send(chatId, lines.join('\n'))
+  } catch (err) {
+    if (err.message && err.message.includes('TELEGRAM_NOT_LINKED')) {
+      await send(chatId, '❌ Telegram ещё не привязан к Comisio. Используйте /start для подключения.')
+    } else {
+      console.error('[telegram-bot] /ai_balance failed:', err)
+      await send(chatId, 'Баланс Comisio Coins временно недоступен. Попробуйте позже.')
+    }
   }
 }
 
@@ -985,6 +1016,7 @@ async function handleMessage(message) {
   if (text === '/lead') return handleLeadStart(chatId)
   if (text === '/today') return handleToday(chatId)
   if (text === '/rent') return handleRentList(chatId)
+  if (text === '/ai_balance') return handleAiBalance(chatId)
 
   if (text === '➕ Добавить клиента') return handleLeadStart(chatId)
   if (text === '🔥 Сегодня') return handleToday(chatId)
