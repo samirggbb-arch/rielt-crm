@@ -76,7 +76,7 @@
 | BL-026 | TG-APP-1: Telegram Mini App — architecture plan | architecture | P1 | ✔️ done |
 | BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) + frontend /tg/auth + CSP | implementation | P1 | ✔️ done |
 | BL-028 | TG-APP-2: Frontend `/tg/*` router + auth shell | implementation | P1 | ✔️ done |
-| BL-029 | TG-APP-4 (next): Mini App dashboard MVP — реальные данные в `/tg/dashboard` | implementation | P1 | 📋 planned |
+| BL-029 | TG-APP-4: Mini App dashboard MVP — реальные данные в `/tg/dashboard` | implementation | P1 | ✔️ done |
 | BL-030 | TG-APP-5: Bot `web_app` кнопки + `setChatMenuButton` persistent menu | implementation | P2 | ✔️ done |
 | BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
 | BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | 📋 planned |
@@ -835,7 +835,7 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned — аудит готов 2026-05-25
+**Статус:** ✔️ done — реализовано 2026-05-25
 
 **План реализации:** `ai-workspace/audits/tg-app4-dashboard-plan.md`
 
@@ -844,20 +844,18 @@ TG-APP-3 ✅ — auth работает, cookie установлен. Нужно 
 Frontend-only через существующие API: `analyticsApi + dealsApi + tasksApi` (`Promise.allSettled`).
 Новый backend-эндпоинт не нужен.
 
-**Что нужно сделать:**
+**Что сделано:**
 
-- [ ] `TgDashboardPage.tsx` — 3 параллельных API-вызова; секции: Сегодня / Сделки / Статистика / Actions
-- [ ] Секция "Сегодня": задачи (dueAt=today||overdue) + показы (result='planned', today)
-- [ ] Секция "Активные сделки": filter !inactive, slice(0,4), Link to `/tg/deals/:id`
-- [ ] Секция "Статистика": `kpi.activeDeals`, `kpi.commissionMonth`, `kpi.viewingsWeek`
-- [ ] Greeting: `useAuthStore.user.fullName` + дата
-- [ ] Loading (animate-pulse skeleton) / Error (inline + retry) / Empty states
-- [ ] `TgDealPage.tsx` — `dealsApi.getById(id)`: клиент, стадия, сумма, задача, показ
-- [ ] Удалить устаревший footer "Mini App Shell — TG-APP-2"
+- [x] `TgDashboardPage.tsx` — `Promise.allSettled([analyticsApi, dealsApi, tasksApi])`, 4 секции + skeleton + all-failed error
+- [x] Секция "Сегодня": задачи (dueAt=today||overdue, max 4) + показы (result='planned', today) с временем
+- [x] Секция "Активные сделки": filter !inactive, sort updatedAt desc, slice(0,4), Link → `/tg/deals/:id`; "Все сделки →" если total > 4
+- [x] Секция "Статистика": `kpi.activeDeals`, `kpi.commissionMonth` (formatMoney), `kpi.viewingsWeek`
+- [x] Greeting: `useAuthStore.user.fullName` + дата в ru-RU locale
+- [x] Loading (animate-pulse skeleton) / Error (inline + retry + "Войти заново") / Empty states
+- [x] `TgDealPage.tsx` — `dealsApi.getById(id)`: клиент + tel: link, стадия badge, сумма, следующая задача, следующий показ
+- [x] Устаревший footer удалён, build чистый (0 TS ошибок, 252 модулей)
 
-**Scope:** только `frontend/src/features/telegram/TgDashboardPage.tsx` и `TgDealPage.tsx`  
-**Запрещено:** не менять backend, schema, telegram-bot, TgAuthPage, TgClientPage, TgNotLinkedPage  
-**Зависимость:** TG-APP-3 ✅, TG-APP-5 ✅
+**Scope:** `frontend/src/features/telegram/TgDashboardPage.tsx`, `TgDealPage.tsx`
 
 ---
 

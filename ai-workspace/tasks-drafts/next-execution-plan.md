@@ -47,12 +47,13 @@
 | TG-APP-2 | Frontend Mini App shell — `/tg/*` routes (BL-028) | ✅ done |
 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | ✅ done |
 | TG-APP-5 | Bot `web_app` кнопки + persistent menu button (BL-030) | ✅ done |
+| TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | ✅ done |
 
 ---
 
 ## Следующие задачи
 
-### ~~TG-APP-3~~ ✅ DONE 2026-05-25 | ~~TG-APP-5~~ ✅ DONE 2026-05-25
+### ~~TG-APP-3~~ ✅ DONE 2026-05-25 | ~~TG-APP-5~~ ✅ DONE 2026-05-25 | ~~TG-APP-4~~ ✅ DONE 2026-05-25
 
 - TG-APP-3: `POST /api/auth/telegram-miniapp` — HMAC verify, telegramChatId lookup, JWT cookie; 11/11 тестов pass
 - TG-APP-3: `TgAuthPage.tsx` — native fetch, DiagBlock, redirect on success/not-linked/error
@@ -70,36 +71,16 @@
 
 ---
 
-### #1 — TG-APP-4: Mini App dashboard с реальными данными
+### ~~TG-APP-4~~ ✅ DONE 2026-05-25 — Mini App dashboard с реальными данными
 
-| Поле | Значение |
-|---|---|
-| **Код** | TG-APP-4 / BL-029 |
-| **Статус** | ⬜ todo (план готов ✅ — `ai-workspace/audits/tg-app4-dashboard-plan.md`) |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | TG-APP-3 ✅, TG-APP-5 ✅ |
-
-**Полный план реализации:** `ai-workspace/audits/tg-app4-dashboard-plan.md`
-
-**Что делать — TgDashboardPage.tsx:**
-- `Promise.allSettled([analyticsApi.getAll(), dealsApi.getAll(), tasksApi.getAll()])`
-- Секция Сегодня: задачи (dueAt=today||overdue) + показы (result='planned', today)
-- Секция Активных сделок: filter !inactive, slice(0,4), Link → `/tg/deals/:id`
-- Секция Статистика: `kpi.activeDeals`, `kpi.commissionMonth`, `kpi.viewingsWeek`
-- Greeting: `useAuthStore` user.fullName + дата
-
-**Что делать — TgDealPage.tsx:**
-- `dealsApi.getById(id)` → клиент + phone, стадия, сумма, первая задача, первый показ
-
-**Scope:** только `frontend/src/features/telegram/TgDashboardPage.tsx` и `TgDealPage.tsx`  
-**Запрещено:** не менять backend, schema, telegram-bot, TgAuthPage, TgClientPage, axios.ts
-
-**Промпт:** см. секцию 11 в `tg-app4-dashboard-plan.md`
+- `TgDashboardPage.tsx`: KPI row + Сегодня (tasks+showings) + Активные сделки (top 4) + Actions
+- `TgDealPage.tsx`: client + tel: link + stage badge + amount + next task + next showing + CTA
+- Frontend-only — `Promise.allSettled([analytics, deals, tasks])`; нет нового backend-эндпоинта
+- Build: 0 ошибок TS, 252 модулей ✅
 
 ---
 
-### #2 — TODAY-2a + TODAY-2b: Расширить /today — «что горит»
+### #1 — TODAY-2a + TODAY-2b: Расширить /today — «что горит»
 
 | Поле | Значение |
 |---|---|
@@ -191,7 +172,7 @@
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |
 | — | TG-APP-5 | Bot web_app buttons + BotFather menu (BL-030) | implementation | P2 | ✅ done |
-| 1 | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ⬜ todo |
+| — | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ✅ done |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
