@@ -238,3 +238,25 @@ model TeamMember {
   @@index([ownerId])
   @@map("team_members")
 }
+
+model PlatformAuditLog {
+  id           String   @id @default(cuid())
+  eventType    String
+  category     String
+  actorUserId  String?
+  targetUserId String?
+  entityType   String?
+  entityId     String?
+  severity     String   @default("info")
+  ip           String?
+  userAgent    String?
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([category, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("platform_audit_log")
+}
