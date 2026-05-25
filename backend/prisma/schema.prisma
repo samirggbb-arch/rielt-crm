@@ -260,3 +260,77 @@ model PlatformAuditLog {
   @@index([eventType, createdAt])
   @@map("platform_audit_log")
 }
+
+model PlanEntitlement {
+  id               String   @id @default(cuid())
+  plan             String   @unique
+  monthlyAiCredits Int
+  maxUsers         Int?
+  maxClients       Int?
+  maxDeals         Int?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("plan_entitlements")
+}
+
+model AiCreditAccount {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  plan                    String
+  monthlyCreditsLimit     Int
+  monthlyCreditsUsed      Int      @default(0)
+  purchasedCreditsBalance Int      @default(0)
+  periodStart             DateTime
+  periodEnd               DateTime
+  isAiBlocked             Boolean  @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([userId])
+  @@map("ai_credit_accounts")
+}
+
+model AiUsageLedger {
+  id                  String   @id @default(cuid())
+  userId              String
+  accountId           String?
+  type                String
+  actionType          String?
+  creditsDelta        Int
+  creditsBalanceAfter Int?
+  provider            String?
+  model               String?
+  inputTokens         Int?
+  outputTokens        Int?
+  cachedInputTokens   Int?
+  providerCostUsd     Decimal? @db.Decimal(10, 6)
+  providerCostRub     Decimal? @db.Decimal(10, 4)
+  metadata            Json?
+  relatedEntityType   String?
+  relatedEntityId     String?
+  createdAt           DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([actionType, createdAt])
+  @@index([type, createdAt])
+  @@map("ai_usage_ledger")
+}
+
+model AiCreditPurchase {
+  id                String    @id @default(cuid())
+  userId            String
+  packageCode       String
+  creditsAmount     Int
+  priceRub          Int
+  paymentStatus     String
+  paymentProvider   String?
+  externalPaymentId String?   @unique
+  expiresAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("ai_credit_purchases")
+}
