@@ -18,6 +18,11 @@
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
+    <!-- Telegram Mini App SDK — must load before React module so window.Telegram.WebApp
+         is available synchronously when TgAuthPage mounts. Outside Telegram WebView,
+         the script still loads but initData is empty, which TgAuthPage handles correctly. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
     <!-- Runtime env injection -->
     <script>
       window.__env = {
