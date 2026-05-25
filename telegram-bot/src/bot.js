@@ -1012,6 +1012,25 @@ async function sendAutomations() {
   }
 }
 
+async function ensurePollingMode() {
+  try {
+    const info = await tg('getWebhookInfo', {})
+    if (info.url) {
+      console.warn(`[telegram-bot] Webhook active: "${info.url}". Deleting to enable polling.`)
+      try {
+        await tg('deleteWebhook', { drop_pending_updates: false })
+        console.log('[telegram-bot] Webhook deleted. Polling mode active.')
+      } catch (err) {
+        console.error('[telegram-bot] Failed to delete webhook:', err.message)
+      }
+    } else {
+      console.log('[telegram-bot] No active webhook. Polling mode clear.')
+    }
+  } catch (err) {
+    console.error('[telegram-bot] Could not check webhook status:', err.message)
+  }
+}
+
 async function drainPendingUpdates() {
   try {
     const pending = await tg('getUpdates', { timeout: 0 })
@@ -1033,6 +1052,8 @@ async function poll() {
   void registerBotCommands()
   setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
+
+  await ensurePollingMode()
 
   // Skip updates queued before this process started to prevent duplicate processing
   // after crash/deploy. Trade-off: messages sent while bot was down are ignored.
