@@ -90,6 +90,24 @@
 
 ---
 
+## P4.2 — AI Features & Credits
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AI-ARCH-1 | Архитектура AI credits, лимитов, видимости | architecture | P1 | done | BL-034; ADR 2026-05-25; `ai-usage-credits-architecture.md` |
+| AI-PARSE-1 | Lead parsing hardening: model + phone + UX | implementation | P1 | planned | BL-035; зависит от AI-ARCH-1 |
+| AI-LIMITS-1 | Ledger + ai_credit_accounts в Supabase | implementation | P1 | planned | BL-036; новый сервис ai-credits.service.ts |
+| AI-LIMITS-2 | Видимость баланса: CRM header + /app/billing + Mini App + bot /stats | implementation | P1 | planned | BL-037; зависит от AI-LIMITS-1 |
+| AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-LIMITS-1 |
+| BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 |
+| AI-FEATURES-1 | Next action suggestion в карточке сделки | implementation | P2 | planned | Зависит от AI-LIMITS-1 |
+| AI-FEATURES-2 | Object/client matching | implementation | P3 | planned | Зависит от AI-FEATURES-1 |
+| AI-FEATURES-3 | Message draft generation | implementation | P3 | planned | Зависит от AI-FEATURES-1 |
+
+**Зависимости:** AI-ARCH-1 → AI-PARSE-1, AI-LIMITS-1. AI-LIMITS-1 → AI-LIMITS-2, AI-ACTIONS-1, BILLING-1.
+
+---
+
 ## P5 — Монетизация
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |

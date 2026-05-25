@@ -50,6 +50,7 @@
 | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | ✅ done |
 | TODAY-2a | getTodayForChat() → TodayDashboard 6 секций (BL-032) | ✅ done |
 | TODAY-2b | handleToday() → «🔥 Что горит сегодня» rendering (BL-033) | ✅ done |
+| AI-ARCH-1 | Архитектура AI credits, лимитов, тарифов, видимости (BL-034) | ✅ done |
 
 ---
 
@@ -89,28 +90,62 @@
 
 ---
 
-### #1 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
+### ~~AI-ARCH-1~~ ✅ DONE 2026-05-25 — AI credits & limits architecture
 
-| Поле | Значение |
-|---|---|
-| **Код** | BL-018 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P2 |
-| **Зависимости** | TG-UX-6 (MVP стабилен) |
-
-**Что делать:**  
-- Исправить имя модели Claude: `claude-sonnet-4-6`
-- Добавить `cache_control` для снижения стоимости
-- Graceful degradation если Claude вернул невалидный JSON
-- В боте: предложить AI-разбор как опцию в /lead flow
-
-**Scope:** `backend/src/services/ai-limits.service.ts`, `/lead` flow в `bot.js`  
-**Запрещено:** не менять schema, не добавлять новые таблицы
+- Аудит текущего состояния: `ai-limits.service.ts`, `claude.service.ts`, Supabase-таблицы
+- Терминология: «AI кредиты» (не токены); 1 кредит = 1 действие
+- Тарифы: Free (0) / Pro (100 кр/мес) / Business (500 кр/мес)
+- Таблица стоимостей: parsing=1, daily_summary=2, next_action=1, object_matching=3, message_draft=2, pipeline=5
+- Data model: `ai_credit_accounts`, `ai_usage_ledger`, `ai_credit_purchases`, `plan_entitlements`
+- Service API: `checkBalance`, `reserveCredits`, `commitUsage`, `refundUsage`, `getUsageSummary`
+- Правила: charge on reserve, refund on provider error, no charge on fallback
+- UX: CRM header chip, /app/billing page, bot /stats строка, Mini App chip
+- Фазы: AI-PARSE-1 → AI-LIMITS-1 → AI-LIMITS-2 → AI-ACTIONS-1 → BILLING-1
+- **Документ:** `ai-workspace/decisions/ai-usage-credits-architecture.md`
 
 ---
 
-### #2 — P2 cleanup в bot.js (F-06, F-07, F-08)
+### #1 — AI-PARSE-1: Lead parsing hardening (BL-035)
+
+| Поле | Значение |
+|---|---|
+| **Код** | BL-035 |
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | AI-ARCH-1 ✅ |
+
+**Что делать:**  
+Backend (`claude.service.ts`): исправить модель на `claude-sonnet-4-6`; добавить `phone` в ParsedLead и промпт; propagate `aiUsed`.  
+Backend (`telegram.service.ts`): использовать `parsed.phone` если есть, иначе formatPhoneFallback.  
+Bot (`bot.js`): исправить aiSkipped сообщение; добавить `/lead` AI-кнопку (`lead:mode:ai`); показать AI vs fallback индикатор + phone в confirmation card.
+
+**Scope:** `backend/src/services/claude.service.ts`, `backend/src/services/telegram.service.ts`, `telegram-bot/src/bot.js`  
+**Запрещено:** не менять schema, не добавлять зависимости
+
+---
+
+### #2 — AI-LIMITS-1: Ledger + ai_credit_accounts (BL-036)
+
+| Поле | Значение |
+|---|---|
+| **Код** | BL-036 |
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | AI-ARCH-1 ✅ |
+
+**Что делать:**  
+- Создать Supabase-таблицы + RPC: `ai_credit_accounts`, `ai_usage_ledger`, `plan_entitlements`, `reserve_ai_credits`, `refund_ai_credits`
+- Написать `backend/src/services/ai-credits.service.ts`
+- Мигрировать AI-вызовы на новый сервис (backward-compatible)
+
+**Scope:** Supabase SQL migrations, новый backend service  
+**Запрещено:** не менять Prisma schema, не ломать текущий `checkAiLimit`
+
+---
+
+### #3 — P2 cleanup в bot.js (F-06, F-07, F-08)
 
 | Поле | Значение |
 |---|---|
@@ -138,6 +173,9 @@
 | S8 | npm audit в CI (GitHub Actions step) | security | P1 | ⬜ todo |
 | B1 | Тарифные планы в БД design | design-only | P1 | ⬜ todo |
 | F2 | Client-property matching design | design-only | P1 | ⬜ todo |
+| AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing + Mini App (BL-037) | implementation | P1 | ⬜ todo |
+| AI-ACTIONS-1 | AI-рекомендации /today (BL-038) | implementation | P2 | ⬜ todo |
+| BILLING-1 | Credit top-up + YooKassa (BL-039) | implementation | P2 | ⬜ todo |
 
 ---
 
@@ -152,8 +190,10 @@
 | — | TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | audit | P2 | ✅ done |
 | — | TODAY-2a | Backend: getTodayForChat → TodayDashboard (BL-032) | implementation | P2 | ✅ done |
 | — | TODAY-2b | Bot: handleToday → 6-секционный /today (BL-033) | implementation | P2 | ✅ done |
-| 1 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
-| 2 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | AI-ARCH-1 | Архитектура AI credits, лимитов, видимости (BL-034) | architecture | P1 | ✅ done |
+| 1 | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ⬜ todo |
+| 2 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
+| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |

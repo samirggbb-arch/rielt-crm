@@ -1,9 +1,10 @@
 import { logAiCall } from './ai-limits.service'
 
-const PARSING_MODEL = process.env.CLAUDE_PARSING_MODEL || 'claude-haiku-4-5-20251001'
+const PARSING_MODEL = process.env.CLAUDE_PARSING_MODEL || 'claude-sonnet-4-6'
 
 export interface ParsedLead {
   name: string | null
+  phone: string | null
   budget_max: number | null
   district: string | null
   rooms: number | null
@@ -18,9 +19,18 @@ type ClaudeResponse = {
   error?: { message?: string }
 }
 
+function normalizePhone(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const digits = value.replace(/\D/g, '')
+  if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) return `+7${digits.slice(1)}`
+  if (digits.length === 10) return `+7${digits}`
+  return null
+}
+
 function fallbackParse(text: string): ParsedLead {
   const budgetMatch = text.match(/(?:до|бюджет)?\s*(\d{2,4})\s*(к|тыс|000)?/i)
   const roomsMatch = text.match(/(\d)\s*[кк]/i)
+  const phoneMatch = text.match(/(?:\+7|7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}/)
   const words = text.trim().split(/\s+/)
   const firstWord = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
   const budgetValue = budgetMatch ? Number(budgetMatch[1]) : null
@@ -28,6 +38,7 @@ function fallbackParse(text: string): ParsedLead {
 
   return {
     name: firstWord,
+    phone: normalizePhone(phoneMatch?.[0] ?? null),
     budget_max: budgetValue ? budgetValue * (budgetSuffix === 'к' || budgetSuffix === 'тыс' || budgetValue < 1000 ? 1000 : 1) : null,
     district: null,
     rooms: roomsMatch ? Number(roomsMatch[1]) : null,
@@ -51,6 +62,7 @@ function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
   const rooms = typeof data['rooms'] === 'number' ? data['rooms'] : Number(data['rooms'])
   return {
     name: typeof data['name'] === 'string' && data['name'].trim() ? data['name'].trim().slice(0, 120) : null,
+    phone: normalizePhone(data['phone']),
     budget_max: Number.isFinite(budget) && budget > 0 ? budget : null,
     district: typeof data['district'] === 'string' && data['district'].trim() ? data['district'].trim().slice(0, 120) : null,
     rooms: Number.isInteger(rooms) && rooms > 0 && rooms < 20 ? rooms : null,
@@ -89,7 +101,7 @@ export async function parseLeadText(userId: string, text: string): Promise<{ par
         messages: [
           {
             role: 'user',
-            content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
+            content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","phone":"телефон +7XXXXXXXXXX или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
           },
         ],
       }),

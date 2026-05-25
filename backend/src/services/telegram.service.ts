@@ -230,6 +230,7 @@ export async function parseLeadTextFromTelegram(chatId: string, rawText: string)
   return {
     aiSkipped: false,
     parsed: parsed.parsed,
+    aiUsed: parsed.aiUsed,
     warning: shouldWarnLimit(limit.current, limit.limit)
       ? { current: limit.current, limit: limit.limit, remaining: limit.remaining }
       : null,
@@ -252,7 +253,7 @@ export async function createParsedLeadFromTelegram(input: TelegramParsedLeadInpu
   return createLeadFromTelegram({
     chatId: input.chatId,
     fullName,
-    phone: formatPhoneFallback(input.chatId),
+    phone: parsed.phone ?? formatPhoneFallback(input.chatId),
     budget: parsed.budget_max,
     area: parsed.district,
     moveInDate: parsed.move_date,

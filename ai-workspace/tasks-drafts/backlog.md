@@ -81,6 +81,12 @@
 | BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
 | BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | ✔️ done |
 | BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | ✔️ done |
+| BL-034 | AI-ARCH-1: Архитектура AI credits, лимитов и видимости | architecture | P1 | ✔️ done |
+| BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | 📋 planned |
+| BL-036 | AI-LIMITS-1: Ledger + ai_credit_accounts в Supabase | implementation | P1 | 📋 planned |
+| BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /stats + Mini App | implementation | P1 | 📋 planned |
+| BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
+| BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
 
 ---
 
@@ -960,6 +966,135 @@ Frontend-only через существующие API: `analyticsApi + dealsApi 
 Прочитай tasks/NNN-название.md.
 [Тип задачи]-задача. [Покажи план перед изменениями / только анализ / и т.д.]
 ```
+
+---
+
+### BL-034 — AI-ARCH-1: Архитектура AI credits, лимитов и видимости
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/ai-usage-credits-architecture.md`
+
+**Охватывает:**
+- Текущее состояние ai-limits.service.ts и claude.service.ts
+- Продуктовая терминология: AI кредиты (не токены)
+- Тарифные планы: Free / Pro / Business с included monthly кредитами
+- Таблица стоимости AI-действий (1–5 кредитов)
+- Новые Supabase-таблицы: `ai_credit_accounts`, `ai_usage_ledger`, `ai_credit_purchases`, `plan_entitlements`
+- Backend сервис: `checkBalance`, `reserveCredits`, `commitUsage`, `refundUsage`, `getUsageSummary`
+- Правила списания (charge/refund/no-charge)
+- UX видимости: CRM header chip, /app/billing, Telegram /stats, Mini App chip
+- Риски: двойное списание, stale balance, expiration
+
+---
+
+### BL-035 — AI-PARSE-1: Lead parsing hardening
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-ARCH-1 (документ — этот файл)  
+**Подробный план:** `ai-workspace/audits/bl018-ai-lead-parsing-plan.md` (создать перед реализацией)
+
+**Что нужно сделать:**
+
+Backend (`claude.service.ts`):
+- [ ] Исправить модель: `'claude-haiku-4-5-20251001'` → `'claude-sonnet-4-6'`
+- [ ] Добавить поле `phone: string | null` в `ParsedLead` интерфейс
+- [ ] Добавить phone в Claude-промпт + `normalizeParsedLead`
+- [ ] Propagate `aiUsed` через `parseLeadTextFromTelegram`
+
+Backend (`telegram.service.ts`):
+- [ ] `createParsedLeadFromTelegram`: использовать `parsed.phone` если есть, иначе `formatPhoneFallback`
+
+Bot (`bot.js`):
+- [ ] Исправить aiSkipped сообщение (убрать "Текст сохранен в CRM")
+- [ ] Добавить `aiInputStates` Set + `/lead` AI-кнопку (callback `lead:mode:ai`)
+- [ ] Добавить индикатор AI vs fallback в confirmation card
+- [ ] Добавить phone в confirmation card + reminder после save
+
+**Scope:** `backend/src/services/claude.service.ts`, `backend/src/services/telegram.service.ts`, `telegram-bot/src/bot.js`  
+**Запрещено:** не менять schema, не добавлять зависимости
+
+---
+
+### BL-036 — AI-LIMITS-1: Ledger + ai_credit_accounts в Supabase
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-ARCH-1  
+
+**Что нужно сделать:**
+- [ ] Создать Supabase-таблицы: `ai_credit_accounts`, `ai_usage_ledger`, `ai_credit_purchases`, `plan_entitlements`
+- [ ] Создать Supabase RPC: `reserve_ai_credits`, `refund_ai_credits`, `grant_plan_credits`
+- [ ] Написать `backend/src/services/ai-credits.service.ts` с `checkBalance`, `reserveCredits`, `commitUsage`, `refundUsage`, `getUsageSummary`
+- [ ] Мигрировать `parseLeadTextFromTelegram` на новый сервис (backward-compatible период)
+- [ ] Добавить admin endpoint `GET /api/admin/ai-usage` для сводки
+
+**Scope:** Supabase SQL (migrations), `backend/src/services/ai-credits.service.ts` (новый)  
+**Запрещено:** не менять Prisma schema, не ломать текущий `checkAiLimit`
+
+---
+
+### BL-037 — AI-LIMITS-2: Видимость AI-баланса для пользователей
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: `GET /api/user/ai-balance` → `{ planCredits, paidCredits, total, period, usageByFeature }`
+- [ ] Frontend: chip в header `[⚡ N AI кредитов]` → клик открывает /app/settings/billing
+- [ ] Frontend `/app/settings/billing`: plan info + balance breakdown + usage this month
+- [ ] Telegram `/stats`: добавить строку `⚡ AI кредитов: N / limit`
+- [ ] Mini App `TgDashboardPage`: маленький chip с балансом
+
+**Scope:** `backend/src/controllers/`, `frontend/src/`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-038 — AI-ACTIONS-1: AI-рекомендации /today
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: новый Claude-вызов `generateTodayRecommendations(userId, todayDashboard)` — 2 кредита
+- [ ] Возвращает: top 3 рекомендуемых действия в виде текста
+- [ ] Bot: добавить секцию `🤖 AI рекомендует` в `/today` (только если есть баланс)
+- [ ] Mini App: секция `AI insights` в `TgDashboardPage`
+
+**Запрещено:** не менять schema  
+**Scope:** `backend/src/services/`, `telegram-bot/src/bot.js`, `frontend/src/features/telegram/`
+
+---
+
+### BL-039 — BILLING-1: Credit top-up пакеты + YooKassa
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: `POST /api/billing/create-payment` → создать YooKassa платёж, вернуть payment URL
+- [ ] Backend: `POST /api/billing/webhook/yookassa` → подтвердить платёж, вызвать `confirmCreditPurchase`
+- [ ] Webhook security: HMAC проверка YooKassa подписи
+- [ ] Frontend: кнопки пополнения на /app/billing
+- [ ] Admin: список всех покупок + ручное начисление
+
+**Scope:** новый файл `backend/src/services/billing.service.ts`, webhook route
 
 ---
 
