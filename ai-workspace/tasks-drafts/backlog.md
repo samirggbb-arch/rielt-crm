@@ -69,9 +69,10 @@
 | BL-019 | Custom dashboard drag/drop виджеты (D1-D5) | design-only | P2 | 💡 idea |
 | BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
 | BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | 📋 planned |
-| BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | 📋 planned |
+| BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | ✔️ done |
 | BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | 📋 planned |
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
+| BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
 
 ---
 
@@ -683,23 +684,13 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25 в рамках TG-UX-5 + P1 hardening
 
-**Контекст:**  
-Бот отправляет «CRM request failed» и аналогичные генерические сообщения при ошибках.
-Это плохо для UX риэлтора. Нужны конкретные, понятные, дружелюбные тексты на русском.
-
-**Что нужно сделать:**
-
-- [ ] Найти все `catch` блоки и сообщения об ошибках в `telegram-bot/src/bot.js`
-- [ ] Заменить на дружелюбные тексты: «Не удалось загрузить сделки. Попробуйте позже.»
-- [ ] `console.error` → структурированный вывод с контекстом (chatId, command, error)
-- [ ] Не менять бизнес-логику, только тексты и логи
-
-**Что НЕ менять:**
-- бизнес-логика flow, backend, schema
-
-**Связанный task-файл:** создать `tasks/010-tg-ux5-error-messages.md`
+**Что сделано:**
+- `getUserFriendlyError(err, context)` — единая функция дружелюбных ошибок
+- Покрывает: phone errors (RU+EN паттерны), token errors (scope=start only), 400/401/403/404/5xx, network errors
+- `[telegram-bot] <context> failed:` формат логов с полным `err` объектом
+- Применено ко всем catch-блокам в bot.js
 
 ---
 
@@ -707,26 +698,23 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** test-fix  
 **Приоритет:** P1  
-**Статус:** 🔄 in progress — static audit done 2026-05-25, manual check pending  
+**Статус:** 📋 planned — P1 hardening complete, manual E2E pending
 
 **Контекст:**  
-После TG-UX-4 и TG-UX-5 — полный финальный прогон всех сценариев через staging бот.
+Полный финальный прогон всех сценариев через staging бот.
 Цель: убедиться что MVP готов к первым пользователям.
 
-**Static audit завершён 2026-05-25:**  
-Файл: `ai-workspace/audits/telegram-mvp-final-e2e.md`
-
-**Найденные баги (из code inspection):**
-
-- **TG-BUG-1** (minor): `/lead:create` catch не матчит русский phone error — нет re-entry prompt. Файл: `bot.js:659`. Фикс: добавить `err.message.includes('Телефон должен быть')`. Не блокирует MVP.
-- **TG-BUG-2** (medium): `/today` showings — `showing.scheduled_at` → должно быть `showing.date`; `showing.deals` → должно быть `showing.deal`. Файл: `bot.js:528-530`. Показы отображаются как «Invalid Date · Сделка». Нужен фикс до production.
+**Что сделано до этого:**
+- Static code audit завершён: `ai-workspace/audits/telegram-mvp-final-e2e.md`
+- TG-BUG-1 исправлен (F-02 / isPhoneError)
+- TG-BUG-2 исправлен (showing.date + showing.deal?.title)
+- P1 hardening F-01..F-05 выполнен (BL-025)
+- TG-UX-5 выполнен (BL-022)
 
 **Что осталось сделать:**
 
 - [ ] Пройти manual checklist на staging (разделы 2.1–2.14 в аудит-файле)
-- [ ] Исправить TG-BUG-2 в `telegram-bot/src/bot.js` (2 строки)
-- [ ] Исправить TG-BUG-1 в `telegram-bot/src/bot.js` (optional, minor)
-- [ ] Проверить Coolify логи
+- [ ] Проверить Coolify логи после хардения
 - [ ] Отметить TG-UX-6 done после прогона
 
 **Что НЕ менять без согласования:**
@@ -759,6 +747,22 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Статус:** требует design-only задачи + ADR перед реализацией.  
 **Зависимость:** после стабилизации Telegram MVP (TG-UX-4, TG-UX-5, TG-UX-6)
+
+### BL-025 — Telegram preprod P1 hardening (F-01..F-05)
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `telegram-bot/src/bot.js`
+
+| Код | Что сделано |
+|---|---|
+| F-01 | `drainPendingUpdates()`: при старте два `getUpdates({timeout:0})` дропают очередь; `poll()` начинает с `maxId+1` |
+| F-02 | `isPhoneError(err)` helper: 6 паттернов (PHONE_INVALID, phone, Телефон должен быть, формате +7, номер телефона, телефон); используется в `getUserFriendlyError` и `lead:create` catch |
+| F-03 | `if (type === 'noop')` в `handleCallback`: `call/tg/sleep` → конкретные тексты toast; без backend вызовов |
+| F-04 | `isChatLinked()` вызывается ДО `handleFreeTextLead`; незарегистрированные получают инструкцию по подключению |
+| F-05 | `ensurePollingMode()` в `poll()`: `getWebhookInfo` + `deleteWebhook({drop_pending_updates:false})` если webhook активен |
+
+**Аудит:** `ai-workspace/audits/telegram-preprod-hardening-audit.md`
 
 ---
 

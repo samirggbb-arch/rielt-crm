@@ -163,6 +163,24 @@
 
 ---
 
+## Telegram MVP — Pre-Production P1 Hardening (выполнено 2026-05-25)
+
+Все изменения: только `telegram-bot/src/bot.js`. Backend/frontend/schema не тронуты.
+
+| Код | Задача | Статус | Примечание |
+|---|---|---|---|
+| TG-UX-5 | `getUserFriendlyError()` — дружелюбные тексты ошибок для всех catch-блоков | ✔️ done | Покрывает phone, token, 4xx, 5xx, network; BL-022 закрыт |
+| TG-BUG-2 | `/today` showings: `showing.scheduled_at` → `showing.date`, `showing.deals` → `showing.deal?.title` | ✔️ done | Показы отображались «Invalid Date · Сделка» |
+| F-01 | `drainPendingUpdates()` на старте: два `getUpdates({timeout:0})` дропают очередь | ✔️ done | Предотвращает дубли клиентов/сделок после crash/deploy |
+| F-02 | `isPhoneError(err)` helper: единые 6 паттернов (RU+EN) в `getUserFriendlyError` и `lead:create` | ✔️ done | Русский backend error «Телефон должен быть...» теперь запускает re-entry |
+| F-03 | `noop:*` callback handler: `call/tg/sleep` → конкретные тексты в toast | ✔️ done | Кнопки follow-up уведомлений больше не показывают «Неизвестное действие» |
+| F-04 | `isChatLinked()` вызывается ДО `handleFreeTextLead` — незарегистрированные gated | ✔️ done | Незарегистрированные видят инструкцию по подключению, не «Лимит AI исчерпан» |
+| F-05 | `ensurePollingMode()` на старте: `getWebhookInfo` + `deleteWebhook({drop_pending_updates:false})` | ✔️ done | Активный webhook автоматически удаляется при запуске бота |
+
+**Аудит:** `ai-workspace/audits/telegram-preprod-hardening-audit.md`
+
+---
+
 ## Agent system / Документация (выполнено 2026-05-25)
 
 | Файл | Статус |

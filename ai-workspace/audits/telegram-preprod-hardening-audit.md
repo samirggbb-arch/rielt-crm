@@ -11,12 +11,24 @@
 
 | | |
 |---|---|
-| **Общий статус** | **Almost ready** — P0 блокеров нет, 5 P1 требуют фикса до первых пользователей |
+| **Общий статус** | **P1 hardening complete** — все 5 P1 исправлены 2026-05-25. Осталось: финальный manual E2E на staging, P2 cleanup |
 | **P0 блокеры** | 0 |
-| **P1 — fix before first users** | 5 |
-| **P2 — nice to have** | 7 |
+| **P1 — fix before first users** | 5 → **все исправлены** |
+| **P2 — nice to have** | 7 (остаются, не блокируют) |
 
-Безопасность MVP хорошая: изоляция пользователей по `chatId → userId` работает через весь стек. Все bot-endpoints защищены `hasBotAccess`. Основные риски — resilience (дубли при рестарте бота) и UX-дыры (noop-кнопки, неправильное сообщение для незарегистрированных).
+Безопасность MVP хорошая: изоляция пользователей по `chatId → userId` работает через весь стек. Все bot-endpoints защищены `hasBotAccess`. P1 resilience и UX-дыры закрыты 2026-05-25.
+
+---
+
+## Fix Status (2026-05-25)
+
+| ID | Finding | Статус | Что сделано |
+|---|---|---|---|
+| F-01 | Polling offset reset → дубли | ✅ **fixed** | `drainPendingUpdates()` на старте: два `getUpdates({timeout:0})` при запуске дропают очередь, `poll()` начинает с `maxId+1` |
+| F-02 | lead:create phone re-entry не срабатывает для русского phone error | ✅ **fixed** | Выделен `isPhoneError(err)` helper с 6 паттернами (RU+EN); `getUserFriendlyError` и `lead:create` catch оба его используют |
+| F-03 | noop:* callbacks → «Неизвестное действие» | ✅ **fixed** | `if (type === 'noop')` handler добавлен в `handleCallback`; маппинг `call/tg/sleep` → конкретные тексты |
+| F-04 | Незарегистрированный user видит «AI лимит исчерпан» | ✅ **fixed** | `isChatLinked()` вызывается ДО `handleFreeTextLead`; незарегистрированные получают инструкцию по подключению |
+| F-05 | Активный webhook отключает polling | ✅ **fixed** | `ensurePollingMode()` вызывается при старте `poll()`; `getWebhookInfo` + `deleteWebhook({drop_pending_updates:false})` если webhook активен |
 
 ---
 
@@ -271,13 +283,13 @@ OPENAI_API_KEY=sk-...
 
 ## Must-Fix Before Production
 
-| ID | Action |
-|---|---|
-| **F-01** | Сохранять polling offset или дропать старую очередь при старте |
-| **F-02** | Добавить русские паттерны в lead:create phone catch |
-| **F-03** | Добавить `noop:*` handler (silent answerCallbackQuery) |
-| **F-04** | Различать `not_linked` и `limit_exceeded` в parse-lead response |
-| **F-05** | Вызывать `deleteWebhook` при старте `poll()` или задокументировать как operational requirement |
+| ID | Action | Статус |
+|---|---|---|
+| **F-01** | Сохранять polling offset или дропать старую очередь при старте | ✅ done 2026-05-25 |
+| **F-02** | Добавить русские паттерны в lead:create phone catch | ✅ done 2026-05-25 |
+| **F-03** | Добавить `noop:*` handler (silent answerCallbackQuery) | ✅ done 2026-05-25 |
+| **F-04** | Различать `not_linked` и `limit_exceeded` в parse-lead response | ✅ done 2026-05-25 (bot-side gate, без изменения backend) |
+| **F-05** | Вызывать `deleteWebhook` при старте `poll()` | ✅ done 2026-05-25 |
 
 ---
 
@@ -302,30 +314,25 @@ OPENAI_API_KEY=sk-...
 
 ---
 
-## Suggested Next 3 Implementation Tasks
+## Suggested Next Tasks
 
-### Task 1 — TG-HARD-1: Fix P1 bugs in bot.js (1 сессия)
+**P1 hardening завершён. Остатки:**
+
+### Task 1 — TG-UX-6: Final manual E2E on staging (следующий приоритет)
+Пройти все сценарии вручную через staging-бот (@ComisioBot dev). Зафиксировать результаты в `ai-workspace/audits/telegram-mvp-final-e2e.md`.
+
+### Task 2 — P2 cleanup in bot.js (F-06..F-08)
 **Scope:** только `telegram-bot/src/bot.js`  
 **Содержание:**
-- F-01: Дропать очередь при старте (`getUpdates timeout=0, limit=1`)
-- F-02: Расширить catch в `lead:create` для русских phone errors
-- F-03: Добавить `noop:*` handler
-- F-07: Исправить automation лог
-- F-06: Удалить мёртвый код
-- F-08: Slash guard в `leadPhoneStates`
+- F-06: Удалить `normalizeEmpty()` и `COMMAND_MENU` (мёртвый код)
+- F-07: Исправить automation лог: `err.message` → `err` (полный объект)
+- F-08: Slash guard в `leadPhoneStates` — `/lead` во время phone re-entry
 
-### Task 2 — TG-HARD-2: Fix F-04 + F-05 (backend + ops)
-**Scope:** `backend/src/controllers/telegram.controller.ts` + `telegram-bot/src/bot.js`  
+### Task 3 — Config: F-09/F-10 (.env.example)
+**Scope:** `telegram-bot/.env.example`  
 **Содержание:**
-- F-04: В `botParseLead` добавить `reason: 'not_linked'` в `{aiSkipped:true}` response; в bot.js обрабатывать этот reason
-- F-05: В `poll()` при старте вызвать `deleteWebhook` через Telegram API
-
-### Task 3 — TG-HARD-3: Config + documentation (15 минут)
-**Scope:** `telegram-bot/.env.example` + `AGENTS.md` или `ai-workspace/decisions/`  
-**Содержание:**
-- F-09/F-10: Обновить `.env.example`
-- Задокументировать: "polling bot must never run alongside a registered webhook"
-- Задокументировать: staging bot token ≠ production bot token
+- F-09: Убрать `OPENAI_API_KEY` (бот не использует)
+- F-10: Добавить `CRM_APP_URL` с комментарием
 
 ---
 

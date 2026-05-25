@@ -29,6 +29,13 @@
 | TG-UX-1 | /lead professional flow (skip, cancel, confirm) | ✅ done |
 | TG-UX-2 | /lead missing-phone draft fix | ✅ done |
 | TG-UX-3 | /rent compact list → select → detail → back | ✅ done |
+| TG-UX-5 | getUserFriendlyError() — дружелюбные тексты ошибок (BL-022) | ✅ done |
+| TG-BUG-2 | /today showings — поля date/deal исправлены | ✅ done |
+| F-01 | drainPendingUpdates() — no duplicate processing on restart | ✅ done |
+| F-02 | isPhoneError() — unified phone catch в lead:create + getUserFriendlyError | ✅ done |
+| F-03 | noop:* callback handler — friendly toast | ✅ done |
+| F-04 | isChatLinked() gate перед handleFreeTextLead — unlinked users | ✅ done |
+| F-05 | ensurePollingMode() — webhook guard on startup | ✅ done |
 | F3 | clients.service.ts write isolation + clientSubtitle реальные данные | ✅ done |
 | CI | npm audit qs fix + backend tsconfig/test setup (7/7 tests pass) | ✅ done |
 | infra | telegram-bot-staging в Coolify, lightweight Dockerfile, ADR-009 | ✅ done |
@@ -38,86 +45,49 @@
 
 ## Следующие задачи
 
-### #1 — TG-UX-4: Open Comisio / deep links
+### #1 — TG-UX-6: Telegram MVP финальный E2E чек-лист (ПРИОРИТЕТ)
 
 | Поле | Значение |
 |---|---|
-| **Код** | TG-UX-4 |
+| **Код** | TG-UX-6 / BL-023 |
+| **Статус** | ⬜ todo |
+| **Тип** | test-fix |
+| **Приоритет** | P1 |
+| **Зависимости** | TG-UX-5 ✅, P1 hardening ✅ |
+
+**Что делать:**  
+- Пройти все команды через реальный staging-бот (@ComisioBot dev) вручную
+- Пройти разделы 2.1–2.14 из `ai-workspace/audits/telegram-mvp-final-e2e.md`
+- Зафиксировать результаты, проверить Coolify логи
+- Если найдены новые баги — исправить только в `telegram-bot/src/bot.js`
+- Отметить TG-UX-6 done после прогона
+
+**Scope:** staging тестирование + возможный фикс `telegram-bot/src/bot.js`  
+**Запрещено:** не менять schema, не добавлять backend endpoints без согласования
+
+---
+
+### #2 — TG-UX-4: Open Comisio / deep links
+
+| Поле | Значение |
+|---|---|
+| **Код** | TG-UX-4 / BL-021 |
 | **Статус** | ⬜ todo |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
 | **Зависимости** | TG-UX-3 (done) |
 
 **Что делать:**  
-- Добавить использование `CRM_APP_URL` в telegram-bot — кнопки «🌐 Открыть в Comisio» вести на конкретный объект/сделку/клиента, не только на корень
-- В деталях клиента/сделки добавить прямые ссылки: `/app/clients/:id`, `/app/deals/:id`
+- Кнопки «🌐 Открыть в Comisio» вести на конкретный объект/сделку/клиента, не только на корень
+- Прямые ссылки: `/app/clients/:id`, `/app/deals/:id`
 - Стратегия Telegram Mini App — только design/ADR, не реализация
 
 **Scope:** `telegram-bot/src/bot.js` — только URL-генерация  
 **Запрещено:** не трогать backend, не менять schema, не добавлять Mini App сейчас
 
-**Промпт для старта:**
-```
-Прочитай AGENTS.md, ai-workspace/agent-start-protocol.md.
-Задача TG-UX-4: добавить deep links в Telegram-бот.
-Покажи текущие места где используется CRM_APP_URL в bot.js.
-Предложи план: какие кнопки добавить, на какие URL они ведут.
-Не меняй ничего до подтверждения.
-```
-
 ---
 
-### #2 — TG-UX-5: Качество текстов ошибок
-
-| Поле | Значение |
-|---|---|
-| **Код** | TG-UX-5 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | TG-UX-4 |
-
-**Что делать:**  
-- Убрать все «CRM request failed» и генерические сообщения об ошибках
-- Дать дружелюбные русскоязычные тексты для каждого случая ошибки
-- Добавить структурированные логи (console.error → структурированный вывод)
-
-**Scope:** `telegram-bot/src/bot.js` — только error messages и console.error  
-**Запрещено:** не трогать бизнес-логику, не менять backend
-
-**Промпт для старта:**
-```
-Прочитай AGENTS.md, ai-workspace/agent-start-protocol.md.
-Задача TG-UX-5: улучшить тексты ошибок в telegram-bot/src/bot.js.
-Найди все места где бот отправляет сообщения об ошибках или логирует console.error.
-Предложи план замены на дружелюбные тексты.
-Не меняй ничего до подтверждения.
-```
-
----
-
-### #3 — TG-UX-6: Telegram MVP финальный E2E чек-лист
-
-| Поле | Значение |
-|---|---|
-| **Код** | TG-UX-6 |
-| **Статус** | ⬜ todo |
-| **Тип** | test-fix |
-| **Приоритет** | P1 |
-| **Зависимости** | TG-UX-4, TG-UX-5 |
-
-**Что делать:**  
-- Пройти все команды через реальный staging-бот (@ComisioBot dev)
-- Составить и заполнить E2E чек-лист всех сценариев
-- Зафиксировать баги → исправить → отметить в аудит-файле
-- Дополнить: `ai-workspace/audits/telegram-t4-e2e-audit.md`
-
-**Scope:** тестирование staging; возможен фикс в `telegram-bot/src/bot.js`  
-**Запрещено:** не менять schema, не добавлять новые backend endpoints без согласования
-
----
-
-### #4 — F4: Compact /today — «что горит»
+### #3 — F4: Compact /today — «что горит»
 
 | Поле | Значение |
 |---|---|
@@ -125,22 +95,22 @@
 | **Статус** | ⬜ todo |
 | **Тип** | implementation |
 | **Приоритет** | P2 |
-| **Зависимости** | TG-UX-4, TG-UX-5 |
+| **Зависимости** | TG-UX-6 (MVP стабилен) |
 
 **Что делать:**  
-Команда `/today` в Telegram-боте — компактный дашборд «что горит сегодня»:
+Команда `/today` — компактный дашборд «что горит сегодня»:
 - задачи с dueDate = сегодня
 - горячие клиенты без контакта 3+ дней
 - показы сегодня  
 
-Данные уже есть в backend (Tasks, Clients, Showings). Собрать из существующих endpoints, не добавлять новые таблицы.
+Данные уже есть в backend. Собрать из существующих endpoints, не добавлять новые таблицы.
 
 **Scope:** `telegram-bot/src/bot.js`, возможен `backend/src/controllers/telegram.controller.ts`  
 **Запрещено:** не менять schema, не добавлять новые таблицы
 
 ---
 
-### #5 — BL-018 / F5: AI lead parsing
+### #4 — BL-018: AI lead parsing improvement
 
 | Поле | Значение |
 |---|---|
@@ -151,14 +121,31 @@
 | **Зависимости** | TG-UX-6 (MVP стабилен) |
 
 **Что делать:**  
-После стабилизации Telegram MVP:
-- Исправить имя модели Claude в `ai-parse` endpoint: `claude-sonnet-4-6`
-- Добавить `cache_control` заголовок для снижения стоимости
+- Исправить имя модели Claude: `claude-sonnet-4-6`
+- Добавить `cache_control` для снижения стоимости
 - Graceful degradation если Claude вернул невалидный JSON
 - В боте: предложить AI-разбор как опцию в /lead flow
 
 **Scope:** `backend/src/services/ai-limits.service.ts`, `/lead` flow в `bot.js`  
 **Запрещено:** не менять schema, не добавлять новые таблицы
+
+---
+
+### #5 — P2 cleanup в bot.js (F-06, F-07, F-08)
+
+| Поле | Значение |
+|---|---|
+| **Код** | F-06/F-07/F-08 |
+| **Статус** | ⬜ todo |
+| **Тип** | code-quality |
+| **Приоритет** | P2 |
+
+**Что делать:**  
+- F-06: Удалить `normalizeEmpty()` и `COMMAND_MENU` (мёртвый код)
+- F-07: `console.error('Automation polling error:', err.message)` → `err` (полный объект)
+- F-08: Slash guard в `leadPhoneStates`: `/command` во время ожидания телефона
+
+**Scope:** `telegram-bot/src/bot.js` только
 
 ---
 
@@ -179,11 +166,13 @@
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| 1 | TG-UX-4 | Open Comisio deep links | implementation | P1 | ⬜ todo |
-| 2 | TG-UX-5 | Качество текстов ошибок | implementation | P1 | ⬜ todo |
-| 3 | TG-UX-6 | Telegram MVP E2E чек-лист | test-fix | P1 | ⬜ todo |
-| 4 | F4 | Compact /today | implementation | P2 | ⬜ todo |
-| 5 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
+| — | TG-UX-5 | Качество текстов ошибок (BL-022) | implementation | P1 | ✅ done |
+| — | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✅ done |
+| 1 | TG-UX-6 | Telegram MVP E2E чек-лист (BL-023) | test-fix | P1 | ⬜ todo |
+| 2 | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ⬜ todo |
+| 3 | F4 | Compact /today | implementation | P2 | ⬜ todo |
+| 4 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
+| 5 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 
 ---
 
