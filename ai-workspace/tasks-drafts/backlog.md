@@ -91,6 +91,11 @@
 | BL-041 | AI-INTAKE-2: Intake Router — скриншот / vision parse | implementation | P2 | 📋 planned |
 | BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
 | BL-043 | ADMIN-AI-1: AI Admin Control Center — архитектура | architecture | P1 | ✔️ done |
+| BL-048 | SEC-OPS-1: Product Safety & Ops — архитектура | architecture | P1 | ✔️ done |
+| BL-049 | SEC-AUDIT-1: Иммутабельный platform_audit_log | implementation | P1 | 📋 planned |
+| BL-050 | SEC-FLAGS-1: Feature flags + kill switches | implementation | P1 | 📋 planned |
+| BL-051 | SEC-RISK-1: Risk scoring (AI + referral + payment + spam) | implementation | P2 | 📋 planned |
+| BL-052 | BILLING-LEDGER-1: Payment ledger + webhook safety | implementation | P2 | 📋 planned |
 | BL-044 | ADMIN-AI-2: Read-only AI admin dashboard | implementation | P1 | 📋 planned |
 | BL-045 | ADMIN-AI-3: Ручные корректировки кредитов + блокировка | implementation | P1 | 📋 planned |
 | BL-046 | ADMIN-AI-4: Action/model config management | implementation | P2 | 📋 planned |
@@ -1364,6 +1369,160 @@ Frontend:
 - [ ] Секция 7: Риск / Злоупотребления (таблица с risk score + actions)
 - [ ] Badge: "Kill switch активен" в sidebar + header предупреждение
 - [ ] Global AI disabled banner в CRM header (если global_ai_enabled = false)
+
+---
+
+### BL-048 — SEC-OPS-1: Product Safety & Ops — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/product-safety-ops-architecture.md`
+
+**Охватывает:**
+- Аудит существующих защит (helmet, JWT, HMAC, rate limit, userId scope, CORS)
+- 8 принципов безопасности продукта
+- Модели угроз + текущие пробелы
+- Иммутабельный `platform_audit_log` (Supabase RLS, только INSERT)
+- Таксономия audit events (auth/billing/ai/admin/data/security/system)
+- Feature flags + kill switch иерархия (4 уровня)
+- Abuse/risk scoring: AI, referral, payment, Telegram spam, media upload
+- Billing safety: `payment_events` + `subscription_history` (иммутабельные)
+- Grace period модель (3 дня)
+- Webhook idempotency + replay protection
+- Ownership/security: userId scope rule, admin middleware, Telegram chatId protection
+- Secrets/logging policy (что никогда не логируем)
+- Admin roles: owner, admin, finance, support, developer
+- Operational dashboards: health, billing events, security, failed jobs
+
+---
+
+### BL-049 — SEC-AUDIT-1: Иммутабельный platform_audit_log
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-OPS-1 (BL-048)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `platform_audit_log` по схеме из SEC-OPS-1 документа
+- [ ] Настроить RLS: только INSERT и SELECT; нет UPDATE/DELETE
+- [ ] Создать все индексы (actor, target, category, action, result)
+
+Backend:
+- [ ] Создать `backend/src/services/auditLog.service.ts`
+  - [ ] `writeAudit(entry)` — fire-and-forget; fallback в winston `[AUDIT]`
+  - [ ] `queryAuditLog(params)` — SELECT с фильтрами для admin
+  - [ ] `auditMiddleware(action, category)` — Express middleware
+- [ ] Интегрировать `writeAudit` в существующие критические точки:
+  - [ ] `auth.controller.ts` — login, register, logout
+  - [ ] `admin.service.ts` — checkAdminAccess failures
+  - [ ] `telegramInitData.ts` — failed HMAC verification
+  - [ ] `ai-limits.service.ts` — AI blocked events
+
+Admin dashboard:
+- [ ] `GET /api/admin/audit-log` endpoint с фильтрами
+- [ ] Секция "Аудит" в AdminPage.tsx (просмотр, фильтры)
+
+**Scope:** `backend/src/services/auditLog.service.ts` (новый), интеграция в 4+ существующих файла  
+**Запрещено:** не изменять Prisma schema; не хранить secrets в payload
+
+---
+
+### BL-050 — SEC-FLAGS-1: Feature flags + kill switches
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `feature_flags` по схеме из SEC-OPS-1
+- [ ] Заполнить начальными данными (INSERT всех 10 flags)
+
+Backend:
+- [ ] Создать `backend/src/services/featureFlags.service.ts`
+  - [ ] `isFeatureEnabled(flagKey, { userId, plan })` — с 30-сек кэшем
+  - [ ] `setKillSwitch(flagKey, enabled, reason, adminId)` — инвалидирует кэш
+  - [ ] `listFeatureFlags()` — для admin dashboard
+- [ ] Мигрировать AI action configs kill switch на `feature_flags` (или интегрировать оба слоя)
+- [ ] Заменить хардкод "enabled/disabled" в `ai_action_configs` → `featureFlags.isFeatureEnabled`
+
+Admin dashboard:
+- [ ] Секция Kill Switches в AdminPage.tsx читает из `feature_flags`
+- [ ] Toggle включить/выключить с reason обязательным
+
+**Scope:** `backend/src/services/featureFlags.service.ts` (новый), интеграция в AI сервисы
+
+---
+
+### BL-051 — SEC-RISK-1: Risk scoring (AI + referral + payment + spam)
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049), AI-LIMITS-1 (BL-036)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/riskScoring.service.ts`
+  - [ ] `recalculateRiskScores()` — batch пересчёт для всех активных юзеров
+  - [ ] `getRiskProfile(userId)` — текущий risk profile + сигналы
+  - [ ] `applyRiskSignal(userId, signal, weight)` — добавить конкретный сигнал
+- [ ] AI signals: daily calls, consecutive failures, multi-chatId, duplicate inputs
+- [ ] Telegram signals: commands/min rate, /lead frequency
+- [ ] Payment signals: failed payment count, chargeback detection
+- [ ] Auto-block при risk_score ≥ 80: `blockUserAi` + `writeAudit`
+- [ ] Scheduler job: `recalculateRiskScores` каждые 15 минут
+
+Admin dashboard:
+- [ ] Секция "Риск / Злоупотребления" — таблица юзеров с risk_score > 40
+- [ ] Risk breakdown по сигналам для каждого юзера
+- [ ] Кнопки: заблокировать, сбросить score, добавить примечание
+
+**Scope:** `backend/src/services/riskScoring.service.ts` (новый), `backend/src/scheduler.ts`
+
+---
+
+### BL-052 — BILLING-LEDGER-1: Payment ledger + webhook safety
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `payment_events` по схеме из SEC-OPS-1
+- [ ] Создать `subscription_history`
+- [ ] RLS: только INSERT и SELECT; нет DELETE/UPDATE
+
+Backend:
+- [ ] Создать `backend/src/services/billingLedger.service.ts`
+  - [ ] `processPaymentWebhook(event)` — idempotency check + INSERT + credits grant
+  - [ ] `refundPayment(paymentId, reason)` — новая reversal запись
+  - [ ] `getUserPaymentHistory(userId)` — для user billing page
+  - [ ] `getSubscriptionHistory(userId)` — история смен плана
+  - [ ] `recordGracePeriod(userId)` — при истечении подписки
+- [ ] YooKassa webhook: HMAC verify (`verifyYooKassaWebhook`)
+- [ ] Idempotency: `external_id` UNIQUE → дубли игнорируются (return 'duplicate')
+- [ ] Replay protection: проверка `external_id` при каждом webhook
+- [ ] Grace period job: проверять истёкшие подписки каждые 6 часов
+
+**Интеграция с BILLING-1:** `billingLedger.service.ts` — фундамент; `billing.service.ts` (BILLING-1) использует его для обработки реальных YooKassa платежей.
+
+**Scope:** `backend/src/services/billingLedger.service.ts` (новый), webhook route
 
 ---
 

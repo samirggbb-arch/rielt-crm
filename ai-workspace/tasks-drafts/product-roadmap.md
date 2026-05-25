@@ -153,6 +153,21 @@
 
 ---
 
+## P4.4 — Security & Operations Layer
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| SEC-OPS-1 | Product Safety & Ops — архитектура | architecture | P1 | done | BL-048; `product-safety-ops-architecture.md` 2026-05-25 |
+| SEC-AUDIT-1 | Иммутабельный audit log (platform_audit_log) | implementation | P1 | planned | BL-049; зависит от SEC-OPS-1 |
+| SEC-FLAGS-1 | Feature flags + kill switches (feature_flags) | implementation | P1 | planned | BL-050; зависит от SEC-AUDIT-1 |
+| SEC-RISK-1 | Risk scoring (AI + referral + payment + spam) | implementation | P2 | planned | BL-051; зависит от SEC-AUDIT-1 + AI-LIMITS-1 |
+| BILLING-LEDGER-1 | Payment ledger + webhook safety | implementation | P2 | planned | BL-052; зависит от SEC-AUDIT-1 |
+| ADMIN-OPS-1 | Owner ops dashboard (health + billing + security) | implementation | P2 | planned | зависит от SEC-AUDIT-1 + BILLING-LEDGER-1 |
+
+**Зависимости:** SEC-OPS-1 → SEC-AUDIT-1 → SEC-FLAGS-1. SEC-AUDIT-1 → SEC-RISK-1, BILLING-LEDGER-1 → BILLING-1, ADMIN-OPS-1.
+
+---
+
 ## P4.3 — AI Admin Control Center
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |

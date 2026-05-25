@@ -183,10 +183,13 @@
 | — | TODAY-2b | Bot: handleToday → 6-секционный /today (BL-033) | implementation | P2 | ✅ done |
 | — | AI-ARCH-1 | Архитектура AI credits, лимитов, видимости (BL-034) | architecture | P1 | ✅ done |
 | — | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ✅ done |
-| 1 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
-| 2 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing (BL-037) | implementation | P1 | ⬜ todo |
-| 3 | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
-| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| 1 | SEC-AUDIT-1 | Иммутабельный platform_audit_log (BL-049) | implementation | P1 | ⬜ todo |
+| 2 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
+| 3 | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
+| 4 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing (BL-037) | implementation | P1 | ⬜ todo |
+| 5 | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
+| 6 | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
+| 7 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |
@@ -195,10 +198,15 @@
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | AI-INTAKE-3 | Intake Router — голосовая записка / STT (BL-042) | implementation | P3 | ⬜ todo |
 | — | ADMIN-AI-1 | AI Admin Control Center — архитектура (BL-043) | architecture | P1 | ✅ done |
+| — | SEC-OPS-1 | Product Safety & Ops — архитектура (BL-048) | architecture | P1 | ✅ done |
+| Later | SEC-AUDIT-1 | Иммутабельный platform_audit_log (BL-049) | implementation | P1 | ⬜ todo |
+| Later | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-3 | Ручные корректировки + блокировка (BL-045) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-4 | Action/model config management (BL-046) | implementation | P2 | ⬜ todo |
 | Later | ADMIN-AI-5 | Kill switches + abuse monitoring (BL-047) | implementation | P2 | ⬜ todo |
+| Later | SEC-RISK-1 | Risk scoring — AI + referral + payment (BL-051) | implementation | P2 | ⬜ todo |
+| Later | BILLING-LEDGER-1 | Payment ledger + webhook safety (BL-052) | implementation | P2 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
