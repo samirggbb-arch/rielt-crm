@@ -90,6 +90,11 @@
 | BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | 📋 planned |
 | BL-041 | AI-INTAKE-2: Intake Router — скриншот / vision parse | implementation | P2 | 📋 planned |
 | BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
+| BL-043 | ADMIN-AI-1: AI Admin Control Center — архитектура | architecture | P1 | ✔️ done |
+| BL-044 | ADMIN-AI-2: Read-only AI admin dashboard | implementation | P1 | 📋 planned |
+| BL-045 | ADMIN-AI-3: Ручные корректировки кредитов + блокировка | implementation | P1 | 📋 planned |
+| BL-046 | ADMIN-AI-4: Action/model config management | implementation | P2 | 📋 planned |
+| BL-047 | ADMIN-AI-5: Kill switches + abuse monitoring | implementation | P2 | 📋 planned |
 
 ---
 
@@ -1211,6 +1216,154 @@ Bot:
 - [ ] Обрабатывать `message.video_note` (кружки)? — отложить
 
 **Scope:** `backend/src/services/ai-transcription.service.ts` (новый), `ai-intake.service.ts`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-043 — ADMIN-AI-1: AI Admin Control Center — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/ai-admin-control-center-architecture.md`
+
+**Охватывает:**
+- 9 секций Admin AI Control Center (overview, users, ledger, actions, models, providers, abuse, adjustments, kill switches)
+- Суpabase-таблицы: `ai_action_configs`, `ai_provider_configs`, `ai_provider_status`, `ai_user_overrides`, `admin_audit_log`, `ai_risk_thresholds`
+- Backend сервисы: `adminAiDashboard`, `aiCreditAdjustment`, `aiActionConfig`, `aiProviderMonitor`
+- Все admin API routes (`/api/admin/ai/*`)
+- AI Gross Margin расчёт и пороги
+- Права доступа (roles: superadmin, admin, finance, support)
+- Risk score автоблокировка (порог 80)
+- Фазы: ADMIN-AI-1 → AI-LIMITS-1 → ADMIN-AI-2 → ADMIN-AI-3 → ADMIN-AI-4 → ADMIN-AI-5
+
+---
+
+### BL-044 — ADMIN-AI-2: Read-only AI admin dashboard
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036) — нужен `ai_usage_ledger`
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать таблицы: `ai_action_configs`, `ai_provider_configs`, `ai_provider_status`, `ai_risk_thresholds`
+- [ ] Заполнить начальными данными (INSERT из документа ADMIN-AI-1)
+
+Backend:
+- [ ] Создать `backend/src/services/adminAiDashboard.service.ts`
+  - [ ] `getAiOverview(params)` — KPI cards + trends
+  - [ ] `listUserAiUsage(params)` — таблица с AI-метриками
+  - [ ] `getUserAiLedger(userId, params)` — транзакции юзера
+  - [ ] `getAiMarginReport(params)` — margin по периодам/срезам
+  - [ ] `getProviderMetrics(params)` — статистика провайдеров
+- [ ] Создать `backend/src/routes/adminAi.routes.ts` с GET endpoints
+- [ ] Подключить к `admin.routes.ts` или отдельным файлом
+
+Frontend:
+- [ ] Добавить `'ai'` секцию в `AdminPage.tsx` sidebar (group "AI Control")
+- [ ] Секция 1: AI Обзор (KPI + графики)
+- [ ] Секция 2: Пользователи AI Usage (таблица, фильтры)
+- [ ] Секция 3: Ledger (таблица, фильтры по userId)
+- [ ] Секция 6: Провайдеры (метрики)
+
+**Scope:** `admin.service.ts` → новый `adminAiDashboard.service.ts`, `adminAi.routes.ts`, `AdminPage.tsx`  
+**Запрещено:** не изменять Prisma schema; все данные из Supabase
+
+---
+
+### BL-045 — ADMIN-AI-3: Ручные корректировки кредитов + блокировка
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-2 (BL-044)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать таблицы: `ai_user_overrides`, `admin_audit_log`
+- [ ] RLS: `admin_audit_log` — только INSERT и SELECT, нет DELETE/UPDATE
+- [ ] RLS: `ai_user_overrides` — только через backend service
+
+Backend:
+- [ ] Создать `backend/src/services/aiCreditAdjustment.service.ts`
+  - [ ] `grantCredits(input)` — зачислить кредиты с reason
+  - [ ] `revokeCredits(input)` — списать кредиты с reason
+  - [ ] `blockUserAi(input)` — заблокировать AI для юзера
+  - [ ] `unblockUserAi(input)` — снять блокировку
+  - [ ] `setUserAiOverride(input)` — персональный лимит / override
+- [ ] Добавить POST routes в `adminAi.routes.ts`
+- [ ] Интегрировать `ai_user_overrides` в `checkAiLimit` / `checkBalance`
+
+Frontend (Admin):
+- [ ] Секция 8: Ручные корректировки (форма с preview)
+- [ ] Секция 7 (частично): кнопки блокировки из таблицы юзеров
+- [ ] Форма: поле reason обязательно (мин. 10 символов)
+- [ ] Preview изменения до применения
+- [ ] Audit log просмотр (`GET /api/admin/ai/audit-log`)
+
+**Safety:** reason обязателен; лимит +1000 кр за раз; двойное подтверждение для global operations
+
+---
+
+### BL-046 — ADMIN-AI-4: Action/model config management
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-3 (BL-045)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/aiActionConfig.service.ts`
+  - [ ] `listActionConfigs()` — все action types
+  - [ ] `updateActionCost(input)` — изменить кол-во кредитов
+  - [ ] `updateActionModel(input)` — изменить модель для plan × action
+  - [ ] `setActionEnabled(input)` — enable/disable action type
+- [ ] Создать `backend/src/services/aiModelRouter.service.ts`
+  - [ ] `resolveModel(actionType, plan)` — читает из `ai_action_configs`
+  - [ ] Кэш: TTL 60 сек на чтение конфига (не ходить в Supabase на каждый вызов)
+- [ ] Мигрировать `claude.service.ts` на `aiModelRouter.resolveModel()` вместо хардкода
+- [ ] PATCH routes в `adminAi.routes.ts`
+
+Frontend:
+- [ ] Секция 4: Типы действий (таблица + инлайн редактирование стоимости и модели)
+- [ ] Секция 5: Маршрутизация моделей (матрица plan × action)
+- [ ] Секция 6: обновление ставок провайдеров (форма)
+
+---
+
+### BL-047 — ADMIN-AI-5: Kill switches + abuse monitoring
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-4 (BL-046)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/aiProviderMonitor.service.ts`
+  - [ ] `setGlobalAiEnabled(input)` — глобальный kill switch
+  - [ ] `setProviderEnabled(input)` — отключить модель/провайдера
+  - [ ] `listRiskUsers(params)` — пользователи с risk_score > threshold
+  - [ ] `calculateRiskScore(userId)` — автоматический пересчёт risk score
+- [ ] Фоновый job (cron): пересчёт risk scores каждые 15 минут
+- [ ] Автоблокировка: risk_score ≥ 80 → `blockUserAi` + уведомление admin
+
+Frontend:
+- [ ] Секция 9: Kill Switches (toggle список с reason обязателен)
+- [ ] Секция 7: Риск / Злоупотребления (таблица с risk score + actions)
+- [ ] Badge: "Kill switch активен" в sidebar + header предупреждение
+- [ ] Global AI disabled banner в CRM header (если global_ai_enabled = false)
 
 ---
 

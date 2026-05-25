@@ -153,6 +153,20 @@
 
 ---
 
+## P4.3 — AI Admin Control Center
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| ADMIN-AI-1 | AI Admin Control Center — архитектура | architecture | P1 | done | BL-043; `ai-admin-control-center-architecture.md` 2026-05-25 |
+| ADMIN-AI-2 | Read-only AI admin dashboard (/admin/ai) | implementation | P1 | planned | BL-044; зависит от AI-LIMITS-1 |
+| ADMIN-AI-3 | Ручные корректировки кредитов + блокировка | implementation | P1 | planned | BL-045; зависит от ADMIN-AI-2 |
+| ADMIN-AI-4 | Action/model config management без деплоя | implementation | P2 | planned | BL-046; зависит от ADMIN-AI-3 |
+| ADMIN-AI-5 | Kill switches + abuse monitoring + auto-block | implementation | P2 | planned | BL-047; зависит от ADMIN-AI-4 |
+
+**Зависимости:** AI-LIMITS-1 → ADMIN-AI-2 → ADMIN-AI-3 → ADMIN-AI-4 → ADMIN-AI-5.
+
+---
+
 ## P6 — Admin panel
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |

@@ -194,6 +194,11 @@
 | — | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ✅ done |
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | AI-INTAKE-3 | Intake Router — голосовая записка / STT (BL-042) | implementation | P3 | ⬜ todo |
+| — | ADMIN-AI-1 | AI Admin Control Center — архитектура (BL-043) | architecture | P1 | ✅ done |
+| Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
+| Later | ADMIN-AI-3 | Ручные корректировки + блокировка (BL-045) | implementation | P1 | ⬜ todo |
+| Later | ADMIN-AI-4 | Action/model config management (BL-046) | implementation | P2 | ⬜ todo |
+| Later | ADMIN-AI-5 | Kill switches + abuse monitoring (BL-047) | implementation | P2 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
