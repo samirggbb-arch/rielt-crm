@@ -279,27 +279,164 @@ export async function listActiveRentDealsForChat(chatId: string) {
     }))
 }
 
-export async function getTodayForChat(chatId: string) {
+// ─── TODAY dashboard ─────────────────────────────────────────────────────────
+
+// Thresholds for stale/stuck detection
+const STALE_MS = 3 * 86_400_000 // Deal.updatedAt proxy for last contact (no lastContactedAt field)
+const STUCK_MS = 7 * 86_400_000 // Decision-pending stages with no movement
+
+const INACTIVE_STAGES = ['move_in', 'rejected', 'closed', 'cancelled']
+const STUCK_STAGES    = ['call', 'thinking', 'viewing', 'documents']
+const TODAY_TAKE      = 5
+
+export interface TodayShowing {
+  id: string
+  dealId: string
+  dealTitle: string
+  clientName: string | null
+  address: string | null
+  scheduledAt: string // ISO
+}
+
+export interface TodayTask {
+  id: string
+  title: string
+  dealId: string | null
+  dealTitle: string | null
+  dueDate: string | null // ISO
+  daysOverdue: number    // 0 for tasksToday
+}
+
+export interface TodayDealSummary {
+  id: string
+  dealTitle: string
+  clientName: string | null
+  clientPhone: string | null
+  stage: string
+  daysSinceUpdate: number
+}
+
+export interface TodayDashboard {
+  showingsToday: TodayShowing[]
+  showingsTomorrow: TodayShowing[]
+  overdueTasks: TodayTask[]
+  tasksToday: TodayTask[]
+  /** Active deals not updated in 3+ days — Deal.updatedAt is the contact-recency proxy. */
+  staleDeals: TodayDealSummary[]
+  /** Deals stuck in call/thinking/viewing/documents for 7+ days with no update. */
+  stuckDeals: TodayDealSummary[]
+}
+
+export async function getTodayForChat(chatId: string): Promise<TodayDashboard> {
   const settings = await findSettingsByChatId(chatId)
-  const today = new Date()
+  const userId = settings.userId
+
+  const now = new Date()
+  const today = new Date(now)
   today.setHours(0, 0, 0, 0)
   const tomorrow = new Date(today)
   tomorrow.setDate(tomorrow.getDate() + 1)
+  const dayAfter = new Date(tomorrow)
+  dayAfter.setDate(dayAfter.getDate() + 1)
+  const staleBefore = new Date(now.getTime() - STALE_MS)
+  const stuckBefore  = new Date(now.getTime() - STUCK_MS)
 
-  const [tasks, showings] = await Promise.all([
-    prisma.dealTask.findMany({
-      where: { userId: settings.userId, status: 'open', dueDate: { gte: today, lt: tomorrow } },
-      include: { deal: true },
-      orderBy: { createdAt: 'asc' },
-    }),
+  const showingInclude = {
+    deal: {
+      include: {
+        client:   { select: { fullName: true } },
+        property: { select: { address: true } },
+      },
+    },
+  } as const
+
+  const [
+    showingsToday,
+    showingsTomorrow,
+    overdueTasks,
+    tasksToday,
+    staleDeals,
+    stuckDeals,
+  ] = await Promise.all([
+    // Planned showings today
     prisma.dealShowing.findMany({
-      where: { userId: settings.userId, date: { gte: today, lt: tomorrow } },
-      include: { deal: true },
+      where: { userId, result: 'planned', date: { gte: today, lt: tomorrow } },
+      include: showingInclude,
       orderBy: { date: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Planned showings tomorrow
+    prisma.dealShowing.findMany({
+      where: { userId, result: 'planned', date: { gte: tomorrow, lt: dayAfter } },
+      include: showingInclude,
+      orderBy: { date: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Open tasks with dueDate before today (overdue)
+    prisma.dealTask.findMany({
+      where: { userId, status: 'open', dueDate: { lt: today } },
+      include: { deal: { select: { id: true, title: true } } },
+      orderBy: { dueDate: 'asc' }, // oldest overdue first
+      take: TODAY_TAKE,
+    }),
+    // Open tasks due today
+    prisma.dealTask.findMany({
+      where: { userId, status: 'open', dueDate: { gte: today, lt: tomorrow } },
+      include: { deal: { select: { id: true, title: true } } },
+      orderBy: { dueDate: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Active deals not updated in 3+ days — proxy for "no contact"
+    prisma.deal.findMany({
+      where: { userId, stage: { notIn: INACTIVE_STAGES }, updatedAt: { lt: staleBefore } },
+      include: { client: { select: { fullName: true, phone: true } } },
+      orderBy: { updatedAt: 'asc' }, // most stale first
+      take: TODAY_TAKE,
+    }),
+    // Deals stuck in a decision stage for 7+ days
+    prisma.deal.findMany({
+      where: { userId, stage: { in: STUCK_STAGES }, updatedAt: { lt: stuckBefore } },
+      include: { client: { select: { fullName: true, phone: true } } },
+      orderBy: { updatedAt: 'asc' }, // most stuck first
+      take: TODAY_TAKE,
     }),
   ])
 
-  return { tasks, showings }
+  const mapShowing = (s: typeof showingsToday[number]): TodayShowing => ({
+    id: s.id,
+    dealId: s.dealId,
+    dealTitle: s.deal.title,
+    clientName: s.deal.client?.fullName ?? null,
+    address: s.address ?? s.deal.property?.address ?? null,
+    scheduledAt: s.date.toISOString(),
+  })
+
+  const mapTask = (t: typeof overdueTasks[number]): TodayTask => ({
+    id: t.id,
+    title: t.title,
+    dealId: t.dealId,
+    dealTitle: t.deal?.title ?? null,
+    dueDate: t.dueDate?.toISOString() ?? null,
+    daysOverdue: t.dueDate ? daysSince(t.dueDate) : 0,
+  })
+
+  const mapDeal = (d: typeof staleDeals[number]): TodayDealSummary => ({
+    id: d.id,
+    dealTitle: d.title,
+    clientName: d.client?.fullName ?? null,
+    clientPhone: d.client?.phone ?? null,
+    stage: d.stage,
+    daysSinceUpdate: daysSince(d.updatedAt),
+  })
+
+  return {
+    showingsToday:    showingsToday.map(mapShowing),
+    showingsTomorrow: showingsTomorrow.map(mapShowing),
+    overdueTasks:     overdueTasks.map(mapTask),
+    tasksToday:       tasksToday.map((t) => ({ ...mapTask(t), daysOverdue: 0 })),
+    staleDeals:       staleDeals.map(mapDeal),
+    stuckDeals:       stuckDeals.map(mapDeal),
+  }
 }
 
 export async function getStatsForChat(chatId: string) {
