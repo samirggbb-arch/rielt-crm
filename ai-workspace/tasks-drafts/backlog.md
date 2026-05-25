@@ -2,7 +2,7 @@
 
 **Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
 **Язык:** русский.  
-**Обновлён:** 2026-05-21  
+**Обновлён:** 2026-05-25  
 
 > Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
 > Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
@@ -51,6 +51,7 @@
 | BL-002 | Снимок архитектуры для агентов | documentation | P1 | ✔️ done |
 | BL-003 | Security checklist перед main | documentation | P1 | ✔️ done |
 | BL-004 | Разбор ошибок агентов | documentation | P2 | ✔️ done |
+
 | BL-005 | Urgency-статусы клиентов | implementation | P1 | ✔️ done |
 | BL-006 | Matching клиентов и объектов MVP | implementation | P1 | 📋 planned |
 | BL-007 | Lead inbox | implementation | P2 | 💡 idea |
@@ -58,7 +59,7 @@
 | BL-009 | Dashboard «что горит» | implementation | P2 | 💡 idea |
 | BL-010 | Avito/Cian adapter design | design-only | P2 | 💡 idea |
 | BL-011 | Лендинг Comisio | product | Later | 💡 idea |
-| BL-012 | Telegram T4/T5 — E2E тест и фикс команд | test-fix | P0 | 📋 planned |
+| BL-012 | Telegram T4/T5 — E2E тест и фикс команд | test-fix | P0 | ✔️ done |
 | BL-013 | Монетизация: тарифы, middleware, billing UI | design-only | P1 | 📋 planned |
 | BL-014 | S6 SSH keys only — infra | infra | P1 | 📋 planned |
 | BL-015 | S7 Cloudflare Proxy — infra | infra | P1 | 📋 planned |
@@ -67,6 +68,10 @@
 | BL-018 | Lead parsing через Claude API (F5) | implementation | P2 | 💡 idea |
 | BL-019 | Custom dashboard drag/drop виджеты (D1-D5) | design-only | P2 | 💡 idea |
 | BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
+| BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | 📋 planned |
+| BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | 📋 planned |
+| BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | 📋 planned |
+| BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
 
 ---
 
@@ -126,7 +131,7 @@
 
 **Тип:** documentation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — `ai-workspace/agent-training/current-architecture-snapshot.md` создан 2026-05-21  
 
 **Контекст:**  
 AI-агент приходящий в проект впервые тратит время на изучение структуры. Нужен
@@ -236,7 +241,7 @@ ai-workspace/decisions/architecture-decisions.md.
 
 **Тип:** documentation / agent-training  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — `ai-workspace/agent-training/common-mistakes.md` создан 2026-05-21  
 
 **Контекст:**  
 Несколько реальных ошибок уже произошли в этом проекте. Их нужно задокументировать
@@ -458,7 +463,7 @@ Avito интеграция сделана напрямую в `avito.service.ts`
 
 **Тип:** test-fix  
 **Приоритет:** P0  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — 2026-05-25. /mydeals, /stats, /add_client, /rent, /lead работают E2E через staging. /start linking полностью протестирован.  
 
 **Контекст:**  
 T1 (Prisma migration), T2 (notifications), T3 (cron) выполнены. Команды `/mydeals`, `/stats`,
@@ -648,6 +653,103 @@ Admin panel существует, но метрики — хардкод, упр
 - [ ] A5/A6: Micro changes UI, support tickets — later
 
 **Ограничение:** A4 зависит от BL-013 (монетизация)
+
+---
+
+### BL-021 — TG-UX-4: Open Comisio / deep links
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Кнопка «🌐 Открыть в Comisio» в деталях сделки ведёт на корень приложения. Нужно добавить
+прямые ссылки на конкретного клиента/сделку. `CRM_APP_URL` env переменная уже есть в боте.
+
+**Что нужно сделать:**
+
+- [ ] В dealDetailKeyboard и clientDetailKeyboard заменить `url: appUrl` на `url: ${appUrl}/app/deals/${dealId}`
+- [ ] Аналогично для клиентов: `/app/clients/${clientId}`
+- [ ] Design-only: оценить стратегию Telegram Mini App (не реализовывать сейчас)
+
+**Что НЕ менять:**
+- backend, schema, env файлы
+
+**Связанный task-файл:** создать `tasks/009-tg-ux4-deep-links.md`
+
+---
+
+### BL-022 — TG-UX-5: Качество текстов ошибок бота
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Бот отправляет «CRM request failed» и аналогичные генерические сообщения при ошибках.
+Это плохо для UX риэлтора. Нужны конкретные, понятные, дружелюбные тексты на русском.
+
+**Что нужно сделать:**
+
+- [ ] Найти все `catch` блоки и сообщения об ошибках в `telegram-bot/src/bot.js`
+- [ ] Заменить на дружелюбные тексты: «Не удалось загрузить сделки. Попробуйте позже.»
+- [ ] `console.error` → структурированный вывод с контекстом (chatId, command, error)
+- [ ] Не менять бизнес-логику, только тексты и логи
+
+**Что НЕ менять:**
+- бизнес-логика flow, backend, schema
+
+**Связанный task-файл:** создать `tasks/010-tg-ux5-error-messages.md`
+
+---
+
+### BL-023 — TG-UX-6: Telegram MVP финальный E2E чек-лист
+
+**Тип:** test-fix  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+После TG-UX-4 и TG-UX-5 — полный финальный прогон всех сценариев через staging бот.
+Цель: убедиться что MVP готов к первым пользователям.
+
+**Что нужно сделать:**
+
+- [ ] Пройти каждую команду через реальный staging-бот
+- [ ] Заполнить `ai-workspace/audits/telegram-t4-e2e-audit.md` реальными результатами
+- [ ] Зафиксировать баги → исправить → отметить в аудит-файле
+- [ ] Оценить: готов ли бот к первым риэлторам?
+
+**Что НЕ менять без согласования:**
+- schema, новые backend endpoints
+
+**Связанный task-файл:** создать `tasks/011-tg-ux6-e2e-checklist.md`
+
+---
+
+### BL-024 — Admin / Bot Studio
+
+**Тип:** design-only  
+**Приоритет:** Later  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Сейчас все тексты бота (приветствия, вопросы в /lead, кнопки меню, шаблоны уведомлений)
+хардкодированы в `bot.js`. Для масштабирования нужна возможность редактировать их из UI
+без деплоя.
+
+**Что нужно продумать:**
+
+- [ ] Модель в БД: `BotConfig` — ключ → значение, версионирование
+- [ ] Admin UI: редактор текстов, preview
+- [ ] Управление slash command меню через BotFather API
+- [ ] Управление inline кнопками сделок
+- [ ] Редактор вопросов в /lead flow
+- [ ] Шаблоны Telegram уведомлений
+- [ ] Telegram Web App / Mini App design settings
+
+**Статус:** требует design-only задачи + ADR перед реализацией.  
+**Зависимость:** после стабилизации Telegram MVP (TG-UX-4, TG-UX-5, TG-UX-6)
 
 ---
 

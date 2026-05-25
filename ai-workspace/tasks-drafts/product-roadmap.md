@@ -1,6 +1,6 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-21  
+**Обновлён:** 2026-05-25  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 
@@ -64,8 +64,23 @@
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| T4 | Команды /mydeals, /stats, /add_client — E2E тест | test-fix | P0 | planned | Реализованы, не протестированы |
-| T5 | Settings: Telegram connection end-to-end | test-fix | P0 | planned | UI готов; нужна полная проверка |
+| T4 | Команды /mydeals, /stats, /add_client — E2E тест | test-fix | P0 | done | E2E проверено 2026-05-25 через staging |
+| T5 | Settings: Telegram connection end-to-end | test-fix | P0 | done | Полный flow проверен 2026-05-25 |
+| infra | telegram-bot-staging в Coolify, ADR-009, lightweight Dockerfile | infra | P0 | done | dev ветка → staging.evometr.ru |
+| TG-UX-1 | /lead professional flow (skip, cancel, confirm) | implementation | P0 | done | |
+| TG-UX-2 | /lead missing-phone draft fix | implementation | P0 | done | |
+| TG-UX-3 | /rent compact list → select → detail → back | implementation | P0 | done | BL-021 готовится |
+
+---
+
+## P4.1 — Telegram UX (следующая волна)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| TG-UX-4 | Open Comisio deep links | implementation | P1 | planned | BL-021; deep links на клиентов/сделки |
+| TG-UX-5 | Качество текстов ошибок | implementation | P1 | planned | BL-022; убрать «CRM request failed» |
+| TG-UX-6 | Telegram MVP финальный E2E чек-лист | test-fix | P1 | planned | BL-023; готовность к первым пользователям |
+| Bot Studio | Admin panel для управления текстами бота | design-only | Later | planned | BL-024; после стабилизации MVP |
 
 ---
 

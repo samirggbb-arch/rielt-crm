@@ -1,11 +1,11 @@
-# Execution Plan — следующие 15 задач
+# Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-21  
-**Горизонт:** ближайший sprint / несколько сессий  
-**Источник порядка:** roadmap + зависимости + бизнес-приоритет
+**Обновлён:** 2026-05-25  
+**Горизонт:** ближайший sprint / 1-2 сессии  
+**Источник порядка:** завершённые работы 2026-05-25 + бизнес-приоритет
 
-> Этот файл — живой. Обновляй статус каждой задачи по мере выполнения.
-> Детали каждой задачи — в `/tasks/NNN-*.md` (создавать перед реализацией).
+> Этот файл фокусируется на 3-5 ближайших задачах.  
+> Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
 
 ---
 
@@ -20,306 +20,158 @@
 
 ---
 
-## Задачи
+## Только что завершено (2026-05-25)
 
-### #1 — T4: Telegram команды — E2E тест и фикс
+| Код | Задача | Статус |
+|---|---|---|
+| T4 | Telegram команды /mydeals, /stats, /add_client, /rent — E2E | ✅ done |
+| T5 | Telegram connection Settings — /start linking flow | ✅ done |
+| TG-UX-1 | /lead professional flow (skip, cancel, confirm) | ✅ done |
+| TG-UX-2 | /lead missing-phone draft fix | ✅ done |
+| TG-UX-3 | /rent compact list → select → detail → back | ✅ done |
+| F3 | clients.service.ts write isolation + clientSubtitle реальные данные | ✅ done |
+| CI | npm audit qs fix + backend tsconfig/test setup (7/7 tests pass) | ✅ done |
+| infra | telegram-bot-staging в Coolify, lightweight Dockerfile, ADR-009 | ✅ done |
+| docs | AGENTS.md, ai-workspace/, instructions/, tasks/, ADR-001..ADR-010 | ✅ done |
+
+---
+
+## Следующие задачи
+
+### #1 — TG-UX-4: Open Comisio / deep links
 
 | Поле | Значение |
 |---|---|
-| **Код** | T4 |
+| **Код** | TG-UX-4 |
 | **Статус** | ⬜ todo |
-| **Тип** | test-fix |
-| **Приоритет** | P0 |
-| **Зависимости** | T1, T2, T3 (все done) |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | TG-UX-3 (done) |
 
 **Что делать:**  
-Проверить команды `/mydeals`, `/stats`, `/add_client` в реальном Telegram через webhook.  
-Убедиться что `TELEGRAM_BOT_SECRET` проверяется при каждом вызове (не только `if (secret &&...)`).  
-Исправить любые найденные баги.
+- Добавить использование `CRM_APP_URL` в telegram-bot — кнопки «🌐 Открыть в Comisio» вести на конкретный объект/сделку/клиента, не только на корень
+- В деталях клиента/сделки добавить прямые ссылки: `/app/clients/:id`, `/app/deals/:id`
+- Стратегия Telegram Mini App — только design/ADR, не реализация
 
-**Scope backend:** `backend/src/services/telegram.service.ts`, возможно `telegram.controller.ts`  
-**Scope frontend:** нет  
-**Запрещено:** не трогать scheduler, не менять schema
+**Scope:** `telegram-bot/src/bot.js` — только URL-генерация  
+**Запрещено:** не трогать backend, не менять schema, не добавлять Mini App сейчас
 
 **Промпт для старта:**
 ```
-Прочитай AGENTS.md, ai-workspace/agent-start-protocol.md, ai-workspace/decisions/architecture-decisions.md.
-Задача T4: протестировать и исправить Telegram-команды /mydeals, /stats, /add_client.
-Покажи текущую реализацию этих команд в telegram.service.ts, найди проблемы, предложи план фиксов.
-Не меняй ничего до подтверждения плана.
+Прочитай AGENTS.md, ai-workspace/agent-start-protocol.md.
+Задача TG-UX-4: добавить deep links в Telegram-бот.
+Покажи текущие места где используется CRM_APP_URL в bot.js.
+Предложи план: какие кнопки добавить, на какие URL они ведут.
+Не меняй ничего до подтверждения.
 ```
 
 ---
 
-### #2 — T5: Telegram connection в Settings — E2E проверка
+### #2 — TG-UX-5: Качество текстов ошибок
 
 | Поле | Значение |
 |---|---|
-| **Код** | T5 |
+| **Код** | TG-UX-5 |
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | TG-UX-4 |
+
+**Что делать:**  
+- Убрать все «CRM request failed» и генерические сообщения об ошибках
+- Дать дружелюбные русскоязычные тексты для каждого случая ошибки
+- Добавить структурированные логи (console.error → структурированный вывод)
+
+**Scope:** `telegram-bot/src/bot.js` — только error messages и console.error  
+**Запрещено:** не трогать бизнес-логику, не менять backend
+
+**Промпт для старта:**
+```
+Прочитай AGENTS.md, ai-workspace/agent-start-protocol.md.
+Задача TG-UX-5: улучшить тексты ошибок в telegram-bot/src/bot.js.
+Найди все места где бот отправляет сообщения об ошибках или логирует console.error.
+Предложи план замены на дружелюбные тексты.
+Не меняй ничего до подтверждения.
+```
+
+---
+
+### #3 — TG-UX-6: Telegram MVP финальный E2E чек-лист
+
+| Поле | Значение |
+|---|---|
+| **Код** | TG-UX-6 |
 | **Статус** | ⬜ todo |
 | **Тип** | test-fix |
-| **Приоритет** | P0 |
-| **Зависимости** | T4 |
-
-**Что делать:**  
-Пройти полный flow: Settings → Telegram → получить токен → `/start [token]` в боте → проверить `telegramChatId` в БД.  
-Проверить disconnect flow.  
-Проверить что токен истекает через 10 минут.
-
-**Scope:** `backend/src/services/telegram.service.ts`, `frontend/src/features/settings/SettingsPage.tsx`  
-**Запрещено:** не менять schema, не добавлять поля
-
----
-
-### #3 — R0: Стратегия ребрендинга — ADR
-
-| Поле | Значение |
-|---|---|
-| **Код** | R0 |
-| **Статус** | ⬜ todo |
-| **Тип** | design-only |
 | **Приоритет** | P1 |
-| **Зависимости** | T4, T5 |
+| **Зависимости** | TG-UX-4, TG-UX-5 |
 
 **Что делать:**  
-Создать `ai-workspace/decisions/rebrand-comisio.md` (или ADR-009 в architecture-decisions.md).  
-Зафиксировать: что меняем (UI тексты, домен, PWA), что не меняем (имена переменных, схемы, пакетов),  
-в каком порядке, как проверяем что ничего не сломали.
+- Пройти все команды через реальный staging-бот (@ComisioBot dev)
+- Составить и заполнить E2E чек-лист всех сценариев
+- Зафиксировать баги → исправить → отметить в аудит-файле
+- Дополнить: `ai-workspace/audits/telegram-t4-e2e-audit.md`
 
-**Scope:** только документация  
-**Task-файл:** `tasks/006-rebrand-strategy-design.md`
+**Scope:** тестирование staging; возможен фикс в `telegram-bot/src/bot.js`  
+**Запрещено:** не менять schema, не добавлять новые backend endpoints без согласования
 
 ---
 
-### #4 — R1: Публичные UI тексты RieltCRM → Comisio
+### #4 — F4: Compact /today — «что горит»
 
 | Поле | Значение |
 |---|---|
-| **Код** | R1 |
+| **Код** | F4 / BL-009 |
 | **Статус** | ⬜ todo |
 | **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | R0 |
-
-**Что делать:**  
-Заменить видимые пользователю строки «RieltCRM» на «Comisio» в frontend.  
-**Только visible strings.** Не переименовывать переменные, типы, имена файлов, пакеты.  
-Список файлов — определить в design-задаче.
-
-**Scope:** `frontend/src/` — только строки в JSX/text content  
-**Запрещено:** не переименовывать компоненты, не трогать backend
-
----
-
-### #5 — R4: PWA manifest — имя и иконки
-
-| Поле | Значение |
-|---|---|
-| **Код** | R4 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | R0, R3 (хотя бы чернового логотипа) |
-
-**Что делать:**  
-Обновить `frontend/public/manifest.json`: name, short_name, icons.  
-Добавить иконки 192x192 и 512x512 в формате PNG.  
-Проверить PWA install prompt на мобильном.
-
-**Scope:** `frontend/public/`  
-**Запрещено:** не трогать vite.config.ts, не менять service worker логику
-
----
-
-### #6 — R5: Comisio landing — дизайн
-
-| Поле | Значение |
-|---|---|
-| **Код** | R5 |
-| **Статус** | ⬜ todo |
-| **Тип** | design-only |
 | **Приоритет** | P2 |
-| **Зависимости** | R0, R3 |
+| **Зависимости** | TG-UX-4, TG-UX-5 |
 
 **Что делать:**  
-Создать design-задачу для лендинга: структура блоков, тексты, ключевые сообщения.  
-Пока не реализовывать — только план.
+Команда `/today` в Telegram-боте — компактный дашборд «что горит сегодня»:
+- задачи с dueDate = сегодня
+- горячие клиенты без контакта 3+ дней
+- показы сегодня  
 
-**Scope:** только документация  
-**Связан с:** BL-011
+Данные уже есть в backend (Tasks, Clients, Showings). Собрать из существующих endpoints, не добавлять новые таблицы.
+
+**Scope:** `telegram-bot/src/bot.js`, возможен `backend/src/controllers/telegram.controller.ts`  
+**Запрещено:** не менять schema, не добавлять новые таблицы
 
 ---
 
-### #7 — R9: Coolify domains update plan
+### #5 — BL-018 / F5: AI lead parsing
 
 | Поле | Значение |
 |---|---|
-| **Код** | R9 |
+| **Код** | BL-018 |
 | **Статус** | ⬜ todo |
-| **Тип** | deployment design |
-| **Приоритет** | P1 |
-| **Зависимости** | R0 |
-
-**Что делать:**  
-Составить план: текущие домены (rielt-crm.ru), целевые (comisio.ru + поддомены),  
-шаги переключения в Coolify + DNS, риски downtime.  
-Пока не выполнять — только документ.
-
-**Scope:** только документация, `ai-workspace/`  
-**Запрещено:** не менять Coolify, Dockerfile, env пока не подтверждено
-
----
-
-### #8 — S6: SSH только по ключам — infra checklist
-
-| Поле | Значение |
-|---|---|
-| **Код** | S6 |
-| **Статус** | ⬜ todo |
-| **Тип** | infra |
-| **Приоритет** | P1 |
-| **Зависимости** | нет |
-
-**Что делать:**  
-Документировать и выполнить: отключить password auth в sshd_config, убедиться что ключ добавлен,  
-протестировать подключение по ключу до отключения пароля.
-
-**Scope:** VPS конфигурация (вне репозитория)  
-**Документ:** добавить в `ai-workspace/security/`
-
----
-
-### #9 — S7: Cloudflare Proxy — infra checklist
-
-| Поле | Значение |
-|---|---|
-| **Код** | S7 |
-| **Статус** | ⬜ todo |
-| **Тип** | infra |
-| **Приоритет** | P1 |
-| **Зависимости** | R9 (Coolify domains), R2 (comisio.ru DNS) |
-
-**Что делать:**  
-Включить Cloudflare Proxy для comisio.ru: DNS → Cloudflare → VPS.  
-Проверить что httpOnly cookies не ломаются (CF не должен strip Set-Cookie).  
-Настроить WAF минимальный ruleset.
-
-**Scope:** Cloudflare dashboard + DNS (вне репозитория)  
-**Зависит от:** R9, R2
-
----
-
-### #10 — S8: npm audit в CI — финализация
-
-| Поле | Значение |
-|---|---|
-| **Код** | S8 |
-| **Статус** | ⬜ todo |
-| **Тип** | security CI |
-| **Приоритет** | P1 |
-| **Зависимости** | нет |
-
-**Что делать:**  
-Добавить `npm audit --omit=dev --audit-level=high` в GitHub Actions workflow.  
-Убедиться что CI падает при critical/high уязвимостях.  
-Обновить `pre-main-security-checklist.md` соответственно.
-
-**Scope:** `.github/workflows/`, `ai-workspace/security/`
-
----
-
-### #11 — B1: Тарифные планы в БД — design
-
-| Поле | Значение |
-|---|---|
-| **Код** | B1 |
-| **Статус** | ⬜ todo |
-| **Тип** | design-only |
-| **Приоритет** | P1 |
-| **Зависимости** | нет (можно параллельно) |
-
-**Что делать:**  
-Спроектировать модель тарифов: Starter/Pro/Enterprise, поля лимитов, как хранить в БД.  
-Создать design-task: `tasks/007-monetization-design.md`.  
-Не менять schema до принятия решения.
-
-**Scope:** только документация
-
----
-
-### #12 — B2: Middleware лимитов по тарифу
-
-| Поле | Значение |
-|---|---|
-| **Код** | B2 |
-| **Статус** | ⬜ todo |
-| **Тип** | backend |
-| **Приоритет** | P1 |
-| **Зависимости** | B1 |
-
-**Что делать:**  
-После design B1 — реализовать middleware который проверяет лимиты (клиенты, сделки, пользователи).  
-Возвращать 402 при превышении.
-
-**Scope:** `backend/src/middleware/`
-
----
-
-### #13 — B4: Страница /app/billing
-
-| Поле | Значение |
-|---|---|
-| **Код** | B4 |
-| **Статус** | ⬜ todo |
-| **Тип** | frontend |
-| **Приоритет** | P1 |
-| **Зависимости** | B1 |
-
-**Что делать:**  
-Заменить заглушку в Settings (вкладка Billing) на реальную страницу: текущий тариф, лимиты, кнопка upgrade.
-
-**Scope:** `frontend/src/features/settings/` или новый `billing/`
-
----
-
-### #14 — F3: Статус клиента hot/warm/cold — полировка (005b)
-
-| Поле | Значение |
-|---|---|
-| **Код** | F3 |
-| **Статус** | ✅ done |
 | **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | 005a (done) |
+| **Приоритет** | P2 |
+| **Зависимости** | TG-UX-6 (MVP стабилен) |
 
-**Выполнено 2026-05-22:**  
-005a: `clients.service.ts` — `where: { id, userId }` в Prisma update/delete (write isolation).  
-005b: `clientSubtitle` заменён реальными данными (бюджет → заметки → пусто). `STATUS_LABELS/TONE/DOT` содержали `Closed` уже.  
-Backend build ✅ Frontend build ✅
+**Что делать:**  
+После стабилизации Telegram MVP:
+- Исправить имя модели Claude в `ai-parse` endpoint: `claude-sonnet-4-6`
+- Добавить `cache_control` заголовок для снижения стоимости
+- Graceful degradation если Claude вернул невалидный JSON
+- В боте: предложить AI-разбор как опцию в /lead flow
 
-**Изменённые файлы:**
-- `backend/src/services/clients.service.ts`
-- `frontend/src/features/clients/pages/ClientsListPage.tsx`
+**Scope:** `backend/src/services/ai-limits.service.ts`, `/lead` flow в `bot.js`  
+**Запрещено:** не менять schema, не добавлять новые таблицы
 
 ---
 
-### #15 — F2: Client-property matching — design
+## Отложено / Следующий горизонт
 
-| Поле | Значение |
-|---|---|
-| **Код** | F2 |
-| **Статус** | ⬜ todo |
-| **Тип** | design-only |
-| **Приоритет** | P1 |
-| **Зависимости** | F3 желательно |
-
-**Что делать:**  
-Спроектировать алгоритм matching: клиент (бюджет, тип, районы) ↔ объект (цена, тип, район).  
-Cron уже есть — нужна ручная кнопка + UI результатов.  
-Создать `tasks/008-matching-design.md`.
-
-**Scope:** только документация  
-**Связан с:** BL-006
+| Код | Задача | Тип | Приоритет | Статус |
+|---|---|---|---|---|
+| Admin | Bot Studio — управление текстами бота из UI | design-only | Later | 💡 idea |
+| R0 | Rebrand strategy ADR | design-only | P1 | ⬜ todo |
+| R1 | UI тексты → Comisio | implementation | P1 | ⬜ todo |
+| S8 | npm audit в CI (GitHub Actions step) | security | P1 | ⬜ todo |
+| B1 | Тарифные планы в БД design | design-only | P1 | ⬜ todo |
+| F2 | Client-property matching design | design-only | P1 | ⬜ todo |
 
 ---
 
@@ -327,21 +179,11 @@ Cron уже есть — нужна ручная кнопка + UI резуль�
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| 1 | T4 | Telegram команды E2E | test-fix | P0 | ⬜ todo |
-| 2 | T5 | Telegram connection Settings | test-fix | P0 | ⬜ todo |
-| 3 | R0 | Rebrand strategy ADR | design-only | P1 | ⬜ todo |
-| 4 | R1 | UI тексты → Comisio | implementation | P1 | ⬜ todo |
-| 5 | R4 | PWA manifest name/icons | implementation | P1 | ⬜ todo |
-| 6 | R5 | Landing redesign | design-only | P2 | ⬜ todo |
-| 7 | R9 | Coolify domains plan | deployment | P1 | ⬜ todo |
-| 8 | S6 | SSH keys only | infra | P1 | ⬜ todo |
-| 9 | S7 | Cloudflare Proxy | infra | P1 | ⬜ todo |
-| 10 | S8 | npm audit CI | security | P1 | ⬜ todo |
-| 11 | B1 | Тарифы в БД design | design-only | P1 | ⬜ todo |
-| 12 | B2 | Middleware лимитов | backend | P1 | ⬜ todo |
-| 13 | B4 | /app/billing page | frontend | P1 | ⬜ todo |
-| 14 | F3 | Client status 005b | implementation | P1 | ✅ done |
-| 15 | F2 | Client-property matching design | design-only | P1 | ⬜ todo |
+| 1 | TG-UX-4 | Open Comisio deep links | implementation | P1 | ⬜ todo |
+| 2 | TG-UX-5 | Качество текстов ошибок | implementation | P1 | ⬜ todo |
+| 3 | TG-UX-6 | Telegram MVP E2E чек-лист | test-fix | P1 | ⬜ todo |
+| 4 | F4 | Compact /today | implementation | P2 | ⬜ todo |
+| 5 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
 
 ---
 

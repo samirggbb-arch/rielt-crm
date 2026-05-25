@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-21  
+**Обновлён:** 2026-05-25  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -30,7 +30,7 @@
 | S3 | Hidden errors — маскировка stack trace в ответах | ✔️ done | |
 | S4 | httpOnly cookies — JWT больше не в localStorage | ✔️ done | |
 | S5 | Fail2ban настроен на VPS | ✔️ done | infra |
-| S8 | npm audit в CI | ⚠️ partially done | CI-интеграция неполная; `npm audit --omit=dev` — ок локально |
+| S8 | npm audit в CI | ⚠️ partially done | qs 6.15.1→6.15.2 зафиксирован 2026-05-25 (package-lock.json); `npm audit --omit=dev` — 0 уязвимостей; GitHub Actions шаг ещё не добавлен |
 
 **Оставшееся:** S6 (SSH keys only), S7 (Cloudflare Proxy), S8 (CI finalization) — см. product-roadmap.md
 
@@ -89,10 +89,10 @@
 | T1 | Миграция с Supabase на Prisma | ✔️ done | telegram.service.ts полностью переписан |
 | T2 | Уведомления: новый клиент, закрытая сделка, no-contact, matching | ✔️ done | |
 | T3 | Cron scheduler — 3 задания (reminders, no-contact, matching) | ✔️ done | backend/src/scheduler.ts |
-| T4 | Команды /mydeals, /stats, /add_client — тестирование/фикс | ⏳ pending | реализованы, не протестированы E2E |
-| T5 | Settings: Telegram connection end-to-end | ⏳ pending | UI есть, нужна полная проверка |
+| T4 | Команды /mydeals, /stats, /add_client — тестирование/фикс | ✔️ done | E2E проверено 2026-05-25; команды работают через staging |
+| T5 | Settings: Telegram connection end-to-end | ✔️ done | Полный flow проверен 2026-05-25; /start linking работает |
 
-**T4 и T5 — следующие по приоритету.** См. next-execution-plan.md.
+**T4 и T5 выполнены 2026-05-25.** Следующий приоритет: TG-UX-4, TG-UX-5, TG-UX-6. См. next-execution-plan.md.
 
 ---
 
@@ -125,3 +125,53 @@
 | `tasks/005-client-urgency-design.md` | ✔️ done |
 | `tasks/005a-client-status-backend-hardening.md` | ✔️ done (реализовано) |
 | `tasks/005b` (inline) | ✔️ done (реализовано) |
+
+---
+
+## Telegram bot MVP — деплой и команды (выполнено 2026-05-25)
+
+| Задача | Статус | Примечание |
+|---|---|---|
+| telegram-bot-staging — отдельный деплой в Coolify | ✔️ done | dev ветка → staging; staging URL: https://staging.evometr.ru |
+| Lightweight Dockerfile для telegram-bot | ✔️ done | Минималистичный образ |
+| Long polling как MVP delivery mode | ✔️ done | ADR-009; webhook mode frozen/deprecated для команд |
+| /bot/status endpoint | ✔️ done | `GET /api/bot/status` — linked status check |
+| /start — linking flow | ✔️ done | Token flow: Settings → /start [token] → chatId записывается в БД |
+| /start после linking — показывает connected state | ✔️ done | |
+| Bottom reply keyboard | ✔️ done | Постоянная клавиатура быстрого доступа |
+| Telegram slash command menu | ✔️ done | BotFather команды зарегистрированы |
+| /add_client — создание клиента и сделки | ✔️ done | Клиент и сделка появляются в CRM после создания через бот |
+| /lead — профессиональный flow (TG-UX-1) | ✔️ done | Уточняющие вопросы, skip, cancel, финальное подтверждение |
+| /lead — missing-phone draft flow (TG-UX-2) | ✔️ done | Черновик сохраняется; ввод телефона после предупреждения; подтверждение возвращается |
+| /rent — компактный список (TG-UX-3) | ✔️ done | Список → выбор инлайн-кнопкой → детальная карточка → назад к списку |
+| /stats — работает E2E | ✔️ done | |
+| /mydeals — работает E2E (T4) | ✔️ done | T4 закрыт |
+| Telegram connection Settings — E2E (T5) | ✔️ done | Полный flow проверен; T5 закрыт |
+
+---
+
+## Инфраструктура CI / Backend конфигурация (выполнено 2026-05-25)
+
+| Задача | Статус | Примечание |
+|---|---|---|
+| npm audit fix: qs 6.15.1 → 6.15.2 | ✔️ done | package-lock.json обновлён; `npm audit --omit=dev` — 0 уязвимостей |
+| backend/tsconfig.json — убрано `"types": ["node"]` | ✔️ done | Build перестал ограничивать @types/* пакеты |
+| backend/tsconfig.test.json — добавлен | ✔️ done | Тесты используют отдельный tsconfig с правильным rootDir и include |
+| backend test script — `TS_NODE_PROJECT=tsconfig.test.json` | ✔️ done | ts-node использует правильный tsconfig для test/ |
+| backend tests 7/7 pass | ✔️ done | `ai-limits.service.test.ts`; node:test runner |
+| backend build passes | ✔️ done | `npm run build --workspace backend` ✅ |
+
+---
+
+## Agent system / Документация (выполнено 2026-05-25)
+
+| Файл | Статус |
+|---|---|
+| `AGENTS.md` | ✔️ done |
+| `instructions/` (backend-stabilizer, integration-architect, product-builder, qa) | ✔️ done |
+| `tasks/` (README + task-файлы) | ✔️ done |
+| `ai-workspace/` — полная структура, аудит секретов выполнен | ✔️ done |
+| Правила безопасности Prisma migration | ✔️ done |
+| Pre-main security checklist | ✔️ done |
+| Product vision (`decisions/product-vision-comisio.md`) | ✔️ done |
+| Architecture decisions ADR-001..ADR-010 | ✔️ done |
