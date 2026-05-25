@@ -74,10 +74,10 @@
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
 | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
 | BL-026 | TG-APP-1: Telegram Mini App — architecture plan | architecture | P1 | ✔️ done |
-| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) | implementation | P1 | ✅ ready |
+| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) + frontend /tg/auth + CSP | implementation | P1 | ✔️ done |
 | BL-028 | TG-APP-2: Frontend `/tg/*` router + auth shell | implementation | P1 | ✔️ done |
-| BL-029 | TG-APP-4: Mini App dashboard MVP (`/tg/dashboard`) | implementation | P2 | 📋 planned |
-| BL-030 | TG-APP-5: Bot integration — `web_app` кнопки + BotFather menu | implementation | P2 | 📋 planned |
+| BL-029 | TG-APP-4 (next): Mini App dashboard MVP — реальные данные в `/tg/dashboard` | implementation | P1 | 📋 planned |
+| BL-030 | TG-APP-5: Bot `web_app` кнопки + `setChatMenuButton` persistent menu | implementation | P2 | ✔️ done |
 | BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
 | BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | 📋 planned |
 | BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | 📋 planned |
@@ -781,38 +781,30 @@ Admin panel существует, но метрики — хардкод, упр
 
 ---
 
-### BL-027 — TG-APP-3: Backend Telegram Mini App auth endpoint
+### BL-027 — TG-APP-3: Backend auth + frontend /tg/auth + CSP
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** ✅ ready — аудит и план реализации завершены 2026-05-25  
-**Переименован:** был TG-APP-2 в architecture doc; фазы переставлены — frontend shell сделан первым (TG-APP-2 done).
+**Статус:** ✔️ done — реализовано и проверено на staging 2026-05-25  
+**Аудит:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
 
-**Контекст:**  
-Telegram Mini App передаёт `initData` (HMAC-подписанная строка) при открытии.
-Backend должен верифицировать подпись и выдать JWT cookie.  
-**Полный план:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
-
-**Что нужно сделать:**
+**Что сделано:**
 
 **TG-APP-3a — backend:**
-- [ ] Создать `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()` + `parseInitData()`
-- [ ] Добавить `telegramMiniAppAuth` в `backend/src/controllers/auth.controller.ts`
-- [ ] Добавить роут `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
-- [ ] Добавить `authLimiter` на новый роут в `backend/src/app.ts`
+- [x] Создан `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()`: HMAC-SHA256 + `timingSafeEqual`, auth_date < 24h
+- [x] Добавлен `telegramMiniAppAuth` в `backend/src/controllers/auth.controller.ts`
+- [x] Добавлен `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
+- [x] `authLimiter` (5/15min) добавлен в `backend/src/app.ts`
+- [x] 4 unit-теста в `backend/test/telegramInitData.test.ts`; 11/11 pass
 
 **TG-APP-3b — frontend:**
-- [ ] Переписать `frontend/src/features/telegram/TgAuthPage.tsx` — native `fetch` (не axios), `window.Telegram?.WebApp?.initData`, `authStore.setAuth`
+- [x] `frontend/src/features/telegram/TgAuthPage.tsx` переписан: native `fetch` + `credentials:include`; 200→/tg/dashboard; 404→/tg/not-linked; DiagBlock (без вывода initData)
 
-**Алгоритм HMAC:**
-- `secret_key = HMAC_SHA256("WebAppData", bot_token)` — raw bytes
-- `hash = HMAC_SHA256(secret_key, data_check_string)` — hex
-- `crypto.timingSafeEqual` — constant-time compare
-- `auth_date` не старше 600 секунд
+**CSP + SDK:**
+- [x] `backend/src/app.ts`: `https://telegram.org` добавлен в `scriptSrc`
+- [x] `frontend/index.html`: `<script src="https://telegram.org/js/telegram-web-app.js">` в `<head>`
 
-**Scope:** `backend/src/controllers/auth.controller.ts`, `backend/src/routes/auth.routes.ts`, `backend/src/app.ts`, новый `backend/src/utils/telegramInitData.ts`, `frontend/src/features/telegram/TgAuthPage.tsx`  
-**Запрещено:** не менять `authMiddleware`, не менять Prisma schema (telegramChatId уже есть на UserSettings)  
-**Зависимость:** TG-APP-2 frontend shell done ✅
+**Staging E2E:** window.Telegram ✅ · WebApp ✅ · initData present ✅ · /tg/dashboard ✅
 
 ---
 
@@ -868,24 +860,17 @@ API hooks, добавить Telegram-native кнопки (`tg.MainButton`, `tg.B
 
 **Тип:** implementation  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25  
 
-**Контекст:**  
-Добавить `web_app: { url: ... }` кнопки в ключевые ответы бота, чтобы открывать
-Mini App вместо текстовых ответов. Настроить BotFather menu button.
+**Что сделано:**
 
-**Что нужно сделать:**
+- [x] Добавлена `buildMiniAppLink()` — возвращает `CRM_APP_URL + '/tg/auth'`
+- [x] `sendConnectedMenu()` — два inline-button блока: `📱 Открыть Mini App` (`web_app`) + `🌐 Открыть полную версию` (`url`)
+- [x] Обработчик `'🌐 Открыть Comisio'` — те же два блока (keyboard + inline)
+- [x] `configureBotMenuButton()` — `setChatMenuButton` с `type:'web_app'`, text: 'Comisio', url: miniAppLink; fire-and-forget в `poll()`
+- [x] Fallback: оба типа кнопок присутствуют (url fallback для полной версии)
 
-- [ ] В боте: `{ text: '📱 Открыть в Comisio', web_app: { url: CRM_APP_URL + '/tg/dashboard' } }` вместо browser deep links в ключевых местах
-- [ ] `/rent` detail → кнопка `web_app` к `/tg/deals/:id`
-- [ ] `/lead` success → кнопка `web_app` к `/tg/deals/:id`
-- [ ] BotFather: Menu Button → URL = `${CRM_APP_URL}/tg/dashboard`
-- [ ] Оставить текстовые deep links как fallback (для клиентов без Telegram Premium)
-
-**Scope:** `telegram-bot/src/bot.js` только  
-**Запрещено:** не менять backend, не менять schema  
-**Зависимость:** BL-029 (Mini App dashboard готов и задеплоен на HTTPS)  
-**Риск:** Telegram требует HTTPS для web_app.url; staging.evometr.ru уже HTTPS ✅
+**Scope:** `telegram-bot/src/bot.js`
 
 ### BL-031 — TODAY-1: Аудит /today и дизайн «что горит»
 

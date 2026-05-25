@@ -1,10 +1,10 @@
 # ADR-011: Telegram Mini App — Архитектура
 
-**Статус:** in progress — TG-APP-1 ✅, TG-APP-2 ✅, TG-APP-3 next  
+**Статус:** in progress — TG-APP-1 ✅, TG-APP-2 ✅, TG-APP-3 ✅, TG-APP-5 ✅, TG-APP-4 (dashboard) next  
 **Дата:** 2026-05-25  
 **Обновлён:** 2026-05-25  
 **Автор:** AI architecture session (TG-APP-1)  
-**Реализация:** не начата
+**Реализация:** Phase 1 (auth) done ✅, Phase 5 (bot integration) done ✅
 
 ---
 

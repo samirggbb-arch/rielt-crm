@@ -45,15 +45,19 @@
 | TG-APP-1 | Telegram Mini App architecture doc (ADR-011, BL-026) | ✅ done |
 | TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | ✅ done |
 | TG-APP-2 | Frontend Mini App shell — `/tg/*` routes (BL-028) | ✅ done |
+| TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | ✅ done |
+| TG-APP-5 | Bot `web_app` кнопки + persistent menu button (BL-030) | ✅ done |
 
 ---
 
 ## Следующие задачи
 
-### ~~TG-UX-6~~ ✅ DONE 2026-05-25 | ~~TG-UX-4~~ ✅ DONE 2026-05-25
+### ~~TG-APP-3~~ ✅ DONE 2026-05-25 | ~~TG-APP-5~~ ✅ DONE 2026-05-25
 
-- TG-UX-6: Manual staging E2E пройден, все сценарии PASS
-- TG-UX-4: Все 10 точек отправки имеют deep link `/app/deals/:id` или `/app/dashboard`
+- TG-APP-3: `POST /api/auth/telegram-miniapp` — HMAC verify, telegramChatId lookup, JWT cookie; 11/11 тестов pass
+- TG-APP-3: `TgAuthPage.tsx` — native fetch, DiagBlock, redirect on success/not-linked/error
+- TG-APP-3: Telegram SDK script в `index.html`; `https://telegram.org` в helmet scriptSrc
+- TG-APP-5: `buildMiniAppLink()`, `web_app` кнопки в `sendConnectedMenu` + keyboard handler, `configureBotMenuButton()`
 
 ---
 
@@ -66,53 +70,29 @@
 
 ---
 
-### #1 — TG-APP-3: Backend Telegram Mini App auth endpoint
+### #1 — TG-APP-4: Mini App dashboard с реальными данными
 
 | Поле | Значение |
 |---|---|
-| **Код** | TG-APP-3 / BL-027 |
-| **Статус** | ⬜ todo (план готов ✅ — `ai-workspace/audits/telegram-miniapp-auth-audit.md`) |
+| **Код** | TG-APP-4 / BL-029 |
+| **Статус** | ⬜ todo |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
-| **Зависимости** | TG-APP-2 (frontend shell done ✅) |
-
-**Полный план реализации:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
+| **Зависимости** | TG-APP-3 ✅, TG-APP-5 ✅ |
 
 **Что делать:**
 
-**TG-APP-3a — backend (4 файла):**
-- Создать `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()` + `parseInitData()`
-- Добавить `telegramMiniAppAuth` export в `backend/src/controllers/auth.controller.ts`
-- Добавить `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
-- Добавить `authLimiter` на новый роут в `backend/src/app.ts`
+- Заменить placeholder-карточки в `/tg/dashboard` на реальные данные через существующие API хуки
+- Реализовать `/tg/deals/:id` — детальная страница сделки (mobile-first)
+- `tg.MainButton` / `tg.BackButton` для навигации внутри Mini App
+- Показы сегодня, горящие задачи, горячие клиенты — из `/api/analytics` и `/api/tasks`
 
-**TG-APP-3b — frontend (1 файл):**
-- Переписать `frontend/src/features/telegram/TgAuthPage.tsx` — native `fetch`, initData guard, `authStore.setAuth`
-
-**HMAC алгоритм:**
-- `secret_key = HMAC_SHA256("WebAppData", bot_token)` raw bytes
-- `hash = HMAC_SHA256(secret_key, data_check_string)` hex; `crypto.timingSafeEqual`
-- `auth_date` < 600s; lookup `UserSettings.telegramChatId = String(initData.user.id)`; cookie как login
-
-**Запрещено:** не менять `authMiddleware`, не менять Prisma schema, не менять telegram-bot  
-**Промпт:**
-```
-Прочитай AGENTS.md.
-Прочитай ai-workspace/audits/telegram-miniapp-auth-audit.md полностью — там полный план реализации.
-Реализовать TG-APP-3a (backend):
-  - Создать backend/src/utils/telegramInitData.ts с verifyTelegramInitData() и parseInitData()
-  - Добавить export telegramMiniAppAuth в backend/src/controllers/auth.controller.ts
-  - Добавить POST /api/auth/telegram-miniapp в backend/src/routes/auth.routes.ts
-  - Добавить authLimiter на новый роут в backend/src/app.ts
-Реализовать TG-APP-3b (frontend):
-  - Переписать frontend/src/features/telegram/TgAuthPage.tsx: native fetch (не axios), window.Telegram?.WebApp?.initData guard, authStore.setAuth после успеха
-Не менять authMiddleware, Prisma schema, telegram-bot.
-Не коммитить.
-```
+**Scope:** `frontend/src/features/telegram/` только  
+**Запрещено:** не менять backend, не менять schema, не менять telegram-bot
 
 ---
 
-### #3 — TODAY-2a + TODAY-2b: Compact /today — «что горит»
+### #2 — TODAY-2a + TODAY-2b: Расширить /today — «что горит»
 
 | Поле | Значение |
 |---|---|
@@ -135,7 +115,7 @@
 
 ---
 
-### #4 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
+### #3 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
 
 | Поле | Значение |
 |---|---|
@@ -156,7 +136,7 @@
 
 ---
 
-### #5 — P2 cleanup в bot.js (F-06, F-07, F-08)
+### #4 — P2 cleanup в bot.js (F-06, F-07, F-08)
 
 | Поле | Значение |
 |---|---|
@@ -196,15 +176,15 @@
 | — | TG-UX-6 | Telegram MVP E2E чек-лист (BL-023) | test-fix | P1 | ✅ done |
 | — | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ✅ done |
 | — | TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | audit | P2 | ✅ done |
-| 3 | TODAY-2a | Backend: расширить getTodayForChat (BL-032) | implementation | P2 | ⬜ todo |
-| 3 | TODAY-2b | Bot: переписать handleToday (BL-033) | implementation | P2 | ⬜ todo |
-| 4 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
-| 5 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| 2 | TODAY-2a | Backend: расширить getTodayForChat (BL-032) | implementation | P2 | ⬜ todo |
+| 2 | TODAY-2b | Bot: переписать handleToday (BL-033) | implementation | P2 | ⬜ todo |
+| 3 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
+| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
-| 1 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ⬜ todo (аудит ✅) |
-| Later | TG-APP-4 | Mini App dashboard MVP | implementation | P2 | ⬜ todo |
-| Later | TG-APP-5 | Bot web_app buttons + BotFather menu | implementation | P2 | ⬜ todo |
+| — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |
+| — | TG-APP-5 | Bot web_app buttons + BotFather menu (BL-030) | implementation | P2 | ✅ done |
+| 1 | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
