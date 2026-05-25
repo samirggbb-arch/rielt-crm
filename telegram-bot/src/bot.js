@@ -22,6 +22,14 @@ function getAppUrl() {
   return null
 }
 
+function buildAppLink(path) {
+  const base = getAppUrl()
+  if (!base) return null
+  return base.replace(/\/$/, '') + '/' + path.replace(/^\//, '')
+}
+
+// TODO: Telegram Mini App/Web App packaging — future task (TG-UX-4+). Not implemented here.
+
 async function registerBotCommands() {
   try {
     await fetch(`${telegramApi}/setMyCommands`, {
@@ -189,13 +197,15 @@ function keyboard(rows) {
   return { reply_markup: { inline_keyboard: rows } }
 }
 
-function dealKeyboard(dealId) {
-  return keyboard([
+function dealKeyboard(dealId, appLink) {
+  const rows = [
     [{ text: 'Созвон назначен', callback_data: `stage:${dealId}:call` }, { text: 'Запланировать показ', callback_data: `showing:${dealId}` }],
     [{ text: 'Понравилось', callback_data: `rent:${dealId}:showing_liked` }, { text: 'Готов к депозиту', callback_data: `rent:${dealId}:ready_deposit` }],
     [{ text: 'В договор', callback_data: `rent:${dealId}:to_contract` }, { text: 'Заселен', callback_data: `rent:${dealId}:move_in` }],
     [{ text: 'Отказ', callback_data: `rent:${dealId}:reject` }],
-  ])
+  ]
+  if (appLink) rows.push([{ text: '🌐 Открыть в Comisio', url: appLink }])
+  return keyboard(rows)
 }
 
 function postShowingKeyboard(dealId) {
@@ -260,6 +270,16 @@ const COMMAND_MENU = [
   '/lead — добавить лида пошагово',
 ].join('\n')
 
+async function sendConnectedMenu(chatId) {
+  await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+  const dashLink = buildAppLink('/app/dashboard')
+  if (dashLink) {
+    await send(chatId, 'Открыть полный интерфейс:', {
+      reply_markup: { inline_keyboard: [[{ text: '🌐 Открыть Comisio', url: dashLink }]] },
+    })
+  }
+}
+
 async function isChatLinked(chatId) {
   try {
     const result = await crm(`/telegram/bot/status?chatId=${encodeURIComponent(chatId)}`)
@@ -278,7 +298,7 @@ async function handleStart(message) {
   if (!linkToken) {
     const linked = await isChatLinked(chatId)
     if (linked) {
-      await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+      await sendConnectedMenu(chatId)
     } else {
       await send(chatId, 'Откройте CRM: <b>Настройки → Уведомления → Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
     }
@@ -294,7 +314,7 @@ async function handleStart(message) {
         ...userFromMessage(message),
       }),
     })
-    await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+    await sendConnectedMenu(chatId)
   } catch (err) {
     console.error('[/start] link error:', err.message)
     if (err.message.includes('истек') || err.message.includes('EXPIRED')) {
@@ -491,14 +511,14 @@ async function handleRentList(chatId) {
 }
 
 function dealDetailKeyboard(dealId) {
-  const appUrl = getAppUrl()
+  const link = buildAppLink(`/app/deals/${dealId}`)
   const rows = [
     [{ text: 'Созвон назначен', callback_data: `stage:${dealId}:call` }, { text: 'Запланировать показ', callback_data: `showing:${dealId}` }],
     [{ text: 'Понравилось', callback_data: `rent:${dealId}:showing_liked` }, { text: 'Готов к депозиту', callback_data: `rent:${dealId}:ready_deposit` }],
     [{ text: 'В договор', callback_data: `rent:${dealId}:to_contract` }, { text: 'Заселён', callback_data: `rent:${dealId}:move_in` }],
     [{ text: 'Отказ', callback_data: `rent:${dealId}:reject` }],
   ]
-  if (appUrl) rows.push([{ text: '🌐 Открыть в Comisio', url: appUrl }])
+  if (link) rows.push([{ text: '🌐 Открыть в Comisio', url: link }])
   rows.push([{ text: '← Назад к списку', callback_data: 'rentback:list' }])
   return keyboard(rows)
 }
@@ -575,7 +595,7 @@ async function handleCallback(callback) {
         await send(
           chatId,
           `✅ Лид создан!\n\n<b>${result.client.fullName}</b>\nСтатус: Горячий 🔥\nБюджет: ${result.deal.amount ? `${money(result.deal.amount)} ₽/мес` : '—'}\nЭтап: ${stageLabels[result.deal.pipelineStage] || result.deal.pipelineStage}`,
-          dealKeyboard(result.deal.id),
+          dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
         )
       } catch (err) {
         console.error('[lead:create] error:', err.message)
@@ -691,7 +711,7 @@ async function handleCallback(callback) {
       await send(
         chatId,
         `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>`,
-        dealKeyboard(result.deal.id),
+        dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
       )
       return
     }
@@ -789,11 +809,13 @@ async function handleMessage(message) {
   }
 
   if (text === '🌐 Открыть Comisio') {
-    const appUrl = getAppUrl()
-    if (appUrl) {
-      await send(chatId, `Откройте Comisio:\n${appUrl}`, MAIN_REPLY_KEYBOARD)
+    const dashLink = buildAppLink('/app/dashboard')
+    if (dashLink) {
+      await send(chatId, 'Открыть полный интерфейс Comisio:', {
+        reply_markup: { inline_keyboard: [[{ text: '🌐 Открыть Comisio', url: dashLink }]] },
+      })
     } else {
-      await send(chatId, 'URL приложения не настроен. Спросите администратора.')
+      await send(chatId, 'Ссылка на Comisio пока не настроена.')
     }
     return
   }
@@ -854,7 +876,7 @@ async function handleMessage(message) {
       await send(
         chatId,
         `✅ Клиент добавлен.\n\n<b>${result.client.fullName}</b>\nСтатус: Горячий 🔥\nИщем подходящие объекты...`,
-        dealKeyboard(result.deal.id),
+        dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
       )
     } catch (err) {
       console.error('[/add_client] error:', err.message)
