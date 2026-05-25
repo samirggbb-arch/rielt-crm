@@ -30,19 +30,23 @@ function buildAppLink(path) {
 
 // TODO: Telegram Mini App/Web App packaging — future task (TG-UX-4+). Not implemented here.
 
-function getUserFriendlyError(err, context) {
+function isPhoneError(err) {
   const msg = err.message || ''
-
-  // Phone errors — always highest priority
   const msgLower = msg.toLowerCase()
-  if (
+  return (
     msg.includes('PHONE_INVALID') ||
     msgLower.includes('phone') ||
     msg.includes('Телефон должен быть') ||
     msg.includes('формате +7') ||
     msg.includes('номер телефона') ||
     msgLower.includes('телефон')
-  ) {
+  )
+}
+
+function getUserFriendlyError(err, context) {
+  const msg = err.message || ''
+
+  if (isPhoneError(err)) {
     return 'Не удалось сохранить клиента: проверьте номер телефона. Например: +79001234567.'
   }
 
@@ -655,7 +659,7 @@ async function handleCallback(callback) {
         )
       } catch (err) {
         console.error('[telegram-bot] lead:create failed:', err)
-        if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
+        if (isPhoneError(err)) {
           const draft = leadConfirmStates.get(chatId)
           leadConfirmStates.delete(chatId)
           leadPhoneStates.set(chatId, draft || pendingData)
