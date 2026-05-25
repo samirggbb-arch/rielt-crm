@@ -1,6 +1,6 @@
 # AI-ARCH-1: AI Usage, Credits, and Limits — Architecture
 
-**Статус:** done — документ создан 2026-05-25  
+**Статус:** done — документ создан 2026-05-25; расширен AI Intake Router 2026-05-25  
 **Тип:** architecture  
 **Автор:** AI architecture session (AI-ARCH-1)  
 **Применимость:** backend, frontend, Telegram bot, Telegram Mini App
@@ -175,21 +175,29 @@ INSERT INTO plan_entitlements VALUES
 
 ## 4. Стоимость AI-действий (кредиты)
 
+### 4.1 Таблица стоимостей
+
 | Действие | Код фичи | Кредитов | Модель | Комментарий |
 |---|---|---|---|---|
-| Парсинг лида | `lead_parsing` | 1 | sonnet | Основная фича |
+| Парсинг текста / forwarded | `text_lead_parse` | 1 | sonnet | AI-PARSE-1 — реализовано |
+| Парсинг голосового сообщения | `voice_lead_parse` | 2 | STT→sonnet | Транскрипция + текстовый парсер |
+| Парсинг скриншота / изображения | `screenshot_lead_parse` | 3 | vision | Claude vision API |
+| Парсинг документа / multi-image | `document_lead_parse` | 5 | vision | Несколько страниц/скринов |
 | Ежедневный AI-дайджест | `daily_summary` | 2 | sonnet | /today + рекомендации |
 | Предложение следующего действия | `next_action` | 1 | haiku | Быстро, точность не критична |
 | Матчинг клиент ↔ объект | `object_matching` | 3 | sonnet | Сложный промпт, несколько объектов |
 | Черновик сообщения | `message_draft` | 2 | sonnet | Учитывает историю сделки |
-| Анализ воронки | `pipeline_analysis` | 5 | sonnet | Полный анализ всех сделок |
+| Анализ воронки | `pipeline_analysis` | 5–10 | sonnet | Полный анализ всех сделок |
 | AI-автоответ | `autoresponse` | 2 | haiku | Быстрый ответ клиенту |
 | Local fallback | — | **0** | local-regex | Не тратит кредиты |
+
+### 4.2 Правила списания
 
 **Правило:** если API-вызов завершился успехом и результат передан пользователю — кредит списан.  
 **Правило:** fallback (local-regex без Claude) — кредиты не тратятся.  
 **Правило:** ошибка Claude API (500, timeout, invalid JSON) — refund.  
-**Правило:** пользователь отменил действие до сохранения — refund. (Реализуется в будущем через reservation pattern.)
+**Правило:** пользователь отменил действие до сохранения — refund. (Реализуется в будущем через reservation pattern.)  
+**Правило:** vision-модель недоступна или изображение не читаемо → fallback на текстовый парсер с предупреждением — refund разницы (3 кр → 1 кр).
 
 ---
 
@@ -361,13 +369,29 @@ $$ LANGUAGE plpgsql;
 
 ## 7. Маршрутизация моделей
 
+### 7.1 По тарифу
+
 | Тариф | Скорость/Точность | Модель | Комментарий |
 |---|---|---|---|
 | Free | — | `local-fallback` | Только regex |
 | Pro | standard | `claude-sonnet-4-6` | Единая модель для простоты |
 | Business | premium | `claude-sonnet-4-6` | То же, но выше лимиты |
 
+### 7.2 По типу входных данных (Intake Router)
+
+| Тип входа | Pipeline | Модель(и) | Стоимость |
+|---|---|---|---|
+| Текст / forwarded text | text → sonnet parse | `claude-sonnet-4-6` | 1 кр |
+| Голосовое сообщение | STT → text → sonnet parse | STT API + `claude-sonnet-4-6` | 2 кр |
+| Скриншот / изображение | vision → text → sonnet parse | `claude-sonnet-4-6` (vision) | 3 кр |
+| Документ / multi-image | vision multi → text → sonnet parse | `claude-sonnet-4-6` (vision) | 5 кр |
+| Низкая уверенность < 0.6 | Escalate → sonnet (стандарт) | `claude-sonnet-4-6` | +0 кр (включено) |
+
+### 7.3 Принципы выбора модели
+
 **Правило на сейчас:** один тип модели для всех платных планов — `claude-sonnet-4-6`.  
+**Правило:** vision-парсинг использует ту же модель с передачей `image` в `content`.  
+**Правило:** голосовой парсинг = отдельный STT-сервис (Whisper/AssemblyAI) → результат передаётся в text pipeline.  
 **В будущем (AI-FEATURES-2+):** haiku для быстрых next_action, sonnet для анализа воронки.  
 **Правило:** модель определяется в `plan_entitlements.model_tier`, не в коде бизнес-логики.
 
@@ -470,28 +494,37 @@ System prompt с `cache_control: { type: 'ephemeral' }` + `anthropic-beta: promp
 
 | Код | Задача | Тип | Приоритет | Зависимости |
 |---|---|---|---|---|
-| **AI-ARCH-1** | Этот документ — архитектура AI credits | architecture | P0 | — |
-| **AI-PARSE-1** | BL-018a+b: Lead parsing hardening | implementation | P1 | AI-ARCH-1 |
-| **AI-LIMITS-1** | Новая модель учёта: ledger + ai_credit_accounts в Supabase | implementation | P1 | AI-ARCH-1 |
-| **AI-LIMITS-2** | Видимость баланса: CRM header chip + /stats + Mini App | implementation | P1 | AI-LIMITS-1 |
-| **AI-ACTIONS-1** | /today AI-рекомендации (stuck deals, next action) | implementation | P2 | AI-PARSE-1 |
-| **BILLING-1** | Credit top-up: пакеты + YooKassa webhook + страница | implementation | P2 | AI-LIMITS-1 |
+| **AI-ARCH-1** | Этот документ — архитектура AI credits + Intake Router | architecture | P0 | — |
+| **AI-PARSE-1** | Lead parsing hardening (текст, phone, UX) — BL-035 | implementation | P1 | AI-ARCH-1 |
+| **AI-LIMITS-1** | Ledger + ai_credit_accounts в Supabase — BL-036 | implementation | P1 | AI-ARCH-1 |
+| **AI-LIMITS-2** | Видимость баланса: CRM chip + /stats + Mini App — BL-037 | implementation | P1 | AI-LIMITS-1 |
+| **AI-INTAKE-1** | Intake Router: текст + forwarded message — BL-040 | implementation | P1 | AI-LIMITS-1 |
+| **AI-ACTIONS-1** | /today AI-рекомендации (stuck deals, next action) — BL-038 | implementation | P2 | AI-INTAKE-1 |
+| **BILLING-1** | Credit top-up: пакеты + YooKassa webhook — BL-039 | implementation | P2 | AI-LIMITS-1 |
 | **AI-FEATURES-1** | Next action suggestion в карточке сделки | implementation | P2 | AI-LIMITS-1 |
+| **AI-INTAKE-2** | Intake Router: screenshot / vision parse — BL-041 | implementation | P2 | AI-INTAKE-1 |
+| **AI-INTAKE-3** | Intake Router: voice note parse — BL-042 | implementation | P3 | AI-INTAKE-2 |
 | **AI-FEATURES-2** | Object/client matching | implementation | P3 | AI-FEATURES-1 |
 | **AI-FEATURES-3** | Message draft generation | implementation | P3 | AI-FEATURES-1 |
 
 **Рекомендуемый порядок первых шагов:**
-1. `AI-PARSE-1` — quickwin, только меняет 2 файла, видимый результат
+1. `AI-PARSE-1` ✅ done — quickwin, видимый результат
 2. `AI-LIMITS-1` — создаёт фундамент для всего остального
-3. `AI-LIMITS-2` — видимость для пользователя, повышает доверие к продукту
+3. `AI-LIMITS-2` — видимость для пользователя, повышает доверие
+4. `AI-INTAKE-1` — минимум кликов: forwarded message → лид без ввода
+5. `AI-INTAKE-2` — скриншоты (самый частый кейс в агентствах)
+
+**Правило:** AI-INTAKE-2 и AI-INTAKE-3 требуют видимого баланса (AI-LIMITS-2) — пользователь должен знать сколько стоит действие до отправки.
 
 ---
 
 ## 11. Риски и открытые вопросы
 
+### 11.1 Риски кредитной системы
+
 | Риск | Вероятность | Митигация |
 |---|---|---|
-| Двойное списание (parallel requests) | Средняя | Суpabase RPC с `FOR UPDATE` — атомарно |
+| Двойное списание (parallel requests) | Средняя | Supabase RPC с `FOR UPDATE` — атомарно |
 | Overcharging: crash между reserve и commit | Низкая | Reservation timeout: auto-refund после 60 сек |
 | Stale balance в UI | Средняя | Invalidate кэш после каждой операции; refetch на mount |
 | Пользователь запутается "кредиты vs токены" | Высокая | Никогда не показывать токены в UI |
@@ -501,16 +534,265 @@ System prompt с `cache_control: { type: 'ephemeral' }` + `anthropic-beta: promp
 | Злоупотребление: многократные вызовы без сохранения | Средняя | Rate limit 10 сек; refund только при provider error, не при отмене пользователем |
 | Нет Prisma-модели для subscriptions | Высокая | Принято решение: subscription/billing в Supabase, CRM в Prisma |
 
-### Открытые вопросы
+### 11.2 Риски AI Intake Router
+
+| Риск | Вероятность | Митигация |
+|---|---|---|
+| Скриншот слишком большой (>20 MB) | Высокая | Жёсткий лимит на входе: 10 MB; client-side resize перед отправкой |
+| Конфиденциальные данные на скриншоте | Средняя | Не хранить изображение без явного согласия; обработать и удалить |
+| Vision возвращает мусор (плохое качество) | Средняя | confidence threshold < 0.5 → fallback с предупреждением |
+| Голосовая записка слишком длинная | Средняя | Лимит 3 минуты; предупредить заранее |
+| STT провайдер недоступен | Низкая | Graceful error: "Голосовой парсинг недоступен, введите текстом" + refund |
+| Злоупотребление: отправка огромных файлов | Средняя | Лимит на размер файла на уровне бота до API-вызова |
+| Неверная классификация типа действия | Средняя | Confidence score; показывать тип чернового действия в confirmation card |
+| Пользователь ожидает instant ответа для voice | Высокая | Показать typing... сразу; STT занимает 3–8 сек |
+
+### 11.3 Открытые вопросы
 
 1. **Что происходит с купленными кредитами при даунгрейде плана?** — Предложение: остаются, не сбрасываются.
 2. **Нужен ли trial для Free плана?** — Предложение: 5 кредитов при регистрации (bonus grant).
 3. **Как обрабатывать team members?** — Предложение: credits принадлежат owner-аккаунту; все team members расходуют из одного пула.
 4. **Как нумеровать AI-версии функций в changelog?** — Предложение: не нумеровать для пользователей; только в internal logs.
+5. **Какой STT провайдер выбрать?** — Кандидаты: OpenAI Whisper API (простой, надёжный), AssemblyAI (более дорогой, лучше русский). Решение откладывается до AI-INTAKE-3.
+6. **Хранить ли скриншоты?** — Нет, если пользователь явно не прикрепил к сделке. Решение: process-and-discard по умолчанию; store только при явном attach.
 
 ---
 
-## 12. Что делать СЕЙЧАС (до реализации AI-LIMITS-1)
+## 12. AI Intake Router — архитектура
+
+### 12.1 Концепция
+
+AI Intake Router — единая точка входа для всех входящих AI-данных. Цель: минимум кликов для риэлтора.
+
+```
+Входные данные                  Пайплайн                       Выход
+────────────────                ─────────────────────────────  ─────────────────────
+text (свободный ввод)    ──→    text_parser                    lead_draft
+forwarded_message        ──→    source_meta + text_parser      lead_draft / deal_update
+screenshot / image       ──→    vision_ocr → text_parser       lead_draft / task_draft
+voice_note               ──→    transcription → text_parser    lead_draft
+document (PDF/multi-img) ──→    vision_multi → text_parser     lead_draft / showing_draft
+unknown                  ──→    classifer → best_match         unknown → prompt user
+```
+
+**Принцип:** риэлтор пересылает боту любое входящее сообщение от клиента — бот разбирает его, показывает черновик, риэлтор подтверждает одним нажатием.
+
+### 12.2 Типы входных данных
+
+| Тип | Telegram message type | Признак | Пример |
+|---|---|---|---|
+| `text` | `message.text` | нет `forward_from`, нет вложений | "Ищу 2к, бюджет до 80к" |
+| `forwarded_message` | `message.forward_from` или `forward_origin` | `forward_from` / `forward_date` | Пересланное сообщение от клиента |
+| `screenshot` | `message.photo[]` | массив photo sizes | Скрин переписки с клиентом |
+| `voice` | `message.voice` | file_id, duration | Голосовое сообщение |
+| `document` | `message.document` | mime_type, file_name | PDF с заявкой |
+| `unknown` | любой тип | не попал ни в один класс | Стикер, геолокация и т.д. |
+
+### 12.3 Типы выходных действий (черновики)
+
+| Тип черновика | Когда создаётся | Поля |
+|---|---|---|
+| `lead_draft` | Нашли нового клиента / заявку | name, phone, budget, district, rooms, move_date, pets, notes |
+| `deal_update` | Нашли обновление по существующей сделке | dealId, field, newValue, reason |
+| `task_draft` | Нашли действие которое нужно сделать | title, dueDate, priority, dealId |
+| `showing_draft` | Нашли договорённость о показе | address, scheduledAt, dealId |
+| `message_draft` | Черновик ответа клиенту | text, recipientPhone, dealId |
+| `unknown` | Не удалось классифицировать | rawText, confidence |
+
+### 12.4 Пайплайны обработки
+
+```
+AI Intake Router
+    │
+    ├─ text / forwarded_message
+    │       └─ extractForwardMeta()         # source name, original date, channel
+    │       └─ textParser(text)             # claude.service.ts parseLeadText
+    │       └─ → lead_draft (1 кр)
+    │
+    ├─ screenshot / image
+    │       └─ validateImageSize(< 10 MB)
+    │       └─ compressImage(target: 1 MB)  # sharp / jimp — client or server
+    │       └─ visionParser(base64)         # aiVision.service.ts (будущий)
+    │       └─ → raw_text → textParser
+    │       └─ → lead_draft (3 кр)
+    │
+    ├─ voice
+    │       └─ validateDuration(< 3 мин)
+    │       └─ transcribe(fileId)           # aiTranscription.service.ts (будущий)
+    │       └─ → transcript → textParser
+    │       └─ → lead_draft (2 кр)
+    │
+    ├─ document (PDF / multi-image)
+    │       └─ validateSize(< 20 MB)
+    │       └─ visionMultiParser(pages)     # aiVision.service.ts multi-page
+    │       └─ → merged_text → textParser
+    │       └─ → lead_draft (5 кр)
+    │
+    └─ unknown
+            └─ → "Не могу распознать тип. Отправьте текстом."  # 0 кр
+```
+
+### 12.5 Backend: будущие файлы
+
+```
+backend/src/services/
+├── claude.service.ts           ✅ существует — text parser
+├── ai-limits.service.ts        ✅ существует — checkAiLimit
+├── ai-credits.service.ts       📋 AI-LIMITS-1 — ledger + balance
+├── ai-intake.service.ts        📋 AI-INTAKE-1 — router + text/forwarded
+├── ai-vision.service.ts        📋 AI-INTAKE-2 — screenshot/document OCR
+└── ai-transcription.service.ts 📋 AI-INTAKE-3 — voice STT
+```
+
+**`ai-intake.service.ts`** (AI-INTAKE-1):
+```typescript
+export interface AiDraft {
+  type: 'lead_draft' | 'deal_update' | 'task_draft' | 'showing_draft' | 'message_draft' | 'unknown'
+  confidence: number          // 0.0 – 1.0
+  creditsCharged: number
+  aiUsed: boolean
+  forwardMeta?: {
+    sourceName: string | null
+    originalDate: string | null
+    isChannel: boolean
+  }
+  payload: ParsedLead | unknown
+}
+
+export async function routeIntake(
+  userId: string,
+  input: {
+    type: 'text' | 'forwarded_message' | 'screenshot' | 'voice' | 'document' | 'unknown'
+    text?: string
+    forwardFrom?: string | null
+    forwardDate?: string | null
+    imageBase64?: string        // aiVision.service.ts handles this
+    voiceFileId?: string        // aiTranscription.service.ts handles this
+  }
+): Promise<AiDraft>
+```
+
+**`ai-vision.service.ts`** (AI-INTAKE-2 — не реализовывать сейчас):
+```typescript
+export async function parseImageToText(base64: string): Promise<{ text: string; confidence: number }>
+// Вызывает Claude messages API с content: [{ type: 'image', source: { type: 'base64', ... } }]
+// max_tokens: 500
+// Возвращает распознанный текст + confidence
+```
+
+**`ai-transcription.service.ts`** (AI-INTAKE-3 — не реализовывать сейчас):
+```typescript
+export async function transcribeVoice(telegramFileId: string): Promise<{ transcript: string; durationSec: number }>
+// 1. Скачать файл с Telegram File API
+// 2. Отправить в STT (Whisper API или AssemblyAI)
+// 3. Вернуть транскрипт
+```
+
+### 12.6 Safeguards (защиты)
+
+| Параметр | Значение | Уровень проверки |
+|---|---|---|
+| Максимальный размер изображения | 10 MB | Бот до API-вызова |
+| Максимальная длина голосового | 3 минуты (180 сек) | Бот до API-вызова |
+| Максимальный размер документа | 20 MB | Бот до API-вызова |
+| Confidence threshold для lead_draft | ≥ 0.5 | Сервис после парсинга |
+| Confirmation required | всегда | Никогда не сохранять без confirm |
+| Хранение изображений | Запрещено | Process-and-discard; attach только явно |
+| Логирование raw media | Запрещено | Логировать только метаданные (size, type, duration) |
+| Параллельные intake-вызовы | 1 в обработке | Rate limit + aiInputStates |
+
+### 12.7 UX: Telegram бот
+
+**Сценарий: forwarded message**
+```
+Риэлтор пересылает сообщение от клиента:
+  "Здравствуйте! Ищу 2-комнатную, бюджет 65 тысяч, район Центр, заезд в июне"
+
+Бот:
+  ↩️ Похоже, это лид
+  Источник: Мария К. · 15 мая
+
+  Имя: не указано
+  Телефон: не найден  ⚠️
+  Бюджет: 65 000 руб.
+  Район: Центр
+  Комнат: 2
+  Заезд: июнь 2026
+
+  ⚡ -1 AI кредит · Осталось 87
+
+  [✅ Создать лида]  [✏️ Изменить]  [❌ Отмена]
+```
+
+**Сценарий: screenshot**
+```
+Риэлтор отправляет скриншот переписки:
+
+Бот:
+  📷 Читаю скриншот... (typing indicator)
+
+  📷 Я прочитал скриншот
+  Нашёл следующее:
+
+  Имя: Иван Петров
+  Телефон: +79161234567
+  Бюджет: 80 000 руб.
+  Район: Митино
+  Комнат: 1
+
+  ⚡ -3 AI кредита · Осталось 84
+
+  [✅ Создать лида]  [✏️ Изменить]  [❌ Отмена]
+```
+
+**Сценарий: голосовое**
+```
+Риэлтор отправляет голосовую записку:
+
+Бот:
+  🎤 Транскрибирую... (typing indicator)
+
+  🎤 Голосовое сообщение (0:42)
+  "Клиент Андрей, бюджет до ста пятидесяти, хочет трёшку, переезд осенью"
+
+  Имя: Андрей
+  Бюджет: 150 000 руб.
+  Комнат: 3
+  Заезд: осень 2026
+
+  ⚡ -2 AI кредита · Осталось 82
+
+  [✅ Создать лида]  [✏️ Изменить]  [❌ Отмена]
+```
+
+**Сценарий: исчерпан баланс (скриншот)**
+```
+⚠️ Недостаточно AI кредитов
+
+Парсинг скриншота стоит 3 кредита.
+У вас осталось: 2 кредита.
+
+Введите описание клиента текстом (1 кредит) или пополните баланс.
+
+[✍️ Ввести текстом]  [⚡ Пополнить]
+```
+
+### 12.8 UX: CRM (будущее — AI-ACTIONS-1+)
+
+В карточке сделки (Deal page):
+```
+┌─ 🤖 AI рекомендует ──────────────────────────────────────┐
+│  Последний контакт: 8 дней назад                         │
+│  → Позвоните Ивану. Предложите снижение на 5 тысяч.      │
+│                                                           │
+│  [📞 Позвонить]  [📝 Записать задачу]  [↩️ Игнорировать] │
+│                                            ⚡ -1 кр       │
+└──────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 14. Что делать СЕЙЧАС (до реализации AI-LIMITS-1)
 
 Пока `ai_credit_accounts` и `ai_usage_ledger` не созданы, работает текущая система:
 - `user_ai_usage` (Supabase) — счётчики по плану

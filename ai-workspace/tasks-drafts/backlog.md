@@ -87,6 +87,9 @@
 | BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /stats + Mini App | implementation | P1 | 📋 planned |
 | BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
 | BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
+| BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | 📋 planned |
+| BL-041 | AI-INTAKE-2: Intake Router — скриншот / vision parse | implementation | P2 | 📋 planned |
+| BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
 
 ---
 
@@ -1095,6 +1098,119 @@ Bot (`bot.js`):
 - [ ] Admin: список всех покупок + ручное начисление
 
 **Scope:** новый файл `backend/src/services/billing.service.ts`, webhook route
+
+---
+
+### BL-040 — AI-INTAKE-1: Intake Router — текст + forwarded message
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036) — нужен баланс-чек до вызова  
+
+**Контекст:**  
+Риэлтор пересылает боту сообщение от клиента или вводит описание свободным текстом.  
+Бот определяет тип входа (free text vs forwarded), извлекает метаданные источника у forwarded,  
+передаёт в text parser, показывает черновик лида с кнопкой подтверждения.  
+Это продолжение AI-PARSE-1: унифицированная точка входа вместо разрозненных обработчиков.
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/ai-intake.service.ts` с `routeIntake(userId, input)`
+- [ ] Добавить `AiDraft` интерфейс (тип, payload, confidence, creditsCharged, forwardMeta)
+- [ ] `extractForwardMeta(message)` — достать `forward_from.first_name`, `forward_date`
+- [ ] Маршрут `text` и `forwarded_message` → `parseLeadText` (claude.service.ts)
+- [ ] Новый backend endpoint `POST /api/telegram/bot/intake` принимает `{ chatId, inputType, text, forwardMeta }`
+- [ ] Заменить (или обернуть) существующий `/parse-lead` через intake router
+
+Bot:
+- [ ] В `handleMessage`: определять `message.forward_from` / `message.forward_origin` → передать `inputType: 'forwarded_message'`
+- [ ] Показывать forwarded source в confirmation card: `↩️ Источник: Имя · дата`
+- [ ] Показывать `⚡ -1 AI кредит · Осталось N` в confirmation card (после AI-LIMITS-2)
+
+**Scope:** `backend/src/services/ai-intake.service.ts` (новый), `backend/src/controllers/telegram.controller.ts`, `telegram-bot/src/bot.js`  
+**Запрещено:** не менять Prisma schema, не добавлять npm зависимости
+
+---
+
+### BL-041 — AI-INTAKE-2: Intake Router — скриншот / vision parse
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-INTAKE-1 (BL-040), AI-LIMITS-1 (BL-036)  
+
+**Контекст:**  
+Риэлтор отправляет скриншот переписки с клиентом.  
+Бот показывает typing indicator, вызывает Claude vision API, извлекает данные,  
+показывает черновик лида. Стоимость: 3 кредита (дороже текстового парсинга).
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/ai-vision.service.ts` с `parseImageToText(base64)`
+- [ ] Вызов Claude messages API с `content: [{ type: 'image', source: { type: 'base64', ... } }]`
+- [ ] Добавить в `routeIntake` маршрут `screenshot` → `ai-vision.service` → `parseLeadText`
+- [ ] Endpoint для загрузки изображения: принять base64 или Telegram file_id, скачать через Telegram File API
+- [ ] Проверка: размер ≤ 10 MB, MIME-type = image/*; отклонить иначе
+- [ ] confidence < 0.5 → fallback с предупреждением "Плохое качество скриншота"
+
+Bot:
+- [ ] Обрабатывать `message.photo[]` — брать последний (самый высокого качества) photo.file_id
+- [ ] Показывать typing indicator пока идёт запрос
+- [ ] "📷 Читаю скриншот..." → через 2–5 сек → confirmation card
+- [ ] Показывать `📷 Я прочитал скриншот` в заголовке confirmation
+- [ ] Показать стоимость: `⚡ -3 AI кредита · Осталось N`
+- [ ] Предупреждение если balance < 3: "Недостаточно AI кредитов. Введите текстом (1 кр)"
+
+**Safeguards:**
+- [ ] Не хранить изображение — process-and-discard
+- [ ] Не логировать base64 или содержимое изображения
+- [ ] Логировать только: `{ userId, type: 'screenshot', fileSizeKb, durationMs, confidence }`
+
+**Scope:** `backend/src/services/ai-vision.service.ts` (новый), `ai-intake.service.ts`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-042 — AI-INTAKE-3: Intake Router — голосовая записка / STT
+
+**Тип:** implementation  
+**Приоритет:** P3  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-INTAKE-2 (BL-041), AI-LIMITS-1 (BL-036)  
+
+**Контекст:**  
+Риэлтор отправляет голосовую записку с описанием клиента или разговором с клиентом.  
+Бот транскрибирует через STT API (Whisper или аналог), передаёт текст в text parser.  
+Стоимость: 2 кредита. Лимит: 3 минуты.
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Выбрать STT-провайдер (OpenAI Whisper API — первый кандидат, поддерживает русский)
+- [ ] Создать `backend/src/services/ai-transcription.service.ts` с `transcribeVoice(telegramFileId)`
+- [ ] Шаги: скачать файл через Telegram File API → отправить в STT → вернуть транскрипт + длительность
+- [ ] Добавить в `routeIntake` маршрут `voice` → `ai-transcription` → `parseLeadText`
+- [ ] Проверка: duration ≤ 180 сек; иначе reject с понятным сообщением
+
+Bot:
+- [ ] Обрабатывать `message.voice` — брать `file_id` и `duration`
+- [ ] Если `duration > 180` — сразу: "🎤 Голосовое слишком длинное (>3 мин). Введите текстом."
+- [ ] Показывать typing indicator + "🎤 Транскрибирую..."
+- [ ] Показывать транскрипт (кратко, первые 150 символов) в confirmation card
+- [ ] `⚡ -2 AI кредита · Осталось N`
+- [ ] Если STT провайдер недоступен → "Голосовой парсинг временно недоступен. Введите текстом." + refund
+
+**Открытые вопросы:**
+- [ ] STT провайдер: OpenAI Whisper vs AssemblyAI — решить при реализации
+- [ ] Хранить транскрипт? — предложение: нет, только во время обработки
+- [ ] Обрабатывать `message.video_note` (кружки)? — отложить
+
+**Scope:** `backend/src/services/ai-transcription.service.ts` (новый), `ai-intake.service.ts`, `telegram-bot/src/bot.js`
 
 ---
 

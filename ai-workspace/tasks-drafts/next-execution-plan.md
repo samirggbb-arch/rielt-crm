@@ -105,23 +105,11 @@
 
 ---
 
-### #1 — AI-PARSE-1: Lead parsing hardening (BL-035)
+### ~~AI-PARSE-1~~ ✅ DONE 2026-05-25 — Lead parsing hardening (BL-035)
 
-| Поле | Значение |
-|---|---|
-| **Код** | BL-035 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | AI-ARCH-1 ✅ |
-
-**Что делать:**  
-Backend (`claude.service.ts`): исправить модель на `claude-sonnet-4-6`; добавить `phone` в ParsedLead и промпт; propagate `aiUsed`.  
-Backend (`telegram.service.ts`): использовать `parsed.phone` если есть, иначе formatPhoneFallback.  
-Bot (`bot.js`): исправить aiSkipped сообщение; добавить `/lead` AI-кнопку (`lead:mode:ai`); показать AI vs fallback индикатор + phone в confirmation card.
-
-**Scope:** `backend/src/services/claude.service.ts`, `backend/src/services/telegram.service.ts`, `telegram-bot/src/bot.js`  
-**Запрещено:** не менять schema, не добавлять зависимости
+- `claude.service.ts`: модель → `claude-sonnet-4-6`; `phone` в ParsedLead + промпт + normalizePhone; propagate `aiUsed`
+- `telegram.service.ts`: `parsed.phone ?? formatPhoneFallback`; `aiUsed` в return
+- `bot.js`: `aiInputStates` Set; `/lead` → 📝/🤖 кнопки; `lead:mode:manual|ai`; confirmation card с phone + source; aiSkipped fix; phone reminder after save
 
 ---
 
@@ -174,8 +162,11 @@ Bot (`bot.js`): исправить aiSkipped сообщение; добавит�
 | B1 | Тарифные планы в БД design | design-only | P1 | ⬜ todo |
 | F2 | Client-property matching design | design-only | P1 | ⬜ todo |
 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing + Mini App (BL-037) | implementation | P1 | ⬜ todo |
+| AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
 | AI-ACTIONS-1 | AI-рекомендации /today (BL-038) | implementation | P2 | ⬜ todo |
 | BILLING-1 | Credit top-up + YooKassa (BL-039) | implementation | P2 | ⬜ todo |
+| AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
+| AI-INTAKE-3 | Intake Router — голосовая записка / STT (BL-042) | implementation | P3 | ⬜ todo |
 
 ---
 
@@ -191,14 +182,18 @@ Bot (`bot.js`): исправить aiSkipped сообщение; добавит�
 | — | TODAY-2a | Backend: getTodayForChat → TodayDashboard (BL-032) | implementation | P2 | ✅ done |
 | — | TODAY-2b | Bot: handleToday → 6-секционный /today (BL-033) | implementation | P2 | ✅ done |
 | — | AI-ARCH-1 | Архитектура AI credits, лимитов, видимости (BL-034) | architecture | P1 | ✅ done |
-| 1 | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ⬜ todo |
-| 2 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
-| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ✅ done |
+| 1 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
+| 2 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing (BL-037) | implementation | P1 | ⬜ todo |
+| 3 | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
+| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |
 | — | TG-APP-5 | Bot web_app buttons + BotFather menu (BL-030) | implementation | P2 | ✅ done |
 | — | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ✅ done |
+| Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
+| Later | AI-INTAKE-3 | Intake Router — голосовая записка / STT (BL-042) | implementation | P3 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
