@@ -30,6 +30,51 @@ function buildAppLink(path) {
 
 // TODO: Telegram Mini App/Web App packaging — future task (TG-UX-4+). Not implemented here.
 
+function getUserFriendlyError(err, context) {
+  const msg = err.message || ''
+
+  // Phone errors — always highest priority
+  if (msg.includes('PHONE_INVALID') || msg.toLowerCase().includes('phone')) {
+    return 'Не удалось сохранить клиента: проверьте номер телефона. Используйте формат +79001234567.'
+  }
+
+  // Not linked to CRM
+  if (msg.includes('TELEGRAM_NOT_LINKED')) {
+    return 'Telegram ещё не подключён к Comisio. Откройте CRM → Интеграции → Telegram и создайте код привязки.'
+  }
+
+  // Token errors — only meaningful in /start context
+  if (context === 'start') {
+    if (msg.includes('EXPIRED') || msg.includes('истек')) {
+      return 'Код привязки истёк. Создайте новый код в CRM → Интеграции → Telegram.'
+    }
+    if (msg.includes('TOKEN_INVALID') || msg.includes('TOKEN_NOT_FOUND') || msg.includes('использован') || msg.includes('не найден')) {
+      return 'Код привязки не найден или уже использован. Создайте новый код в CRM.'
+    }
+  }
+
+  // HTTP status codes from CRM
+  if (msg.includes('CRM request failed: 400')) {
+    return 'Не удалось выполнить действие. Проверьте данные и попробуйте ещё раз.'
+  }
+  if (msg.includes('CRM request failed: 401') || msg.includes('CRM request failed: 403')) {
+    return 'Бот не смог подтвердить доступ к Comisio. Проверьте подключение Telegram в CRM.'
+  }
+  if (msg.includes('CRM request failed: 404')) {
+    return 'Не удалось найти нужные данные в Comisio. Возможно, они были удалены или ещё не созданы.'
+  }
+  if (msg.includes('CRM request failed: 5')) {
+    return 'На стороне Comisio произошла ошибка. Попробуйте ещё раз через минуту.'
+  }
+
+  // Network / connectivity errors
+  if (msg.includes('fetch failed') || msg.includes('ECONNREFUSED') || msg.includes('ENOTFOUND')) {
+    return 'Не удалось связаться с Comisio. Проверьте доступность сервиса и попробуйте позже.'
+  }
+
+  return 'Что-то пошло не так. Попробуйте ещё раз или откройте Comisio.'
+}
+
 async function registerBotCommands() {
   try {
     await fetch(`${telegramApi}/setMyCommands`, {
@@ -316,14 +361,8 @@ async function handleStart(message) {
     })
     await sendConnectedMenu(chatId)
   } catch (err) {
-    console.error('[/start] link error:', err.message)
-    if (err.message.includes('истек') || err.message.includes('EXPIRED')) {
-      await send(chatId, '⏰ Код привязки истёк.\n\nСоздайте новый: CRM → Настройки → Уведомления → Telegram-бот → Создать код.')
-    } else if (err.message.includes('не найден') || err.message.includes('INVALID') || err.message.includes('использован')) {
-      await send(chatId, '❌ Код привязки не найден или уже использован.\n\nСоздайте новый: CRM → Настройки → Уведомления → Telegram-бот → Создать код.')
-    } else {
-      await send(chatId, '❌ Не удалось привязать Telegram. Попробуйте снова или создайте новый код в настройках CRM.')
-    }
+    console.error('[telegram-bot] start failed:', err)
+    await send(chatId, `❌ ${getUserFriendlyError(err, 'start')}`)
   }
 }
 
@@ -460,54 +499,64 @@ async function handleFreeTextLead(message) {
 }
 
 async function handleToday(chatId) {
-  const data = await crm(`/telegram/bot/today?chatId=${encodeURIComponent(chatId)}`)
-  const tasks = data.tasks || []
-  const showings = data.showings || []
+  try {
+    const data = await crm(`/telegram/bot/today?chatId=${encodeURIComponent(chatId)}`)
+    const tasks = data.tasks || []
+    const showings = data.showings || []
 
-  if (tasks.length === 0 && showings.length === 0) {
-    await send(chatId, 'На сегодня задач и показов нет.')
-    return
-  }
-
-  const lines = ['<b>Сегодня</b>']
-  if (tasks.length) {
-    lines.push('\n<b>Задачи:</b>')
-    for (const task of tasks) lines.push(`- ${task.title}`)
-  }
-  if (showings.length) {
-    lines.push('\n<b>Показы:</b>')
-    for (const showing of showings) {
-      const deal = Array.isArray(showing.deals) ? showing.deals[0] : showing.deals
-      lines.push(`- ${formatTime(showing.scheduled_at)} · ${deal?.title || 'Сделка'}`)
+    if (tasks.length === 0 && showings.length === 0) {
+      await send(chatId, 'На сегодня задач и показов нет.')
+      return
     }
-  }
 
-  await send(chatId, lines.join('\n'))
+    const lines = ['<b>Сегодня</b>']
+    if (tasks.length) {
+      lines.push('\n<b>Задачи:</b>')
+      for (const task of tasks) lines.push(`- ${task.title}`)
+    }
+    if (showings.length) {
+      lines.push('\n<b>Показы:</b>')
+      for (const showing of showings) {
+        const deal = Array.isArray(showing.deals) ? showing.deals[0] : showing.deals
+        lines.push(`- ${formatTime(showing.scheduled_at)} · ${deal?.title || 'Сделка'}`)
+      }
+    }
+
+    await send(chatId, lines.join('\n'))
+  } catch (err) {
+    console.error('[telegram-bot] /today failed:', err)
+    await send(chatId, `❌ ${getUserFriendlyError(err, 'today')}`)
+  }
 }
 
 async function handleRentList(chatId) {
-  const deals = await crm(`/telegram/bot/rent-deals?chatId=${encodeURIComponent(chatId)}`)
-  if (!deals.length) {
-    await send(chatId, 'Активных арендных сделок нет. Добавьте лида через /lead.')
-    return
+  try {
+    const deals = await crm(`/telegram/bot/rent-deals?chatId=${encodeURIComponent(chatId)}`)
+    if (!deals.length) {
+      await send(chatId, 'Активных арендных сделок нет. Добавьте лида через /lead.')
+      return
+    }
+
+    const visible = deals.slice(0, 5)
+    const rest = deals.length - visible.length
+
+    const lines = [`🏘 <b>Активные арендаторы: ${deals.length}</b>`, '']
+    visible.forEach((deal, i) => {
+      const budget = deal.amount ? `${money(deal.amount)} ₽` : 'бюджет не указан'
+      lines.push(`${i + 1}. ${deal.clientName} · ${stageLabels[deal.pipelineStage] || deal.pipelineStage} · ${budget}`)
+    })
+    if (rest > 0) lines.push(`\n…и ещё ${rest}`)
+    lines.push('\n<b>Выберите сделку:</b>')
+
+    const buttons = visible.map((deal, i) => [
+      { text: `${i + 1}. ${(deal.clientName || 'Клиент').split(' ')[0]}`, callback_data: `rentlist:${deal.id}` },
+    ])
+
+    await send(chatId, lines.join('\n'), { reply_markup: { inline_keyboard: buttons } })
+  } catch (err) {
+    console.error('[telegram-bot] /rent failed:', err)
+    await send(chatId, `❌ ${getUserFriendlyError(err, 'rent')}`)
   }
-
-  const visible = deals.slice(0, 5)
-  const rest = deals.length - visible.length
-
-  const lines = [`🏘 <b>Активные арендаторы: ${deals.length}</b>`, '']
-  visible.forEach((deal, i) => {
-    const budget = deal.amount ? `${money(deal.amount)} ₽` : 'бюджет не указан'
-    lines.push(`${i + 1}. ${deal.clientName} · ${stageLabels[deal.pipelineStage] || deal.pipelineStage} · ${budget}`)
-  })
-  if (rest > 0) lines.push(`\n…и ещё ${rest}`)
-  lines.push('\n<b>Выберите сделку:</b>')
-
-  const buttons = visible.map((deal, i) => [
-    { text: `${i + 1}. ${(deal.clientName || 'Клиент').split(' ')[0]}`, callback_data: `rentlist:${deal.id}` },
-  ])
-
-  await send(chatId, lines.join('\n'), { reply_markup: { inline_keyboard: buttons } })
 }
 
 function dealDetailKeyboard(dealId) {
@@ -598,7 +647,7 @@ async function handleCallback(callback) {
           dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
         )
       } catch (err) {
-        console.error('[lead:create] error:', err.message)
+        console.error('[telegram-bot] lead:create failed:', err)
         if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
           const draft = leadConfirmStates.get(chatId)
           leadConfirmStates.delete(chatId)
@@ -606,12 +655,9 @@ async function handleCallback(callback) {
           await send(chatId, '❌ Неверный формат телефона.\n\nВведите номер ещё раз:', {
             reply_markup: { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'lead:cancel' }]] },
           })
-        } else if (err.message.includes('TELEGRAM_NOT_LINKED')) {
-          leadConfirmStates.delete(chatId)
-          await send(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
         } else {
           leadConfirmStates.delete(chatId)
-          await send(chatId, `❌ Не удалось создать лида: ${err.message}\n\nПопробуйте через CRM.`, MAIN_REPLY_KEYBOARD)
+          await send(chatId, `❌ ${getUserFriendlyError(err, 'lead')}`, MAIN_REPLY_KEYBOARD)
         }
       }
       return
@@ -802,8 +848,8 @@ async function handleMessage(message) {
         MAIN_REPLY_KEYBOARD,
       )
     } catch (err) {
-      console.error('[📊] error:', err.message)
-      await send(chatId, 'Не удалось загрузить статистику. Проверьте подключение Telegram в настройках CRM.')
+      console.error('[telegram-bot] /stats failed:', err)
+      await send(chatId, `❌ ${getUserFriendlyError(err, 'stats')}`)
     }
     return
   }
@@ -838,8 +884,8 @@ async function handleMessage(message) {
       const suffix = deals.length > 5 ? `\n\n...и ещё ${deals.length - 5}` : ''
       await send(chatId, `<b>Активные сделки (${deals.length}):</b>\n\n${lines.join('\n')}${suffix}`)
     } catch (err) {
-      console.error('[/mydeals] error:', err.message)
-      await send(chatId, 'Не удалось загрузить сделки. Проверьте подключение Telegram в настройках CRM.')
+      console.error('[telegram-bot] /mydeals failed:', err)
+      await send(chatId, `❌ ${getUserFriendlyError(err, 'mydeals')}`)
     }
     return
   }
@@ -853,8 +899,8 @@ async function handleMessage(message) {
         `<b>Статистика за ${month}:</b>\n\n🏠 Новых сделок: <b>${stats.dealsCount}</b>\n✅ Закрытых: <b>${stats.closedCount}</b>\n👤 Новых клиентов: <b>${stats.clientsCount}</b>`,
       )
     } catch (err) {
-      console.error('[/stats] error:', err.message)
-      await send(chatId, 'Не удалось загрузить статистику. Проверьте подключение Telegram в настройках CRM.')
+      console.error('[telegram-bot] /stats failed:', err)
+      await send(chatId, `❌ ${getUserFriendlyError(err, 'stats')}`)
     }
     return
   }
@@ -879,14 +925,8 @@ async function handleMessage(message) {
         dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
       )
     } catch (err) {
-      console.error('[/add_client] error:', err.message)
-      if (err.message.includes('PHONE_INVALID') || err.message.toLowerCase().includes('phone')) {
-        await send(chatId, '❌ Неверный формат телефона.\n\nФормат: /add_client Имя +79001234567')
-      } else if (err.message.includes('TELEGRAM_NOT_LINKED')) {
-        await send(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
-      } else {
-        await send(chatId, '❌ Не удалось добавить клиента. Проверьте формат: /add_client Имя +79001234567')
-      }
+      console.error('[telegram-bot] add_client failed:', err)
+      await send(chatId, `❌ ${getUserFriendlyError(err, 'add_client')}`)
     }
     return
   }
@@ -975,8 +1015,9 @@ async function poll() {
           if (update.callback_query) await handleCallback(update.callback_query)
           if (update.message) await handleMessage(update.message)
         } catch (err) {
+          console.error('[telegram-bot] update processing failed:', err)
           const chatId = chatIdOf(update)
-          if (chatId) await send(chatId, err.message || 'Ошибка обработки сообщения')
+          if (chatId) await send(chatId, getUserFriendlyError(err, 'update'))
         }
       }
     } catch (err) {
