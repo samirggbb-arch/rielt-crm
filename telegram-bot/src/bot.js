@@ -948,14 +948,15 @@ async function handleMessage(message) {
     return
   }
 
+  const linked = await isChatLinked(chatId)
+  if (!linked) {
+    await send(chatId, 'Telegram ещё не подключён к Comisio. Откройте CRM → Интеграции → Telegram и создайте код привязки.')
+    return
+  }
+
   if (await handleFreeTextLead(message)) return
 
-  const linked = await isChatLinked(chatId)
-  if (linked) {
-    await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
-  } else {
-    await send(chatId, 'Откройте CRM: <b>Настройки → Уведомления → Telegram-бот</b>, создайте код и отправьте команду вида:\n\n<code>/start RIELT-XXXXXX</code>')
-  }
+  await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
 }
 
 async function sendAutomations() {
