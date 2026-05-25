@@ -84,7 +84,7 @@
 | TG-APP-1 | Telegram Mini App architecture plan | architecture | P1 | done | BL-026; ADR-011 создан 2026-05-25 |
 | TG-APP-2 | Frontend `/tg/*` shell (5 роутов) | implementation | P1 | done | BL-028; 2026-05-25; staging verified |
 | TG-APP-3 | Backend auth: `POST /api/auth/telegram-miniapp` (HMAC) | implementation | P1 | done | BL-027; реализовано 2026-05-25 |
-| TG-APP-4 | Mini App dashboard MVP (`/tg/dashboard`, `/tg/deals/:id`) | implementation | P1 | planned | BL-029; следующий шаг |
+| TG-APP-4 | Mini App dashboard MVP (`/tg/dashboard`, `/tg/deals/:id`) | implementation | P1 | done | BL-029; реализовано 2026-05-25 |
 | TG-APP-5 | Bot `web_app` кнопки + BotFather menu button | implementation | P2 | done | BL-030; реализовано 2026-05-25 |
 | Bot Studio | Admin panel для управления текстами бота | design-only | Later | planned | BL-024; после стабилизации MVP |
 
@@ -112,8 +112,8 @@
 | F2 | Алгоритм matching клиент–объект | design-only | P1 | planned | BL-006; design first |
 | F3 | Hot/warm/cold статус — полировка | implementation | P1 | done | BL-005 закрыт 2026-05-22; 005a + 005b реализованы |
 | F4 / TODAY-1 | /today аудит + дизайн «что горит» | audit | P2 | done | BL-031; аудит 2026-05-25 |
-| TODAY-2a | Backend: расширить getTodayForChat | implementation | P2 | planned | BL-032; только telegram.service.ts |
-| TODAY-2b | Bot: переписать handleToday | implementation | P2 | planned | BL-033; только bot.js; зависит от TODAY-2a |
+| TODAY-2a | Backend: расширить getTodayForChat | implementation | P2 | done | BL-032; реализовано 2026-05-25 |
+| TODAY-2b | Bot: переписать handleToday | implementation | P2 | done | BL-033; реализовано 2026-05-25 |
 | F5 | Lead parsing через Claude API | implementation | P2 | planned | BL-007 частично |
 | F6 | Channel onboarding: Avito → TG → сайт | design-only | Later | planned | |
 | F7 | Первое smart-уведомление «wow moment» | implementation | P2 | planned | |

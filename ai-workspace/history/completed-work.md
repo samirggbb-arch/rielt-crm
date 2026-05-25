@@ -245,6 +245,70 @@ Frontend routes verified: `/app/dashboard` ✅ `DashboardPage`, `/app/deals/:id`
 
 ---
 
+## TG-APP-3 — Telegram Mini App Auth (выполнено 2026-05-25)
+
+Backend HMAC verification + frontend /tg/auth authentication + CSP + staging E2E verified.
+
+| Подзадача | Файлы | Статус | Примечание |
+|---|---|---|---|
+| TG-APP-3a — backend endpoint | `backend/src/utils/telegramInitData.ts` (создан), `backend/src/controllers/auth.controller.ts`, `backend/src/routes/auth.routes.ts`, `backend/src/app.ts` | ✔️ done | POST /api/auth/telegram-miniapp; HMAC-SHA256 + timingSafeEqual; auth_date < 24h; 401/404 ошибки |
+| TG-APP-3b — frontend /tg/auth | `frontend/src/features/telegram/TgAuthPage.tsx` | ✔️ done | native fetch + credentials:include; 200→/tg/dashboard; 404→/tg/not-linked; error state с кнопкой close |
+| TG-APP-3b — diagnostics | `frontend/src/features/telegram/TgAuthPage.tsx` | ✔️ done | DiagBlock: hasTelegram/hasWebApp/hasInitData/platform/version — без вывода самого initData |
+| CSP fix | `backend/src/app.ts` | ✔️ done | `https://telegram.org` добавлен в `scriptSrc` чтобы telegram-web-app.js мог выполниться |
+| SDK script | `frontend/index.html` | ✔️ done | `<script src="https://telegram.org/js/telegram-web-app.js">` в `<head>` до React module |
+| TG-APP-3 unit tests | `backend/test/telegramInitData.test.ts` (создан) | ✔️ done | 4 теста: valid/tampered-hash/expired/missing-hash; node:test runner; 11/11 pass |
+| TG-APP-3d — staging E2E | staging.evometr.ru | ✔️ done | window.Telegram found ✅; WebApp found ✅; initData present ✅; linked account → /tg/dashboard ✅ |
+
+**Алгоритм HMAC:**
+- `secret_key = HMAC_SHA256(key="WebAppData", data=botToken)` — raw bytes
+- `hash = HMAC_SHA256(key=secretKey, data=dataCheckString)` — hex; `crypto.timingSafeEqual`
+- `auth_date` max age 24h; lookup `UserSettings.telegramChatId = String(initData.user.id)` — без изменений schema
+
+**Аудит:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
+
+---
+
+## TG-APP-5 — Bot web_app кнопки + persistent menu button (выполнено 2026-05-25)
+
+Только `telegram-bot/src/bot.js`. Backend/frontend/schema не тронуты.
+
+| Задача | Статус | Примечание |
+|---|---|---|
+| `buildMiniAppLink()` helper | ✔️ done | `buildAppLink('/tg/auth')` — null-safe |
+| `sendConnectedMenu()` — Mini App кнопка | ✔️ done | `[📱 Открыть Mini App (web_app)]` + `[🌐 Открыть полную версию (url)]` |
+| Bottom keyboard `🌐 Открыть Comisio` | ✔️ done | То же двухкнопочное сообщение |
+| `configureBotMenuButton()` helper | ✔️ done | `setChatMenuButton` — `type:'web_app', text:'Comisio', url: /tg/auth`; null-safe если CRM_APP_URL не задан |
+| Startup wiring | ✔️ done | `void configureBotMenuButton()` в `poll()` рядом с `registerBotCommands()` |
+
+**Staging:** персистентная кнопка «Comisio» в профиле бота → открывает `/tg/auth` внутри Telegram WebView ✅  
+**Callback_data не изменён:** `lead:*`, `stage:*`, `rent:*`, `rentlist:*`, `rentback:*`, `post:*`, `showing:*`, `ai:*`, `reminder:*`, `noop:*` — без изменений  
+**Deal deep links:** остаются `url` type (не `web_app`) — для TG-APP-5 dashboard (следующий шаг)
+
+---
+
+## TG-APP-4 — Mini App dashboard с реальными данными (выполнено 2026-05-25)
+
+Только `frontend/src/features/telegram/`. Backend/bot/schema не тронуты. Сборка: 0 ошибок TS, 252 модулей.
+
+| Файл | Изменение |
+|---|---|
+| `TgDashboardPage.tsx` | Полная перепись: `Promise.allSettled([analytics, deals, tasks])` + 4 секции + skeleton + error |
+| `TgDealPage.tsx` | Добавлена загрузка `dealsApi.getById(id)` + карточки клиент/сделка/задача/показ |
+
+**Источники данных:**
+- `analyticsApi.getAll()` → `kpi.activeDeals`, `kpi.commissionMonth`, `kpi.viewingsWeek`
+- `dealsApi.getAll()` → активные сделки (фильтр `!INACTIVE_STAGES.has(pipelineStage)`), показы сегодня из `deal.showings`
+- `tasksApi.getAll()` → задачи на сегодня/просроченные
+
+**Фильтрация:**
+- Активные: `pipelineStage` не в `{closed, cancelled, move_in, rejected}`, сортировка `updatedAt` desc, slice(0,4)
+- Задачи сегодня: `status != done/cancelled && (!dueAt || isToday(dueAt) || isOverdue(dueAt))`, slice(0,4)
+- Показы сегодня: `showing.result === 'planned' && isToday(showing.scheduledAt)`
+
+**Состояния:** loading (animate-pulse skeleton), all-failed error (inline + retry + "Войти заново"), empty (inline текст), partial failures (секция показывает "пусто")
+
+---
+
 ## Agent system / Документация (выполнено 2026-05-25)
 
 | Файл | Статус |
@@ -257,3 +321,56 @@ Frontend routes verified: `/app/dashboard` ✅ `DashboardPage`, `/app/deals/:id`
 | Pre-main security checklist | ✔️ done |
 | Product vision (`decisions/product-vision-comisio.md`) | ✔️ done |
 | Architecture decisions ADR-001..ADR-010 | ✔️ done |
+
+---
+
+## TODAY-2a + TODAY-2b — /today «что горит сегодня» (выполнено 2026-05-25)
+
+Backend: только `backend/src/services/telegram.service.ts`. Bot: только `telegram-bot/src/bot.js`. Фронтенд/schema/package.json не тронуты. Backend build: 0 ошибок. Тесты: 11/11 pass.
+
+### TODAY-2a — Backend (BL-032)
+
+| Файл | Изменение |
+|---|---|
+| `backend/src/services/telegram.service.ts` | `getTodayForChat()` переписана: 6 параллельных Prisma-запросов, типизированный `TodayDashboard` |
+
+**Новые экспортированные интерфейсы:**
+- `TodayShowing` — id, dealId, dealTitle, clientName, address, scheduledAt (ISO string)
+- `TodayTask` — id, title, dealId, dealTitle, dueDate, daysOverdue
+- `TodayDealSummary` — id, dealTitle, clientName, clientPhone, stage, daysSinceUpdate
+- `TodayDashboard` — 6 полей: showingsToday, showingsTomorrow, overdueTasks, tasksToday, staleDeals, stuckDeals
+
+**6 параллельных запросов (Promise.all), все userId-scoped, take: 5:**
+1. `showingsToday` — DealShowing.date сегодня, result = 'planned', asc
+2. `showingsTomorrow` — DealShowing.date завтра, result = 'planned', asc
+3. `overdueTasks` — DealTask.dueDate < today, status = 'open', oldest first
+4. `tasksToday` — DealTask.dueDate сегодня, status = 'open', asc
+5. `staleDeals` — Deal.updatedAt < 3 дня назад, активные стадии (proxy для lastContact, задокументирован в коде)
+6. `stuckDeals` — Deal.stage IN ['call','thinking','viewing','documents'], updatedAt < 7 дней
+
+**Константы:** `STALE_MS = 3d`, `STUCK_MS = 7d`, `INACTIVE_STAGES`, `STUCK_STAGES`, `TODAY_TAKE = 5`
+
+**Примечание по данным:** `staleDeals` использует `Deal.updatedAt` как proxy для даты последнего контакта — поля `Client.lastContactedAt` нет в схеме.
+
+### TODAY-2b — Bot rendering (BL-033)
+
+| Файл | Изменение |
+|---|---|
+| `telegram-bot/src/bot.js` | `handleToday()` переписана: деструктуризация TodayDashboard, 6 секций, лимиты, кнопки |
+
+**Структура сообщения:**
+- Заголовок: `🔥 Что горит сегодня`
+- Показываются только непустые секции (6 возможных)
+- Лимит 3 элемента на секцию + `…ещё N` если больше
+- Пустое состояние: `✅ Всё спокойно` + подсказка `/lead`
+- Inline кнопки: `🌐 Открыть Comisio` (url) + `📱 Mini App` (web_app) через `buildAppLink`/`buildMiniAppLink`
+
+**Секции:**
+- 🏠 Показы сегодня — `formatTime(scheduledAt)` + clientName + address
+- 🗓 Показы завтра — то же
+- ⚠️ Просроченные задачи — title + dealTitle + daysOverdue
+- 📋 Задачи сегодня — title + dealTitle
+- 📞 Без контакта 3+ дней — clientName + stageLabel + daysSinceUpdate
+- 🤔 Зависшие сделки 7+ дней — clientName + stageLabel + daysSinceUpdate
+
+**Callback_data не изменён:** все `lead:*`, `stage:*`, `rent:*`, `rentlist:*` и прочие — без изменений

@@ -48,6 +48,8 @@
 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | ✅ done |
 | TG-APP-5 | Bot `web_app` кнопки + persistent menu button (BL-030) | ✅ done |
 | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | ✅ done |
+| TODAY-2a | getTodayForChat() → TodayDashboard 6 секций (BL-032) | ✅ done |
+| TODAY-2b | handleToday() → «🔥 Что горит сегодня» rendering (BL-033) | ✅ done |
 
 ---
 
@@ -80,30 +82,14 @@
 
 ---
 
-### #1 — TODAY-2a + TODAY-2b: Расширить /today — «что горит»
+### ~~TODAY-2a + TODAY-2b~~ ✅ DONE 2026-05-25 — /today «что горит»
 
-| Поле | Значение |
-|---|---|
-| **Код** | F4 / BL-009 |
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | P2 |
-| **Зависимости** | TG-UX-6 (MVP стабилен) |
-
-**Что делать:**  
-Команда `/today` — компактный дашборд «что горит сегодня»:
-- задачи с dueDate = сегодня
-- горячие клиенты без контакта 3+ дней
-- показы сегодня  
-
-Данные уже есть в backend. Собрать из существующих endpoints, не добавлять новые таблицы.
-
-**Scope:** `telegram-bot/src/bot.js`, возможен `backend/src/controllers/telegram.controller.ts`  
-**Запрещено:** не менять schema, не добавлять новые таблицы
+- TODAY-2a: `getTodayForChat()` → `TodayDashboard` с 6 типизированными секциями; 6 параллельных Prisma-запросов; `Promise.all`; userId-scoped; build clean; тесты 11/11 pass
+- TODAY-2b: `handleToday()` → `🔥 Что горит сегодня`; 6 секций только если непустые; лимит 3 на секцию + `…ещё N`; пустое состояние `✅ Всё спокойно`; inline кнопки `🌐 Comisio` + `📱 Mini App`
 
 ---
 
-### #3 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
+### #1 — BL-018: AI lead parsing improvement (claude-sonnet-4-6)
 
 | Поле | Значение |
 |---|---|
@@ -124,7 +110,7 @@
 
 ---
 
-### #4 — P2 cleanup в bot.js (F-06, F-07, F-08)
+### #2 — P2 cleanup в bot.js (F-06, F-07, F-08)
 
 | Поле | Значение |
 |---|---|
@@ -164,10 +150,10 @@
 | — | TG-UX-6 | Telegram MVP E2E чек-лист (BL-023) | test-fix | P1 | ✅ done |
 | — | TG-UX-4 | Open Comisio deep links (BL-021) | implementation | P1 | ✅ done |
 | — | TODAY-1 | Аудит /today + дизайн «что горит» (BL-031) | audit | P2 | ✅ done |
-| 2 | TODAY-2a | Backend: расширить getTodayForChat (BL-032) | implementation | P2 | ⬜ todo |
-| 2 | TODAY-2b | Bot: переписать handleToday (BL-033) | implementation | P2 | ⬜ todo |
-| 3 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
-| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | TODAY-2a | Backend: getTodayForChat → TodayDashboard (BL-032) | implementation | P2 | ✅ done |
+| — | TODAY-2b | Bot: handleToday → 6-секционный /today (BL-033) | implementation | P2 | ✅ done |
+| 1 | BL-018 | AI lead parsing (claude-sonnet-4-6) | implementation | P2 | ⬜ todo |
+| 2 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |

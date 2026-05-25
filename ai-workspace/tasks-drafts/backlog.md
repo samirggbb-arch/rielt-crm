@@ -79,8 +79,8 @@
 | BL-029 | TG-APP-4: Mini App dashboard MVP — реальные данные в `/tg/dashboard` | implementation | P1 | ✔️ done |
 | BL-030 | TG-APP-5: Bot `web_app` кнопки + `setChatMenuButton` persistent menu | implementation | P2 | ✔️ done |
 | BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
-| BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | 📋 planned |
-| BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | 📋 planned |
+| BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | ✔️ done |
+| BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | ✔️ done |
 
 ---
 
@@ -897,18 +897,21 @@ Frontend-only через существующие API: `analyticsApi + dealsApi 
 
 **Тип:** implementation  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25
 
-**Что нужно сделать:**
+**Что сделано:**
 
-- [ ] Расширить `getTodayForChat` в `telegram.service.ts`
-- [ ] Добавить 4 новых Prisma-запроса в `Promise.all`:
-  - `tasksOverdue`: `DealTask.dueDate < today && status = 'open'`, take: 3
-  - `showingsTomorrow`: `DealShowing.date >= tomorrow && < dayAfter, result = 'planned'`, take: 2
-  - `hotNoContact`: `Client.status = 'Hot' && updatedAt < 3d`, take: 3 — добавить `daysSinceContact`
-  - `stuckDeals`: `Deal.stage IN ['call','thinking','documents'] && updatedAt < 7d && status != 'closed'`, take: 2 — добавить `daysStuck`
-- [ ] Вернуть `{ tasksDue, tasksOverdue, showingsToday, showingsTomorrow, hotNoContact, stuckDeals }`
-- [ ] Все запросы с `take:` лимитами и `userId` фильтром
+- [x] Расширить `getTodayForChat` в `telegram.service.ts`
+- [x] 6 параллельных Prisma-запросов в `Promise.all` (все userId-scoped, take: 5):
+  - `showingsToday`: `DealShowing.date` сегодня, `result = 'planned'`
+  - `showingsTomorrow`: `DealShowing.date` завтра, `result = 'planned'`
+  - `overdueTasks`: `DealTask.dueDate < today && status = 'open'`
+  - `tasksToday`: `DealTask.dueDate` сегодня, `status = 'open'`
+  - `staleDeals`: `Deal.updatedAt < 3 дня назад`, активные стадии (proxy для lastContact)
+  - `stuckDeals`: `Deal.stage IN ['call','thinking','viewing','documents'] && updatedAt < 7d`
+- [x] Возвращает типизированный `TodayDashboard` с 6 полями
+- [x] Экспортированные интерфейсы: `TodayShowing`, `TodayTask`, `TodayDealSummary`, `TodayDashboard`
+- [x] Backend build clean (tsc 0 ошибок), тесты 11/11 pass
 
 **Scope:** только `backend/src/services/telegram.service.ts`  
 **Запрещено:** не менять controller, route, schema, Dockerfile  
@@ -920,18 +923,21 @@ Frontend-only через существующие API: `analyticsApi + dealsApi 
 
 **Тип:** implementation  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-25
 
-**Что нужно сделать:**
+**Что сделано:**
 
-- [ ] Переписать `handleToday(chatId)` в `bot.js`
-- [ ] 6 секций с иконками: showingsToday, showingsTomorrow, hotNoContact, tasksOverdue, tasksDue, stuckDeals
-- [ ] Лимит 2 элемента на секцию (избежать длинного сообщения)
-- [ ] Показывать только непустые секции
-- [ ] Пустое состояние: `'🌟 На сегодня всё в порядке.'`
-- [ ] Заголовок с датой: `🔥 Что важно сегодня, 15 мая`
-- [ ] Inline кнопки: `[🏘 Сделки] [➕ Лид]` + `[🌐 Открыть Comisio]`
-- [ ] Graceful fallback: `data.tasksDue || data.tasks || []` (совместимость)
+- [x] Переписать `handleToday(chatId)` в `bot.js`
+- [x] 6 секций с иконками, только непустые показываются:
+  - 🏠 Показы сегодня · 🗓 Показы завтра
+  - ⚠️ Просроченные задачи · 📋 Задачи сегодня
+  - 📞 Без контакта 3+ дней · 🤔 Зависшие сделки 7+ дней
+- [x] Лимит 3 элемента на секцию + `…ещё N` если больше
+- [x] Показывать только непустые секции
+- [x] Пустое состояние: `✅ Всё спокойно` + `/lead` подсказка
+- [x] Заголовок: `🔥 Что горит сегодня`
+- [x] Inline кнопки: `🌐 Открыть Comisio` (url) + `📱 Mini App` (web_app) через `buildAppLink`/`buildMiniAppLink`
+- [x] Деструктуризация с дефолтами `= []` — безопасно при partial backend response
 
 **Scope:** только `telegram-bot/src/bot.js`, функция `handleToday`  
 **Запрещено:** не менять backend, schema, Dockerfile  
