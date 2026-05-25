@@ -707,23 +707,32 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** test-fix  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** 🔄 in progress — static audit done 2026-05-25, manual check pending  
 
 **Контекст:**  
 После TG-UX-4 и TG-UX-5 — полный финальный прогон всех сценариев через staging бот.
 Цель: убедиться что MVP готов к первым пользователям.
 
-**Что нужно сделать:**
+**Static audit завершён 2026-05-25:**  
+Файл: `ai-workspace/audits/telegram-mvp-final-e2e.md`
 
-- [ ] Пройти каждую команду через реальный staging-бот
-- [ ] Заполнить `ai-workspace/audits/telegram-t4-e2e-audit.md` реальными результатами
-- [ ] Зафиксировать баги → исправить → отметить в аудит-файле
-- [ ] Оценить: готов ли бот к первым риэлторам?
+**Найденные баги (из code inspection):**
+
+- **TG-BUG-1** (minor): `/lead:create` catch не матчит русский phone error — нет re-entry prompt. Файл: `bot.js:659`. Фикс: добавить `err.message.includes('Телефон должен быть')`. Не блокирует MVP.
+- **TG-BUG-2** (medium): `/today` showings — `showing.scheduled_at` → должно быть `showing.date`; `showing.deals` → должно быть `showing.deal`. Файл: `bot.js:528-530`. Показы отображаются как «Invalid Date · Сделка». Нужен фикс до production.
+
+**Что осталось сделать:**
+
+- [ ] Пройти manual checklist на staging (разделы 2.1–2.14 в аудит-файле)
+- [ ] Исправить TG-BUG-2 в `telegram-bot/src/bot.js` (2 строки)
+- [ ] Исправить TG-BUG-1 в `telegram-bot/src/bot.js` (optional, minor)
+- [ ] Проверить Coolify логи
+- [ ] Отметить TG-UX-6 done после прогона
 
 **Что НЕ менять без согласования:**
 - schema, новые backend endpoints
 
-**Связанный task-файл:** создать `tasks/011-tg-ux6-e2e-checklist.md`
+**Связанный аудит:** `ai-workspace/audits/telegram-mvp-final-e2e.md`
 
 ---
 
