@@ -96,7 +96,7 @@
 |---|---|---|---|---|---|
 | AI-ARCH-1 | Архитектура AI credits, лимитов, Intake Router | architecture | P1 | done | BL-034; расширен 2026-05-25; `ai-usage-credits-architecture.md` |
 | AI-PARSE-1 | Lead parsing hardening: model + phone + UX | implementation | P1 | done | BL-035; реализовано 2026-05-25 |
-| AI-LIMITS-1 | Ledger + ai_credit_accounts в Supabase | implementation | P1 | planned | BL-036; новый сервис ai-credits.service.ts |
+| AI-LIMITS-1 | Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | planned | BL-036; см. TARIFF-ARCH-1 Section 10 для Prisma-моделей |
 | AI-LIMITS-2 | Видимость баланса: CRM header + /app/billing + Mini App + bot /stats | implementation | P1 | planned | BL-037; зависит от AI-LIMITS-1 |
 | AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | planned | BL-040; зависит от AI-LIMITS-1; ai-intake.service.ts |
 | AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 |
@@ -111,17 +111,33 @@
 
 ---
 
-## P5 — Монетизация
+## P5.0 — Тарифная архитектура (Monetization foundation)
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| B1 | Тарифные планы в БД: Starter/Pro/Enterprise | design-only | P1 | planned | Schema + seed + design |
-| B2 | Middleware лимитов по тарифу | implementation | P1 | planned | Зависит от B1 |
-| B3 | YooKassa интеграция | implementation | P2 | planned | Зависит от B1, B2 |
-| B4 | Страница /app/billing | frontend | P1 | planned | Зависит от B1 |
+| TARIFF-ARCH-1 | Финальная модель тарифов, AI кредитов, top-up, маржа | architecture | P1 | done | BL-053; `pricing-ai-credits-architecture.md` 2026-05-25 |
+| AI-LIMITS-1 | Prisma AI credit account + ledger + ai-credits.service.ts | implementation | P1 | planned | BL-036; заменяет Supabase-таблицы из AI-ARCH-1 |
+| AI-LIMITS-2 | Видимость баланса: CRM chip + /app/billing + Mini App + bot /stats | implementation | P1 | planned | BL-037; зависит от AI-LIMITS-1 |
+| BILLING-CREDITS-1 | Top-up пакеты (100/300/800 кр) + YooKassa webhook | implementation | P2 | planned | BL-054; зависит от AI-LIMITS-1 |
+| REF-ARCH-1 | Реферальные монеты — детальная архитектура | architecture | P2 | planned | BL-055; зависит от BILLING-CREDITS-1 |
+
+**Тарифы (финал из TARIFF-ARCH-1):** Free (0кр) / Trial 14д (100кр) / Pro 1290₽ (250кр/мес) / Business 3990₽ (1000кр/мес)  
+**Top-up:** pack_100 (490₽/92.9% margin), pack_300 (1190₽/91.2%), pack_800 (2490₽/88.8%)  
+**Зависимости:** TARIFF-ARCH-1 ✅ → AI-LIMITS-1 → AI-LIMITS-2 → BILLING-CREDITS-1 → REF-ARCH-1
+
+---
+
+## P5 — Монетизация (legacy tasks, superseded by P5.0)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| B1 | Тарифные планы в БД: Starter/Pro/Enterprise | design-only | P1 | postponed | Заменён TARIFF-ARCH-1 |
+| B2 | Middleware лимитов по тарифу | implementation | P1 | planned | Зависит от AI-LIMITS-1 |
+| B3 | YooKassa интеграция | implementation | P2 | planned | Заменён BILLING-CREDITS-1 |
+| B4 | Страница /app/billing | frontend | P1 | planned | Зависит от AI-LIMITS-2 |
 | B5 | Онбординг после регистрации | implementation | P2 | planned | UX flow + welcome email |
 
-**Зависимости:** B1 → B2 → B3. B1 → B4.
+**Зависимости:** AI-LIMITS-1 → B2. AI-LIMITS-2 → B4.
 
 ---
 
@@ -158,7 +174,7 @@
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
 | SEC-OPS-1 | Product Safety & Ops — архитектура | architecture | P1 | done | BL-048; `product-safety-ops-architecture.md` 2026-05-25 |
-| SEC-AUDIT-1 | Иммутабельный audit log (platform_audit_log) | implementation | P1 | planned | BL-049; зависит от SEC-OPS-1 |
+| SEC-AUDIT-1 | Иммутабельный audit log (platform_audit_log, Prisma) | implementation | P1 | done | BL-049; реализовано 2026-05-25; Prisma migration + audit-log.service.ts |
 | SEC-FLAGS-1 | Feature flags + kill switches (feature_flags) | implementation | P1 | planned | BL-050; зависит от SEC-AUDIT-1 |
 | SEC-RISK-1 | Risk scoring (AI + referral + payment + spam) | implementation | P2 | planned | BL-051; зависит от SEC-AUDIT-1 + AI-LIMITS-1 |
 | BILLING-LEDGER-1 | Payment ledger + webhook safety | implementation | P2 | planned | BL-052; зависит от SEC-AUDIT-1 |

@@ -82,8 +82,8 @@
 | BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | ✔️ done |
 | BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | ✔️ done |
 | BL-034 | AI-ARCH-1: Архитектура AI credits, лимитов и видимости | architecture | P1 | ✔️ done |
-| BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | 📋 planned |
-| BL-036 | AI-LIMITS-1: Ledger + ai_credit_accounts в Supabase | implementation | P1 | 📋 planned |
+| BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | ✔️ done |
+| BL-036 | AI-LIMITS-1: Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | 📋 planned |
 | BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /stats + Mini App | implementation | P1 | 📋 planned |
 | BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
 | BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
@@ -92,7 +92,7 @@
 | BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
 | BL-043 | ADMIN-AI-1: AI Admin Control Center — архитектура | architecture | P1 | ✔️ done |
 | BL-048 | SEC-OPS-1: Product Safety & Ops — архитектура | architecture | P1 | ✔️ done |
-| BL-049 | SEC-AUDIT-1: Иммутабельный platform_audit_log | implementation | P1 | 📋 planned |
+| BL-049 | SEC-AUDIT-1: Иммутабельный platform_audit_log (Prisma) | implementation | P1 | ✔️ done |
 | BL-050 | SEC-FLAGS-1: Feature flags + kill switches | implementation | P1 | 📋 planned |
 | BL-051 | SEC-RISK-1: Risk scoring (AI + referral + payment + spam) | implementation | P2 | 📋 planned |
 | BL-052 | BILLING-LEDGER-1: Payment ledger + webhook safety | implementation | P2 | 📋 planned |
@@ -100,6 +100,9 @@
 | BL-045 | ADMIN-AI-3: Ручные корректировки кредитов + блокировка | implementation | P1 | 📋 planned |
 | BL-046 | ADMIN-AI-4: Action/model config management | implementation | P2 | 📋 planned |
 | BL-047 | ADMIN-AI-5: Kill switches + abuse monitoring | implementation | P2 | 📋 planned |
+| BL-053 | TARIFF-ARCH-1: Финальная модель тарифов, AI кредитов, top-up, маржа | architecture | P1 | ✔️ done |
+| BL-054 | BILLING-CREDITS-1: Top-up пакеты + YooKassa webhook | implementation | P2 | 📋 planned |
+| BL-055 | REF-ARCH-1: Реферальные монеты — архитектура | architecture | P2 | 📋 planned |
 
 ---
 

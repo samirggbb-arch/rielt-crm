@@ -105,6 +105,29 @@
 
 ---
 
+### ~~TARIFF-ARCH-1~~ ✅ DONE 2026-05-25 — Финальная модель тарифов (BL-053)
+
+- Тарифы: Free / Trial (14д, 100кр) / Pro (1290₽/250кр) / Business (3990₽/1000кр)
+- Таблица стоимостей AI-действий: 10 типов от 1 до 8 кредитов
+- Маршрутизация моделей: sonnet / haiku / whisper / local-regex по действию и плану
+- Маржинальная математика: Pro avg 95.9% / Business avg 94.7%; hard cap 20% COGS безопасен
+- Top-up: pack_100 (490₽/92.9% margin), pack_300 (1190₽/91.2%), pack_800 (2490₽/88.8%)
+- Referral coins: 500 монет/реферал, max 30% скидка подписки, max 50% top-up
+- AI-LIMITS-1 теперь использует Prisma, не Supabase (4 модели + $transaction atomicity)
+- **Документ:** `ai-workspace/decisions/pricing-ai-credits-architecture.md`
+
+---
+
+### ~~SEC-AUDIT-1~~ ✅ DONE 2026-05-25 — Иммутабельный platform_audit_log (BL-049)
+
+- Prisma-модель `PlatformAuditLog` + additive migration `20260525200421_add_platform_audit_log`
+- `backend/src/services/audit-log.service.ts`: `auditLog`, `auditLogFireAndForget`, `scrubAuditMetadata`
+- `scrubAuditMetadata`: 13 sensitive key fragments, case-insensitive, recursive, normalizes `_-`
+- 5 unit tests для scrubAuditMetadata: 16/16 pass включая все старые
+- Никакого Supabase; атомарность через Prisma; сбой не блокирует бизнес-запросы
+
+---
+
 ### ~~AI-PARSE-1~~ ✅ DONE 2026-05-25 — Lead parsing hardening (BL-035)
 
 - `claude.service.ts`: модель → `claude-sonnet-4-6`; `phone` в ParsedLead + промпт + normalizePhone; propagate `aiUsed`
@@ -113,7 +136,7 @@
 
 ---
 
-### #2 — AI-LIMITS-1: Ledger + ai_credit_accounts (BL-036)
+### #2 — AI-LIMITS-1: Prisma AI credit account + ledger (BL-036)
 
 | Поле | Значение |
 |---|---|
@@ -121,15 +144,26 @@
 | **Статус** | ⬜ todo |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
-| **Зависимости** | AI-ARCH-1 ✅ |
+| **Зависимости** | AI-ARCH-1 ✅, TARIFF-ARCH-1 ✅, SEC-AUDIT-1 ✅ |
 
-**Что делать:**  
-- Создать Supabase-таблицы + RPC: `ai_credit_accounts`, `ai_usage_ledger`, `plan_entitlements`, `reserve_ai_credits`, `refund_ai_credits`
-- Написать `backend/src/services/ai-credits.service.ts`
-- Мигрировать AI-вызовы на новый сервис (backward-compatible)
+**Важно:** реализовывать через **Prisma/PostgreSQL**, не Supabase (TARIFF-ARCH-1 отменяет решение AI-ARCH-1 о Supabase-таблицах).
 
-**Scope:** Supabase SQL migrations, новый backend service  
-**Запрещено:** не менять Prisma schema, не ломать текущий `checkAiLimit`
+**Что делать:**
+- Добавить 4 Prisma-модели: `AiCreditAccount`, `AiUsageLedger`, `AiCreditPurchase`, `PlanEntitlement`
+- Создать аддитивную Prisma-миграцию (только CREATE TABLE + INDEX)
+- Написать `backend/src/services/ai-credits.service.ts`:
+  - `checkBalance(userId, feature)` — проверка баланса без мутации
+  - `reserveCredits(userId, feature, credits)` — атомарное списание через `$transaction`
+  - `commitUsage(reservationId, { model, inputTokens, outputTokens, costUsd })` — фиксация метрик
+  - `refundUsage(reservationId, reason)` — возврат кредитов
+  - `grantPlanCredits(userId, plan)` — зачисление плановых кредитов при renewal
+  - `getUsageSummary(userId)` — баланс + история для UI
+- Seed PlanEntitlement: free/trial/pro/business (из TARIFF-ARCH-1 Section 10.2)
+- Интегрировать `auditLogFireAndForget` для каждой операции (SEC-AUDIT-1)
+- Оставить `checkAiLimit` в `ai-limits.service.ts` работающим (backward-compatible)
+
+**Scope:** `backend/prisma/schema.prisma` + новая миграция + `ai-credits.service.ts` + unit tests  
+**Запрещено:** не ломать текущий `checkAiLimit`, не использовать Supabase, не менять frontend
 
 ---
 
@@ -183,8 +217,9 @@
 | — | TODAY-2b | Bot: handleToday → 6-секционный /today (BL-033) | implementation | P2 | ✅ done |
 | — | AI-ARCH-1 | Архитектура AI credits, лимитов, видимости (BL-034) | architecture | P1 | ✅ done |
 | — | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ✅ done |
-| 1 | SEC-AUDIT-1 | Иммутабельный platform_audit_log (BL-049) | implementation | P1 | ⬜ todo |
-| 2 | AI-LIMITS-1 | Ledger + ai_credit_accounts Supabase (BL-036) | implementation | P1 | ⬜ todo |
+| — | SEC-AUDIT-1 | Иммутабельный platform_audit_log Prisma (BL-049) | implementation | P1 | ✅ done |
+| — | TARIFF-ARCH-1 | Финальная модель тарифов, credits, top-up (BL-053) | architecture | P1 | ✅ done |
+| 1 | AI-LIMITS-1 | Ledger + AiCreditAccount Prisma (BL-036) | implementation | P1 | ⬜ todo |
 | 3 | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
 | 4 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing (BL-037) | implementation | P1 | ⬜ todo |
 | 5 | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
@@ -197,9 +232,12 @@
 | — | TG-APP-4 | Mini App dashboard с реальными данными (BL-029) | implementation | P1 | ✅ done |
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | AI-INTAKE-3 | Intake Router — голосовая записка / STT (BL-042) | implementation | P3 | ⬜ todo |
+| Later | BILLING-CREDITS-1 | Top-up пакеты + YooKassa webhook (BL-054) | implementation | P2 | ⬜ todo |
+| Later | REF-ARCH-1 | Реферальные монеты — архитектура (BL-055) | architecture | P2 | ⬜ todo |
 | — | ADMIN-AI-1 | AI Admin Control Center — архитектура (BL-043) | architecture | P1 | ✅ done |
 | — | SEC-OPS-1 | Product Safety & Ops — архитектура (BL-048) | architecture | P1 | ✅ done |
-| Later | SEC-AUDIT-1 | Иммутабельный platform_audit_log (BL-049) | implementation | P1 | ⬜ todo |
+| — | SEC-AUDIT-1 | Иммутабельный platform_audit_log Prisma (BL-049) | implementation | P1 | ✅ done |
+| — | TARIFF-ARCH-1 | Финальная модель тарифов, AI кредитов, top-up (BL-053) | architecture | P1 | ✅ done |
 | Later | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-3 | Ручные корректировки + блокировка (BL-045) | implementation | P1 | ⬜ todo |
