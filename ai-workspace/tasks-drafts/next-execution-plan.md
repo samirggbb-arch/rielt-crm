@@ -75,20 +75,27 @@
 | Поле | Значение |
 |---|---|
 | **Код** | TG-APP-4 / BL-029 |
-| **Статус** | ⬜ todo |
+| **Статус** | ⬜ todo (план готов ✅ — `ai-workspace/audits/tg-app4-dashboard-plan.md`) |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
 | **Зависимости** | TG-APP-3 ✅, TG-APP-5 ✅ |
 
-**Что делать:**
+**Полный план реализации:** `ai-workspace/audits/tg-app4-dashboard-plan.md`
 
-- Заменить placeholder-карточки в `/tg/dashboard` на реальные данные через существующие API хуки
-- Реализовать `/tg/deals/:id` — детальная страница сделки (mobile-first)
-- `tg.MainButton` / `tg.BackButton` для навигации внутри Mini App
-- Показы сегодня, горящие задачи, горячие клиенты — из `/api/analytics` и `/api/tasks`
+**Что делать — TgDashboardPage.tsx:**
+- `Promise.allSettled([analyticsApi.getAll(), dealsApi.getAll(), tasksApi.getAll()])`
+- Секция Сегодня: задачи (dueAt=today||overdue) + показы (result='planned', today)
+- Секция Активных сделок: filter !inactive, slice(0,4), Link → `/tg/deals/:id`
+- Секция Статистика: `kpi.activeDeals`, `kpi.commissionMonth`, `kpi.viewingsWeek`
+- Greeting: `useAuthStore` user.fullName + дата
 
-**Scope:** `frontend/src/features/telegram/` только  
-**Запрещено:** не менять backend, не менять schema, не менять telegram-bot
+**Что делать — TgDealPage.tsx:**
+- `dealsApi.getById(id)` → клиент + phone, стадия, сумма, первая задача, первый показ
+
+**Scope:** только `frontend/src/features/telegram/TgDashboardPage.tsx` и `TgDealPage.tsx`  
+**Запрещено:** не менять backend, schema, telegram-bot, TgAuthPage, TgClientPage, axios.ts
+
+**Промпт:** см. секцию 11 в `tg-app4-dashboard-plan.md`
 
 ---
 

@@ -834,25 +834,30 @@ Admin panel существует, но метрики — хардкод, упр
 ### BL-029 — TG-APP-4: Telegram Mini App dashboard MVP
 
 **Тип:** implementation  
-**Приоритет:** P2  
-**Статус:** 📋 planned  
+**Приоритет:** P1  
+**Статус:** 📋 planned — аудит готов 2026-05-25
+
+**План реализации:** `ai-workspace/audits/tg-app4-dashboard-plan.md`
 
 **Контекст:**  
-После auth — компактный дашборд внутри Telegram. Переиспользовать существующие
-API hooks, добавить Telegram-native кнопки (`tg.MainButton`, `tg.BackButton`).
+TG-APP-3 ✅ — auth работает, cookie установлен. Нужно заменить shell на реальный дашборд.
+Frontend-only через существующие API: `analyticsApi + dealsApi + tasksApi` (`Promise.allSettled`).
+Новый backend-эндпоинт не нужен.
 
 **Что нужно сделать:**
 
-- [ ] `/tg/dashboard` — задачи сегодня + показы + горячие сделки (max 7 элементов)
-- [ ] `/tg/deals/:id` — карточка сделки, смена статуса
-- [ ] Переиспользовать `useTasks`, `useDeals` hooks из существующего frontend
-- [ ] `tg.MainButton` для ключевого действия на каждой странице
-- [ ] `tg.BackButton` вместо custom навигации
-- [ ] Mobile-first layout
+- [ ] `TgDashboardPage.tsx` — 3 параллельных API-вызова; секции: Сегодня / Сделки / Статистика / Actions
+- [ ] Секция "Сегодня": задачи (dueAt=today||overdue) + показы (result='planned', today)
+- [ ] Секция "Активные сделки": filter !inactive, slice(0,4), Link to `/tg/deals/:id`
+- [ ] Секция "Статистика": `kpi.activeDeals`, `kpi.commissionMonth`, `kpi.viewingsWeek`
+- [ ] Greeting: `useAuthStore.user.fullName` + дата
+- [ ] Loading (animate-pulse skeleton) / Error (inline + retry) / Empty states
+- [ ] `TgDealPage.tsx` — `dealsApi.getById(id)`: клиент, стадия, сумма, задача, показ
+- [ ] Удалить устаревший footer "Mini App Shell — TG-APP-2"
 
-**Scope:** `frontend/src/features/telegram/` новые компоненты  
-**Запрещено:** не менять backend, не менять существующие компоненты  
-**Зависимость:** BL-028 (auth shell готов)
+**Scope:** только `frontend/src/features/telegram/TgDashboardPage.tsx` и `TgDealPage.tsx`  
+**Запрещено:** не менять backend, schema, telegram-bot, TgAuthPage, TgClientPage, TgNotLinkedPage  
+**Зависимость:** TG-APP-3 ✅, TG-APP-5 ✅
 
 ---
 
