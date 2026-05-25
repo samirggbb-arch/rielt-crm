@@ -456,7 +456,7 @@ async function handleShowingStep(message) {
     }),
   })
 
-  await send(chatId, `Показ запланирован.\n\nСделка: <b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+  await send(chatId, `Показ запланирован.\n\nСделка: <b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id, buildAppLink(`/app/deals/${deal.id}`)))
   return true
 }
 
@@ -740,7 +740,7 @@ async function handleCallback(callback) {
       body: JSON.stringify({ chatId, dealId, action }),
     })
     await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Этап обновлен' })
-    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id, buildAppLink(`/app/deals/${deal.id}`)))
     return
   }
 
@@ -780,7 +780,7 @@ async function handleCallback(callback) {
       body: JSON.stringify({ chatId, dealId, stage: 'call' }),
     })
     await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Этап обновлен' })
-    await send(chatId, `Сделка переведена в созвон.\n\n<b>${deal.title}</b>`, dealKeyboard(deal.id))
+    await send(chatId, `Сделка переведена в созвон.\n\n<b>${deal.title}</b>`, dealKeyboard(deal.id, buildAppLink(`/app/deals/${deal.id}`)))
     return
   }
 
@@ -790,7 +790,7 @@ async function handleCallback(callback) {
       body: JSON.stringify({ chatId, dealId, action: value }),
     })
     await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сделка обновлена' })
-    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id))
+    await send(chatId, `Готово.\n\n<b>${deal.title}</b>\nЭтап: <b>${stageLabels[deal.pipelineStage] || deal.pipelineStage}</b>`, dealKeyboard(deal.id, buildAppLink(`/app/deals/${deal.id}`)))
     return
   }
 
