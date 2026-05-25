@@ -140,6 +140,7 @@ const leadStates = new Map()
 const showingStates = new Map()
 const aiLeadStates = new Map()
 const rejectionStates = new Map()
+const aiInputStates = new Set()
 
 const stageLabels = {
   new_lead: 'Новый лид',
@@ -410,7 +411,15 @@ async function handleLeadStart(chatId) {
   showingStates.delete(chatId)
   rejectionStates.delete(chatId)
   leadConfirmStates.delete(chatId)
-  await askLeadStep(chatId, { step: 0, data: {} })
+  aiInputStates.delete(chatId)
+  await send(chatId, '➕ <b>Добавить лида</b>\n\nВыберите способ:', {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '📝 По шагам', callback_data: 'lead:mode:manual' }],
+        [{ text: '🤖 Вставить описание (AI)', callback_data: 'lead:mode:ai' }],
+      ],
+    },
+  })
 }
 
 async function handleLeadStep(message) {
@@ -514,16 +523,20 @@ async function handleFreeTextLead(message) {
   })
 
   if (result.aiSkipped) {
-    await send(chatId, '⚠️ Лимит AI-парсинга исчерпан.\nТекст сохранен в CRM.\nСоздайте лида через /lead.')
+    aiInputStates.delete(chatId)
+    await send(chatId, '⚠️ Лимит AI-парсинга на этот месяц исчерпан.\nСоздайте лида вручную: /lead')
     return true
   }
 
+  aiInputStates.delete(chatId)
   const key = `${Date.now()}`
   aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
   const parsed = result.parsed || {}
+  const source = result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание'
   await send(chatId, [
-    '<b>Проверьте лида</b>',
+    `<b>Проверьте лида</b> · <i>${source}</i>`,
     `Имя: ${parsed.name || 'не найдено'}`,
+    `Телефон: ${parsed.phone || 'не найден'}`,
     `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
     `Район: ${parsed.district || 'не найден'}`,
     `Комнат: ${parsed.rooms || 'не указано'}`,
@@ -687,6 +700,18 @@ async function handleCallback(callback) {
   const [type, dealId] = data.split(':')
 
   if (type === 'lead') {
+    if (dealId === 'mode') {
+      const value = data.split(':')[2]
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      if (value === 'manual') {
+        await askLeadStep(chatId, { step: 0, data: {} })
+      } else if (value === 'ai') {
+        aiInputStates.add(chatId)
+        await send(chatId, '🤖 <b>AI-парсинг</b>\n\nВставьте описание клиента — бюджет, район, комнаты, даты, пожелания.\n\nОтправьте /cancel чтобы выйти.')
+      }
+      return
+    }
+
     if (dealId === 'skip') {
       const state = leadStates.get(chatId)
       if (!state) {
@@ -863,9 +888,11 @@ async function handleCallback(callback) {
       })
       aiLeadStates.delete(dealId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Лид сохранен' })
+      const savedPhone = state.parsed?.phone
+      const phoneNote = savedPhone ? `\nТелефон: <b>${savedPhone}</b>` : '\n⚠️ Телефон не найден — добавьте в CRM.'
       await send(
         chatId,
-        `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>`,
+        `Лид создан в CRM.\n\n<b>${result.client.fullName}</b>\nБюджет: <b>${money(result.deal.amount)} руб.</b>${phoneNote}`,
         dealKeyboard(result.deal.id, buildAppLink(`/app/deals/${result.deal.id}`)),
       )
       return
@@ -911,6 +938,7 @@ async function handleMessage(message) {
     leadPhoneStates.delete(chatId)
     showingStates.delete(chatId)
     rejectionStates.delete(chatId)
+    aiInputStates.delete(chatId)
     await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
     return
   }
@@ -942,6 +970,15 @@ async function handleMessage(message) {
   if (rejectionStates.has(chatId)) {
     await handleRejectionStep(message)
     return
+  }
+
+  if (aiInputStates.has(chatId)) {
+    if (!text || text.startsWith('/')) {
+      aiInputStates.delete(chatId)
+    } else {
+      await handleFreeTextLead(message)
+      return
+    }
   }
 
   if (text.startsWith('/start')) return handleStart(message)
