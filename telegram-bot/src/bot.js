@@ -112,6 +112,30 @@ async function registerBotCommands() {
     console.error('Failed to register Telegram commands:', err.message)
   }
 }
+
+async function configureBotMenuButton() {
+  const miniAppUrl = buildMiniAppLink()
+  if (!miniAppUrl) {
+    console.warn('[telegram-bot] CRM_APP_URL not set — skipping menu button configuration')
+    return
+  }
+  try {
+    await fetch(`${telegramApi}/setChatMenuButton`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        menu_button: {
+          type: 'web_app',
+          text: 'Comisio',
+          web_app: { url: miniAppUrl },
+        },
+      }),
+    })
+    console.log(`[telegram-bot] Menu button configured → ${miniAppUrl}`)
+  } catch (err) {
+    console.error('[telegram-bot] Failed to configure menu button:', err.message)
+  }
+}
 const leadStates = new Map()
 const showingStates = new Map()
 const aiLeadStates = new Map()
@@ -1056,6 +1080,7 @@ async function drainPendingUpdates() {
 async function poll() {
   console.log('Telegram bot polling started')
   void registerBotCommands()
+  void configureBotMenuButton()
   setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
 
