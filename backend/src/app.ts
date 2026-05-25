@@ -110,6 +110,7 @@ const authLimiter = rateLimit({
 })
 app.use('/api/auth/login', authLimiter)
 app.use('/api/auth/signup', authLimiter)
+app.use('/api/auth/telegram-miniapp', authLimiter)
 
 // ── Upload rate limit (avatar / photos) ───────────────────────────────────────
 // Separate counter, independent from global — allows up to 20 uploads per 15 min.

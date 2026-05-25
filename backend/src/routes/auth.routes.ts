@@ -12,5 +12,6 @@ router.post('/forgot-password', validate(ForgotPasswordSchema), authController.f
 router.post('/reset-password', validate(ResetPasswordSchema), authController.resetPassword)
 router.post('/change-password', authMiddleware, validate(ChangePasswordSchema), authController.changePassword)
 router.get('/me', authMiddleware, authController.me)
+router.post('/telegram-miniapp', authController.telegramMiniAppAuth)
 
 export default router
