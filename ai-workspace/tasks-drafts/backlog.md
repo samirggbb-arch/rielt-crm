@@ -74,7 +74,7 @@
 | BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
 | BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
 | BL-026 | TG-APP-1: Telegram Mini App — architecture plan | architecture | P1 | ✔️ done |
-| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) | implementation | P1 | 📋 planned |
+| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) | implementation | P1 | ✅ ready |
 | BL-028 | TG-APP-2: Frontend `/tg/*` router + auth shell | implementation | P1 | ✔️ done |
 | BL-029 | TG-APP-4: Mini App dashboard MVP (`/tg/dashboard`) | implementation | P2 | 📋 planned |
 | BL-030 | TG-APP-5: Bot integration — `web_app` кнопки + BotFather menu | implementation | P2 | 📋 planned |
@@ -785,25 +785,34 @@ Admin panel существует, но метрики — хардкод, упр
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✅ ready — аудит и план реализации завершены 2026-05-25  
 **Переименован:** был TG-APP-2 в architecture doc; фазы переставлены — frontend shell сделан первым (TG-APP-2 done).
 
 **Контекст:**  
 Telegram Mini App передаёт `initData` (HMAC-подписанная строка) при открытии.
-Backend должен верифицировать подпись и выдать JWT cookie.
+Backend должен верифицировать подпись и выдать JWT cookie.  
+**Полный план:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
 
 **Что нужно сделать:**
 
-- [ ] Новый endpoint: `POST /api/auth/telegram-miniapp`
-- [ ] HMAC verification: `secret_key = HMAC_SHA256(BOT_TOKEN, "WebAppData")`, verify `hash`
-- [ ] Constant-time string compare (защита от timing attack)
-- [ ] Проверка `auth_date`: не старше 600 секунд
-- [ ] Найти `User` по `telegramChatId` из initData `user.id` — если не найден → 401
-- [ ] Выдать JWT, установить `httpOnly cookie 'token'`, вернуть `{ userId, email }`
+**TG-APP-3a — backend:**
+- [ ] Создать `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()` + `parseInitData()`
+- [ ] Добавить `telegramMiniAppAuth` в `backend/src/controllers/auth.controller.ts`
+- [ ] Добавить роут `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
+- [ ] Добавить `authLimiter` на новый роут в `backend/src/app.ts`
 
-**Scope:** `backend/src/controllers/auth.controller.ts`, новый util файл  
-**Запрещено:** не менять `authMiddleware`, не менять Prisma schema  
-**Зависимость:** `telegramChatId` уже есть в модели `User` (BL-012 done)
+**TG-APP-3b — frontend:**
+- [ ] Переписать `frontend/src/features/telegram/TgAuthPage.tsx` — native `fetch` (не axios), `window.Telegram?.WebApp?.initData`, `authStore.setAuth`
+
+**Алгоритм HMAC:**
+- `secret_key = HMAC_SHA256("WebAppData", bot_token)` — raw bytes
+- `hash = HMAC_SHA256(secret_key, data_check_string)` — hex
+- `crypto.timingSafeEqual` — constant-time compare
+- `auth_date` не старше 600 секунд
+
+**Scope:** `backend/src/controllers/auth.controller.ts`, `backend/src/routes/auth.routes.ts`, `backend/src/app.ts`, новый `backend/src/utils/telegramInitData.ts`, `frontend/src/features/telegram/TgAuthPage.tsx`  
+**Запрещено:** не менять `authMiddleware`, не менять Prisma schema (telegramChatId уже есть на UserSettings)  
+**Зависимость:** TG-APP-2 frontend shell done ✅
 
 ---
 

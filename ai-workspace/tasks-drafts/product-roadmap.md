@@ -83,7 +83,7 @@
 | TG-UX-4 | Open Comisio deep links | implementation | P1 | done | BL-021; все 10 точек с /app/deals/:id — выполнено 2026-05-25 |
 | TG-APP-1 | Telegram Mini App architecture plan | architecture | P1 | done | BL-026; ADR-011 создан 2026-05-25 |
 | TG-APP-2 | Frontend `/tg/*` shell (5 роутов) | implementation | P1 | done | BL-028; 2026-05-25; staging verified |
-| TG-APP-3 | Backend auth: `POST /api/auth/telegram-miniapp` (HMAC) | implementation | P1 | planned | BL-027; следующий шаг |
+| TG-APP-3 | Backend auth: `POST /api/auth/telegram-miniapp` (HMAC) | implementation | P1 | planned | BL-027; аудит ✅ 2026-05-25; следующий шаг |
 | TG-APP-4 | Mini App dashboard MVP (`/tg/dashboard`, `/tg/deals/:id`) | implementation | P2 | planned | BL-029; зависит от TG-APP-3 |
 | TG-APP-5 | Bot `web_app` кнопки + BotFather menu button | implementation | P2 | planned | BL-030; зависит от TG-APP-4 |
 | Bot Studio | Admin panel для управления текстами бота | design-only | Later | planned | BL-024; после стабилизации MVP |

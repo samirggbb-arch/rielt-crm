@@ -71,33 +71,42 @@
 | Поле | Значение |
 |---|---|
 | **Код** | TG-APP-3 / BL-027 |
-| **Статус** | ⬜ todo |
+| **Статус** | ⬜ todo (план готов ✅ — `ai-workspace/audits/telegram-miniapp-auth-audit.md`) |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
 | **Зависимости** | TG-APP-2 (frontend shell done ✅) |
 
-**Что делать:**  
-Создать `POST /api/auth/telegram-miniapp` endpoint в backend:
-- HMAC verify `initData` (Telegram Web App SDK): `secret_key = HMAC_SHA256(BOT_TOKEN, "WebAppData")`, verify `hash` (constant-time compare)
-- Проверка `auth_date`: не старше 600 секунд (replay protection)
-- Найти `User` по `telegramChatId` из initData `user.id` — если не найден → 401
-- Выдать JWT, установить `httpOnly cookie 'token'`, вернуть `{ userId, email }`
+**Полный план реализации:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
 
-**Scope:** `backend/src/controllers/auth.controller.ts`, новый util-файл `backend/src/utils/telegramInitData.ts`  
-**Запрещено:** не менять Prisma schema (`telegramChatId` уже есть на `UserSettings`), не менять `authMiddleware`, не менять frontend/telegram-bot  
+**Что делать:**
+
+**TG-APP-3a — backend (4 файла):**
+- Создать `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()` + `parseInitData()`
+- Добавить `telegramMiniAppAuth` export в `backend/src/controllers/auth.controller.ts`
+- Добавить `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
+- Добавить `authLimiter` на новый роут в `backend/src/app.ts`
+
+**TG-APP-3b — frontend (1 файл):**
+- Переписать `frontend/src/features/telegram/TgAuthPage.tsx` — native `fetch`, initData guard, `authStore.setAuth`
+
+**HMAC алгоритм:**
+- `secret_key = HMAC_SHA256("WebAppData", bot_token)` raw bytes
+- `hash = HMAC_SHA256(secret_key, data_check_string)` hex; `crypto.timingSafeEqual`
+- `auth_date` < 600s; lookup `UserSettings.telegramChatId = String(initData.user.id)`; cookie как login
+
+**Запрещено:** не менять `authMiddleware`, не менять Prisma schema, не менять telegram-bot  
 **Промпт:**
 ```
 Прочитай AGENTS.md.
-Прочитай ai-workspace/decisions/telegram-mini-app-architecture.md — раздел "Phase 1".
-Backend-задача. Изменить только backend/src/controllers/auth.controller.ts и добавить backend/src/utils/telegramInitData.ts.
-Создать POST /api/auth/telegram-miniapp.
-HMAC verification: secret_key = HMAC_SHA256(TELEGRAM_BOT_TOKEN, "WebAppData").
-Constant-time compare для hash.
-auth_date: не старше 600 секунд.
-Найти User по telegramChatId из initData user.id → если не найден 401.
-Выдать JWT cookie 'token' как POST /api/auth/login.
-Вернуть { userId, email }.
-Не менять authMiddleware, Prisma schema, frontend, telegram-bot.
+Прочитай ai-workspace/audits/telegram-miniapp-auth-audit.md полностью — там полный план реализации.
+Реализовать TG-APP-3a (backend):
+  - Создать backend/src/utils/telegramInitData.ts с verifyTelegramInitData() и parseInitData()
+  - Добавить export telegramMiniAppAuth в backend/src/controllers/auth.controller.ts
+  - Добавить POST /api/auth/telegram-miniapp в backend/src/routes/auth.routes.ts
+  - Добавить authLimiter на новый роут в backend/src/app.ts
+Реализовать TG-APP-3b (frontend):
+  - Переписать frontend/src/features/telegram/TgAuthPage.tsx: native fetch (не axios), window.Telegram?.WebApp?.initData guard, authStore.setAuth после успеха
+Не менять authMiddleware, Prisma schema, telegram-bot.
 Не коммитить.
 ```
 
@@ -193,7 +202,7 @@ auth_date: не старше 600 секунд.
 | 5 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
-| 4 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ⬜ todo |
+| 1 | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ⬜ todo (аудит ✅) |
 | Later | TG-APP-4 | Mini App dashboard MVP | implementation | P2 | ⬜ todo |
 | Later | TG-APP-5 | Bot web_app buttons + BotFather menu | implementation | P2 | ⬜ todo |
 | Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
