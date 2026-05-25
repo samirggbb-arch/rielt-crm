@@ -10,12 +10,22 @@ declare global {
         expand(): void
         initData: string
         close(): void
+        platform?: string
+        version?: string
       }
     }
   }
 }
 
 type AuthState = 'loading' | 'not_in_telegram' | 'error'
+
+interface Diag {
+  hasTelegram: boolean
+  hasWebApp: boolean
+  hasInitData: boolean
+  platform: string
+  version: string
+}
 
 const LOGO_SVG = (
   <svg viewBox="0 0 32 32" fill="none" className="h-8 w-8" aria-hidden="true">
@@ -25,13 +35,42 @@ const LOGO_SVG = (
   </svg>
 )
 
+function DiagBlock({ diag }: { diag: Diag }) {
+  return (
+    <div
+      className="mt-4 w-full max-w-xs rounded-xl px-4 py-3 text-left font-mono text-[11px] leading-5"
+      style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border-default)' }}
+    >
+      <div className="mb-1 font-sans text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-tertiary)' }}>
+        diagnostics
+      </div>
+      <div>window.Telegram: <span style={{ color: diag.hasTelegram ? '#22c55e' : '#ef4444' }}>{diag.hasTelegram ? 'found' : 'missing'}</span></div>
+      <div>WebApp: <span style={{ color: diag.hasWebApp ? '#22c55e' : '#ef4444' }}>{diag.hasWebApp ? 'found' : 'missing'}</span></div>
+      <div>initData: <span style={{ color: diag.hasInitData ? '#22c55e' : '#ef4444' }}>{diag.hasInitData ? 'present' : 'empty'}</span></div>
+      {diag.platform ? <div>platform: {diag.platform}</div> : null}
+      {diag.version ? <div>version: {diag.version}</div> : null}
+    </div>
+  )
+}
+
 export default function TgAuthPage() {
   const [state, setState] = useState<AuthState>('loading')
+  const [diag, setDiag] = useState<Diag>({ hasTelegram: false, hasWebApp: false, hasInitData: false, platform: '', version: '' })
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
 
   useEffect(() => {
-    const tg = window.Telegram?.WebApp
+    const tgObj = window.Telegram
+    const tg = tgObj?.WebApp
+
+    const snapshot: Diag = {
+      hasTelegram: !!tgObj,
+      hasWebApp: !!tg,
+      hasInitData: !!(tg?.initData),
+      platform: tg?.platform ?? '',
+      version: tg?.version ?? '',
+    }
+    setDiag(snapshot)
 
     if (!tg || !tg.initData) {
       setState('not_in_telegram')
@@ -88,6 +127,8 @@ export default function TgAuthPage() {
           </p>
         </div>
 
+        <DiagBlock diag={diag} />
+
         <p className="mt-8 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
           Уже есть аккаунт в Comisio?
         </p>
@@ -120,6 +161,8 @@ export default function TgAuthPage() {
             Не удалось подтвердить вход через Telegram. Закройте Mini App и откройте его заново из бота.
           </p>
         </div>
+
+        <DiagBlock diag={diag} />
 
         <button
           type="button"
