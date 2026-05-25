@@ -525,8 +525,7 @@ async function handleToday(chatId) {
     if (showings.length) {
       lines.push('\n<b>Показы:</b>')
       for (const showing of showings) {
-        const deal = Array.isArray(showing.deals) ? showing.deals[0] : showing.deals
-        lines.push(`- ${formatTime(showing.scheduled_at)} · ${deal?.title || 'Сделка'}`)
+        lines.push(`- ${formatTime(showing.date)} · ${showing.deal?.title || 'Сделка'}`)
       }
     }
 
