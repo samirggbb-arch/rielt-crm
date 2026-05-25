@@ -25,6 +25,12 @@ import TasksPage from '@/features/tasks/pages/TasksPage'
 import SettingsPage from '@/features/settings/SettingsPage'
 import AdminPage from '@/features/admin/AdminPage'
 import IntegrationsPage from '@/features/integrations/IntegrationsPage'
+import TelegramLayout from '@/features/telegram/TelegramLayout'
+import TgAuthPage from '@/features/telegram/TgAuthPage'
+import TgNotLinkedPage from '@/features/telegram/TgNotLinkedPage'
+import TgDashboardPage from '@/features/telegram/TgDashboardPage'
+import TgDealPage from '@/features/telegram/TgDealPage'
+import TgClientPage from '@/features/telegram/TgClientPage'
 
 /* eslint-disable react-refresh/only-export-components */
 
@@ -97,6 +103,17 @@ export const router = createBrowserRouter([
   { path: '/auth/signup', element: <RegisterPage /> },
   { path: '/auth/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/auth/reset-password', element: <ResetPasswordPage /> },
+  {
+    path: '/tg',
+    element: <TelegramLayout />,
+    children: [
+      { path: 'auth', element: <TgAuthPage /> },
+      { path: 'not-linked', element: <TgNotLinkedPage /> },
+      { path: 'dashboard', element: <TgDashboardPage /> },
+      { path: 'deals/:id', element: <TgDealPage /> },
+      { path: 'clients/:id', element: <TgClientPage /> },
+    ],
+  },
   {
     path: '/admin',
     element: (
