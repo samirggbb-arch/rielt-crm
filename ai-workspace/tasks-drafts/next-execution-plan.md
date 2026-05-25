@@ -140,7 +140,12 @@
 | 1 | F4 | Compact /today dashboard | implementation | P2 | ⬜ todo |
 | 2 | BL-018 | AI lead parsing | implementation | P2 | ⬜ todo |
 | 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
-| Later | Bot Studio | Telegram App / Mini App architecture | design-only | Later | ⬜ todo |
+| Later | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
+| Later | TG-APP-2 | Backend Mini App auth endpoint (HMAC) | implementation | P1 | ⬜ todo |
+| Later | TG-APP-3 | Frontend `/tg/*` router + auth shell | implementation | P1 | ⬜ todo |
+| Later | TG-APP-4 | Mini App dashboard MVP | implementation | P2 | ⬜ todo |
+| Later | TG-APP-5 | Bot web_app buttons + BotFather menu | implementation | P2 | ⬜ todo |
+| Later | Bot Studio | Admin panel для управления текстами бота | design-only | Later | 💡 idea |
 
 ---
 
