@@ -1,9 +1,43 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as adminService from '../services/admin.service'
+import * as adminBillingService from '../services/adminBilling.service'
+import {
+  GrantPlanSchema,
+  RevokePlanSchema,
+  GrantCoinsSchema,
+  RevokeCoinsSchema,
+  BlockAiSchema,
+  UnblockAiSchema,
+  PaginationSchema,
+} from '../validators/admin.validator'
 
 async function hasAdminAccess(req: AuthRequest) {
   return adminService.checkAdminAccess(req.userId!, req.userEmail)
+}
+
+function notFound(res: Response, msg: string) {
+  res.status(404).json({ error: msg })
+}
+
+function badRequest(res: Response, msg: string) {
+  res.status(400).json({ error: msg })
+}
+
+function parseBody<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ message: string }> } } }, body: unknown): { ok: true; data: T } | { ok: false; message: string } {
+  const result = schema.safeParse(body)
+  if (!result.success) {
+    return { ok: false, message: result.error.issues[0]?.message ?? 'Validation error' }
+  }
+  return { ok: true, data: result.data }
+}
+
+function handleServiceError(res: Response, err: unknown, fallback: string) {
+  if (err instanceof Error) {
+    if (err.message === 'USER_NOT_FOUND') { notFound(res, 'User not found'); return }
+    if (err.message === 'AI_ACCOUNT_NOT_FOUND') { notFound(res, 'AI credit account not found'); return }
+  }
+  res.status(500).json({ error: fallback })
 }
 
 export async function access(req: AuthRequest, res: Response) {
@@ -44,6 +78,126 @@ export async function grantAccess(req: AuthRequest, res: Response) {
     error: 'Управление доступом через панель пока недоступно. Добавьте email в переменную окружения ADMIN_EMAILS на сервере.',
   })
 }
+
+// ── Billing: user list ────────────────────────────────────────────────────────
+
+export async function listUsers(req: AuthRequest, res: Response) {
+  try {
+    const pagination = PaginationSchema.safeParse(req.query)
+    const { page, limit } = pagination.success ? pagination.data : { page: 1, limit: 20 }
+    const result = await adminService.listAdminUsers(page, limit)
+    res.json(result)
+  } catch {
+    res.status(500).json({ error: 'Не удалось загрузить список пользователей' })
+  }
+}
+
+export async function getUserBilling(req: AuthRequest, res: Response) {
+  try {
+    const result = await adminService.getUserBilling(req.params['id'] as string)
+    res.json(result)
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось загрузить данные пользователя')
+  }
+}
+
+// ── Billing: plan management ──────────────────────────────────────────────────
+
+export async function grantPlan(req: AuthRequest, res: Response) {
+  const parsed = parseBody(GrantPlanSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminGrantPlan(req.userId!, req.params['id'] as string, parsed.data.plan, parsed.data.reason)
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось назначить тариф')
+  }
+}
+
+export async function revokePlan(req: AuthRequest, res: Response) {
+  const parsed = parseBody(RevokePlanSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminRevokePlan(req.userId!, req.params['id'] as string, parsed.data.reason)
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось отозвать тариф')
+  }
+}
+
+// ── Billing: coin management ──────────────────────────────────────────────────
+
+export async function grantCoins(req: AuthRequest, res: Response) {
+  const parsed = parseBody(GrantCoinsSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminGrantCoins(req.userId!, req.params['id'] as string, parsed.data.amount, parsed.data.reason)
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось начислить монеты')
+  }
+}
+
+export async function revokeCoins(req: AuthRequest, res: Response) {
+  const parsed = parseBody(RevokeCoinsSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    const result = await adminBillingService.adminRevokeCoins(req.userId!, req.params['id'] as string, parsed.data.amount, parsed.data.reason)
+    res.json({ ok: true, ...result })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось списать монеты')
+  }
+}
+
+// ── Billing: AI block / unblock ───────────────────────────────────────────────
+
+export async function blockAi(req: AuthRequest, res: Response) {
+  const parsed = parseBody(BlockAiSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminBlockAi(req.userId!, req.params['id'] as string, parsed.data.reason)
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось заблокировать AI')
+  }
+}
+
+export async function unblockAi(req: AuthRequest, res: Response) {
+  const parsed = parseBody(UnblockAiSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminUnblockAi(req.userId!, req.params['id'] as string, parsed.data.reason)
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось разблокировать AI')
+  }
+}
+
+// ── Billing: read-only history ────────────────────────────────────────────────
+
+export async function getUserLedger(req: AuthRequest, res: Response) {
+  try {
+    const pagination = PaginationSchema.safeParse(req.query)
+    const { page, limit } = pagination.success ? pagination.data : { page: 1, limit: 20 }
+    const result = await adminService.getUserLedger(req.params['id'] as string, page, limit)
+    res.json(result)
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось загрузить историю транзакций')
+  }
+}
+
+export async function getUserAuditLog(req: AuthRequest, res: Response) {
+  try {
+    const pagination = PaginationSchema.safeParse(req.query)
+    const { page, limit } = pagination.success ? pagination.data : { page: 1, limit: 20 }
+    const result = await adminService.getUserAuditLog(req.params['id'] as string, page, limit)
+    res.json(result)
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось загрузить журнал действий')
+  }
+}
+
+// ── Access management (existing) ──────────────────────────────────────────────
 
 export async function revokeAccess(req: AuthRequest, res: Response) {
   const allowed = await hasAdminAccess(req)

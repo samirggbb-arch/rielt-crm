@@ -144,3 +144,157 @@ export async function revokeAdminAccess(id: string) {
   if (id.startsWith('env:')) throw new Error('ENV_ACCESS_READONLY')
   // stub — database admin_access table not yet in Prisma schema
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// User listing with billing summary
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type AdminUserWithBilling = {
+  id: string
+  email: string
+  fullName: string
+  companyName: string | null
+  createdAt: string
+  plan: string | null
+  monthlyCreditsLimit: number | null
+  monthlyCreditsUsed: number | null
+  purchasedCreditsBalance: number | null
+  isAiBlocked: boolean | null
+}
+
+export async function listAdminUsers(page: number, limit: number) {
+  const skip = (page - 1) * limit
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      select: { id: true, email: true, fullName: true, companyName: true, createdAt: true },
+    }),
+    prisma.user.count(),
+  ])
+
+  const userIds = users.map((u) => u.id)
+  const accounts = await prisma.aiCreditAccount.findMany({ where: { userId: { in: userIds } } })
+  const accountMap = new Map(accounts.map((a) => [a.userId, a]))
+
+  const items: AdminUserWithBilling[] = users.map((u) => {
+    const acc = accountMap.get(u.id) ?? null
+    return {
+      id: u.id,
+      email: u.email,
+      fullName: u.fullName,
+      companyName: u.companyName ?? null,
+      createdAt: u.createdAt.toISOString(),
+      plan: acc?.plan ?? null,
+      monthlyCreditsLimit: acc?.monthlyCreditsLimit ?? null,
+      monthlyCreditsUsed: acc?.monthlyCreditsUsed ?? null,
+      purchasedCreditsBalance: acc?.purchasedCreditsBalance ?? null,
+      isAiBlocked: acc?.isAiBlocked ?? null,
+    }
+  })
+
+  return { items, total, page, limit, totalPages: Math.ceil(total / limit) }
+}
+
+export async function getUserBilling(userId: string) {
+  const [user, account] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, fullName: true, companyName: true, createdAt: true },
+    }),
+    prisma.aiCreditAccount.findUnique({ where: { userId } }),
+  ])
+
+  if (!user) throw new Error('USER_NOT_FOUND')
+
+  return {
+    user: { ...user, createdAt: user.createdAt.toISOString() },
+    billing: account
+      ? {
+          plan: account.plan,
+          monthlyCreditsLimit: account.monthlyCreditsLimit,
+          monthlyCreditsUsed: account.monthlyCreditsUsed,
+          monthlyCreditsRemaining: Math.max(0, account.monthlyCreditsLimit - account.monthlyCreditsUsed),
+          purchasedCreditsBalance: account.purchasedCreditsBalance,
+          totalAvailable:
+            Math.max(0, account.monthlyCreditsLimit - account.monthlyCreditsUsed) +
+            account.purchasedCreditsBalance,
+          periodStart: account.periodStart.toISOString(),
+          periodEnd: account.periodEnd.toISOString(),
+          isAiBlocked: account.isAiBlocked,
+        }
+      : null,
+  }
+}
+
+export async function getUserLedger(userId: string, page: number, limit: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } })
+  if (!user) throw new Error('USER_NOT_FOUND')
+
+  const skip = (page - 1) * limit
+  const [rows, total] = await Promise.all([
+    prisma.aiUsageLedger.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        type: true,
+        actionType: true,
+        creditsDelta: true,
+        creditsBalanceAfter: true,
+        provider: true,
+        model: true,
+        metadata: true,
+        createdAt: true,
+      },
+    }),
+    prisma.aiUsageLedger.count({ where: { userId } }),
+  ])
+
+  return {
+    items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  }
+}
+
+export async function getUserAuditLog(userId: string, page: number, limit: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } })
+  if (!user) throw new Error('USER_NOT_FOUND')
+
+  const skip = (page - 1) * limit
+  const [rows, total] = await Promise.all([
+    prisma.platformAuditLog.findMany({
+      where: { OR: [{ targetUserId: userId }, { actorUserId: userId }] },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        eventType: true,
+        category: true,
+        actorUserId: true,
+        targetUserId: true,
+        severity: true,
+        metadata: true,
+        createdAt: true,
+      },
+    }),
+    prisma.platformAuditLog.count({
+      where: { OR: [{ targetUserId: userId }, { actorUserId: userId }] },
+    }),
+  ])
+
+  return {
+    items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  }
+}
