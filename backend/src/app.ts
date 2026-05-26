@@ -4,10 +4,9 @@ import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import cookieParser from 'cookie-parser'
 import dotenv from 'dotenv'
-import path from 'path'
-import fs from 'fs'
 import { validateProductionEnv } from './config/env'
 import { logger } from './utils/logger'
+import { resolveFrontendDistPath } from './utils/frontend-dist'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
 import analyticsRoutes from './routes/analytics.routes'
@@ -138,23 +137,21 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })
 })
 
-// __dirname depth varies by layout:
-//   ts-node dev  : .../backend/src          → ../../frontend/dist
-//   prod dist/   : /app/backend/dist        → ../../frontend/dist
-//   prod dist/src: /app/backend/dist/src    → ../../../frontend/dist
-const frontendDistPath = (
-  ['../../../frontend/dist', '../../frontend/dist']
-    .map((rel) => path.resolve(__dirname, rel))
-    .find((p) => fs.existsSync(path.join(p, 'index.html')))
-) ?? path.resolve(__dirname, '../../frontend/dist')
-const frontendIndexPath = path.join(frontendDistPath, 'index.html')
-logger.info(`Frontend dist path: ${frontendDistPath}`)
-logger.info(`Index exists: ${fs.existsSync(frontendIndexPath)}`)
+const frontend = resolveFrontendDistPath(__dirname)
+logger.info(`Frontend dist: ${frontend.distPath} [source: ${frontend.source}]`)
+logger.info(`Frontend index.html found: ${frontend.found}`)
+if (!frontend.found) {
+  logger.warn(`Checked candidates: ${frontend.checkedCandidates.join(', ')}`)
+  if (process.env.SERVE_FRONTEND === 'true') {
+    logger.error('SERVE_FRONTEND=true but no index.html found — aborting startup')
+    process.exit(1)
+  }
+}
 
-if (fs.existsSync(frontendIndexPath)) {
-  app.use(express.static(frontendDistPath))
+if (frontend.found) {
+  app.use(express.static(frontend.distPath))
   app.get(/^(?!\/api).*/, (_req, res) => {
-    res.sendFile(frontendIndexPath)
+    res.sendFile(frontend.indexPath)
   })
 }
 
