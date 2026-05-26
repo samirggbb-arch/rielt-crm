@@ -138,7 +138,15 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })
 })
 
-const frontendDistPath = path.resolve(__dirname, '../../frontend/dist')
+// __dirname depth varies by layout:
+//   ts-node dev  : .../backend/src          → ../../frontend/dist
+//   prod dist/   : /app/backend/dist        → ../../frontend/dist
+//   prod dist/src: /app/backend/dist/src    → ../../../frontend/dist
+const frontendDistPath = (
+  ['../../../frontend/dist', '../../frontend/dist']
+    .map((rel) => path.resolve(__dirname, rel))
+    .find((p) => fs.existsSync(path.join(p, 'index.html')))
+) ?? path.resolve(__dirname, '../../frontend/dist')
 const frontendIndexPath = path.join(frontendDistPath, 'index.html')
 logger.info(`Frontend dist path: ${frontendDistPath}`)
 logger.info(`Index exists: ${fs.existsSync(frontendIndexPath)}`)
