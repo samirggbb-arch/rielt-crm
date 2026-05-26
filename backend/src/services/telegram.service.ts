@@ -1,8 +1,7 @@
 import crypto from 'crypto'
 import prisma from '../utils/prisma'
-import { checkAiLimit, shouldWarnLimit } from './ai-limits.service'
 import { parseLeadText, type ParsedLead } from './claude.service'
-import { getAiBalance } from './ai-credits.service'
+import { checkAiBalance, spendAiCredits, getAiBalance } from './ai-credits.service'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 
@@ -215,26 +214,35 @@ export async function createLeadFromTelegram(input: TelegramLeadInput) {
 
 export async function parseLeadTextFromTelegram(chatId: string, rawText: string) {
   const settings = await findSettingsByChatId(chatId)
-  const limit = await checkAiLimit(settings.userId, 'parsing', 1)
 
-  if (!limit.allowed) {
+  // Check Comisio Coins balance before calling provider
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
+
+  if (!balanceCheck.allowed) {
     return {
       aiSkipped: true,
-      reason: 'limit_exceeded',
-      remaining: limit.remaining,
-      plan: limit.plan,
+      reason: 'insufficient_credits' as const,
+      balance: balanceCheck.balance,
       parsed: null,
     }
   }
 
-  const parsed = await parseLeadText(settings.userId, rawText)
+  const parseResult = await parseLeadText(settings.userId, rawText)
+
+  // Spend 1 Coin only when the AI provider actually ran (not a local fallback)
+  if (parseResult.aiUsed) {
+    await spendAiCredits(settings.userId, 'lead_parsing', {
+      provider: 'anthropic',
+      model: parseResult.model,
+      inputTokens: parseResult.inputTokens,
+      outputTokens: parseResult.outputTokens,
+    })
+  }
+
   return {
     aiSkipped: false,
-    parsed: parsed.parsed,
-    aiUsed: parsed.aiUsed,
-    warning: shouldWarnLimit(limit.current, limit.limit)
-      ? { current: limit.current, limit: limit.limit, remaining: limit.remaining }
-      : null,
+    parsed: parseResult.parsed,
+    aiUsed: parseResult.aiUsed,
   }
 }
 

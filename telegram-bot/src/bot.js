@@ -557,7 +557,7 @@ async function handleFreeTextLead(message) {
 
   if (result.aiSkipped) {
     aiInputStates.delete(chatId)
-    await send(chatId, '⚠️ Лимит AI-парсинга на этот месяц исчерпан.\nСоздайте лида вручную: /lead')
+    await send(chatId, '🪙 Недостаточно Comisio Coins для AI-парсинга.\nПополните баланс или создайте лида вручную: /lead')
     return true
   }
 
@@ -576,10 +576,6 @@ async function handleFreeTextLead(message) {
     `Заезд: ${parsed.move_date || 'не указан'}`,
     `Животные: ${parsed.pets ? 'да' : 'нет'}`,
   ].join('\n'), aiConfirmKeyboard(key))
-
-  if (result.warning) {
-    await send(chatId, `⚠️ AI-парсинг: ${result.warning.current}/${result.warning.limit}\nОсталось ${result.warning.remaining}.`)
-  }
 
   return true
 }

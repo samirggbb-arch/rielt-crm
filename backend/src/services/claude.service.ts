@@ -72,10 +72,19 @@ function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
   }
 }
 
-export async function parseLeadText(userId: string, text: string): Promise<{ parsed: ParsedLead; model: string; tokensUsed: number; aiUsed: boolean }> {
+export interface ParseLeadResult {
+  parsed: ParsedLead
+  model: string
+  tokensUsed: number
+  inputTokens: number
+  outputTokens: number
+  aiUsed: boolean
+}
+
+export async function parseLeadText(userId: string, text: string): Promise<ParseLeadResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
   }
 
   const started = Date.now()
@@ -112,27 +121,30 @@ export async function parseLeadText(userId: string, text: string): Promise<{ par
 
     const content = Array.isArray(data.content) ? data.content.find((item: { type?: string }) => item.type === 'text') : null
     const parsed = normalizeParsedLead(JSON.parse(extractJson(content?.text || '')), text)
-    const tokensUsed = Number(data.usage?.input_tokens ?? 0) + Number(data.usage?.output_tokens ?? 0)
+    const inputTokens = Number(data.usage?.input_tokens ?? 0)
+    const outputTokens = Number(data.usage?.output_tokens ?? 0)
 
-    await logAiCall({
+    // Fire-and-forget: Supabase may not be configured; must not affect aiUsed return value
+    logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
       model: PARSING_MODEL,
-      tokensUsed,
+      tokensUsed: inputTokens + outputTokens,
       durationMs: Date.now() - started,
       success: true,
-    })
+    }).catch(() => undefined)
 
-    return { parsed, model: PARSING_MODEL, tokensUsed, aiUsed: true }
+    return { parsed, model: PARSING_MODEL, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true }
   } catch (err) {
-    await logAiCall({
+    // Fire-and-forget: same rationale
+    logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
       model: PARSING_MODEL,
       durationMs: Date.now() - started,
       success: false,
       error: err instanceof Error ? err.message : 'Unknown Claude error',
-    })
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+    }).catch(() => undefined)
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
   }
 }
