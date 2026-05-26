@@ -388,7 +388,9 @@ async function handleAiBalance(chatId) {
     }
     await send(chatId, lines.join('\n'))
   } catch (err) {
-    if (err.message && err.message.includes('TELEGRAM_NOT_LINKED')) {
+    // messageForError on the backend translates TELEGRAM_NOT_LINKED to Russian before returning,
+    // so we must check for both the raw code and the translated string.
+    if (err.message && (err.message.includes('TELEGRAM_NOT_LINKED') || err.message.includes('не привязан'))) {
       await send(chatId, '❌ Telegram ещё не привязан к Comisio. Используйте /start для подключения.')
     } else {
       console.error('[telegram-bot] /ai_balance failed:', err)
