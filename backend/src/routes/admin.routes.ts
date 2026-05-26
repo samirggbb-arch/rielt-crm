@@ -21,6 +21,7 @@ router.post('/users/:id/grant-plan', isAdminMiddleware, adminController.grantPla
 router.delete('/users/:id/plan', isAdminMiddleware, adminController.revokePlan)
 router.post('/users/:id/grant-coins', isAdminMiddleware, adminController.grantCoins)
 router.post('/users/:id/revoke-coins', isAdminMiddleware, adminController.revokeCoins)
+router.post('/users/:id/set-monthly-coins-limit', isAdminMiddleware, adminController.setMonthlyCoinsLimit)
 router.post('/users/:id/block-ai', isAdminMiddleware, adminController.blockAi)
 router.post('/users/:id/unblock-ai', isAdminMiddleware, adminController.unblockAi)
 router.get('/users/:id/ledger', isAdminMiddleware, adminController.getUserLedger)

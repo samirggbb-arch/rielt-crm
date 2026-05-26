@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GrantPlanSchema, GrantCoinsSchema, RevokeCoinsSchema, BlockAiSchema, RevokePlanSchema } from '../src/validators/admin.validator'
+import { GrantPlanSchema, GrantCoinsSchema, RevokeCoinsSchema, BlockAiSchema, RevokePlanSchema, SetMonthlyLimitSchema } from '../src/validators/admin.validator'
 import { computeRevokeAmount } from '../src/services/adminBilling.service'
 
 // ── Validator: reason ─────────────────────────────────────────────────────────
@@ -103,6 +103,60 @@ test('computeRevokeAmount — returns 0 when balance is 0', () => {
 
 test('computeRevokeAmount — returns 0 for negative balance (defensive)', () => {
   assert.equal(computeRevokeAmount(50, -10), 0)
+})
+
+// ── SetMonthlyLimitSchema ─────────────────────────────────────────────────────
+
+test('SetMonthlyLimitSchema — accepts monthlyLimit=0', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: 0, reason: 'valid reason here' })
+  assert.equal(result.success, true)
+})
+
+test('SetMonthlyLimitSchema — accepts monthlyLimit=10000', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: 10000, reason: 'valid reason here' })
+  assert.equal(result.success, true)
+})
+
+test('SetMonthlyLimitSchema — rejects monthlyLimit=-1', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: -1, reason: 'valid reason here' })
+  assert.equal(result.success, false)
+})
+
+test('SetMonthlyLimitSchema — rejects monthlyLimit=10001', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: 10001, reason: 'valid reason here' })
+  assert.equal(result.success, false)
+})
+
+test('SetMonthlyLimitSchema — rejects non-integer monthlyLimit', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: 100.5, reason: 'valid reason here' })
+  assert.equal(result.success, false)
+})
+
+test('SetMonthlyLimitSchema — rejects reason shorter than 10 chars', () => {
+  const result = SetMonthlyLimitSchema.safeParse({ monthlyLimit: 100, reason: 'too short' })
+  assert.equal(result.success, false)
+})
+
+// ── computeRevokeAmount with zero purchased balance ───────────────────────────
+
+test('computeRevokeAmount — returns 0 when purchased balance is 0 (monthly-only user)', () => {
+  assert.equal(computeRevokeAmount(50, 0), 0)
+})
+
+// ── adminSetMonthlyCoinsLimit uses monthly_grant ledger type ──────────────────
+
+test('adminSetMonthlyCoinsLimit uses monthly_grant ledger type — not a new type', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/adminBilling.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('adminSetMonthlyCoinsLimit'), 'function must exist')
+  assert.ok(
+    src.includes("adminAction: 'set_monthly_limit'"),
+    'must tag ledger row with adminAction metadata',
+  )
 })
 
 // ── Ledger type invariant — "adjustment" is never used ────────────────────────

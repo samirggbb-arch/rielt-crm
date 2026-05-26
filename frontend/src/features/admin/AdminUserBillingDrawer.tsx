@@ -11,6 +11,7 @@ type ActionKind =
   | 'revoke-plan'
   | 'grant-coins'
   | 'revoke-coins'
+  | 'set-monthly-limit'
   | 'block-ai'
   | 'unblock-ai'
 
@@ -18,11 +19,13 @@ type ActiveAction = {
   kind: ActionKind
   planTarget?: AdminPlan
   title: string
-  needsAmount: boolean
+  needsAmount: boolean        // purchased coins (1–5000)
+  needsMonthlyLimit: boolean  // monthly limit (0–10000)
   reason: string
   amount: string
   submitting: boolean
   error: string
+  info: string                // amber informational message (e.g. actualRevoked=0)
 }
 
 interface Props {
@@ -49,12 +52,15 @@ function planLabel(plan: string) {
   return labels[plan] ?? plan
 }
 
-function ledgerTypeLabel(type: string) {
+function ledgerTypeLabel(type: string, metadata?: Record<string, unknown> | null) {
+  if (type === 'monthly_grant' && metadata?.adminAction === 'set_monthly_limit') {
+    return 'Лимит изменён'
+  }
   const labels: Record<string, string> = {
     monthly_grant: 'Месячный лимит',
-    topup: 'Пополнение',
+    topup: 'Пополнение (куплено)',
     refund: 'Возврат / Корректировка',
-    usage: 'Использование',
+    usage: 'Использование AI',
   }
   return labels[type] ?? type
 }
@@ -63,8 +69,9 @@ function auditEventLabel(eventType: string) {
   const labels: Record<string, string> = {
     'admin.plan.assign': 'Назначен тариф',
     'admin.plan.revoke': 'Тариф сброшен',
-    'admin.coins.grant': 'Начислены монеты',
-    'admin.coins.revoke': 'Монеты списаны',
+    'admin.coins.grant': 'Начислены купленные монеты',
+    'admin.coins.revoke': 'Отозваны купленные монеты',
+    'admin.coins.set_monthly_limit': 'Изменён месячный лимит',
     'admin.ai.block': 'AI заблокирован',
     'admin.ai.unblock': 'AI разблокирован',
     'ai.credit.monthly_grant': 'Месячный лимит',
@@ -116,8 +123,23 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
 
   useEffect(() => { void reload() }, [userId])
 
-  function openAction(kind: ActionKind, title: string, planTarget?: AdminPlan) {
-    setAction({ kind, planTarget, title, needsAmount: kind === 'grant-coins' || kind === 'revoke-coins', reason: '', amount: '', submitting: false, error: '' })
+  function openAction(
+    kind: ActionKind,
+    title: string,
+    opts: { planTarget?: AdminPlan; needsAmount?: boolean; needsMonthlyLimit?: boolean } = {},
+  ) {
+    setAction({
+      kind,
+      planTarget: opts.planTarget,
+      title,
+      needsAmount: opts.needsAmount ?? false,
+      needsMonthlyLimit: opts.needsMonthlyLimit ?? false,
+      reason: '',
+      amount: '',
+      submitting: false,
+      error: '',
+      info: '',
+    })
   }
 
   async function submitAction() {
@@ -139,7 +161,17 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
       amount = parsed
     }
 
-    setAction({ ...action, submitting: true, error: '' })
+    let monthlyLimit: number | undefined
+    if (action.needsMonthlyLimit) {
+      const parsed = parseInt(action.amount, 10)
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10000) {
+        setAction({ ...action, error: 'Лимит: целое число от 0 до 10000' })
+        return
+      }
+      monthlyLimit = parsed
+    }
+
+    setAction({ ...action, submitting: true, error: '', info: '' })
 
     try {
       switch (action.kind) {
@@ -152,8 +184,33 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
         case 'grant-coins':
           await adminApi.grantCoins(userId, amount!, reason)
           break
-        case 'revoke-coins':
-          await adminApi.revokeCoins(userId, amount!, reason)
+        case 'revoke-coins': {
+          const revokeRes = await adminApi.revokeCoins(userId, amount!, reason)
+          await reload()
+          onSuccess()
+          if (revokeRes.data.actualRevoked === 0) {
+            setAction({
+              ...action,
+              submitting: false,
+              error: '',
+              info: `Покупных монет нет — нечего отзывать. Запрошено: ${revokeRes.data.requestedAmount}, отозвано: 0.`,
+            })
+            return
+          }
+          if (revokeRes.data.actualRevoked < revokeRes.data.requestedAmount) {
+            setAction({
+              ...action,
+              submitting: false,
+              error: '',
+              info: `Отозвано частично: ${revokeRes.data.actualRevoked} из ${revokeRes.data.requestedAmount} (баланс был недостаточен).`,
+            })
+            return
+          }
+          setAction(null)
+          return
+        }
+        case 'set-monthly-limit':
+          await adminApi.setMonthlyCoinsLimit(userId, monthlyLimit!, reason)
           break
         case 'block-ai':
           await adminApi.blockAi(userId, reason)
@@ -236,10 +293,16 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
 
                 {billing ? (
                   <>
+                    {/* Monthly bar */}
                     <div className="mb-3">
                       <div className="mb-1.5 flex items-baseline justify-between text-xs font-medium text-slate-500">
-                        <span>Месячные: <b className="text-slate-950">{billing.monthlyCreditsUsed}</b> / {billing.monthlyCreditsLimit}</span>
-                        <span>{billing.monthlyCreditsRemaining} ост.</span>
+                        <span>
+                          Месячные: использовано{' '}
+                          <b className="text-slate-950">{billing.monthlyCreditsUsed}</b>
+                          {' '}из{' '}
+                          <b className="text-slate-950">{billing.monthlyCreditsLimit}</b>
+                        </span>
+                        <span className="text-slate-700 font-semibold">{billing.monthlyCreditsRemaining} ост.</span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-100">
                         <div
@@ -249,20 +312,25 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center">
-                      <div className="rounded-lg bg-slate-50 px-3 py-2">
-                        <div className="font-display text-lg font-extrabold text-slate-950">{billing.purchasedCreditsBalance}</div>
-                        <div className="text-[10.5px] font-semibold text-slate-500">Куплено</div>
+                    {/* Balance grid: 4 cells */}
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      <div className="rounded-lg bg-slate-50 px-2 py-2">
+                        <div className="font-display text-base font-extrabold text-slate-950">{billing.monthlyCreditsRemaining}</div>
+                        <div className="text-[10px] font-semibold text-slate-500 leading-tight">Месячный<br/>остаток</div>
                       </div>
-                      <div className="rounded-lg bg-emerald-50 px-3 py-2">
-                        <div className="font-display text-lg font-extrabold text-emerald-700">{billing.totalAvailable}</div>
-                        <div className="text-[10.5px] font-semibold text-emerald-600">Итого</div>
+                      <div className="rounded-lg bg-slate-50 px-2 py-2">
+                        <div className="font-display text-base font-extrabold text-slate-950">{billing.purchasedCreditsBalance}</div>
+                        <div className="text-[10px] font-semibold text-slate-500 leading-tight">Купленные<br/>монеты</div>
                       </div>
-                      <div className={`rounded-lg px-3 py-2 ${billing.isAiBlocked ? 'bg-rose-50' : 'bg-slate-50'}`}>
-                        <div className={`font-display text-[13px] font-extrabold leading-none ${billing.isAiBlocked ? 'text-rose-600' : 'text-emerald-600'}`}>
-                          {billing.isAiBlocked ? '⛔ Блок' : '✓ OK'}
+                      <div className="rounded-lg bg-emerald-50 px-2 py-2">
+                        <div className="font-display text-base font-extrabold text-emerald-700">{billing.totalAvailable}</div>
+                        <div className="text-[10px] font-semibold text-emerald-600 leading-tight">Итого<br/>доступно</div>
+                      </div>
+                      <div className={`rounded-lg px-2 py-2 ${billing.isAiBlocked ? 'bg-rose-50' : 'bg-slate-50'}`}>
+                        <div className={`font-display text-[12px] font-extrabold leading-none pt-0.5 ${billing.isAiBlocked ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          {billing.isAiBlocked ? '⛔' : '✓'}
                         </div>
-                        <div className="mt-1 text-[10.5px] font-semibold text-slate-500">AI-доступ</div>
+                        <div className="mt-1 text-[10px] font-semibold text-slate-500 leading-tight">AI<br/>доступ</div>
                       </div>
                     </div>
 
@@ -289,7 +357,7 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                       <button
                         key={plan}
                         type="button"
-                        onClick={() => openAction('grant-plan', `Назначить тариф ${planLabel(plan)}`, plan)}
+                        onClick={() => openAction('grant-plan', `Назначить тариф ${planLabel(plan)}`, { planTarget: plan })}
                         className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition hover:opacity-80 ${
                           billing?.plan === plan
                             ? `${planBadgeClass(plan)} border-transparent`
@@ -310,39 +378,56 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                   </div>
                 </div>
 
-                {/* Coins + AI */}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openAction('grant-coins', 'Начислить Comisio Coins')}
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-bold text-emerald-700 transition hover:bg-emerald-100"
-                  >
-                    + Начислить монеты
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openAction('revoke-coins', 'Списать Comisio Coins')}
-                    className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-bold text-amber-700 transition hover:bg-amber-100"
-                  >
-                    − Списать монеты
-                  </button>
-                  {billing?.isAiBlocked ? (
+                {/* Monthly limit */}
+                <div className="mb-3">
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-500">Месячный лимит</div>
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => openAction('unblock-ai', 'Разблокировать AI')}
+                      onClick={() => openAction('set-monthly-limit', 'Изменить месячный лимит монет', { needsMonthlyLimit: true })}
                       className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 transition hover:bg-blue-100"
                     >
-                      ✓ Разблокировать AI
+                      ✎ Изменить месячный лимит
                     </button>
-                  ) : (
+                  </div>
+                </div>
+
+                {/* Purchased Coins + AI */}
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-500">Купленные монеты и AI</div>
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => openAction('block-ai', 'Заблокировать AI')}
-                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-bold text-rose-700 transition hover:bg-rose-100"
+                      onClick={() => openAction('grant-coins', 'Начислить купленные Coins', { needsAmount: true })}
+                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-bold text-emerald-700 transition hover:bg-emerald-100"
                     >
-                      ⛔ Заблокировать AI
+                      + Начислить купленные Coins
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => openAction('revoke-coins', 'Отозвать купленные Coins', { needsAmount: true })}
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-bold text-amber-700 transition hover:bg-amber-100"
+                    >
+                      − Отозвать купленные Coins
+                    </button>
+                    {billing?.isAiBlocked ? (
+                      <button
+                        type="button"
+                        onClick={() => openAction('unblock-ai', 'Разблокировать AI')}
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 transition hover:bg-blue-100"
+                      >
+                        ✓ Разблокировать AI
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openAction('block-ai', 'Заблокировать AI')}
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-bold text-rose-700 transition hover:bg-rose-100"
+                      >
+                        ⛔ Заблокировать AI
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -357,7 +442,9 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                   <div className="space-y-1">
                     {ledger.map((row) => (
                       <div key={row.id} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-50">
-                        <span className="w-[130px] shrink-0 font-semibold text-slate-700">{ledgerTypeLabel(row.type)}</span>
+                        <span className="w-[150px] shrink-0 font-semibold text-slate-700">
+                          {ledgerTypeLabel(row.type, row.metadata)}
+                        </span>
                         <span className={`w-12 shrink-0 font-display text-sm font-extrabold ${row.creditsDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                           {row.creditsDelta >= 0 ? '+' : ''}{row.creditsDelta}
                         </span>
@@ -398,22 +485,45 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <h2 className="font-display text-[16px] font-extrabold text-slate-950">{action.title}</h2>
 
+            {action.kind === 'set-monthly-limit' && (
+              <p className="mt-1 text-[12px] font-medium text-slate-500">
+                Текущий лимит: <b>{data?.billing?.monthlyCreditsLimit ?? '—'}</b>. Используется: <b>{data?.billing?.monthlyCreditsUsed ?? '—'}</b>.
+                Это не сбрасывает использованные монеты и не меняет тариф.
+              </p>
+            )}
+
+            {action.kind === 'revoke-coins' && (
+              <p className="mt-1 text-[12px] font-medium text-slate-500">
+                Отзывает только <b>купленные</b> монеты. Текущий баланс купленных: <b>{data?.billing?.purchasedCreditsBalance ?? '—'}</b>.
+                Месячные монеты не затрагиваются.
+              </p>
+            )}
+
+            {action.kind === 'grant-coins' && (
+              <p className="mt-1 text-[12px] font-medium text-slate-500">
+                Начисляет <b>купленные</b> монеты — они не сгорают при смене периода.
+              </p>
+            )}
+
             <div className="mt-4 space-y-3">
-              {action.needsAmount && (
+              {(action.needsAmount || action.needsMonthlyLimit) && (
                 <div>
                   <label className="mb-1.5 block text-[12px] font-semibold text-slate-600">
-                    Количество монет <span className="text-rose-500">*</span>
-                    <span className="ml-1 font-normal text-slate-400">(1–5000)</span>
+                    {action.needsMonthlyLimit ? 'Новый месячный лимит' : 'Количество монет'}{' '}
+                    <span className="text-rose-500">*</span>
+                    <span className="ml-1 font-normal text-slate-400">
+                      {action.needsMonthlyLimit ? '(0–10000)' : '(1–5000)'}
+                    </span>
                   </label>
                   <input
                     type="number"
-                    min={1}
-                    max={5000}
+                    min={action.needsMonthlyLimit ? 0 : 1}
+                    max={action.needsMonthlyLimit ? 10000 : 5000}
                     value={action.amount}
-                    onChange={(e) => setAction({ ...action, amount: e.target.value, error: '' })}
+                    onChange={(e) => setAction({ ...action, amount: e.target.value, error: '', info: '' })}
                     disabled={action.submitting}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold outline-none ring-rose-300 transition focus:border-rose-400 focus:ring-2 disabled:opacity-50"
-                    placeholder="например, 100"
+                    placeholder={action.needsMonthlyLimit ? 'например, 500' : 'например, 100'}
                   />
                 </div>
               )}
@@ -426,7 +536,7 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                 <textarea
                   rows={3}
                   value={action.reason}
-                  onChange={(e) => setAction({ ...action, reason: e.target.value, error: '' })}
+                  onChange={(e) => setAction({ ...action, reason: e.target.value, error: '', info: '' })}
                   disabled={action.submitting}
                   className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none ring-rose-300 transition focus:border-rose-400 focus:ring-2 disabled:opacity-50"
                   placeholder="Укажите причину действия..."
@@ -438,6 +548,12 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                   {action.error}
                 </div>
               )}
+
+              {action.info && (
+                <div className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-700">
+                  {action.info}
+                </div>
+              )}
             </div>
 
             <div className="mt-5 flex gap-2">
@@ -447,16 +563,18 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                 disabled={action.submitting}
                 className="flex-1 rounded-xl border border-slate-200 py-2.5 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
               >
-                Отмена
+                {action.info ? 'Закрыть' : 'Отмена'}
               </button>
-              <button
-                type="button"
-                onClick={submitAction}
-                disabled={action.submitting}
-                className="flex-1 rounded-xl bg-rose-500 py-2.5 text-[13px] font-semibold text-white transition hover:bg-rose-600 disabled:opacity-50"
-              >
-                {action.submitting ? 'Выполняется...' : 'Подтвердить'}
-              </button>
+              {!action.info && (
+                <button
+                  type="button"
+                  onClick={submitAction}
+                  disabled={action.submitting}
+                  className="flex-1 rounded-xl bg-rose-500 py-2.5 text-[13px] font-semibold text-white transition hover:bg-rose-600 disabled:opacity-50"
+                >
+                  {action.submitting ? 'Выполняется...' : 'Подтвердить'}
+                </button>
+              )}
             </div>
           </div>
         </div>

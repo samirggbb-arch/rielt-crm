@@ -148,6 +148,60 @@ export async function adminRevokeCoins(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Monthly limit override
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function adminSetMonthlyCoinsLimit(
+  adminUserId: string,
+  targetUserId: string,
+  monthlyLimit: number,
+  reason: string,
+): Promise<void> {
+  await requireUser(targetUserId)
+  const created = await ensureAiCreditAccount(targetUserId)
+
+  const account = await prisma.aiCreditAccount.findUnique({ where: { userId: targetUserId } })
+  if (!account) throw new Error('AI_ACCOUNT_NOT_FOUND')
+
+  const oldLimit = account.monthlyCreditsLimit
+  const delta = monthlyLimit - oldLimit
+  const newMonthlyRemaining = Math.max(0, monthlyLimit - account.monthlyCreditsUsed)
+
+  await prisma.$transaction(async (tx) => {
+    await tx.aiCreditAccount.update({
+      where: { userId: targetUserId },
+      data: { monthlyCreditsLimit: monthlyLimit },
+    })
+    await tx.aiUsageLedger.create({
+      data: {
+        userId: targetUserId,
+        accountId: account.id,
+        type: 'monthly_grant',
+        creditsDelta: delta,
+        creditsBalanceAfter: newMonthlyRemaining + account.purchasedCreditsBalance,
+        metadata: {
+          adminAction: 'set_monthly_limit',
+          oldLimit,
+          newLimit: monthlyLimit,
+          reason,
+          adminActorId: adminUserId,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    })
+  })
+
+  auditLogFireAndForget({
+    eventType: 'admin.coins.set_monthly_limit',
+    category: 'billing',
+    actorUserId: adminUserId,
+    targetUserId,
+    entityType: 'ai_credit_account',
+    entityId: created.id,
+    metadata: { oldLimit, newLimit: monthlyLimit, reason },
+  })
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // AI block / unblock
 // ─────────────────────────────────────────────────────────────────────────────
 

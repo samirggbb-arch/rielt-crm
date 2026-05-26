@@ -9,6 +9,7 @@ import {
   RevokeCoinsSchema,
   BlockAiSchema,
   UnblockAiSchema,
+  SetMonthlyLimitSchema,
   PaginationSchema,
 } from '../validators/admin.validator'
 
@@ -146,6 +147,24 @@ export async function revokeCoins(req: AuthRequest, res: Response) {
     res.json({ ok: true, ...result })
   } catch (err) {
     handleServiceError(res, err, 'Не удалось списать монеты')
+  }
+}
+
+// ── Billing: monthly limit override ──────────────────────────────────────────
+
+export async function setMonthlyCoinsLimit(req: AuthRequest, res: Response) {
+  const parsed = parseBody(SetMonthlyLimitSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    await adminBillingService.adminSetMonthlyCoinsLimit(
+      req.userId!,
+      req.params['id'] as string,
+      parsed.data.monthlyLimit,
+      parsed.data.reason,
+    )
+    res.json({ ok: true })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось изменить месячный лимит')
   }
 }
 

@@ -28,6 +28,15 @@ export const BlockAiSchema = z.object({
 
 export const UnblockAiSchema = BlockAiSchema
 
+export const SetMonthlyLimitSchema = z.object({
+  monthlyLimit: z
+    .number()
+    .int('monthlyLimit must be an integer')
+    .min(0, 'monthlyLimit cannot be negative')
+    .max(10000, 'monthlyLimit cannot exceed 10000'),
+  reason: reasonField,
+})
+
 export const PaginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

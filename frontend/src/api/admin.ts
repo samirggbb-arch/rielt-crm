@@ -49,6 +49,10 @@ export const adminApi = {
       { amount, reason },
     ),
 
+  // ── Monthly limit override ─────────────────────────────────────────────────
+  setMonthlyCoinsLimit: (userId: string, monthlyLimit: number, reason: string) =>
+    api.post<{ ok: true }>(`/admin/users/${userId}/set-monthly-coins-limit`, { monthlyLimit, reason }),
+
   // ── AI block ───────────────────────────────────────────────────────────────
   blockAi: (userId: string, reason: string) =>
     api.post<{ ok: true }>(`/admin/users/${userId}/block-ai`, { reason }),
