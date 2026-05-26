@@ -53,6 +53,13 @@ export const adminApi = {
   setMonthlyCoinsLimit: (userId: string, monthlyLimit: number, reason: string) =>
     api.post<{ ok: true }>(`/admin/users/${userId}/set-monthly-coins-limit`, { monthlyLimit, reason }),
 
+  // ── Revoke from total available (purchased first, then monthly) ────────────
+  revokeAvailableCoins: (userId: string, amount: number, reason: string) =>
+    api.post<{ ok: true; requestedAmount: number; actualRevoked: number; fromPurchased: number; fromMonthly: number }>(
+      `/admin/users/${userId}/revoke-available-coins`,
+      { amount, reason },
+    ),
+
   // ── AI block ───────────────────────────────────────────────────────────────
   blockAi: (userId: string, reason: string) =>
     api.post<{ ok: true }>(`/admin/users/${userId}/block-ai`, { reason }),

@@ -7,6 +7,7 @@ import {
   RevokePlanSchema,
   GrantCoinsSchema,
   RevokeCoinsSchema,
+  RevokeAvailableCoinsSchema,
   BlockAiSchema,
   UnblockAiSchema,
   SetMonthlyLimitSchema,
@@ -144,6 +145,22 @@ export async function revokeCoins(req: AuthRequest, res: Response) {
   if (!parsed.ok) { badRequest(res, parsed.message); return }
   try {
     const result = await adminBillingService.adminRevokeCoins(req.userId!, req.params['id'] as string, parsed.data.amount, parsed.data.reason)
+    res.json({ ok: true, ...result })
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось списать монеты')
+  }
+}
+
+export async function revokeAvailableCoins(req: AuthRequest, res: Response) {
+  const parsed = parseBody(RevokeAvailableCoinsSchema, req.body)
+  if (!parsed.ok) { badRequest(res, parsed.message); return }
+  try {
+    const result = await adminBillingService.adminRevokeAvailableCoins(
+      req.userId!,
+      req.params['id'] as string,
+      parsed.data.amount,
+      parsed.data.reason,
+    )
     res.json({ ok: true, ...result })
   } catch (err) {
     handleServiceError(res, err, 'Не удалось списать монеты')

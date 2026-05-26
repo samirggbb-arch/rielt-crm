@@ -22,6 +22,15 @@ export const GrantCoinsSchema = z.object({
 
 export const RevokeCoinsSchema = GrantCoinsSchema
 
+export const RevokeAvailableCoinsSchema = z.object({
+  amount: z
+    .number()
+    .int('amount must be an integer')
+    .min(1, 'amount must be at least 1')
+    .max(10000, 'amount cannot exceed 10000'),
+  reason: reasonField,
+})
+
 export const BlockAiSchema = z.object({
   reason: reasonField,
 })

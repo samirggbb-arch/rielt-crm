@@ -11,6 +11,7 @@ type ActionKind =
   | 'revoke-plan'
   | 'grant-coins'
   | 'revoke-coins'
+  | 'revoke-available'
   | 'set-monthly-limit'
   | 'block-ai'
   | 'unblock-ai'
@@ -19,7 +20,8 @@ type ActiveAction = {
   kind: ActionKind
   planTarget?: AdminPlan
   title: string
-  needsAmount: boolean        // purchased coins (1–5000)
+  needsAmount: boolean        // integer amount field; range is [1, amountMax]
+  amountMax: number           // upper bound for needsAmount (5000 for purchased, 10000 for available)
   needsMonthlyLimit: boolean  // monthly limit (0–10000)
   reason: string
   amount: string
@@ -53,9 +55,8 @@ function planLabel(plan: string) {
 }
 
 function ledgerTypeLabel(type: string, metadata?: Record<string, unknown> | null) {
-  if (type === 'monthly_grant' && metadata?.adminAction === 'set_monthly_limit') {
-    return 'Лимит изменён'
-  }
+  if (type === 'monthly_grant' && metadata?.adminAction === 'set_monthly_limit') return 'Лимит изменён'
+  if (type === 'refund' && metadata?.adminAction === 'revoke_available_coins') return 'Списание (общий баланс)'
   const labels: Record<string, string> = {
     monthly_grant: 'Месячный лимит',
     topup: 'Пополнение (куплено)',
@@ -72,6 +73,7 @@ function auditEventLabel(eventType: string) {
     'admin.coins.grant': 'Начислены купленные монеты',
     'admin.coins.revoke': 'Отозваны купленные монеты',
     'admin.coins.set_monthly_limit': 'Изменён месячный лимит',
+    'admin.comisio_coins.revoke_available': 'Списаны доступные монеты',
     'admin.ai.block': 'AI заблокирован',
     'admin.ai.unblock': 'AI разблокирован',
     'ai.credit.monthly_grant': 'Месячный лимит',
@@ -126,13 +128,14 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
   function openAction(
     kind: ActionKind,
     title: string,
-    opts: { planTarget?: AdminPlan; needsAmount?: boolean; needsMonthlyLimit?: boolean } = {},
+    opts: { planTarget?: AdminPlan; needsAmount?: boolean; amountMax?: number; needsMonthlyLimit?: boolean } = {},
   ) {
     setAction({
       kind,
       planTarget: opts.planTarget,
       title,
       needsAmount: opts.needsAmount ?? false,
+      amountMax: opts.amountMax ?? 5000,
       needsMonthlyLimit: opts.needsMonthlyLimit ?? false,
       reason: '',
       amount: '',
@@ -154,8 +157,8 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
     let amount: number | undefined
     if (action.needsAmount) {
       const parsed = parseInt(action.amount, 10)
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 5000) {
-        setAction({ ...action, error: 'Количество: целое число от 1 до 5000' })
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > action.amountMax) {
+        setAction({ ...action, error: `Количество: целое число от 1 до ${action.amountMax}` })
         return
       }
       amount = parsed
@@ -203,6 +206,26 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
               submitting: false,
               error: '',
               info: `Отозвано частично: ${revokeRes.data.actualRevoked} из ${revokeRes.data.requestedAmount} (баланс был недостаточен).`,
+            })
+            return
+          }
+          setAction(null)
+          return
+        }
+        case 'revoke-available': {
+          const availRes = await adminApi.revokeAvailableCoins(userId, amount!, reason)
+          await reload()
+          onSuccess()
+          if (availRes.data.actualRevoked === 0) {
+            setAction({ ...action, submitting: false, error: '', info: 'Доступных Coins нет — нечего списывать.' })
+            return
+          }
+          if (availRes.data.actualRevoked < availRes.data.requestedAmount) {
+            setAction({
+              ...action,
+              submitting: false,
+              error: '',
+              info: `Списано частично: ${availRes.data.actualRevoked} из ${availRes.data.requestedAmount}. Купленные: ${availRes.data.fromPurchased}, месячные: ${availRes.data.fromMonthly}.`,
             })
             return
           }
@@ -410,6 +433,19 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                     >
                       − Отозвать купленные Coins
                     </button>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openAction('revoke-available', 'Списать доступные Coins', { needsAmount: true, amountMax: 10000 })}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-bold text-rose-700 transition hover:bg-rose-100"
+                    >
+                      − Списать доступные Coins
+                    </button>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-2">
                     {billing?.isAiBlocked ? (
                       <button
                         type="button"
@@ -505,6 +541,19 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
               </p>
             )}
 
+            {action.kind === 'revoke-available' && (
+              <div className="mt-2 space-y-1 text-[12px] font-medium text-slate-500">
+                <p>Списывает из общего доступного баланса. Сначала купленные Coins, затем месячный остаток. Лимит тарифа не меняется.</p>
+                {data?.billing && (
+                  <div className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 font-mono text-[11.5px] text-slate-600">
+                    <div>Купленные: <b>{data.billing.purchasedCreditsBalance}</b></div>
+                    <div>Месячный остаток: <b>{data.billing.monthlyCreditsRemaining}</b></div>
+                    <div>Итого доступно: <b>{data.billing.totalAvailable}</b></div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="mt-4 space-y-3">
               {(action.needsAmount || action.needsMonthlyLimit) && (
                 <div>
@@ -512,13 +561,13 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                     {action.needsMonthlyLimit ? 'Новый месячный лимит' : 'Количество монет'}{' '}
                     <span className="text-rose-500">*</span>
                     <span className="ml-1 font-normal text-slate-400">
-                      {action.needsMonthlyLimit ? '(0–10000)' : '(1–5000)'}
+                      {action.needsMonthlyLimit ? '(0–10000)' : `(1–${action.amountMax})`}
                     </span>
                   </label>
                   <input
                     type="number"
                     min={action.needsMonthlyLimit ? 0 : 1}
-                    max={action.needsMonthlyLimit ? 10000 : 5000}
+                    max={action.needsMonthlyLimit ? 10000 : action.amountMax}
                     value={action.amount}
                     onChange={(e) => setAction({ ...action, amount: e.target.value, error: '', info: '' })}
                     disabled={action.submitting}

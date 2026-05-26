@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GrantPlanSchema, GrantCoinsSchema, RevokeCoinsSchema, BlockAiSchema, RevokePlanSchema, SetMonthlyLimitSchema } from '../src/validators/admin.validator'
-import { computeRevokeAmount } from '../src/services/adminBilling.service'
+import { GrantPlanSchema, GrantCoinsSchema, RevokeCoinsSchema, BlockAiSchema, RevokePlanSchema, SetMonthlyLimitSchema, RevokeAvailableCoinsSchema } from '../src/validators/admin.validator'
+import { computeRevokeAmount, computeRevokeAvailableBreakdown } from '../src/services/adminBilling.service'
 
 // ── Validator: reason ─────────────────────────────────────────────────────────
 
@@ -157,6 +157,104 @@ test('adminSetMonthlyCoinsLimit uses monthly_grant ledger type — not a new typ
     src.includes("adminAction: 'set_monthly_limit'"),
     'must tag ledger row with adminAction metadata',
   )
+})
+
+// ── RevokeAvailableCoinsSchema ────────────────────────────────────────────────
+
+test('RevokeAvailableCoinsSchema — accepts amount=1', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 1, reason: 'valid reason here' }).success, true)
+})
+
+test('RevokeAvailableCoinsSchema — accepts amount=10000', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 10000, reason: 'valid reason here' }).success, true)
+})
+
+test('RevokeAvailableCoinsSchema — rejects amount=0', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 0, reason: 'valid reason here' }).success, false)
+})
+
+test('RevokeAvailableCoinsSchema — rejects amount=10001', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 10001, reason: 'valid reason here' }).success, false)
+})
+
+test('RevokeAvailableCoinsSchema — rejects non-integer amount', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 1.5, reason: 'valid reason here' }).success, false)
+})
+
+test('RevokeAvailableCoinsSchema — rejects reason shorter than 10 chars', () => {
+  assert.equal(RevokeAvailableCoinsSchema.safeParse({ amount: 100, reason: 'short' }).success, false)
+})
+
+// ── computeRevokeAvailableBreakdown ──────────────────────────────────────────
+
+test('revokeAvailable — only purchased, no monthly remaining', () => {
+  const r = computeRevokeAvailableBreakdown(50, 80, 0)
+  assert.equal(r.actualRevoked, 50)
+  assert.equal(r.fromPurchased, 50)
+  assert.equal(r.fromMonthly, 0)
+})
+
+test('revokeAvailable — only monthly remaining, no purchased', () => {
+  const r = computeRevokeAvailableBreakdown(30, 0, 100)
+  assert.equal(r.actualRevoked, 30)
+  assert.equal(r.fromPurchased, 0)
+  assert.equal(r.fromMonthly, 30)
+})
+
+test('revokeAvailable — purchased spent first, remainder from monthly', () => {
+  const r = computeRevokeAvailableBreakdown(80, 50, 100)
+  assert.equal(r.actualRevoked, 80)
+  assert.equal(r.fromPurchased, 50)
+  assert.equal(r.fromMonthly, 30)
+})
+
+test('revokeAvailable — clamps to totalAvailable when request exceeds it', () => {
+  const r = computeRevokeAvailableBreakdown(500, 40, 60)
+  assert.equal(r.actualRevoked, 100)
+  assert.equal(r.fromPurchased, 40)
+  assert.equal(r.fromMonthly, 60)
+})
+
+test('revokeAvailable — returns all zeros when totalAvailable is 0', () => {
+  const r = computeRevokeAvailableBreakdown(100, 0, 0)
+  assert.equal(r.actualRevoked, 0)
+  assert.equal(r.fromPurchased, 0)
+  assert.equal(r.fromMonthly, 0)
+})
+
+test('revokeAvailable — fromMonthly never exceeds monthlyRemaining (limit invariant)', () => {
+  // monthlyRemaining=50 means monthlyCreditsUsed can increase by at most 50 before hitting limit
+  const r = computeRevokeAvailableBreakdown(200, 0, 50)
+  assert.ok(r.fromMonthly <= 50, `fromMonthly=${r.fromMonthly} must not exceed monthlyRemaining=50`)
+})
+
+test('revokeAvailable — purchasedBalance never goes below zero', () => {
+  const r = computeRevokeAvailableBreakdown(200, 30, 70)
+  assert.ok(r.fromPurchased <= 30, `fromPurchased=${r.fromPurchased} must not exceed purchasedBalance=30`)
+})
+
+test('revokeAvailable — defensive: negative balances treated as zero', () => {
+  const r = computeRevokeAvailableBreakdown(50, -10, -5)
+  assert.equal(r.actualRevoked, 0)
+  assert.equal(r.fromPurchased, 0)
+  assert.equal(r.fromMonthly, 0)
+})
+
+// ── adminRevokeAvailableCoins uses supported ledger type ──────────────────────
+
+test('adminRevokeAvailableCoins uses refund ledger type — not adjustment', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/adminBilling.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('adminRevokeAvailableCoins'), 'function must exist')
+  assert.ok(
+    src.includes("adminAction: 'revoke_available_coins'"),
+    'must tag ledger row with adminAction metadata',
+  )
+  assert.ok(!src.includes("type: 'adjustment'"), 'must not use unsupported type=adjustment')
 })
 
 // ── Ledger type invariant — "adjustment" is never used ────────────────────────
