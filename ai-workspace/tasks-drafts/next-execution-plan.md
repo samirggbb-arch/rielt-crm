@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-25  
+**Обновлён:** 2026-05-26  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** завершённые работы 2026-05-25 + бизнес-приоритет
+**Источник порядка:** завершённые работы 2026-05-26 + бизнес-приоритет
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -17,6 +17,18 @@
 | `🔄 in progress` | Активная работа |
 | `✅ done` | Завершено, закоммичено |
 | `⏸️ blocked` | Ждёт зависимости |
+
+---
+
+## Завершено 2026-05-26
+
+| Код | Задача | Статус |
+|---|---|---|
+| AI-LIMITS-1 | Prisma AiCreditAccount + AiUsageLedger + ai-credits.service.ts (BL-036) | ✅ done |
+| AI-LIMITS-2 | Comisio Coins: CRM dropdown, Mini App card, bot /ai_balance, 2 endpoints (BL-037) | ✅ done |
+| AI-PARSE-2 | Lead parsing → Comisio Coins: checkAiBalance + spendAiCredits wired (BL-056) | ✅ done |
+| BUILD-FIX-1 | tsconfig rootDir . → scripts in dist/scripts/; Dockerfile CMD updated | ✅ done |
+| TG-AUTH-FIX | SPA fallback /tg/auth — restored after dist/src/app.js path change | ✅ done |
 
 ---
 
@@ -136,34 +148,72 @@
 
 ---
 
-### #2 — AI-LIMITS-1: Prisma AI credit account + ledger (BL-036)
+### ~~#2 — AI-LIMITS-1~~ ✅ DONE 2026-05-26 — Prisma AI credit account + ledger (BL-036)
+
+- 4 Prisma-модели: `AiCreditAccount`, `AiUsageLedger`, `AiCreditPurchase`, `PlanEntitlement`
+- Аддитивная миграция `20260526_add_ai_credits` (только CREATE TABLE + INDEX)
+- `ai-credits.service.ts`: `checkAiBalance`, `spendAiCredits`, `grantMonthlyCredits`, `getAiBalance`, `refundAiCredits`
+- Атомарность через `$transaction`; immutable ledger; `auditLogFireAndForget` на каждой операции
+- 15 unit tests — все pass; `checkAiLimit` (Supabase) оставлен backward-compatible
+
+---
+
+### ~~AI-LIMITS-2~~ ✅ DONE 2026-05-26 — Comisio Coins visibility (BL-037)
+
+- Backend: `GET /api/ai/balance` + `GET /api/telegram/bot/ai-balance`
+- CRM: монеты в user dropdown (`DashboardLayout`)
+- Mini App: монеты карточка в `TgDashboardPage`
+- Bot: команда `/ai_balance` → текстовый ответ с балансом
+
+---
+
+### ~~AI-PARSE-2~~ ✅ DONE 2026-05-26 — Lead parsing → Comisio Coins
+
+- `parseLeadTextFromTelegram`: `checkAiBalance` перед провайдером, `spendAiCredits` только при `aiUsed:true`
+- Fallback (без API key) → `aiUsed:false` → монеты не тратятся
+- `logAiCall` fire-and-forget чтобы сбой Supabase не ломал `aiUsed`
+- 9 новых тестов — 40/40 pass
+
+---
+
+### ~~TG-AUTH-FIX~~ ✅ DONE 2026-05-26 — SPA fallback /tg/auth
+
+- `app.ts`: probe-based path (`../../../frontend/dist` → `../../frontend/dist`)
+- Исправлена регрессия после tsconfig rootDir change; Express снова отдаёт `index.html` для `/tg/*`
+
+---
+
+### #1 — AI-PROVIDER-E2E: E2E тест AI парсинга (staging)
 
 | Поле | Значение |
 |---|---|
-| **Код** | BL-036 |
 | **Статус** | ⬜ todo |
+| **Тип** | test |
+| **Приоритет** | P1 |
+| **Зависимости** | AI-PARSE-2 ✅, grant-ai-credits.ts ✅, rebuild staging |
+
+**Что сделать:**
+1. Пересобрать контейнер на staging (триггер в Coolify)
+2. В Coolify terminal: `node /app/backend/dist/scripts/grant-ai-credits.js EMAIL pro`
+3. `/ai_balance` → должно быть 250 / 250
+4. Отправить текст лида в бот → должно быть `🤖 AI-парсинг` → `/ai_balance` → 249 / 250
+5. Удалить ANTHROPIC_API_KEY из env → отправить текст → `📝 Авто-распознавание` → баланс без изменений
+6. Установить 0 монет → отправить текст → `🪙 Недостаточно Comisio Coins...`
+
+---
+
+### #2 — ADMIN-PLAN-1: Admin plan + Comisio Coins management (BL-056)
+
+| Поле | Значение |
+|---|---|
+| **Код** | BL-056 |
+| **Статус** | 📋 planned |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
-| **Зависимости** | AI-ARCH-1 ✅, TARIFF-ARCH-1 ✅, SEC-AUDIT-1 ✅ |
+| **Зависимости** | AI-LIMITS-1 ✅, AI-LIMITS-2 ✅, AI-PARSE-2 ✅ |
 
-**Важно:** реализовывать через **Prisma/PostgreSQL**, не Supabase (TARIFF-ARCH-1 отменяет решение AI-ARCH-1 о Supabase-таблицах).
-
-**Что делать:**
-- Добавить 4 Prisma-модели: `AiCreditAccount`, `AiUsageLedger`, `AiCreditPurchase`, `PlanEntitlement`
-- Создать аддитивную Prisma-миграцию (только CREATE TABLE + INDEX)
-- Написать `backend/src/services/ai-credits.service.ts`:
-  - `checkBalance(userId, feature)` — проверка баланса без мутации
-  - `reserveCredits(userId, feature, credits)` — атомарное списание через `$transaction`
-  - `commitUsage(reservationId, { model, inputTokens, outputTokens, costUsd })` — фиксация метрик
-  - `refundUsage(reservationId, reason)` — возврат кредитов
-  - `grantPlanCredits(userId, plan)` — зачисление плановых кредитов при renewal
-  - `getUsageSummary(userId)` — баланс + история для UI
-- Seed PlanEntitlement: free/trial/pro/business (из TARIFF-ARCH-1 Section 10.2)
-- Интегрировать `auditLogFireAndForget` для каждой операции (SEC-AUDIT-1)
-- Оставить `checkAiLimit` в `ai-limits.service.ts` работающим (backward-compatible)
-
-**Scope:** `backend/prisma/schema.prisma` + новая миграция + `ai-credits.service.ts` + unit tests  
-**Запрещено:** не ломать текущий `checkAiLimit`, не использовать Supabase, не менять frontend
+**Что делать:** см. `backlog.md` → BL-056  
+**Architecture:** `decisions/admin-billing-plan-management-architecture.md`
 
 ---
 

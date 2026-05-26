@@ -83,8 +83,9 @@
 | BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | ✔️ done |
 | BL-034 | AI-ARCH-1: Архитектура AI credits, лимитов и видимости | architecture | P1 | ✔️ done |
 | BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | ✔️ done |
-| BL-036 | AI-LIMITS-1: Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | 📋 planned |
-| BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /stats + Mini App | implementation | P1 | 📋 planned |
+| BL-036 | AI-LIMITS-1: Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | ✔️ done |
+| BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /ai_balance + Mini App | implementation | P1 | ✔️ done |
+| BL-056 | ADMIN-PLAN-1: Admin план + Comisio Coins management | implementation | P1 | 📋 planned |
 | BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
 | BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
 | BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | 📋 planned |
@@ -1526,6 +1527,68 @@ Backend:
 **Интеграция с BILLING-1:** `billingLedger.service.ts` — фундамент; `billing.service.ts` (BILLING-1) использует его для обработки реальных YooKassa платежей.
 
 **Scope:** `backend/src/services/billingLedger.service.ts` (новый), webhook route
+
+---
+
+---
+
+### BL-056 — ADMIN-PLAN-1: Admin plan assignment and Comisio Coins management
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Обновлён:** 2026-05-26  
+
+**Зависимости:** AI-LIMITS-1 ✅ (BL-036), AI-LIMITS-2 ✅ (BL-037), AI-PARSE-2 ✅  
+**Заменяет:** ADMIN-AI-3 (BL-045) — та версия ссылалась на Supabase-таблицы, которые не используются
+
+**Контекст:** владелец/администратор должен управлять планами и балансом Comisio Coins через admin panel, а не через terminal-скрипты. Основа — Prisma `AiCreditAccount`, `AiUsageLedger`, `PlatformAuditLog`.
+
+**Что нужно реализовать:**
+
+Backend (`backend/src/routes/admin.routes.ts` + новый `adminBilling.service.ts`):
+- [ ] `POST /api/admin/users/:userId/plan` — назначить Trial / Pro / Business
+  - Вызывает `grantMonthlyCredits(userId, plan, periodStart, periodEnd)`
+  - Пишет `AiUsageLedger` (тип `monthly_grant`)
+  - Пишет `PlatformAuditLog` (eventType `admin.plan.assign`, reason required)
+- [ ] `DELETE /api/admin/users/:userId/plan` — отозвать план → установить free
+- [ ] `POST /api/admin/users/:userId/coins/grant` — зачислить Comisio Coins
+  - Вызывает `grantPurchasedCredits(userId, amount, metadata)`
+  - `AiUsageLedger` тип `topup`; `PlatformAuditLog` eventType `admin.coins.grant`
+- [ ] `POST /api/admin/users/:userId/coins/revoke` — списать монеты через reversal entry
+  - Вызывает `refundAiCredits` с отрицательным amount (или новую `revokeCredits`)
+  - `AiUsageLedger` тип `adjustment`; `PlatformAuditLog` eventType `admin.coins.revoke`
+- [ ] `POST /api/admin/users/:userId/ai/block` — заблокировать AI (`isAiBlocked = true`)
+  - Prisma update `AiCreditAccount`; `PlatformAuditLog` eventType `admin.ai.block`
+- [ ] `POST /api/admin/users/:userId/ai/unblock` — снять блокировку
+  - `PlatformAuditLog` eventType `admin.ai.unblock`
+- [ ] `GET /api/admin/users/:userId/coins/ledger` — просмотр `AiUsageLedger` (пагинация)
+- [ ] `GET /api/admin/users/:userId/audit-log` — просмотр `PlatformAuditLog` для юзера
+
+**Инварианты безопасности:**
+- [ ] Все endpoints: `reason` (строка мин. 10 символов) — обязательный параметр
+- [ ] Все endpoints: только owner/admin роль (middleware isAdmin)
+- [ ] Нельзя удалять строки из `AiUsageLedger` — только reversal entries
+- [ ] Нельзя редактировать `PlatformAuditLog` — append-only
+- [ ] Нельзя напрямую писать в `AiCreditAccount.monthlyCreditsUsed` — только через сервисные функции
+- [ ] Зачисление монет: максимум +5000 за одну операцию (safeguard)
+
+**Frontend (Admin Panel):**
+- [ ] Страница `/admin/users/:id` — вкладка «Тариф и монеты»
+  - Текущий план + период + остаток
+  - Кнопки: Назначить план / Заблокировать AI / Зачислить монеты / Списать монеты
+  - Форма с `reason` обязательным полем
+  - Preview изменения до подтверждения
+- [ ] Таблица `AiUsageLedger` для пользователя (read-only)
+- [ ] Таблица `PlatformAuditLog` для пользователя (read-only)
+
+**Scope:**  
+- `backend/src/services/adminBilling.service.ts` (новый)  
+- `backend/src/routes/admin.routes.ts` (новые endpoints)  
+- `frontend/src/features/admin/` (UserDetailPage → вкладка Billing)  
+- `backend/test/adminBilling.service.test.ts`
+
+**Запрещено:** не использовать Supabase; не удалять ledger-строки; не хардкодить userId; не создавать migrations без необходимости
 
 ---
 
