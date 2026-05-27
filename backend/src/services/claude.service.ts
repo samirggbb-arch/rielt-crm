@@ -1,6 +1,5 @@
 import { logAiCall } from './ai-limits.service'
-
-const PARSING_MODEL = process.env.CLAUDE_PARSING_MODEL || 'claude-sonnet-4-6'
+import { resolveModel } from './aiModelRouter.service'
 
 export interface ParsedLead {
   name: string | null
@@ -96,13 +95,20 @@ export interface ParseLeadResult {
   aiUsed: boolean
 }
 
-export async function parseLeadText(userId: string, text: string): Promise<ParseLeadResult> {
+export async function parseLeadText(
+  userId: string,
+  text: string,
+  options?: { plan?: string },
+): Promise<ParseLeadResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
   }
 
+  // TODO MODEL-ROUTER-2: pass plan resolved from AiCreditAccount so per-plan routing works end-to-end.
+  const resolution = resolveModel({ actionType: 'lead_parsing', plan: options?.plan })
   const started = Date.now()
+
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -113,8 +119,8 @@ export async function parseLeadText(userId: string, text: string): Promise<Parse
         'anthropic-beta': 'prompt-caching-2024-07-31',
       },
       body: JSON.stringify({
-        model: PARSING_MODEL,
-        max_tokens: 300,
+        model: resolution.model,
+        max_tokens: resolution.maxTokens,
         system: [
           {
             type: 'text',
@@ -143,19 +149,19 @@ export async function parseLeadText(userId: string, text: string): Promise<Parse
     logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
-      model: PARSING_MODEL,
+      model: resolution.model,
       tokensUsed: inputTokens + outputTokens,
       durationMs: Date.now() - started,
       success: true,
     }).catch(() => undefined)
 
-    return { parsed, model: PARSING_MODEL, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true }
+    return { parsed, model: resolution.model, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true }
   } catch (err) {
     // Fire-and-forget: same rationale
     logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
-      model: PARSING_MODEL,
+      model: resolution.model,
       durationMs: Date.now() - started,
       success: false,
       error: err instanceof Error ? err.message : 'Unknown Claude error',
