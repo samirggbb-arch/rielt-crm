@@ -217,6 +217,35 @@
 
 ---
 
+### 🔴 P0 — INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic (BL-067)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — manual ops, no code |
+| **Тип** | infra-diagnostics |
+| **Приоритет** | **P0** — блокирует production AI |
+| **Документ** | `ai-workspace/decisions/infra-ai-tunnel-proof.md` |
+
+**Суть:** Anthropic `/v1/messages` возвращает `403 Request not allowed` с Timeweb/RU IP. Ключ валиден, кредиты есть, модель видна в Workbench. Нужно подтвердить, что причина — geo/IP блок.
+
+**Шаги (manual, без кода):**
+1. Получить SSH-доступ к EU серверу (Hetzner/OVH/DO EU)
+2. `ssh -N -D 127.0.0.1:1080 user@EU_SERVER_IP` — открыть SOCKS5 туннель
+3. `curl --socks5 127.0.0.1:1080 https://ifconfig.me` — подтвердить EU IP
+4. `read -rs ANTHROPIC_API_KEY` — задать ключ безопасно (без echo в терминале)
+5. Тест БЕЗ туннеля → записать HTTP status
+6. Тест С туннелем (`--socks5 127.0.0.1:1080`) → записать HTTP status
+7. Тест `/v1/models` через туннель → дополнительная проверка ключа
+8. `unset ANTHROPIC_API_KEY` → закрыть туннель (`Ctrl+C`)
+
+**Интерпретация:**
+- `403` без туннеля + `200` с туннелем → ✅ RU IP блок подтверждён → идти в INFRA-EU-AI-GATEWAY (BL-068)
+- `403` с обеих сторон → ключ/workspace проблема → Anthropic Support
+
+**Точные команды:** в `infra-ai-tunnel-proof.md` разделы 3–6.
+
+---
+
 ### ~~MODEL-ROUTER-1~~ ✅ DONE 2026-05-27 — Static AI model router
 
 - `backend/src/services/aiModelRouter.service.ts` (новый): `resolveModel(input)` → `AiModelResolution`
@@ -381,6 +410,8 @@ Tests:
 | — | MODEL-ROUTER-1 | Static AI model router: resolveModel(actionType, plan); 12 тестов | implementation | P1 | ✅ done |
 | — | AI-FINANCE-1 | AI cost & margin reporting architecture (BL-057) | architecture | P1 | ✅ done |
 | — | ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations architecture (BL-063) | architecture | P1 | ✅ done |
+| P0 | INFRA-AI-TUNNEL-PROOF | 403 Anthropic диагностика через EU SSH туннель (BL-067) | infra-diagnostics | P0 | ⬜ todo |
+| P0→ | INFRA-EU-AI-GATEWAY | EU gateway если RU IP подтверждён (BL-068) | infra | P0 | 💡 conditional |
 | 1 | AI-FINANCE-2 | Миграция durationMs + callStatus + logAiCall update (BL-058) | implementation | P1 | ⬜ todo |
 | 2 | ADMIN-INTEGRATIONS-1 | Read-only integration status page + test endpoint (BL-064) | implementation | P1 | ⬜ todo |
 | 3 | AI-PROVIDER-E2E | E2E тест AI парсинга на staging | test | P1 | ⬜ todo |

@@ -114,6 +114,8 @@
 | BL-064 | ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint | implementation | P1 | 📋 planned |
 | BL-065 | ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage | implementation | P2 | 📋 planned |
 | BL-066 | ADMIN-RBAC-1: Role-based access control (owner/admin/support) | implementation | P1 | 📋 planned |
+| BL-067 | INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic через EU SSH туннель | infra-diagnostics | P0 | 📋 planned |
+| BL-068 | INFRA-EU-AI-GATEWAY: EU AI gateway (если RU IP подтверждён) | infra | P0 | 💡 idea |
 
 ---
 
