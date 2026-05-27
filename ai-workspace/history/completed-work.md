@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-25  
+**Обновлён:** 2026-05-27  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -374,3 +374,64 @@ Backend: только `backend/src/services/telegram.service.ts`. Bot: толь�
 - 🤔 Зависшие сделки 7+ дней — clientName + stageLabel + daysSinceUpdate
 
 **Callback_data не изменён:** все `lead:*`, `stage:*`, `rent:*`, `rentlist:*` и прочие — без изменений
+
+---
+
+## ADMIN-PLAN-1 — Admin plan + Comisio Coins management (выполнено 2026-05-27, BL-056)
+
+Backend: только `backend/src/services/adminBilling.service.ts` (новый) + `backend/src/routes/admin.routes.ts`. Frontend: `frontend/src/features/admin/`. Schema/Dockerfile не тронуты. Тесты pass.
+
+| Файл / компонент | Что сделано |
+|---|---|
+| `adminBilling.service.ts` | `grantPlan`, `revokePlan`, `grantCoins`, `revokeAvailableCoins`, `blockUserAi`, `unblockUserAi`, `getUserAiLedger`, `getUserAuditLog` |
+| `admin.routes.ts` | 8 новых endpoints: `POST /plan`, `DELETE /plan`, `POST /coins/grant`, `POST /coins/revoke`, `POST /ai/block`, `POST /ai/unblock`, `GET /coins/ledger`, `GET /audit-log` |
+| Zod validation | Все входные данные валидированы; `reason` ≥ 10 символов обязателен на всех write-endpoints |
+| `AdminUserDetailPage.tsx` | Вкладка «Монеты и AI»: текущий план + баланс + формы управления + preview |
+| `PlatformAuditLog` | Пишется на каждую операцию (append-only); никаких UPDATE/DELETE |
+| `AiUsageLedger` | Только reversal entries, нет прямого удаления строк; типы: `monthly_grant`, `topup`, `refund`, `adjustment` |
+
+**Инварианты безопасности:** только owner/admin role; max +5000 монет за раз; reason обязателен; ledger immutable.
+
+---
+
+## AI-INTAKE-1 — Intake Router: текст + forwarded message (выполнено 2026-05-27, BL-040)
+
+Backend: `ai-intake.service.ts` (новый), изменения в `claude.service.ts`, `telegram.service.ts`, `telegram.controller.ts`. Bot: `telegram-bot/src/bot.js`. Schema/Dockerfile не тронуты. 132 тестов pass; backend build clean; bot syntax clean.
+
+### AI-INTAKE-1 — core intake routing
+
+| Файл | Что сделано |
+|---|---|
+| `backend/src/services/ai-intake.service.ts` | Новый файл: `parseIntakeMessage`, `looksLikeLead`, `detectSourceLabel`, `normalizeIntakeText`, `countMeaningfulFields`; экспортированы для unit-тестов |
+| `backend/src/services/telegram.service.ts` | `parseIntakeFromTelegram` — resolves userId → `parseIntakeMessage`; обрабатывает `InsufficientCreditsError`, `AiBlockedError` |
+| `backend/src/controllers/telegram.controller.ts` | `botParseLead`: ветвится по наличию `source` поля; новый путь → `parseIntakeFromTelegram`; legacy `/lead` → `parseLeadTextFromTelegram` |
+| `telegram-bot/src/bot.js` | `detectForwardedSource`: 5 Telegram forwarded-полей → `{ source, sourceMeta }`; `handleIntakeLead`: вызывает `/parse-lead` с `source`; confirmation card с source label |
+
+**Lead heuristic:** `looksLikeLead` — phone RE + budget RE + LEAD_KEYWORDS (18 слов) + длина ≥ 12.  
+**Forwarded detection:** `forward_from`, `forward_sender_name`, `forward_origin`, `forward_from_chat`, `forward_date` — все 5 вариантов.  
+**Coin spend invariant:** `spendAiCredits` только при `parseResult.aiUsed === true`; fallback → `aiUsed:false` → 0 монет.
+
+### AI-INTAKE-1b — safer fallback UX + suspicious name filtering
+
+| Файл | Что сделано |
+|---|---|
+| `backend/src/services/claude.service.ts` | `SUSPICIOUS_NAMES` (20 слов: приветствия, глаголы поиска, существительные); `isSuspiciousName(name)`; `fallbackParse` фильтрует suspicious первое слово → `name: null` |
+| `backend/src/services/ai-intake.service.ts` | `countMeaningfulFields(parsed)` — считает ненулевые поля (name/phone/budget_max/district/rooms/move_date/pets); warnings: `fallback_low_confidence` всегда при fallback; `fallback_low_data` если < 2 полей |
+| `telegram-bot/src/bot.js` | `countLeadFields`, `buildLeadCardLines({ isFallback, sourceLabel, isLowData })`; оба пути (handleFreeTextLead + handleIntakeLead) используют общий builder; fallback → «📝 Черновик по шаблону» + helper text; isLowData → «⚠️ Данных мало» |
+
+**До AI-INTAKE-1b:** fallback показывал «🤖 Распознано AI» с «Имя: Привет» или «Имя: Ищу».  
+**После:** «📝 Черновик по шаблону» + «AI сейчас недоступен...» + `null` вместо suspicious имён.
+
+### actionType unification
+
+- Ghost aliases убраны из `ACTION_CREDIT_COSTS`: `text_lead_parse`, `forwarded_parse`, `text_forwarded_parse`, `screenshot_parse`
+- Canonical: `lead_parsing = 1` — единственный actionType для текстового парсинга (direct + forwarded, AI + fallback)
+- Соответствующий тест в `ai-credits.service.test.ts` обновлён
+
+### Тесты
+
+| Файл | Тестов | Покрытие |
+|---|---|---|
+| `backend/test/ai-intake.test.ts` | 23 | `looksLikeLead`, `detectSourceLabel`, `normalizeIntakeText`, `countMeaningfulFields`, source-scan инварианты, canonical actionType |
+| `backend/test/ai-parse.service.test.ts` | 18 | `checkBalanceSufficiency`, `parseLeadText` no-API-key, `isSuspiciousName`, fallback parse name filtering |
+| Итого | 132 | Все pass |

@@ -2,7 +2,7 @@
 
 **Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
 **Язык:** русский.  
-**Обновлён:** 2026-05-25  
+**Обновлён:** 2026-05-27  
 
 > Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
 > Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
@@ -85,10 +85,10 @@
 | BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | ✔️ done |
 | BL-036 | AI-LIMITS-1: Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | ✔️ done |
 | BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /ai_balance + Mini App | implementation | P1 | ✔️ done |
-| BL-056 | ADMIN-PLAN-1: Admin план + Comisio Coins management | implementation | P1 | 📋 planned |
+| BL-056 | ADMIN-PLAN-1: Admin план + Comisio Coins management | implementation | P1 | ✔️ done |
 | BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
 | BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
-| BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | 📋 planned |
+| BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | ✔️ done |
 | BL-041 | AI-INTAKE-2: Intake Router — скриншот / vision parse | implementation | P2 | 📋 planned |
 | BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
 | BL-043 | ADMIN-AI-1: AI Admin Control Center — архитектура | architecture | P1 | ✔️ done |
@@ -1119,9 +1119,18 @@ Bot (`bot.js`):
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
+**Статус:** ✔️ done — реализовано 2026-05-27 (AI-INTAKE-1 + AI-INTAKE-1b)
 
 **Зависимость:** AI-LIMITS-1 (BL-036) — нужен баланс-чек до вызова  
+
+**Что сделано:**
+- `backend/src/services/ai-intake.service.ts` (новый): `parseIntakeMessage`, `looksLikeLead`, `detectSourceLabel`, `normalizeIntakeText`, `countMeaningfulFields`
+- `backend/src/services/claude.service.ts`: `SUSPICIOUS_NAMES`, `isSuspiciousName()`, `fallbackParse` фильтрует подозрительные имена
+- `backend/src/services/telegram.service.ts`: `parseIntakeFromTelegram` — resolvesUserId + вызов `parseIntakeMessage`
+- `backend/src/controllers/telegram.controller.ts`: `botParseLead` ветвится по наличию `source` поля
+- `telegram-bot/src/bot.js`: `detectForwardedSource`, `handleIntakeLead`, `buildLeadCardLines`, `countLeadFields`; fallback-карточка показывает «📝 Черновик по шаблону», не «🤖 Распознано AI»
+- Canonical actionType: `lead_parsing` (ghost aliases removed from `ACTION_CREDIT_COSTS`)
+- 132 тестов pass; backend build clean; bot syntax clean
 
 **Контекст:**  
 Риэлтор пересылает боту сообщение от клиента или вводит описание свободным текстом.  
@@ -1536,11 +1545,20 @@ Backend:
 
 **Тип:** implementation  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
-**Обновлён:** 2026-05-26  
+**Статус:** ✔️ done — реализовано 2026-05-27 (ADMIN-PLAN-1a/b/c/d)  
+**Обновлён:** 2026-05-27  
 
 **Зависимости:** AI-LIMITS-1 ✅ (BL-036), AI-LIMITS-2 ✅ (BL-037), AI-PARSE-2 ✅  
 **Заменяет:** ADMIN-AI-3 (BL-045) — та версия ссылалась на Supabase-таблицы, которые не используются
+
+**Что сделано:**
+- `backend/src/services/adminBilling.service.ts` (новый): `grantPlan`, `revokePlan`, `grantCoins`, `revokeAvailableCoins`, `blockUserAi`, `unblockUserAi`, `getUserAiLedger`, `getUserAuditLog`
+- 8 новых admin endpoints в `admin.routes.ts`: plan assign/revoke, coins grant/revoke, ai block/unblock, ledger, audit-log
+- Zod-схемы для всех входных данных; `reason` ≥ 10 символов обязателен
+- Frontend: `AdminUserDetailPage.tsx` — вкладка «Монеты и AI» с формами
+- `PlatformAuditLog` пишется на каждую операцию (append-only)
+- `AiUsageLedger`: `monthly_grant`, `topup`, `refund` типы; ledger не удаляется
+- Unit-тесты для всех service-функций
 
 **Контекст:** владелец/администратор должен управлять планами и балансом Comisio Coins через admin panel, а не через terminal-скрипты. Основа — Prisma `AiCreditAccount`, `AiUsageLedger`, `PlatformAuditLog`.
 

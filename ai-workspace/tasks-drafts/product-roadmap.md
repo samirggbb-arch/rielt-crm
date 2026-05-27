@@ -1,6 +1,6 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-25  
+**Обновлён:** 2026-05-27  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 
@@ -99,14 +99,16 @@
 | AI-LIMITS-1 | Ledger + AiCreditAccount в Prisma | implementation | P1 | done | BL-036; реализовано 2026-05-26; 4 модели + $transaction + 15 тестов |
 | AI-LIMITS-2 | Comisio Coins: CRM dropdown + Mini App + bot /ai_balance | implementation | P1 | done | BL-037; реализовано 2026-05-26 |
 | AI-PARSE-2 | Lead parsing → spendAiCredits (charge on success, free on fallback) | implementation | P1 | done | BL-056; реализовано 2026-05-26; logAiCall fire-and-forget fix |
-| AI-PROVIDER-E2E | E2E тест AI парсинга на staging с реальным провайдером | test | P1 | planned | Зависит от AI-PARSE-2 ✅ + rebuild staging |
-| AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | planned | BL-040; зависит от AI-LIMITS-1; ai-intake.service.ts |
-| AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 |
-| BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 |
-| AI-INTAKE-2 | Intake Router: скриншот / vision parse | implementation | P2 | planned | BL-041; зависит от AI-INTAKE-1 |
+| AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | done | BL-040; реализовано 2026-05-27; ai-intake.service.ts + bot handleIntakeLead |
+| AI-INTAKE-1b | Safer fallback: suspicious names, «Черновик по шаблону», low-data warning | implementation | P1 | done | Реализовано 2026-05-27 как часть AI-INTAKE-1 sprint |
+| MODEL-ROUTER-1 | AI model router: resolveModel(actionType, plan) | implementation | P1 | planned | Следующий шаг; hardcode модели → router; без UI |
+| AI-PROVIDER-E2E | E2E тест AI парсинга на staging с реальным провайдером | test | P1 | planned | Зависит от AI-INTAKE-1 ✅ + rebuild staging |
+| AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 ✅ |
+| BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 ✅ |
+| AI-INTAKE-2 | Intake Router: скриншот / vision parse | implementation | P2 | planned | BL-041; зависит от AI-INTAKE-1 ✅ |
 | AI-INTAKE-3 | Intake Router: голосовая записка / STT | implementation | P3 | planned | BL-042; зависит от AI-INTAKE-2 |
 
-**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 → AI-INTAKE-2 → AI-INTAKE-3.
+**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 → AI-INTAKE-2 → AI-INTAKE-3.
 
 ---
 
@@ -118,13 +120,13 @@
 | AI-LIMITS-1 | Prisma AI credit account + ledger + ai-credits.service.ts | implementation | P1 | done | BL-036; реализовано 2026-05-26 |
 | AI-LIMITS-2 | Comisio Coins visibility: CRM + Mini App + bot | implementation | P1 | done | BL-037; реализовано 2026-05-26 |
 | AI-PARSE-2 | Lead parsing → Comisio Coins ledger | implementation | P1 | done | BL-056; реализовано 2026-05-26 |
-| ADMIN-PLAN-1 | Admin: plan assignment + Comisio Coins management | implementation | P1 | planned | BL-056 (см. backlog.md); зависит от AI-LIMITS-1 ✅ |
+| ADMIN-PLAN-1 | Admin: plan assignment + Comisio Coins management | implementation | P1 | done | BL-056; реализовано 2026-05-27 |
 | BILLING-CREDITS-1 | Top-up пакеты (100/300/800 кр) + YooKassa webhook | implementation | P2 | planned | BL-054; зависит от ADMIN-PLAN-1 |
 | REF-ARCH-1 | Реферальные монеты — детальная архитектура | architecture | P2 | planned | BL-055; зависит от BILLING-CREDITS-1 |
 
 **Тарифы (финал из TARIFF-ARCH-1):** Free (0кр) / Trial 14д (100кр) / Pro 1290₽ (250кр/мес) / Business 3990₽ (1000кр/мес)  
 **Top-up:** pack_100 (490₽/92.9% margin), pack_300 (1190₽/91.2%), pack_800 (2490₽/88.8%)  
-**Зависимости:** TARIFF-ARCH-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → ADMIN-PLAN-1 → BILLING-CREDITS-1 → REF-ARCH-1
+**Зависимости:** TARIFF-ARCH-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → ADMIN-PLAN-1 ✅ → BILLING-CREDITS-1 → REF-ARCH-1
 
 ---
 
@@ -190,13 +192,13 @@
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
 | ADMIN-AI-1 | AI Admin Control Center — архитектура | architecture | P1 | done | BL-043; `ai-admin-control-center-architecture.md` 2026-05-25 |
-| ADMIN-PLAN-1 | Admin: план + Comisio Coins управление (grant/revoke/block) | implementation | P1 | planned | BL-056; заменяет/расширяет ADMIN-AI-3; Prisma only; audit required |
+| ADMIN-PLAN-1 | Admin: план + Comisio Coins управление (grant/revoke/block) | implementation | P1 | done | BL-056; реализовано 2026-05-27; adminBilling.service.ts + 8 endpoints + UI вкладка |
 | ADMIN-AI-2 | Read-only AI admin dashboard (/admin/ai) | implementation | P1 | planned | BL-044; зависит от AI-LIMITS-1 ✅ |
 | ADMIN-AI-3 | Ручные корректировки кредитов + блокировка (Supabase) | implementation | P1 | postponed | BL-045; заменён ADMIN-PLAN-1 (Prisma) |
 | ADMIN-AI-4 | Action/model config management без деплоя | implementation | P2 | planned | BL-046; зависит от ADMIN-PLAN-1 |
 | ADMIN-AI-5 | Kill switches + abuse monitoring + auto-block | implementation | P2 | planned | BL-047; зависит от ADMIN-AI-4 |
 
-**Зависимости:** AI-LIMITS-1 ✅ → ADMIN-PLAN-1 → ADMIN-AI-2 → ADMIN-AI-4 → ADMIN-AI-5.
+**Зависимости:** AI-LIMITS-1 ✅ → ADMIN-PLAN-1 ✅ → ADMIN-AI-2 → ADMIN-AI-4 → ADMIN-AI-5.
 
 ---
 

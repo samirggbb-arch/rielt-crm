@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-26  
+**Обновлён:** 2026-05-27  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** завершённые работы 2026-05-26 + бизнес-приоритет
+**Источник порядка:** завершённые работы 2026-05-27 + бизнес-приоритет
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -19,6 +19,15 @@
 | `⏸️ blocked` | Ждёт зависимости |
 
 ---
+
+## Завершено 2026-05-27
+
+| Код | Задача | Статус |
+|---|---|---|
+| ADMIN-PLAN-1 | Admin: plan assign/revoke + Comisio Coins grant/revoke/block (BL-056) | ✅ done |
+| AI-INTAKE-1 | Intake Router: текст + forwarded message, source detection, lead heuristic (BL-040) | ✅ done |
+| AI-INTAKE-1b | Safer fallback UX: suspicious name filtering, «Черновик по шаблону», low-data warning | ✅ done |
+| actionType | Canonical `lead_parsing` unified across all spend paths; ghost aliases removed | ✅ done |
 
 ## Завершено 2026-05-26
 
@@ -183,37 +192,64 @@
 
 ---
 
-### #1 — AI-PROVIDER-E2E: E2E тест AI парсинга (staging)
+### ~~ADMIN-PLAN-1~~ ✅ DONE 2026-05-27 — Admin plan + Coins management (BL-056)
+
+- `adminBilling.service.ts`: grantPlan, revokePlan, grantCoins, revokeAvailableCoins, blockUserAi, unblockUserAi
+- 8 admin endpoints; Zod validation; reason ≥ 10 chars enforced
+- Frontend: AdminUserDetailPage вкладка «Монеты и AI»
+- Все операции пишут в `PlatformAuditLog` (append-only)
+- `AiUsageLedger` только через reversal entries, нет удаления строк
+
+---
+
+### ~~AI-INTAKE-1 + AI-INTAKE-1b~~ ✅ DONE 2026-05-27 — Intake Router (BL-040)
+
+- `ai-intake.service.ts`: `parseIntakeMessage`, `looksLikeLead`, `countMeaningfulFields`
+- `claude.service.ts`: `SUSPICIOUS_NAMES`, `isSuspiciousName()`, fallback name filtering
+- `telegram.service.ts`: `parseIntakeFromTelegram`; controller ветвится по наличию `source`
+- `bot.js`: `detectForwardedSource`, `handleIntakeLead`, `buildLeadCardLines`
+- Fallback UX: «📝 Черновик по шаблону» + предупреждение + «⚠️ Данных мало» при < 2 полях
+- Canonical actionType `lead_parsing`; ghost aliases убраны из `ACTION_CREDIT_COSTS`
+- 132 тестов pass; build clean; bot syntax clean
+
+---
+
+### #1 — MODEL-ROUTER-1: AI model router service
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **Зависимости** | AI-INTAKE-1 ✅, ADMIN-PLAN-1 ✅ |
+
+**Что сделать:**
+- Создать `backend/src/services/aiModelRouter.service.ts`
+- `resolveModel(actionType, plan)` — возвращает имя модели для данного действия и плана; 60-сек кэш
+- Мигрировать `claude.service.ts`: убрать `PARSING_MODEL` хардкод → использовать `aiModelRouter.resolveModel()`
+- Первоначальная таблица: `lead_parsing` → `claude-sonnet-4-6` (Pro/Business), `claude-haiku-4-5-20251001` (Free/Trial)
+- Scope: только `aiModelRouter.service.ts` (новый) + изменение в `claude.service.ts`
+- Не трогать Prisma schema; без UI на этом шаге (UI — в ADMIN-AI-4)
+
+---
+
+### #2 — AI-PROVIDER-E2E: E2E тест AI парсинга (staging)
 
 | Поле | Значение |
 |---|---|
 | **Статус** | ⬜ todo |
 | **Тип** | test |
 | **Приоритет** | P1 |
-| **Зависимости** | AI-PARSE-2 ✅, grant-ai-credits.ts ✅, rebuild staging |
+| **Зависимости** | AI-PARSE-2 ✅, AI-INTAKE-1 ✅, rebuild staging |
 
 **Что сделать:**
 1. Пересобрать контейнер на staging (триггер в Coolify)
 2. В Coolify terminal: `node /app/backend/dist/scripts/grant-ai-credits.js EMAIL pro`
 3. `/ai_balance` → должно быть 250 / 250
-4. Отправить текст лида в бот → должно быть `🤖 AI-парсинг` → `/ai_balance` → 249 / 250
-5. Удалить ANTHROPIC_API_KEY из env → отправить текст → `📝 Авто-распознавание` → баланс без изменений
-6. Установить 0 монет → отправить текст → `🪙 Недостаточно Comisio Coins...`
-
----
-
-### #2 — ADMIN-PLAN-1: Admin plan + Comisio Coins management (BL-056)
-
-| Поле | Значение |
-|---|---|
-| **Код** | BL-056 |
-| **Статус** | 📋 planned |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **Зависимости** | AI-LIMITS-1 ✅, AI-LIMITS-2 ✅, AI-PARSE-2 ✅ |
-
-**Что делать:** см. `backlog.md` → BL-056  
-**Architecture:** `decisions/admin-billing-plan-management-architecture.md`
+4. Отправить текст лида в бот → должно быть `🤖 Распознано AI` → `/ai_balance` → 249 / 250
+5. Удалить ANTHROPIC_API_KEY из env → отправить текст → `📝 Черновик по шаблону` → баланс без изменений
+6. Установить 0 монет → отправить текст → ошибка недостаточно монет
+7. Переслать сообщение → source = `forwarded_text` → карточка показывает `📩 Пересланное сообщение`
 
 ---
 
@@ -245,8 +281,8 @@
 | S8 | npm audit в CI (GitHub Actions step) | security | P1 | ⬜ todo |
 | B1 | Тарифные планы в БД design | design-only | P1 | ⬜ todo |
 | F2 | Client-property matching design | design-only | P1 | ⬜ todo |
-| AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing + Mini App (BL-037) | implementation | P1 | ⬜ todo |
-| AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
+| AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing + Mini App (BL-037) | implementation | P1 | ✅ done |
+| AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ✅ done |
 | AI-ACTIONS-1 | AI-рекомендации /today (BL-038) | implementation | P2 | ⬜ todo |
 | BILLING-1 | Credit top-up + YooKassa (BL-039) | implementation | P2 | ⬜ todo |
 | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
@@ -269,12 +305,17 @@
 | — | AI-PARSE-1 | Lead parsing hardening: модель, phone, UX (BL-035) | implementation | P1 | ✅ done |
 | — | SEC-AUDIT-1 | Иммутабельный platform_audit_log Prisma (BL-049) | implementation | P1 | ✅ done |
 | — | TARIFF-ARCH-1 | Финальная модель тарифов, credits, top-up (BL-053) | architecture | P1 | ✅ done |
-| 1 | AI-LIMITS-1 | Ledger + AiCreditAccount Prisma (BL-036) | implementation | P1 | ⬜ todo |
-| 3 | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
-| 4 | AI-LIMITS-2 | Видимость баланса UI: CRM chip + /app/billing (BL-037) | implementation | P1 | ⬜ todo |
-| 5 | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
-| 6 | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ⬜ todo |
-| 7 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | AI-LIMITS-1 | Ledger + AiCreditAccount Prisma (BL-036) | implementation | P1 | ✅ done |
+| — | AI-LIMITS-2 | Comisio Coins: CRM + Mini App + bot (BL-037) | implementation | P1 | ✅ done |
+| — | ADMIN-PLAN-1 | Admin plan + Comisio Coins management (BL-056) | implementation | P1 | ✅ done |
+| — | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ✅ done |
+| — | AI-INTAKE-1b | Safer fallback UX + suspicious name filtering | implementation | P1 | ✅ done |
+| — | actionType | Canonical lead_parsing unified; ghost aliases removed | code-quality | P1 | ✅ done |
+| 1 | MODEL-ROUTER-1 | AI model router service (resolveModel по плану) | implementation | P1 | ⬜ todo |
+| 2 | AI-PROVIDER-E2E | E2E тест AI парсинга на staging | test | P1 | ⬜ todo |
+| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| Later | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
+| Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |
 | — | TG-APP-2 | Frontend `/tg/*` shell (BL-028) | implementation | P1 | ✅ done |
 | — | TG-APP-3 | Backend HMAC auth `POST /api/auth/telegram-miniapp` (BL-027) | implementation | P1 | ✅ done |
