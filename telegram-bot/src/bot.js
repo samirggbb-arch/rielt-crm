@@ -565,9 +565,86 @@ async function handleFreeTextLead(message) {
   const key = `${Date.now()}`
   aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
   const parsed = result.parsed || {}
-  const source = result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание'
+  const sourceLabel = result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание'
   await send(chatId, [
-    `<b>Проверьте лида</b> · <i>${source}</i>`,
+    `<b>Проверьте лида</b> · <i>${sourceLabel}</i>`,
+    `Имя: ${parsed.name || 'не найдено'}`,
+    `Телефон: ${parsed.phone || 'не найден'}`,
+    `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
+    `Район: ${parsed.district || 'не найден'}`,
+    `Комнат: ${parsed.rooms || 'не указано'}`,
+    `Заезд: ${parsed.move_date || 'не указан'}`,
+    `Животные: ${parsed.pets ? 'да' : 'нет'}`,
+  ].join('\n'), aiConfirmKeyboard(key))
+
+  return true
+}
+
+function detectForwardedSource(message) {
+  const isForwarded = !!(
+    message.forward_from ||
+    message.forward_sender_name ||
+    message.forward_origin ||
+    message.forward_from_chat ||
+    message.forward_date
+  )
+
+  if (!isForwarded) return { source: 'direct_text', sourceMeta: undefined }
+
+  const sourceMeta = {}
+  if (message.forward_from) {
+    sourceMeta.forwardFromUserId = message.forward_from.id
+    if (message.forward_from.username) sourceMeta.forwardFromUserName = message.forward_from.username
+  }
+  if (message.forward_sender_name) {
+    sourceMeta.forwardSenderName = message.forward_sender_name
+  }
+  if (message.forward_origin) {
+    sourceMeta.forwardOriginType = message.forward_origin.type
+    if (message.forward_origin.sender_user_name) {
+      sourceMeta.forwardFromUserName = sourceMeta.forwardFromUserName || message.forward_origin.sender_user_name
+    }
+  }
+  if (message.forward_from_chat) {
+    sourceMeta.forwardFromChatId = message.forward_from_chat.id
+    if (message.forward_from_chat.title) sourceMeta.forwardFromChatTitle = message.forward_from_chat.title
+  }
+
+  return { source: 'forwarded_text', sourceMeta: Object.keys(sourceMeta).length ? sourceMeta : undefined }
+}
+
+async function handleIntakeLead(message) {
+  const chatId = String(message.chat.id)
+  const rawText = (message.text || '').trim()
+  if (!rawText || rawText.startsWith('/')) return false
+
+  const { source, sourceMeta } = detectForwardedSource(message)
+
+  const result = await crm('/telegram/bot/parse-lead', {
+    method: 'POST',
+    body: JSON.stringify({ chatId, text: rawText, source, sourceMeta }),
+  })
+
+  // Backend heuristic: text does not look like a lead
+  if (result.isLead === false) {
+    await send(chatId, 'Похоже, это не лид. Чтобы создать лида, отправьте описание клиента или используйте /lead')
+    return true
+  }
+
+  // Insufficient Coins or AI blocked
+  if (result.aiSkipped) {
+    await send(chatId, '🪙 Недостаточно Comisio Coins для AI-парсинга.\nПополните баланс или создайте лида вручную: /lead')
+    return true
+  }
+
+  const key = `${Date.now()}`
+  aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
+  const parsed = result.parsed || {}
+  const sourceLabel = result.sourceLabel || (result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание')
+  await send(chatId, [
+    `<b>Проверьте лида</b>`,
+    `<i>${sourceLabel}</i>`,
+    '',
     `Имя: ${parsed.name || 'не найдено'}`,
     `Телефон: ${parsed.phone || 'не найден'}`,
     `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
@@ -1121,7 +1198,7 @@ async function handleMessage(message) {
     return
   }
 
-  if (await handleFreeTextLead(message)) return
+  if (await handleIntakeLead(message)) return
 
   await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
 }

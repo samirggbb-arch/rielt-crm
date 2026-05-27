@@ -1,7 +1,8 @@
 import crypto from 'crypto'
 import prisma from '../utils/prisma'
 import { parseLeadText, type ParsedLead } from './claude.service'
-import { checkAiBalance, spendAiCredits, getAiBalance } from './ai-credits.service'
+import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError, AiBlockedError } from './ai-credits.service'
+import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 
@@ -243,6 +244,36 @@ export async function parseLeadTextFromTelegram(chatId: string, rawText: string)
     aiSkipped: false,
     parsed: parseResult.parsed,
     aiUsed: parseResult.aiUsed,
+  }
+}
+
+export async function parseIntakeFromTelegram(
+  chatId: string,
+  text: string,
+  source: IntakeSource,
+  sourceMeta?: IntakeSourceMeta,
+) {
+  const settings = await findSettingsByChatId(chatId)
+  try {
+    const result = await parseIntakeMessage({
+      userId: settings.userId,
+      text,
+      source,
+      sourceMeta,
+      checkLeadHeuristic: true,
+    })
+    return result
+  } catch (err) {
+    if (err instanceof InsufficientCreditsError || err instanceof AiBlockedError) {
+      return {
+        isLead: true as const,
+        aiSkipped: true as const,
+        source,
+        sourceLabel: source === 'forwarded_text' ? '📩 Пересланное сообщение' : '✍️ Текстовое сообщение',
+        balance: err instanceof InsufficientCreditsError ? err.balance : 0,
+      }
+    }
+    throw err
   }
 }
 

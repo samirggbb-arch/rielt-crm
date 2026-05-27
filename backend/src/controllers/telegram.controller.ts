@@ -223,11 +223,22 @@ export async function botRentStage(req: Request, res: Response) {
 export async function botParseLead(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
-    const { chatId, text } = req.body ?? {}
+    const { chatId, text, source, sourceMeta } = req.body ?? {}
     if (!chatId || !text) {
       res.status(400).json({ error: 'chatId and text are required' })
       return
     }
+    // New intake path: source is provided by the bot (handleIntakeLead)
+    if (source) {
+      res.json(await telegramService.parseIntakeFromTelegram(
+        String(chatId),
+        String(text),
+        source,
+        sourceMeta ?? undefined,
+      ))
+      return
+    }
+    // Legacy path: AI mode from /lead (no source = skip lead heuristic)
     res.json(await telegramService.parseLeadTextFromTelegram(String(chatId), String(text)))
   } catch (err) {
     res.status(200).json({ aiSkipped: true, error: messageForError(err) })
