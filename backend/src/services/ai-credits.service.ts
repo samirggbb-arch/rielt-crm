@@ -15,15 +15,13 @@ export const PLAN_MONTHLY_CREDITS: Record<string, number> = {
 }
 
 // Credit cost per action type. Used in checkAiBalance and spendAiCredits.
+// Canonical names written to AiUsageLedger.actionType — keep stable, admin ledger depends on them.
 export const ACTION_CREDIT_COSTS: Record<string, number> = {
+  // ── Text lead parsing (direct + forwarded, AI and fallback paths) ──────────
   lead_parsing: 1,
-  text_lead_parse: 1,
-  forwarded_parse: 1,
-  text_forwarded_parse: 1,
+  // ── Future actions (not yet implemented) ─────────────────────────────────
   screenshot_lead_parse: 3,
-  screenshot_parse: 3,
   voice_lead_parse: 2,
-  voice_parse: 2,
   document_lead_parse: 5,
   next_action: 1,
   message_draft: 2,

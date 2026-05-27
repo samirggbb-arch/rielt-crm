@@ -12,7 +12,6 @@ import {
 
 test('getActionCreditCost returns correct cost for known action types', () => {
   assert.equal(getActionCreditCost('lead_parsing'), 1)
-  assert.equal(getActionCreditCost('text_lead_parse'), 1)
   assert.equal(getActionCreditCost('screenshot_lead_parse'), 3)
   assert.equal(getActionCreditCost('voice_lead_parse'), 2)
   assert.equal(getActionCreditCost('document_lead_parse'), 5)
