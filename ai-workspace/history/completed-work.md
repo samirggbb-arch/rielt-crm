@@ -435,3 +435,37 @@ Backend: `ai-intake.service.ts` (новый), изменения в `claude.serv
 | `backend/test/ai-intake.test.ts` | 23 | `looksLikeLead`, `detectSourceLabel`, `normalizeIntakeText`, `countMeaningfulFields`, source-scan инварианты, canonical actionType |
 | `backend/test/ai-parse.service.test.ts` | 18 | `checkBalanceSufficiency`, `parseLeadText` no-API-key, `isSuspiciousName`, fallback parse name filtering |
 | Итого | 132 | Все pass |
+
+---
+
+## MODEL-ROUTER-1 — Static AI model router (выполнено 2026-05-27)
+
+| Файл | Что сделано |
+|---|---|
+| `backend/src/services/aiModelRouter.service.ts` (новый) | `resolveModel(input)` → `AiModelResolution`; priority chain: `CLAUDE_BUSINESS_PARSING_MODEL` → `CLAUDE_PARSING_MODEL` → `'claude-sonnet-4-6'` hardcoded |
+| `backend/src/services/claude.service.ts` | Удалён `PARSING_MODEL`; добавлен `import { resolveModel }`; `parseLeadText` принимает `options?: { plan? }`; использует `resolution.model` + `resolution.maxTokens` |
+| `backend/test/aiModelRouter.service.test.ts` (новый) | 12 тестов: env-кейсы для lead_parsing (default/business), unknown actionType, fallback, shape invariants |
+
+**Ключевые решения:**
+- `configSource: 'env' | 'static_default' | 'fallback'` трассируется в логах
+- `AiModelResolution.reason` — человекочитаемая строка для дебага
+- Env читается при каждом вызове (не при загрузке модуля) → тесты безопасно мутируют `process.env`
+- TODO MODEL-ROUTER-2: DB-backed config без деплоя (ADMIN-AI-4, BL-046)
+
+**Тесты:** 144/144 pass; build clean
+
+---
+
+## AI-FINANCE-1 — AI cost & margin reporting architecture (выполнено 2026-05-27, BL-057)
+
+| Артефакт | Что создано |
+|---|---|
+| `ai-workspace/decisions/ai-finance-reporting-architecture.md` | Полный архитектурный документ |
+
+**Ключевые выводы:**
+- `AiUsageLedger.providerCostUsd/providerCostRub` существуют в схеме, но всегда NULL; `logAiCall` не вычисляет стоимость
+- Стоимость вычисляется on-the-fly из токенов × статический прайс-лист (в ledger не хранится)
+- Аддитивная миграция нужна: `durationMs Int?` и `callStatus String?` (AI-FINANCE-2)
+- Revenue equivalent = `creditsSpent × COIN_INTERNAL_PRICE_RUB` (default 5.0); gross margin = revenue − cost
+- Прайс-лист (2026-05): opus-4-7 $15/$75/MTok; sonnet-4-6 $3/$15/MTok; haiku $0.80/$4/MTok
+- Roadmap: AI-FINANCE-2 → AI-FINANCE-3 → AI-FINANCE-4 → AI-FINANCE-5/6 (BL-058..BL-062)

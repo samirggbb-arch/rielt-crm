@@ -28,6 +28,9 @@
 | AI-INTAKE-1 | Intake Router: текст + forwarded message, source detection, lead heuristic (BL-040) | ✅ done |
 | AI-INTAKE-1b | Safer fallback UX: suspicious name filtering, «Черновик по шаблону», low-data warning | ✅ done |
 | actionType | Canonical `lead_parsing` unified across all spend paths; ghost aliases removed | ✅ done |
+| MODEL-ROUTER-1 | Static AI model router: resolveModel(actionType, plan) → AiModelResolution; env-based routing; 12 тестов pass | ✅ done |
+| AI-FINANCE-1 | AI cost & margin reporting architecture: gap-анализ, метрики, прайс-лист, dashboard дизайн, CSV-экспорт, BL-057..062 | ✅ done |
+| ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations architecture: integration types, masking rules, test endpoint, RBAC dep, BL-063..066 | ✅ done |
 
 ## Завершено 2026-05-26
 
@@ -214,26 +217,90 @@
 
 ---
 
-### #1 — MODEL-ROUTER-1: AI model router service
+### ~~MODEL-ROUTER-1~~ ✅ DONE 2026-05-27 — Static AI model router
+
+- `backend/src/services/aiModelRouter.service.ts` (новый): `resolveModel(input)` → `AiModelResolution`
+- Priority chain: `CLAUDE_BUSINESS_PARSING_MODEL` (env) → `CLAUDE_PARSING_MODEL` (env) → `claude-sonnet-4-6` (hardcoded fallback)
+- `configSource`: `'env'` | `'static_default'` | `'fallback'`; env читается при каждом вызове (no module-load caching)
+- `claude.service.ts`: убран `PARSING_MODEL` константа; `parseLeadText` принимает `options?: { plan? }` и использует `resolveModel`
+- 12 тестов: все env-кейсы + unknown actionType + shape invariants — 144/144 pass; build clean
+
+---
+
+### ~~AI-FINANCE-1~~ ✅ DONE 2026-05-27 — AI cost & margin reporting architecture
+
+- `ai-workspace/decisions/ai-finance-reporting-architecture.md` создан
+- Gap: `providerCostUsd/providerCostRub` в ledger всегда NULL; нужна миграция `durationMs + callStatus`
+- Прайс-лист: opus-4-7 ($15/$75/MTok), sonnet-4-6 ($3/$15), haiku ($0.80/$4); env: `EXCHANGE_RATE_USD_TO_RUB=90`, `COIN_INTERNAL_PRICE_RUB=5.0`
+- 20+ метрик; admin dashboard: 4 KPI + 4 таблицы; CSV export; roadmap BL-057..BL-062
+
+---
+
+### #1 — AI-FINANCE-2: Аддитивная миграция + logAiCall
 
 | Поле | Значение |
 |---|---|
 | **Статус** | ⬜ todo |
 | **Тип** | implementation |
 | **Приоритет** | P1 |
-| **Зависимости** | AI-INTAKE-1 ✅, ADMIN-PLAN-1 ✅ |
+| **BL** | BL-058 |
+| **Зависимости** | MODEL-ROUTER-1 ✅, AI-FINANCE-1 ✅ |
 
 **Что сделать:**
-- Создать `backend/src/services/aiModelRouter.service.ts`
-- `resolveModel(actionType, plan)` — возвращает имя модели для данного действия и плана; 60-сек кэш
-- Мигрировать `claude.service.ts`: убрать `PARSING_MODEL` хардкод → использовать `aiModelRouter.resolveModel()`
-- Первоначальная таблица: `lead_parsing` → `claude-sonnet-4-6` (Pro/Business), `claude-haiku-4-5-20251001` (Free/Trial)
-- Scope: только `aiModelRouter.service.ts` (новый) + изменение в `claude.service.ts`
-- Не трогать Prisma schema; без UI на этом шаге (UI — в ADMIN-AI-4)
+1. Аддитивная Prisma-миграция: `durationMs Int?` и `callStatus String?` в `AiUsageLedger`
+2. Обновить `logAiCall` в `ai-limits.service.ts`: принимать и писать оба новых поля
+3. Обновить `claude.service.ts` `parseLeadText`: передавать `durationMs = Date.now() - started`, `callStatus = 'success'|'fallback'|'error'`
+4. Тесты: `logAiCall` с новыми полями; fallback path → `callStatus='fallback'`
+
+**Scope:** `backend/prisma/schema.prisma` + миграция + `ai-limits.service.ts` + `claude.service.ts`  
+**Запрещено:** не трогать Supabase; не изменять существующие поля ledger; не делать breaking изменения
 
 ---
 
-### #2 — AI-PROVIDER-E2E: E2E тест AI парсинга (staging)
+### ~~ADMIN-INTEGRATIONS-ARCH-1~~ ✅ DONE 2026-05-27 — Platform integrations architecture
+
+- `ai-workspace/decisions/admin-integrations-architecture.md` создан
+- 7 платформенных интеграций: Anthropic, OpenAI, YooKassa, Telegram Bot, SMTP, Avito, Supabase
+- Env vars inventory: все используемые ключи задокументированы
+- Masking rules: Anthropic first6+last4; Telegram token — никогда; SMTP pass — никогда; model names — показывать
+- Test connection: `/v1/models` для Anthropic, `getMe` для Telegram, `verify()` для SMTP
+- Rate limit 1/provider/min; sanitizeTestError pipeline; auditLog на каждый test
+- RBAC dependency: secret editing → 501 до ADMIN-RBAC-1 (BL-066)
+- Roadmap: BL-063..BL-066
+
+---
+
+### #2 — ADMIN-INTEGRATIONS-1: Read-only integration status page
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P1 |
+| **BL** | BL-064 |
+| **Зависимости** | ADMIN-INTEGRATIONS-ARCH-1 ✅ |
+
+**Что сделать:**
+
+Backend:
+1. `backend/src/services/integrationStatus.service.ts` (новый): `buildIntegrationStatus()`, `maskApiKey()`, `sanitizeTestError()`, `testIntegration(provider)`, in-memory rate limit
+2. `backend/src/controllers/admin.integrations.controller.ts` (новый): `getStatus`, `testProvider`
+3. В `backend/src/routes/admin.routes.ts`: добавить `GET /integrations/status` + `POST /integrations/:provider/test`
+
+Frontend:
+4. `AdminPage.tsx`: добавить `'integrations'` в `Section` type + nav link + render
+5. `frontend/src/features/admin/IntegrationsSection.tsx` (новый): 4 группы (AI / Payments / Messaging / Infrastructure), IntegrationCard, test button
+
+Tests:
+6. `backend/test/integrationStatus.service.test.ts`: maskApiKey, sanitizeTestError, buildIntegrationStatus, rate limiter
+7. Integration: 401 без auth; 200 с auth; 400 unknown provider; 429 rate limit
+
+**Scope:** 2 новых backend файла + 1 новый frontend компонент + изменения в `admin.routes.ts` + `AdminPage.tsx`  
+**Запрещено:** редактирование ключей из UI; раскрытие секретов; логирование API key values
+
+---
+
+### #3 — AI-PROVIDER-E2E: E2E тест AI парсинга (staging)
 
 | Поле | Значение |
 |---|---|
@@ -311,9 +378,13 @@
 | — | AI-INTAKE-1 | Intake Router — текст + forwarded message (BL-040) | implementation | P1 | ✅ done |
 | — | AI-INTAKE-1b | Safer fallback UX + suspicious name filtering | implementation | P1 | ✅ done |
 | — | actionType | Canonical lead_parsing unified; ghost aliases removed | code-quality | P1 | ✅ done |
-| 1 | MODEL-ROUTER-1 | AI model router service (resolveModel по плану) | implementation | P1 | ⬜ todo |
-| 2 | AI-PROVIDER-E2E | E2E тест AI парсинга на staging | test | P1 | ⬜ todo |
-| 3 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
+| — | MODEL-ROUTER-1 | Static AI model router: resolveModel(actionType, plan); 12 тестов | implementation | P1 | ✅ done |
+| — | AI-FINANCE-1 | AI cost & margin reporting architecture (BL-057) | architecture | P1 | ✅ done |
+| — | ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations architecture (BL-063) | architecture | P1 | ✅ done |
+| 1 | AI-FINANCE-2 | Миграция durationMs + callStatus + logAiCall update (BL-058) | implementation | P1 | ⬜ todo |
+| 2 | ADMIN-INTEGRATIONS-1 | Read-only integration status page + test endpoint (BL-064) | implementation | P1 | ⬜ todo |
+| 3 | AI-PROVIDER-E2E | E2E тест AI парсинга на staging | test | P1 | ⬜ todo |
+| 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | Later | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
 | — | TG-APP-1 | Telegram Mini App architecture doc | architecture | P1 | ✅ done |

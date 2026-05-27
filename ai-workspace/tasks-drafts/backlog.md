@@ -104,6 +104,16 @@
 | BL-053 | TARIFF-ARCH-1: Финальная модель тарифов, AI кредитов, top-up, маржа | architecture | P1 | ✔️ done |
 | BL-054 | BILLING-CREDITS-1: Top-up пакеты + YooKassa webhook | implementation | P2 | 📋 planned |
 | BL-055 | REF-ARCH-1: Реферальные монеты — архитектура | architecture | P2 | 📋 planned |
+| BL-057 | AI-FINANCE-1: AI cost & margin reporting — архитектура | architecture | P1 | ✔️ done |
+| BL-058 | AI-FINANCE-2: Миграция durationMs + callStatus + logAiCall | implementation | P1 | 📋 planned |
+| BL-059 | AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист | implementation | P1 | 📋 planned |
+| BL-060 | AI-FINANCE-4: aiFinanceReport.service.ts + admin endpoints | implementation | P1 | 📋 planned |
+| BL-061 | AI-FINANCE-5: Admin UI — «AI Финансы» вкладка | implementation | P2 | 📋 planned |
+| BL-062 | AI-FINANCE-6: CSV export endpoint | implementation | P2 | 📋 planned |
+| BL-063 | ADMIN-INTEGRATIONS-ARCH-1: Platform integrations — архитектура | architecture | P1 | ✔️ done |
+| BL-064 | ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint | implementation | P1 | 📋 planned |
+| BL-065 | ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage | implementation | P2 | 📋 planned |
+| BL-066 | ADMIN-RBAC-1: Role-based access control (owner/admin/support) | implementation | P1 | 📋 planned |
 
 ---
 
@@ -1607,6 +1617,212 @@ Backend (`backend/src/routes/admin.routes.ts` + новый `adminBilling.service
 - `backend/test/adminBilling.service.test.ts`
 
 **Запрещено:** не использовать Supabase; не удалять ledger-строки; не хардкодить userId; не создавать migrations без необходимости
+
+---
+
+### BL-057 — AI-FINANCE-1: AI cost & margin reporting — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (AI-FINANCE-1)  
+**Обновлён:** 2026-05-27
+
+**Что сделано:**
+- `ai-workspace/decisions/ai-finance-reporting-architecture.md` создан
+- Gap-анализ: `AiUsageLedger.providerCostUsd/providerCostRub` существуют, но NULL; нужны `durationMs` + `callStatus`
+- Стоимость вычисляется on-the-fly из токенов + статического прайс-листа (не хранится в ledger)
+- Определены 20+ метрик, дизайн dashboard (4 KPI + 4 таблицы), CSV-экспорт
+- Roadmap AI-FINANCE-2 → AI-FINANCE-6 расписан по BL-058..BL-062
+
+**Связанные документы:** `ai-finance-reporting-architecture.md`
+
+---
+
+### BL-058 — AI-FINANCE-2: Аддитивная миграция durationMs + callStatus + logAiCall
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-1 ✅ (BL-057)
+
+**Что нужно сделать:**
+- Аддитивная Prisma-миграция: добавить `durationMs Int?` и `callStatus String?` в `AiUsageLedger`
+- Обновить `logAiCall` в `ai-limits.service.ts`: принимать и писать `durationMs`, `callStatus`
+- Обновить `claude.service.ts` `parseLeadText`: передавать `durationMs = Date.now() - started`, `callStatus = 'success'|'fallback'|'error'`
+- Тесты: `logAiCall` с новыми полями; fallback path устанавливает `callStatus='fallback'`
+
+**Scope:** `backend/prisma/schema.prisma` + новая миграция + `ai-limits.service.ts` + `claude.service.ts`  
+**Запрещено:** не трогать Supabase; не менять другие поля ledger
+
+---
+
+### BL-059 — AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-2 (BL-058)
+
+**Что нужно сделать:**
+- Новый файл `backend/src/services/aiProviderCost.service.ts`
+- Экспортировать `computeProviderCost(model, inputTokens, outputTokens): { costUsd: number; estimatedPrice: boolean }`
+- Прайс-лист (в коде, не в БД): opus-4-7 ($15/$75 per MTok), sonnet-4-6 ($3/$15), haiku-4-5 ($0.80/$4)
+- Неизвестная модель: fallback на sonnet-4-6 цены + `estimatedPrice: true`
+- Env var: `EXCHANGE_RATE_USD_TO_RUB` (default 90), `COIN_INTERNAL_PRICE_RUB` (default 5.0)
+- Тесты: 4 теста — известные модели × корректный USD; неизвестная модель; zero tokens → 0
+
+---
+
+### BL-060 — AI-FINANCE-4: aiFinanceReport.service.ts + admin endpoints
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-3 (BL-059)
+
+**Что нужно сделать:**
+- Новый файл `backend/src/services/aiFinanceReport.service.ts`
+- Функции: `getFinanceReport(from, to, groupBy)` → агрегация из `AiUsageLedger`
+- Новые admin endpoints в `admin.routes.ts`:
+  - `GET /api/admin/ai/finance?from=&to=&groupBy=` → JSON report
+  - `GET /api/admin/ai/finance/kpi?from=&to=` → 4 KPI числа
+- Тесты: агрегация, нулевые периоды, деление на 0 → 0%, auth 401
+
+---
+
+### BL-061 — AI-FINANCE-5: Admin UI — «AI Финансы» вкладка
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-4 (BL-060)
+
+**Что нужно сделать:**
+- Добавить `'ai_finance'` в `Section` union type в `AdminPage.tsx`
+- Новый компонент `AiFinanceSection.tsx`: 4 KPI cards + 4 таблицы + period filter
+- Период: кнопки 7д / 30д / 90д + custom DatePicker
+- Данные из `GET /api/admin/ai/finance`
+
+---
+
+### BL-062 — AI-FINANCE-6: CSV export endpoint
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-4 (BL-060)
+
+**Что нужно сделать:**
+- Endpoint `GET /api/admin/ai/finance/export?from=&to=&groupBy=`
+- Content-Type: `text/csv; charset=utf-8`
+- Content-Disposition: `attachment; filename="ai-finance-YYYY-MM.csv"`
+- Колонки: createdAt, userId, feature, model, actionType, callStatus, success, inputTokens, outputTokens, cachedInputTokens, tokensUsed, durationMs, creditsSpent, costUsd, costRub, revenueRub, marginRub
+- Auth: requireAdmin middleware
+
+---
+
+---
+
+### BL-063 — ADMIN-INTEGRATIONS-ARCH-1: Platform integrations — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (ADMIN-INTEGRATIONS-ARCH-1)  
+**Обновлён:** 2026-05-27
+
+**Что сделано:**
+- `ai-workspace/decisions/admin-integrations-architecture.md` создан
+- Определены 2 категории: платформенные (admin-managed) и пользовательские (user-managed)
+- Платформенные: Anthropic, OpenAI, YooKassa, Telegram Bot, Email/SMTP, Avito, Supabase
+- MVP: read-only status page + `GET /api/admin/integrations/status` + `POST .../test`
+- Правила маскирования: Anthropic first6+last4; Telegram token — никогда; SMTP pass — никогда
+- Test results sanitization pipeline (strip sk-/long strings/truncate 200 chars)
+- Rate limit: 1 test/provider/minute (in-memory)
+- Audit log на каждый test call через PlatformAuditLog
+- RBAC dependency: редактирование ключей заблокировано до ADMIN-RBAC-1 (BL-066)
+- Roadmap: BL-063→BL-064→BL-066→BL-065
+
+---
+
+### BL-064 — ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-ARCH-1 ✅ (BL-063)
+
+**Что нужно сделать:**
+
+Backend:
+- Новый `backend/src/services/integrationStatus.service.ts`: `buildIntegrationStatus()`, `testIntegration(provider)`, in-memory rate limit + test cache
+- Новый `backend/src/controllers/admin.integrations.controller.ts`: `getStatus`, `test`
+- В `admin.routes.ts`: `GET /integrations/status`, `POST /integrations/:provider/test`
+- `maskApiKey(key)` — маскирует согласно правилам в архитектуре
+- `sanitizeTestError(err)` — strip sk-/длинные строки/truncate 200
+- `auditLogFireAndForget` на каждый test call
+
+Frontend:
+- Добавить `'integrations'` в `Section` type в `AdminPage.tsx`
+- Новый `IntegrationsSection.tsx`: категории AI / Payments / Messaging / Infrastructure
+- IntegrationCard: статус-индикатор + maskedKey + extraInfo + [Проверить] кнопка
+- Test button: loading → OK latencyMs / ✗ sanitizedError
+
+Tests:
+- `buildIntegrationStatus()`: present → connected; missing → missing; masked key shape
+- `maskApiKey()`: длинный ключ → корректная маска; короткий → `•••`
+- `sanitizeTestError()`: паттерны sk- и длинные строки удалены
+- Rate limiter: 2-й вызов → 429
+- Integration: 401 без auth; 200 + cards array с auth; 400 unknown provider
+
+**Scope:** `integrationStatus.service.ts` (новый) + `admin.integrations.controller.ts` (новый) + `admin.routes.ts` + `AdminPage.tsx` + `IntegrationsSection.tsx` (новый) + тесты  
+**Запрещено:** редактирование ключей из UI; раскрытие полных значений секретов; логирование ключей
+
+---
+
+### BL-065 — ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-1 (BL-064), ADMIN-RBAC-1 (BL-066)
+
+**Что нужно сделать:**
+- Новая Prisma-модель `IntegrationSecret`: `provider`, `encryptedKey` (AES-256-GCM), `keyHint` (маска), `category`, `updatedBy`
+- Аддитивная миграция (только CREATE TABLE)
+- Env var `INTEGRATION_SECRETS_ENCRYPTION_KEY` (32 bytes base64)
+- `integrationSecrets.service.ts`: `encryptKey()`, `decryptKey()`, `getKeyHint()` — никогда не возвращает plaintext
+- `PUT /api/admin/integrations/:provider/secret` — owner only (ADMIN-RBAC-1 dependency)
+- `DELETE /api/admin/integrations/:provider/secret` — owner only
+- `PlatformAuditLog` на create/update/delete
+- Приоритет при чтении: IntegrationSecret DB > env var
+
+---
+
+### BL-066 — ADMIN-RBAC-1: Role-based access control
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-1 (BL-064)
+
+**Что нужно сделать:**
+- Расширить механизм admin access: `owner` | `admin` | `support` | `finance` (stub уже есть в `admin.service.ts`)
+- Новый middleware `requireRole('owner')` — для secret editing
+- `GET /api/admin/integrations/status`: любой admin
+- `POST /api/admin/integrations/:provider/test`: любой admin  
+- `PUT /api/admin/integrations/:provider/secret`: только `owner`
+- Миграция от `ADMIN_EMAILS` (flat list) к role-aware структуре
+- PlatformAuditLog на role grant/revoke
+
+**Примечание:** ADMIN-RBAC-1 блокирует ADMIN-INTEGRATIONS-2 — без него секреты нельзя редактировать из UI.
 
 ---
 

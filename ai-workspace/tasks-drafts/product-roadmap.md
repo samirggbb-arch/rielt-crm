@@ -101,14 +101,14 @@
 | AI-PARSE-2 | Lead parsing → spendAiCredits (charge on success, free on fallback) | implementation | P1 | done | BL-056; реализовано 2026-05-26; logAiCall fire-and-forget fix |
 | AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | done | BL-040; реализовано 2026-05-27; ai-intake.service.ts + bot handleIntakeLead |
 | AI-INTAKE-1b | Safer fallback: suspicious names, «Черновик по шаблону», low-data warning | implementation | P1 | done | Реализовано 2026-05-27 как часть AI-INTAKE-1 sprint |
-| MODEL-ROUTER-1 | AI model router: resolveModel(actionType, plan) | implementation | P1 | planned | Следующий шаг; hardcode модели → router; без UI |
-| AI-PROVIDER-E2E | E2E тест AI парсинга на staging с реальным провайдером | test | P1 | planned | Зависит от AI-INTAKE-1 ✅ + rebuild staging |
+| MODEL-ROUTER-1 | AI model router: resolveModel(actionType, plan) | implementation | P1 | done | Реализовано 2026-05-27; resolveModel + env routing + 12 тестов |
+| AI-PROVIDER-E2E | E2E тест AI парсинга на staging с реальным провайдером | test | P1 | planned | Зависит от AI-INTAKE-1 ✅ + MODEL-ROUTER-1 ✅ + rebuild staging |
 | AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 ✅ |
 | BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 ✅ |
 | AI-INTAKE-2 | Intake Router: скриншот / vision parse | implementation | P2 | planned | BL-041; зависит от AI-INTAKE-1 ✅ |
 | AI-INTAKE-3 | Intake Router: голосовая записка / STT | implementation | P3 | planned | BL-042; зависит от AI-INTAKE-2 |
 
-**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 → AI-INTAKE-2 → AI-INTAKE-3.
+**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 ✅ → AI-FINANCE-2 → AI-INTAKE-2 → AI-INTAKE-3.
 
 ---
 
@@ -199,6 +199,49 @@
 | ADMIN-AI-5 | Kill switches + abuse monitoring + auto-block | implementation | P2 | planned | BL-047; зависит от ADMIN-AI-4 |
 
 **Зависимости:** AI-LIMITS-1 ✅ → ADMIN-PLAN-1 ✅ → ADMIN-AI-2 → ADMIN-AI-4 → ADMIN-AI-5.
+
+---
+
+## P4.5 — AI Finance Reporting
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AI-FINANCE-1 | AI cost & margin reporting — архитектура | architecture | P1 | done | BL-057; `ai-finance-reporting-architecture.md` 2026-05-27 |
+| AI-FINANCE-2 | Миграция `durationMs + callStatus` + обновление `logAiCall` | implementation | P1 | planned | BL-058; аддитивная миграция; без breaking changes |
+| AI-FINANCE-3 | `aiProviderCost.service.ts` — статический прайс-лист Anthropic | implementation | P1 | planned | BL-059; computeProviderCost(); env-configurable rate/coinPrice |
+| AI-FINANCE-4 | `aiFinanceReport.service.ts` + admin endpoints (`/api/admin/ai/finance`) | implementation | P1 | planned | BL-060; агрегация; 20+ метрик; unit + integration тесты |
+| AI-FINANCE-5 | Admin UI — «AI Финансы» вкладка (4 KPI + 4 таблицы + period filter) | implementation | P2 | planned | BL-061; зависит от AI-FINANCE-4 |
+| AI-FINANCE-6 | CSV export endpoint (`GET /api/admin/ai/finance/export`) | implementation | P2 | planned | BL-062; зависит от AI-FINANCE-4; requireAdmin |
+
+**Провайдерский прайс-лист (2026-05):** opus-4-7 ($15/$75/MTok) · sonnet-4-6 ($3/$15/MTok) · haiku-4-5 ($0.80/$4/MTok)  
+**Revenue model:** creditsSpent × `COIN_INTERNAL_PRICE_RUB` (default 5.0 RUB/кр) · курс `EXCHANGE_RATE_USD_TO_RUB` (default 90)  
+**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 → AI-FINANCE-3 → AI-FINANCE-4 → AI-FINANCE-5 / AI-FINANCE-6
+
+---
+
+## P4.6 — Admin Integrations Management
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations — архитектура | architecture | P1 | done | BL-063; `admin-integrations-architecture.md` 2026-05-27 |
+| ADMIN-INTEGRATIONS-1 | Read-only integration status page + `/test` endpoint | implementation | P1 | planned | BL-064; env-based status, masked keys, rate-limited tests, audit log |
+| ADMIN-RBAC-1 | Role-based access: owner/admin/support (granular admin roles) | implementation | P1 | planned | BL-066; dependency для ADMIN-INTEGRATIONS-2; расширяет ADMIN_EMAILS механизм |
+| ADMIN-INTEGRATIONS-2 | Encrypted IntegrationSecret table + UI editing | implementation | P2 | planned | BL-065; AES-256-GCM; owner-only; зависит от ADMIN-RBAC-1 |
+
+**Env vars inventory (платформенные интеграции):**
+
+| Интеграция | Env vars | Секрет? | Safe to show |
+|---|---|---|---|
+| Anthropic | `ANTHROPIC_API_KEY`, `CLAUDE_PARSING_MODEL`, `CLAUDE_BUSINESS_PARSING_MODEL` | key — да | model names — да, key — маска first6+last4 |
+| Telegram Bot | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_SECRET`, `TELEGRAM_BOT_USERNAME` | token — да | username — да |
+| Email/SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | pass — да | host, port, from — да |
+| YooKassa | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` | secret — да | shop_id — да |
+| OpenAI | `OPENAI_API_KEY` | да | маска first6+last4 |
+| Supabase | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | keys — да | url — да |
+
+**Безопасность:** никогда не логировать/возвращать полные значения; test endpoint sanitizes ошибки; rate limit 1/provider/min; PlatformAuditLog на каждый test  
+**RBAC dependency:** secret editing из UI заблокировано → 501 до ADMIN-RBAC-1  
+**Зависимости:** ADMIN-INTEGRATIONS-ARCH-1 ✅ → ADMIN-INTEGRATIONS-1 → ADMIN-RBAC-1 → ADMIN-INTEGRATIONS-2
 
 ---
 
