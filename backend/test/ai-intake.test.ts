@@ -149,3 +149,61 @@ test('fallback parse (no AI key) sets aiUsed=false — coinsSpent remains 0', ()
   if (aiUsed) coinsSpent = 1
   assert.equal(coinsSpent, 0)
 })
+
+// ── countMeaningfulFields — pure helper ───────────────────────────────────────
+
+import { countMeaningfulFields } from '../src/services/ai-intake.service'
+import type { ParsedLead } from '../src/services/claude.service'
+
+const emptyParsed: ParsedLead = {
+  name: null, phone: null, budget_max: null, district: null,
+  rooms: null, move_date: null, pets: false, notes: '',
+}
+
+test('countMeaningfulFields — all null/false → 0', () => {
+  assert.equal(countMeaningfulFields(emptyParsed), 0)
+})
+
+test('countMeaningfulFields — phone + budget_max → 2', () => {
+  assert.equal(countMeaningfulFields({ ...emptyParsed, phone: '+79001234567', budget_max: 50000 }), 2)
+})
+
+test('countMeaningfulFields — name + rooms + pets → 3', () => {
+  assert.equal(countMeaningfulFields({ ...emptyParsed, name: 'Иван', rooms: 2, pets: true }), 3)
+})
+
+test('countMeaningfulFields — all fields filled → 7', () => {
+  const full: ParsedLead = {
+    name: 'Мария', phone: '+79001234567', budget_max: 80000,
+    district: 'Центр', rooms: 2, move_date: '2026-06-01', pets: true, notes: 'text',
+  }
+  assert.equal(countMeaningfulFields(full), 7)
+})
+
+test('countMeaningfulFields — notes field does not count as meaningful', () => {
+  assert.equal(countMeaningfulFields({ ...emptyParsed, notes: 'some raw text' }), 0)
+})
+
+// ── Source-scan: fallback warning invariants ──────────────────────────────────
+
+test('ai-intake.service.ts emits fallback_low_confidence warning when aiUsed=false', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/ai-intake.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes("'fallback_low_confidence'"), "must push 'fallback_low_confidence' warning")
+  assert.ok(src.includes("'fallback_low_data'"), "must push 'fallback_low_data' warning")
+})
+
+test('ai-intake.service.ts low_data warning guarded by countMeaningfulFields < 2', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/ai-intake.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('countMeaningfulFields'), 'must call countMeaningfulFields')
+  assert.ok(src.includes('< 2'), 'must compare against threshold of 2')
+})

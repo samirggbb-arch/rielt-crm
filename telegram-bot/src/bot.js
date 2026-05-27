@@ -545,6 +545,28 @@ async function handleRejectionStep(message) {
   return true
 }
 
+function countLeadFields(parsed) {
+  return [parsed.name, parsed.phone, parsed.budget_max, parsed.district, parsed.rooms, parsed.move_date, parsed.pets]
+    .filter(Boolean).length
+}
+
+function buildLeadCardLines(parsed, { isFallback = false, sourceLabel = null, isLowData = false } = {}) {
+  const lines = []
+  lines.push(isFallback ? '📝 <b>Черновик по шаблону</b>' : '🤖 <b>Распознано AI</b>')
+  if (sourceLabel) lines.push(`<i>${sourceLabel}</i>`)
+  if (isFallback) lines.push('<i>AI сейчас недоступен, поэтому я распознал только очевидные поля. Проверьте перед сохранением.</i>')
+  lines.push('')
+  lines.push(`Имя: ${parsed.name || 'не найдено'}`)
+  lines.push(`Телефон: ${parsed.phone || 'не найден'}`)
+  lines.push(`Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`)
+  lines.push(`Район: ${parsed.district || 'не найден'}`)
+  lines.push(`Комнат: ${parsed.rooms || 'не указано'}`)
+  lines.push(`Заезд: ${parsed.move_date || 'не указан'}`)
+  lines.push(`Животные: ${parsed.pets ? 'да' : 'нет'}`)
+  if (isLowData) lines.push('\n⚠️ Данных мало — лучше нажать «Изменить».')
+  return lines.join('\n')
+}
+
 async function handleFreeTextLead(message) {
   const chatId = String(message.chat.id)
   const rawText = textOf(message)
@@ -565,17 +587,9 @@ async function handleFreeTextLead(message) {
   const key = `${Date.now()}`
   aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
   const parsed = result.parsed || {}
-  const sourceLabel = result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание'
-  await send(chatId, [
-    `<b>Проверьте лида</b> · <i>${sourceLabel}</i>`,
-    `Имя: ${parsed.name || 'не найдено'}`,
-    `Телефон: ${parsed.phone || 'не найден'}`,
-    `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
-    `Район: ${parsed.district || 'не найден'}`,
-    `Комнат: ${parsed.rooms || 'не указано'}`,
-    `Заезд: ${parsed.move_date || 'не указан'}`,
-    `Животные: ${parsed.pets ? 'да' : 'нет'}`,
-  ].join('\n'), aiConfirmKeyboard(key))
+  const isFallback = !result.aiUsed
+  const isLowData = isFallback && countLeadFields(parsed) < 2
+  await send(chatId, buildLeadCardLines(parsed, { isFallback, isLowData }), aiConfirmKeyboard(key))
 
   return true
 }
@@ -640,19 +654,10 @@ async function handleIntakeLead(message) {
   const key = `${Date.now()}`
   aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
   const parsed = result.parsed || {}
-  const sourceLabel = result.sourceLabel || (result.aiUsed ? '🤖 AI-парсинг' : '📝 Авто-распознавание')
-  await send(chatId, [
-    `<b>Проверьте лида</b>`,
-    `<i>${sourceLabel}</i>`,
-    '',
-    `Имя: ${parsed.name || 'не найдено'}`,
-    `Телефон: ${parsed.phone || 'не найден'}`,
-    `Бюджет: ${parsed.budget_max ? `${money(parsed.budget_max)} руб.` : 'не найден'}`,
-    `Район: ${parsed.district || 'не найден'}`,
-    `Комнат: ${parsed.rooms || 'не указано'}`,
-    `Заезд: ${parsed.move_date || 'не указан'}`,
-    `Животные: ${parsed.pets ? 'да' : 'нет'}`,
-  ].join('\n'), aiConfirmKeyboard(key))
+  const isFallback = !result.aiUsed
+  const sourceLabel = result.sourceLabel || (source === 'forwarded_text' ? '📩 Пересланное сообщение' : '✍️ Текстовое сообщение')
+  const isLowData = isFallback && countLeadFields(parsed) < 2
+  await send(chatId, buildLeadCardLines(parsed, { isFallback, sourceLabel, isLowData }), aiConfirmKeyboard(key))
 
   return true
 }

@@ -78,6 +78,18 @@ export function normalizeIntakeText(text: string): string {
   return text.trim().replace(/[ \t]{2,}/g, ' ')
 }
 
+export function countMeaningfulFields(parsed: ParsedLead): number {
+  let count = 0
+  if (parsed.name) count++
+  if (parsed.phone) count++
+  if (parsed.budget_max) count++
+  if (parsed.district) count++
+  if (parsed.rooms) count++
+  if (parsed.move_date) count++
+  if (parsed.pets) count++
+  return count
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Main async function
 // ─────────────────────────────────────────────────────────────────────────────
@@ -114,6 +126,12 @@ export async function parseIntakeMessage(input: ParseIntakeInput): Promise<Parse
     } catch {
       // Race condition: parse succeeded but spend failed — still return result with warning
       warnings.push('coins_spend_failed')
+    }
+  } else {
+    // Fallback parse (no API key or provider error) — mark as low-confidence draft
+    warnings.push('fallback_low_confidence')
+    if (countMeaningfulFields(parseResult.parsed) < 2) {
+      warnings.push('fallback_low_data')
     }
   }
 

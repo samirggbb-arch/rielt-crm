@@ -135,3 +135,85 @@ test('parseLeadText — no API key — notes field contains raw text', async (t)
   assert.equal(result.aiUsed, false)
   assert.equal(result.parsed.notes, rawText)
 })
+
+// ── isSuspiciousName — pure helper ───────────────────────────────────────────
+
+test('isSuspiciousName — "Привет" → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Привет'), true)
+})
+
+test('isSuspiciousName — "Ищу" → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Ищу'), true)
+})
+
+test('isSuspiciousName — "Нужна" → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Нужна'), true)
+})
+
+test('isSuspiciousName — "Сниму" → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Сниму'), true)
+})
+
+test('isSuspiciousName — "Клиент" → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Клиент'), true)
+})
+
+test('isSuspiciousName — "Иван" → false (real name)', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Иван'), false)
+})
+
+test('isSuspiciousName — "Мария" → false (real name)', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('Мария'), false)
+})
+
+test('isSuspiciousName — case-insensitive: "привет" lowercase → true', async () => {
+  const { isSuspiciousName } = await import('../src/services/claude.service')
+  assert.equal(isSuspiciousName('привет'), true)
+})
+
+// ── Fallback parse — suspicious name filtering ───────────────────────────────
+
+test('fallback parse — "Привет ..." — name is null, not "Привет"', async (t) => {
+  const saved = process.env.ANTHROPIC_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
+  t.after(() => { if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved })
+
+  const { parseLeadText } = await import('../src/services/claude.service')
+  const result = await parseLeadText('user-test-5', 'Привет, ищу 2к в центре, бюджет 60к')
+
+  assert.equal(result.aiUsed, false)
+  assert.equal(result.parsed.name, null, '"Привет" must not be extracted as a name')
+})
+
+test('fallback parse — "Ищу квартиру 4 комнаты, бюджет 60к" — name null, rooms and budget extracted', async (t) => {
+  const saved = process.env.ANTHROPIC_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
+  t.after(() => { if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved })
+
+  const { parseLeadText } = await import('../src/services/claude.service')
+  const result = await parseLeadText('user-test-6', 'Ищу квартиру 4 комнаты, бюджет 60к')
+
+  assert.equal(result.aiUsed, false)
+  assert.equal(result.parsed.name, null, '"Ищу" must not be extracted as a name')
+  assert.equal(result.parsed.rooms, 4, 'rooms must still be extracted')
+  assert.notEqual(result.parsed.budget_max, null, 'budget must still be extracted')
+})
+
+test('fallback parse — real first name is preserved', async (t) => {
+  const saved = process.env.ANTHROPIC_API_KEY
+  delete process.env.ANTHROPIC_API_KEY
+  t.after(() => { if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved })
+
+  const { parseLeadText } = await import('../src/services/claude.service')
+  const result = await parseLeadText('user-test-7', 'Мария ищет 2к, бюджет 80 тыс')
+
+  assert.equal(result.aiUsed, false)
+  assert.equal(result.parsed.name, 'Мария', 'real name must be preserved')
+})

@@ -19,6 +19,20 @@ type ClaudeResponse = {
   error?: { message?: string }
 }
 
+// Words that look like a capitalized name but are actually lead-description words.
+// Exported for unit tests.
+export const SUSPICIOUS_NAMES = [
+  'привет', 'здравствуйте', 'здравствуй', 'добрый', 'добрая',
+  'ищу', 'ищем',
+  'нужна', 'нужен', 'нужно',
+  'сниму', 'снять', 'снимаем', 'снимем',
+  'клиент', 'квартира', 'квартиру', 'аренда', 'аренду', 'апартаменты',
+] as const
+
+export function isSuspiciousName(name: string): boolean {
+  return SUSPICIOUS_NAMES.includes(name.toLowerCase() as typeof SUSPICIOUS_NAMES[number])
+}
+
 function normalizePhone(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const digits = value.replace(/\D/g, '')
@@ -32,7 +46,8 @@ function fallbackParse(text: string): ParsedLead {
   const roomsMatch = text.match(/(\d)\s*[кк]/i)
   const phoneMatch = text.match(/(?:\+7|7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}/)
   const words = text.trim().split(/\s+/)
-  const firstWord = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
+  const candidateName = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
+  const firstWord = candidateName && !isSuspiciousName(candidateName) ? candidateName : null
   const budgetValue = budgetMatch ? Number(budgetMatch[1]) : null
   const budgetSuffix = budgetMatch?.[2]?.toLowerCase()
 
