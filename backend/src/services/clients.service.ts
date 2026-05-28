@@ -91,9 +91,9 @@ export async function listClients({ userId, page, limit, status, search, sortBy,
   if (status) where.status = status
   if (search) {
     where.OR = [
-      { fullName: { contains: search } },
-      { phone: { contains: search } },
-      { email: { contains: search } },
+      { fullName: { contains: search, mode: 'insensitive' } },
+      { phone: { contains: search, mode: 'insensitive' } },
+      { email: { contains: search, mode: 'insensitive' } },
     ]
   }
 
@@ -215,7 +215,7 @@ export async function updateClient(id: string, userId: string, data: {
   if ('budget' in data) updates.budget = data.budget
   if ('notes' in data) updates.notes = data.notes
 
-  return prisma.client.update({ where: { id }, data: updates })
+  return prisma.client.update({ where: { id, userId }, data: updates })
 }
 
 export async function deleteClient(id: string, userId: string) {
@@ -235,5 +235,5 @@ export async function deleteClient(id: string, userId: string) {
 
   const existing = await prisma.client.findFirst({ where: { id, userId } })
   if (!existing) throw new Error('NOT_FOUND')
-  await prisma.client.delete({ where: { id } })
+  await prisma.client.delete({ where: { id, userId } })
 }

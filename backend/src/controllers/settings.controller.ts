@@ -28,7 +28,7 @@ export async function updateProfile(req: AuthRequest, res: Response) {
       position: typeof body.position === 'string' ? body.position.trim() : '',
       companyName: typeof body.companyName === 'string' ? body.companyName.trim() : '',
       city: typeof body.city === 'string' ? body.city.trim() : '',
-      avatarUrl: typeof body.avatarUrl === 'string' ? body.avatarUrl.trim() : '',
+      avatarUrl: typeof body.avatarUrl === 'string' ? body.avatarUrl : '',
     })
     res.json(profile)
   } catch {

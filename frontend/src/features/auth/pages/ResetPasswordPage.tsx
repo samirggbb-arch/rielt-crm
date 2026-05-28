@@ -39,7 +39,7 @@ export default function ResetPasswordPage() {
 
   async function onSubmit(data: FormData) {
     try {
-      await authApi.resetPassword({ token: token || undefined, newPassword: data.newPassword })
+      await authApi.resetPassword({ token: token!, newPassword: data.newPassword })
       navigate('/auth/login')
     } catch {
       navigate('/auth/forgot-password')

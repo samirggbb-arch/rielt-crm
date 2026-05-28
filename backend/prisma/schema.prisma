@@ -18,16 +18,17 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  clients        Client[]
-  resetTokens    PasswordResetToken[]
-  deals          Deal[]
-  properties     Property[]
-  settings       UserSettings?
-  apiKeys        ApiKey[]
-  teamMembers    TeamMember[]
-  dealTasks      DealTask[]
-  dealActivities DealActivity[]
-  dealShowings   DealShowing[]
+  clients              Client[]
+  resetTokens          PasswordResetToken[]
+  deals                Deal[]
+  properties           Property[]
+  settings             UserSettings?
+  apiKeys              ApiKey[]
+  teamMembers          TeamMember[]
+  dealTasks            DealTask[]
+  dealActivities       DealActivity[]
+  dealShowings         DealShowing[]
+  telegramLinkTokens   TelegramLinkToken[]
 
   @@map("users")
 }
@@ -59,6 +60,7 @@ model Client {
   user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   deals Deal[]
 
+  @@index([userId])
   @@map("clients")
 }
 
@@ -67,14 +69,18 @@ model Deal {
   title      String
   status     String   @default("inquiry")
   stage      String   @default("inquiry")
-  budget     Float?
-  commission Float?
-  notes      String?
+  budget      Float?
+  commission  Float?
+  probability Int    @default(25)
+  notes       String?
+  rentDetails Json?
   userId            String
   clientId          String?
   propertyId        String?
   dealType          String    @default("purchase")
   expectedCloseDate DateTime?
+  closedAt          DateTime?
+  followUpSentAt    DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -85,14 +91,18 @@ model Deal {
   activities DealActivity[]
   showings   DealShowing[]
 
+  @@index([userId])
   @@map("deals")
 }
 
 model DealTask {
-  id        String    @id @default(cuid())
-  title     String
-  completed Boolean   @default(false)
-  dueDate   DateTime?
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  priority    String    @default("medium")
+  status      String    @default("open")
+  dueDate     DateTime?
+  completedAt DateTime?
   dealId    String?
   userId    String
   createdAt DateTime  @default(now())
@@ -100,6 +110,8 @@ model DealTask {
   deal Deal? @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User  @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
+  @@index([userId])
   @@map("deal_tasks")
 }
 
@@ -114,21 +126,26 @@ model DealActivity {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
   @@map("deal_activities")
 }
 
 model DealShowing {
-  id        String   @id @default(cuid())
-  date      DateTime
-  address   String?
-  notes     String?
-  dealId    String
-  userId    String
-  createdAt DateTime @default(now())
+  id                    String   @id @default(cuid())
+  date                  DateTime
+  address               String?
+  notes                 String?
+  result                String   @default("planned")
+  reminderSent          Boolean  @default(false)
+  postShowingPromptSent Boolean  @default(false)
+  dealId                String
+  userId                String
+  createdAt             DateTime @default(now())
 
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
 
+  @@index([dealId])
   @@map("deal_showings")
 }
 
@@ -152,6 +169,7 @@ model Property {
   photos PropertyPhoto[]
   deals  Deal[]
 
+  @@index([userId])
   @@map("properties")
 }
 
@@ -167,16 +185,31 @@ model PropertyPhoto {
 }
 
 model UserSettings {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  notifications Json?
-  modules       Json?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  notifications  Json?
+  modules        Json?
+  telegramChatId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
+}
+
+model TelegramLinkToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("telegram_link_tokens")
 }
 
 model ApiKey {
@@ -189,6 +222,7 @@ model ApiKey {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
   @@map("api_keys")
 }
 
@@ -201,5 +235,105 @@ model TeamMember {
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
+  @@index([ownerId])
   @@map("team_members")
+}
+
+model PlatformAuditLog {
+  id           String   @id @default(cuid())
+  eventType    String
+  category     String
+  actorUserId  String?
+  targetUserId String?
+  entityType   String?
+  entityId     String?
+  severity     String   @default("info")
+  ip           String?
+  userAgent    String?
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([category, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("platform_audit_log")
+}
+
+model PlanEntitlement {
+  id               String   @id @default(cuid())
+  plan             String   @unique
+  monthlyAiCredits Int
+  maxUsers         Int?
+  maxClients       Int?
+  maxDeals         Int?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("plan_entitlements")
+}
+
+model AiCreditAccount {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  plan                    String
+  monthlyCreditsLimit     Int
+  monthlyCreditsUsed      Int      @default(0)
+  purchasedCreditsBalance Int      @default(0)
+  periodStart             DateTime
+  periodEnd               DateTime
+  isAiBlocked             Boolean  @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([userId])
+  @@map("ai_credit_accounts")
+}
+
+model AiUsageLedger {
+  id                  String   @id @default(cuid())
+  userId              String
+  accountId           String?
+  type                String
+  actionType          String?
+  creditsDelta        Int
+  creditsBalanceAfter Int?
+  provider            String?
+  model               String?
+  inputTokens         Int?
+  outputTokens        Int?
+  cachedInputTokens   Int?
+  providerCostUsd     Decimal? @db.Decimal(10, 6)
+  providerCostRub     Decimal? @db.Decimal(10, 4)
+  durationMs          Int?
+  callStatus          String?
+  metadata            Json?
+  relatedEntityType   String?
+  relatedEntityId     String?
+  createdAt           DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([actionType, createdAt])
+  @@index([type, createdAt])
+  @@index([callStatus, createdAt])
+  @@map("ai_usage_ledger")
+}
+
+model AiCreditPurchase {
+  id                String    @id @default(cuid())
+  userId            String
+  packageCode       String
+  creditsAmount     Int
+  priceRub          Int
+  paymentStatus     String
+  paymentProvider   String?
+  externalPaymentId String?   @unique
+  expiresAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("ai_credit_purchases")
 }

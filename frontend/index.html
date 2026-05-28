@@ -1,10 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>RieltCRM</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0f1117" />
+
+    <!-- Apple PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RieltCRM" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+
+    <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+
+    <!-- Telegram Mini App SDK — must load before React module so window.Telegram.WebApp
+         is available synchronously when TgAuthPage mounts. Outside Telegram WebView,
+         the script still loads but initData is empty, which TgAuthPage handles correctly. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <!-- Runtime env injection -->
     <script>
       window.__env = {
         VITE_API_URL: '%%VITE_API_URL%%'

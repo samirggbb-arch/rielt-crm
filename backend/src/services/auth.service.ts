@@ -128,3 +128,14 @@ export async function resetPassword(token: string, newPassword: string) {
   await prisma.user.update({ where: { id: record.userId }, data: { password: hashed } })
   await prisma.passwordResetToken.delete({ where: { token } })
 }
+
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } })
+  if (!user) throw new Error('USER_NOT_FOUND')
+
+  const match = await bcrypt.compare(currentPassword, user.password)
+  if (!match) throw new Error('INVALID_CURRENT_PASSWORD')
+
+  const hashed = await bcrypt.hash(newPassword, 12)
+  await prisma.user.update({ where: { id: userId }, data: { password: hashed } })
+}

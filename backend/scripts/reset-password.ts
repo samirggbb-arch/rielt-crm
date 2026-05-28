@@ -4,8 +4,8 @@
  * Usage (local, pointing at prod DB):
  *   DATABASE_URL="postgresql://..." npx ts-node scripts/reset-password.ts <email> <newPassword>
  *
- * Or from Coolify container terminal:
- *   DATABASE_URL="$DATABASE_URL" node /app/backend/dist/scripts/reset-password.js <email> <newPassword>
+ * From Coolify container terminal:
+ *   node /app/backend/dist/scripts/reset-password.js <email> <newPassword>
  */
 import bcrypt from 'bcryptjs'
 import prisma from '../src/utils/prisma'

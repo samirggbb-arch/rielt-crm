@@ -8,6 +8,6 @@ export interface AuthUser {
 
 export interface AuthResponse {
   user: AuthUser
-  token: string
-  expiresIn: number
+  token?: string
+  expiresIn?: number
 }

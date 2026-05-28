@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { adminApi } from '@/api/admin'
 import { useAuthStore } from '@/store/authStore'
-import type { AdminAccess, AdminOverview, AdminTenant, AdminUser } from '@/types/admin'
+import type {
+  AdminAccess,
+  AdminOverview,
+  AdminPaginatedResponse,
+  AdminTenant,
+  AdminUserWithBilling,
+} from '@/types/admin'
+import AdminUserBillingDrawer from './AdminUserBillingDrawer'
+import AdminAiFinanceSection from './AdminAiFinanceSection'
 
-type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'support'
+type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-finance' | 'support'
 
 const sectionLabels: Record<Section, string> = {
   overview: 'Обзор',
@@ -11,6 +19,7 @@ const sectionLabels: Record<Section, string> = {
   users: 'Пользователи',
   access: 'Доступ к панели',
   billing: 'Биллинг',
+  'ai-finance': 'AI Финансы',
   support: 'Тикеты поддержки',
 }
 
@@ -41,6 +50,20 @@ function initials(value: string) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || '')
     .join('') || 'AD'
+}
+
+function planBadgeClass(plan: string) {
+  switch (plan) {
+    case 'trial': return 'bg-amber-100 text-amber-700'
+    case 'pro': return 'bg-blue-100 text-blue-600'
+    case 'business': return 'bg-violet-100 text-violet-700'
+    default: return 'bg-slate-100 text-slate-500'
+  }
+}
+
+function planLabel(plan: string) {
+  const labels: Record<string, string> = { free: 'Free', trial: 'Trial', pro: 'Pro', business: 'Business' }
+  return labels[plan] ?? plan
 }
 
 function AdminNavItem({
@@ -110,30 +133,76 @@ function StubBadge({ children = 'Заглушка' }: { children?: string }) {
   return <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">{children}</span>
 }
 
-function UserRow({ user }: { user: AdminUser }) {
+// Billing-aware user row — used in the Users section
+function BillingUserRow({ user, onClick }: { user: AdminUserWithBilling; onClick: () => void }) {
+  const monthlyRemaining =
+    user.monthlyCreditsLimit !== null && user.monthlyCreditsUsed !== null
+      ? Math.max(0, user.monthlyCreditsLimit - user.monthlyCreditsUsed)
+      : null
+
   return (
-    <tr className="hover:bg-slate-50">
+    <tr className="cursor-pointer hover:bg-slate-50 active:bg-slate-100" onClick={onClick}>
       <td className="border-b border-slate-100 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          {user.avatarUrl ? (
-            <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
-          ) : (
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-rose-200 to-rose-500 font-display text-[11px] font-bold text-white">
-              {initials(user.fullName)}
-            </span>
-          )}
-          <div>
-            <div className="text-[13.5px] font-semibold text-slate-950">{user.fullName}</div>
-            <div className="text-xs font-medium text-slate-400">{user.email}</div>
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-rose-200 to-rose-500 font-display text-[11px] font-bold text-white">
+            {initials(user.fullName)}
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-[13.5px] font-semibold text-slate-950">{user.fullName}</div>
+            <div className="truncate text-xs font-medium text-slate-400">{user.email}</div>
           </div>
         </div>
       </td>
-      <td className="border-b border-slate-100 px-3.5 py-3 text-[13px] font-medium text-slate-700">{user.companyName || 'Без компании'}</td>
-      <td className="border-b border-slate-100 px-3.5 py-3"><span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-700">● Активен</span></td>
-      <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{user.clientsCount}</td>
-      <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{user.propertiesCount}</td>
-      <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{user.dealsCount}</td>
-      <td className="border-b border-slate-100 px-3.5 py-3 text-xs font-medium text-slate-400">{formatDate(user.createdAt)}</td>
+      <td className="border-b border-slate-100 px-3.5 py-3 text-[13px] font-medium text-slate-600">
+        {user.companyName || <span className="text-slate-400">—</span>}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3">
+        {user.plan ? (
+          <span className={`rounded-md px-2 py-1 text-[11px] font-bold ${planBadgeClass(user.plan)}`}>
+            {planLabel(user.plan)}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3">
+        {monthlyRemaining !== null ? (
+          <span className="font-display text-sm font-extrabold">
+            {monthlyRemaining}
+            <span className="font-normal text-slate-400"> / {user.monthlyCreditsLimit}</span>
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3">
+        {user.purchasedCreditsBalance !== null ? (
+          <span className="font-display text-sm font-extrabold">{user.purchasedCreditsBalance}</span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3">
+        {user.isAiBlocked === null ? (
+          <span className="text-xs text-slate-400">—</span>
+        ) : user.isAiBlocked ? (
+          <span className="rounded-md bg-rose-100 px-2 py-1 text-[11px] font-bold text-rose-700">⛔ Блок</span>
+        ) : (
+          <span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-700">● OK</span>
+        )}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3 text-xs font-medium text-slate-400">
+        {formatDate(user.createdAt)}
+      </td>
+      <td className="border-b border-slate-100 px-3.5 py-3">
+        <button
+          type="button"
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 hover:border-rose-200 hover:text-rose-600"
+          onClick={onClick}
+        >
+          Управление
+        </button>
+      </td>
     </tr>
   )
 }
@@ -160,68 +229,20 @@ function TenantRow({ tenant }: { tenant: AdminTenant }) {
   )
 }
 
-function AccessPanel({
-  access,
-  onChanged,
-}: {
-  access: AdminAccess[]
-  onChanged: () => void
-}) {
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<AdminAccess['role']>('admin')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await adminApi.grantAccess({ email, role })
-      setEmail('')
-      setRole('admin')
-      onChanged()
-    } catch {
-      setError('Не удалось выдать доступ. Проверь email и права текущего аккаунта.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function revoke(item: AdminAccess) {
-    if (item.source === 'env') return
-    if (!confirm(`Отозвать доступ у ${item.email}?`)) return
-    try {
-      await adminApi.revokeAccess(item.id)
-      onChanged()
-    } catch {
-      setError('Не удалось отозвать доступ')
-    }
-  }
-
+function AccessPanel({ access }: { access: AdminAccess[] }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-      <form onSubmit={submit} className="rounded-[14px] border border-slate-100 bg-white p-5">
-        <h2 className="font-display text-lg font-extrabold">Выдать доступ</h2>
-        <p className="mt-1 text-sm font-medium text-slate-500">Пользователь входит обычным способом. После выдачи доступа у него появится кнопка админки слева.</p>
-        <label className="mt-5 block">
-          <span className="text-xs font-semibold text-slate-700">Email профиля</span>
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-rose-300" />
-        </label>
-        <label className="mt-3 block">
-          <span className="text-xs font-semibold text-slate-700">Роль</span>
-          <select value={role} onChange={(event) => setRole(event.target.value as AdminAccess['role'])} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-rose-300">
-            <option value="admin">Admin</option>
-            <option value="support">Support</option>
-            <option value="finance">Finance</option>
-            <option value="superadmin">Superadmin</option>
-          </select>
-        </label>
-        {error ? <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600">{error}</div> : null}
-        <button type="submit" disabled={saving} className="mt-5 h-10 rounded-lg bg-rose-500 px-4 text-sm font-semibold text-white disabled:opacity-60">
-          {saving ? 'Сохраняю...' : 'Выдать доступ'}
-        </button>
-      </form>
+      <div className="rounded-[14px] border border-slate-100 bg-white p-5">
+        <h2 className="font-display text-lg font-extrabold">Управление доступом</h2>
+        <p className="mt-2 text-sm font-medium text-slate-500">
+          Список администраторов задаётся на сервере через переменную окружения{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">ADMIN_EMAILS</code>
+          {' '}(через запятую). После изменения env перезапустите backend.
+        </p>
+        <p className="mt-3 text-xs font-medium text-slate-400">
+          Выдача и отзыв через панель появятся после переноса ролей в базу данных.
+        </p>
+      </div>
 
       <div className="overflow-hidden rounded-[14px] border border-slate-100 bg-white">
         <table className="w-full text-left">
@@ -241,11 +262,7 @@ function AccessPanel({
                 <td className="border-b border-slate-100 px-3.5 py-3"><span className="rounded-md bg-rose-50 px-2 py-1 text-xs font-bold text-rose-600">{item.role}</span></td>
                 <td className="border-b border-slate-100 px-3.5 py-3 text-xs font-semibold text-slate-500">{item.source === 'env' ? 'ADMIN_EMAILS' : 'База данных'}</td>
                 <td className="border-b border-slate-100 px-3.5 py-3"><span className={item.isActive ? 'rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-700' : 'rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-500'}>{item.isActive ? 'Активен' : 'Отключен'}</span></td>
-                <td className="border-b border-slate-100 px-3.5 py-3 text-right">
-                  <button type="button" disabled={item.source === 'env' || !item.isActive} onClick={() => void revoke(item)} className="h-8 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-500 hover:border-rose-200 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40">
-                    Отозвать
-                  </button>
-                </td>
+                <td className="border-b border-slate-100 px-3.5 py-3 text-right text-xs text-slate-400">—</td>
               </tr>
             ))}
           </tbody>
@@ -262,6 +279,12 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // ── Users section state ──────────────────────────────────────────────────
+  const [usersData, setUsersData] = useState<AdminPaginatedResponse<AdminUserWithBilling> | null>(null)
+  const [usersPage, setUsersPage] = useState(1)
+  const [usersLoading, setUsersLoading] = useState(false)
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+
   async function load() {
     try {
       setLoading(true)
@@ -275,9 +298,21 @@ export default function AdminPage() {
     }
   }
 
+  function reloadUsers() {
+    setUsersLoading(true)
+    adminApi.listUsers(usersPage, 20)
+      .then(({ data }) => setUsersData(data))
+      .catch(() => { /* toast shown by axios interceptor */ })
+      .finally(() => setUsersLoading(false))
+  }
+
   useEffect(() => {
     void load()
   }, [])
+
+  useEffect(() => {
+    if (section === 'users') reloadUsers()
+  }, [section, usersPage])
 
   const generatedLabel = useMemo(() => {
     if (!overview) return ''
@@ -326,6 +361,9 @@ export default function AdminPage() {
         <AdminNavItem active={section === 'billing'} label="Биллинг" onClick={() => setSection('billing')}>
           <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></Icon>
         </AdminNavItem>
+        <AdminNavItem active={section === 'ai-finance'} label="AI Финансы" onClick={() => setSection('ai-finance')}>
+          <Icon><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></Icon>
+        </AdminNavItem>
 
         <div className="px-2 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">Поддержка</div>
         <AdminNavItem active={section === 'support'} label="Тикеты поддержки" count="0" warn onClick={() => setSection('support')}>
@@ -362,6 +400,7 @@ export default function AdminPage() {
         </header>
 
         <div className="p-7">
+          {/* ── Overview ───────────────────────────────────────────────────── */}
           {section === 'overview' ? (
             <>
               <div className="mb-5 flex items-center gap-3 rounded-[10px] bg-gradient-to-r from-[#1a1a2e] to-[#16213e] px-4 py-3">
@@ -422,6 +461,7 @@ export default function AdminPage() {
             </>
           ) : null}
 
+          {/* ── Tenants ─────────────────────────────────────────────────────── */}
           {section === 'tenants' ? (
             <TablePanel title="Тенанты / Агентства" subtitle={`${overview.tenants.length} агентств, построено из profiles.company_name`}>
               <thead><tr><Th>Агентство</Th><Th>Тариф</Th><Th>Агентов</Th><Th>Клиентов</Th><Th>Объектов</Th><Th>Статус</Th><Th>Регистрация</Th></tr></thead>
@@ -429,19 +469,105 @@ export default function AdminPage() {
             </TablePanel>
           ) : null}
 
+          {/* ── Users ───────────────────────────────────────────────────────── */}
           {section === 'users' ? (
-            <TablePanel title="Пользователи" subtitle={`${summary.usersCount} аккаунтов в profiles`}>
-              <thead><tr><Th>Пользователь</Th><Th>Компания</Th><Th>Статус</Th><Th>Клиенты</Th><Th>Объекты</Th><Th>Сделки</Th><Th>Регистрация</Th></tr></thead>
-              <tbody>{overview.users.map((user) => <UserRow key={user.id} user={user} />)}</tbody>
-            </TablePanel>
+            <div>
+              <div className="mb-5 flex items-center justify-between">
+                <div>
+                  <h1 className="font-display text-2xl font-extrabold">Пользователи</h1>
+                  <p className="mt-1 text-[13px] font-medium text-slate-500">
+                    {usersData
+                      ? `${formatNumber(usersData.total)} аккаунтов · страница ${usersData.page} / ${usersData.totalPages}`
+                      : 'Загрузка...'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-[14px] border border-slate-100 bg-white">
+                {usersLoading ? (
+                  <div className="flex h-40 items-center justify-center">
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-rose-500 border-t-transparent" />
+                  </div>
+                ) : (
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr>
+                        <Th>Пользователь</Th>
+                        <Th>Компания</Th>
+                        <Th>Тариф</Th>
+                        <Th>Монеты ост./лим.</Th>
+                        <Th>Куплено</Th>
+                        <Th>AI</Th>
+                        <Th>Регистрация</Th>
+                        <Th></Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usersData?.items.map((u) => (
+                        <BillingUserRow key={u.id} user={u} onClick={() => setSelectedUserId(u.id)} />
+                      ))}
+                      {usersData?.items.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="py-10 text-center text-sm text-slate-400">Пользователи не найдены</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {usersData && usersData.totalPages > 1 && (
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={usersPage <= 1}
+                    onClick={() => setUsersPage((p) => p - 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 disabled:opacity-40"
+                  >
+                    ← Назад
+                  </button>
+                  <span className="text-xs text-slate-500">{usersPage} / {usersData.totalPages}</span>
+                  <button
+                    type="button"
+                    disabled={usersPage >= usersData.totalPages}
+                    onClick={() => setUsersPage((p) => p + 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 disabled:opacity-40"
+                  >
+                    Вперёд →
+                  </button>
+                </div>
+              )}
+            </div>
           ) : null}
 
-          {section === 'access' ? <AccessPanel access={overview.access} onChanged={() => void load()} /> : null}
+          {/* ── Access ──────────────────────────────────────────────────────── */}
+          {section === 'access' ? <AccessPanel access={overview.access} /> : null}
 
+          {/* ── Billing ─────────────────────────────────────────────────────── */}
           {section === 'billing' ? (
-            <Placeholder title="Биллинг" text="Пока в базе нет таблиц payments/subscriptions. Блок показывает структуру будущего раздела: ошибки оплат, MRR, тарифы, возвраты. После подключения платежного провайдера заменим заглушку реальными транзакциями." />
+            <div className="rounded-[16px] border border-blue-100 bg-white p-7">
+              <h1 className="font-display text-2xl font-extrabold">Биллинг</h1>
+              <p className="mt-2 max-w-2xl text-sm font-medium leading-6 text-slate-500">
+                Управление тарифами и Comisio Coins доступно в разделе{' '}
+                <button
+                  type="button"
+                  onClick={() => setSection('users')}
+                  className="font-semibold text-rose-500 underline hover:text-rose-700"
+                >
+                  Пользователи
+                </button>{' '}
+                — нажмите на строку пользователя или кнопку «Управление».
+              </p>
+              <p className="mt-3 text-xs font-medium text-slate-400">
+                Интеграция с платёжным провайдером (YooKassa) запланирована в BILLING-CREDITS-1.
+              </p>
+            </div>
           ) : null}
 
+          {/* ── AI Finance ──────────────────────────────────────────────────── */}
+          {section === 'ai-finance' ? <AdminAiFinanceSection onOpenUser={(id) => setSelectedUserId(id)} /> : null}
+
+          {/* ── Support ─────────────────────────────────────────────────────── */}
           {section === 'support' ? (
             <Placeholder title="Тикеты поддержки" text="Пока в базе нет таблицы support_tickets. Заглушка нужна, чтобы заранее закрепить место для обращений пользователей и SLA." />
           ) : null}
@@ -449,11 +575,20 @@ export default function AdminPage() {
           <div className="mt-5 text-xs font-medium text-slate-400">Обновлено {generatedLabel}</div>
         </div>
       </main>
+
+      {/* ── User billing drawer ─────────────────────────────────────────────── */}
+      {selectedUserId && (
+        <AdminUserBillingDrawer
+          userId={selectedUserId}
+          onClose={() => setSelectedUserId(null)}
+          onSuccess={reloadUsers}
+        />
+      )}
     </div>
   )
 }
 
-function Th({ children }: { children: React.ReactNode }) {
+function Th({ children }: { children?: React.ReactNode }) {
   return <th className="border-b border-slate-100 px-3.5 py-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-400">{children}</th>
 }
 

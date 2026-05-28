@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { tasksApi } from '@/api/tasks'
+import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
 import { toUTC } from '@/utils/date'
 
@@ -49,7 +50,7 @@ export function CreateEventModal({ defaultDate, defaultTime, onCreated, onClose 
       })
       onCreated()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка создания задачи')
+      setError(getApiErrorMessage(err, 'Ошибка создания события'))
     } finally {
       setSaving(false)
     }

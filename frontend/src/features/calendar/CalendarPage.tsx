@@ -26,9 +26,8 @@ function formatWeekRange(monday: Date): string {
 }
 
 export default function CalendarPage() {
-  const today = new Date()
   const [view, setView] = useState<ViewMode>('month')
-  const [currentDate, setCurrentDate] = useState(today)   // anchor: 1st of month or Monday of week
+  const [currentDate, setCurrentDate] = useState(() => new Date())   // anchor: 1st of month or Monday of week
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -148,7 +147,7 @@ export default function CalendarPage() {
   }
 
   function goToday() {
-    setCurrentDate(today)
+    setCurrentDate(new Date())
   }
 
   function switchView(v: ViewMode) {
@@ -225,7 +224,7 @@ export default function CalendarPage() {
         </div>
 
         {/* + New event */}
-        <Button size="sm" onClick={() => setCreateModal({ date: localYMD(today) })}>
+        <Button size="sm" onClick={() => setCreateModal({ date: localYMD(new Date()) })}>
           + Событие
         </Button>
 

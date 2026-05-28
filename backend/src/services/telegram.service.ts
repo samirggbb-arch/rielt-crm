@@ -1,7 +1,8 @@
 import crypto from 'crypto'
-import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
-import { checkAiLimit, shouldWarnLimit } from './ai-limits.service'
+import prisma from '../utils/prisma'
 import { parseLeadText, type ParsedLead } from './claude.service'
+import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError, AiBlockedError } from './ai-credits.service'
+import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 
@@ -41,10 +42,8 @@ interface TelegramShowingInput {
   notes?: string | null
 }
 
-function supabase() {
-  const sb = getSupabaseAdmin()
-  if (!isSupabaseConfigured() || !sb) throw new Error('SUPABASE_NOT_CONFIGURED')
-  return sb
+function botToken() {
+  return process.env.TELEGRAM_BOT_TOKEN || null
 }
 
 function botUsername() {
@@ -56,96 +55,18 @@ function publicBotUrl() {
   return username ? `https://t.me/${username}` : null
 }
 
-function schemaMessage(error: unknown) {
-  if (!error || typeof error !== 'object' || !('message' in error)) return ''
-  return String((error as { message?: unknown }).message ?? '')
-}
-
-function isMissingSchemaFeature(error: unknown) {
-  const message = schemaMessage(error).toLowerCase()
-  return (
-    message.includes('schema cache') ||
-    message.includes('could not find the') ||
-    message.includes('does not exist')
-  )
-}
-
-type LegacyTelegramPrefs = Record<string, unknown> & {
-  telegramLinkToken?: { token?: string; expiresAt?: string; usedAt?: string | null }
-  telegramConnection?: {
-    chatId?: string
-    username?: string | null
-    firstName?: string | null
-    lastName?: string | null
-    isActive?: boolean
-    linkedAt?: string
+async function sendTelegramMessage(chatId: string, text: string) {
+  const token = botToken()
+  if (!token) return
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+    })
+  } catch {
+    // Notification failures must not break the calling flow
   }
-}
-
-function asLegacyPrefs(value: unknown): LegacyTelegramPrefs {
-  return value && typeof value === 'object' ? value as LegacyTelegramPrefs : {}
-}
-
-async function getLegacySettings(userId: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('user_settings')
-    .select('user_id, notification_prefs')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (error) throw error
-  return {
-    userId,
-    prefs: asLegacyPrefs((data as { notification_prefs?: unknown } | null)?.notification_prefs),
-  }
-}
-
-async function saveLegacySettings(userId: string, prefs: LegacyTelegramPrefs) {
-  const sb = supabase()
-  const { error } = await sb
-    .from('user_settings')
-    .upsert({ user_id: userId, notification_prefs: prefs, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-
-  if (error) throw error
-}
-
-async function findLegacySettingsByToken(token: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('user_settings')
-    .select('user_id, notification_prefs')
-    .eq('notification_prefs->telegramLinkToken->>token', token)
-    .limit(1)
-
-  if (error) throw error
-  const row = (data?.[0] ?? null) as { user_id: string; notification_prefs?: unknown } | null
-  return row ? { userId: row.user_id, prefs: asLegacyPrefs(row.notification_prefs) } : null
-}
-
-async function findLegacySettingsByChatId(chatId: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('user_settings')
-    .select('user_id, notification_prefs')
-    .eq('notification_prefs->telegramConnection->>chatId', chatId)
-    .limit(1)
-
-  if (error) throw error
-  const row = (data?.[0] ?? null) as { user_id: string; notification_prefs?: unknown } | null
-  return row ? { userId: row.user_id, prefs: asLegacyPrefs(row.notification_prefs) } : null
-}
-
-function todayRange() {
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
-  return { start: start.toISOString(), end: end.toISOString(), date: start.toISOString().slice(0, 10) }
-}
-
-function daysSince(value: string) {
-  return Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000))
 }
 
 function formatPhoneFallback(chatId: string) {
@@ -159,98 +80,28 @@ function normalizeTelegramPhone(phone: string) {
   return normalized
 }
 
-async function activeChatIdsByUser(userIds: string[]) {
-  if (!userIds.length) return new Map<string, string>()
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('telegram_connections')
-    .select('user_id, chat_id')
-    .in('user_id', Array.from(new Set(userIds)))
-    .eq('is_active', true)
-
-  if (error && isMissingSchemaFeature(error)) {
-    const { data: settings, error: settingsError } = await sb
-      .from('user_settings')
-      .select('user_id, notification_prefs')
-      .in('user_id', Array.from(new Set(userIds)))
-
-    if (settingsError) throw settingsError
-    return new Map((settings ?? [])
-      .map((row: { user_id: string; notification_prefs?: unknown }) => {
-        const connection = asLegacyPrefs(row.notification_prefs).telegramConnection
-        return connection?.isActive && connection.chatId ? [row.user_id, connection.chatId] : null
-      })
-      .filter(Boolean) as [string, string][])
-  }
-  if (error) throw error
-  return new Map((data ?? []).map((row: { user_id: string; chat_id: string }) => [row.user_id, row.chat_id]))
+function daysSince(value: Date) {
+  return Math.max(0, Math.floor((Date.now() - value.getTime()) / 86_400_000))
 }
 
-async function connectionByChatId(chatId: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('telegram_connections')
-    .select('*')
-    .eq('chat_id', chatId)
-    .eq('is_active', true)
-    .maybeSingle()
+async function findSettingsByChatId(chatId: string) {
+  const settings = await prisma.userSettings.findFirst({ where: { telegramChatId: chatId } })
+  if (!settings) throw new Error('TELEGRAM_NOT_LINKED')
+  return settings
+}
 
-  if (error && isMissingSchemaFeature(error)) {
-    const legacy = await findLegacySettingsByChatId(chatId)
-    const connection = legacy?.prefs.telegramConnection
-    if (!legacy || !connection?.isActive || !connection.chatId) throw new Error('TELEGRAM_NOT_LINKED')
-    return {
-      user_id: legacy.userId,
-      chat_id: connection.chatId,
-      username: connection.username ?? null,
-      first_name: connection.firstName ?? null,
-      last_name: connection.lastName ?? null,
-    }
-  }
-  if (error) throw error
-  if (!data) throw new Error('TELEGRAM_NOT_LINKED')
-  return data as { user_id: string; chat_id: string; username: string | null; first_name: string | null; last_name: string | null }
+export async function getBotStatus(chatId: string) {
+  const settings = await prisma.userSettings.findFirst({ where: { telegramChatId: chatId } })
+  return { linked: Boolean(settings) }
 }
 
 export async function getConnectionStatus(userId: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('telegram_connections')
-    .select('chat_id, username, first_name, last_name, is_active, linked_at')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (error && isMissingSchemaFeature(error)) {
-    const legacy = await getLegacySettings(userId)
-    const connection = legacy.prefs.telegramConnection
-    const isActive = Boolean(connection?.isActive && connection.chatId)
-    return {
-      connected: isActive,
-      connection: isActive
-        ? {
-            chatId: connection!.chatId!,
-            username: connection!.username ?? null,
-            firstName: connection!.firstName ?? null,
-            lastName: connection!.lastName ?? null,
-            linkedAt: connection!.linkedAt ?? new Date().toISOString(),
-          }
-        : null,
-      botUsername: botUsername(),
-      botUrl: publicBotUrl(),
-    }
-  }
-  if (error) throw error
-
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  const chatId = settings?.telegramChatId ?? null
   return {
-    connected: Boolean(data?.is_active),
-    connection: data
-      ? {
-          chatId: data.chat_id,
-          username: data.username,
-          firstName: data.first_name,
-          lastName: data.last_name,
-          linkedAt: data.linked_at,
-        }
+    connected: Boolean(chatId),
+    connection: chatId
+      ? { chatId, username: null, firstName: null, lastName: null, linkedAt: settings!.updatedAt.toISOString() }
       : null,
     botUsername: botUsername(),
     botUrl: publicBotUrl(),
@@ -258,132 +109,56 @@ export async function getConnectionStatus(userId: string) {
 }
 
 export async function createLinkToken(userId: string) {
-  const sb = supabase()
   const token = `RIELT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000)
 
-  const deleteResult = await sb
-    .from('telegram_link_tokens')
-    .delete()
-    .eq('user_id', userId)
-    .is('used_at', null)
+  await prisma.telegramLinkToken.deleteMany({ where: { userId, usedAt: null } })
 
-  if (deleteResult.error && !isMissingSchemaFeature(deleteResult.error)) throw deleteResult.error
-
-  if (deleteResult.error && isMissingSchemaFeature(deleteResult.error)) {
-    const legacy = await getLegacySettings(userId)
-    await saveLegacySettings(userId, {
-      ...legacy.prefs,
-      telegramLinkToken: { token, expiresAt, usedAt: null },
-    })
-
-    return {
-      token,
-      expiresAt,
-      command: `/start ${token}`,
-      botUsername: botUsername(),
-      botUrl: publicBotUrl(),
-      legacy: true,
-    }
-  }
-
-  const { data, error } = await sb
-    .from('telegram_link_tokens')
-    .insert({ user_id: userId, token, expires_at: expiresAt })
-    .select('token, expires_at')
-    .single()
-
-  if (error || !data) throw error || new Error('TOKEN_CREATE_FAILED')
+  const linkToken = await prisma.telegramLinkToken.create({
+    data: { userId, token, expiresAt },
+  })
 
   return {
-    token: data.token,
-    expiresAt: data.expires_at,
-    command: `/start ${data.token}`,
+    token: linkToken.token,
+    expiresAt: linkToken.expiresAt.toISOString(),
+    command: `/start ${linkToken.token}`,
     botUsername: botUsername(),
     botUrl: publicBotUrl(),
   }
 }
 
 export async function revokeConnection(userId: string) {
-  const sb = supabase()
-  const { error } = await sb
-    .from('telegram_connections')
-    .update({ is_active: false, updated_at: new Date().toISOString() })
-    .eq('user_id', userId)
-  if (error && isMissingSchemaFeature(error)) {
-    const legacy = await getLegacySettings(userId)
-    await saveLegacySettings(userId, {
-      ...legacy.prefs,
-      telegramConnection: legacy.prefs.telegramConnection
-        ? { ...legacy.prefs.telegramConnection, isActive: false }
-        : undefined,
-    })
-    return
-  }
-  if (error) throw error
+  await prisma.userSettings.upsert({
+    where: { userId },
+    update: { telegramChatId: null },
+    create: { userId, telegramChatId: null },
+  })
 }
 
 export async function linkChatByToken(token: string, chat: TelegramChatInput) {
-  const sb = supabase()
   const normalizedToken = token.trim().toUpperCase()
-  const now = new Date().toISOString()
+  const linkToken = await prisma.telegramLinkToken.findUnique({ where: { token: normalizedToken } })
 
-  const { data: linkToken, error: tokenError } = await sb
-    .from('telegram_link_tokens')
-    .select('id, user_id, expires_at, used_at')
-    .eq('token', normalizedToken)
-    .maybeSingle()
+  if (!linkToken || linkToken.usedAt) throw new Error('TOKEN_INVALID')
+  if (linkToken.expiresAt.getTime() < Date.now()) throw new Error('TOKEN_EXPIRED')
 
-  if (tokenError && isMissingSchemaFeature(tokenError)) {
-    const legacy = await findLegacySettingsByToken(normalizedToken)
-    const linkToken = legacy?.prefs.telegramLinkToken
-    if (!legacy || !linkToken || linkToken.usedAt) throw new Error('TOKEN_INVALID')
-    if (!linkToken.expiresAt || new Date(linkToken.expiresAt).getTime() < Date.now()) throw new Error('TOKEN_EXPIRED')
+  await prisma.$transaction([
+    prisma.userSettings.upsert({
+      where: { userId: linkToken.userId },
+      update: { telegramChatId: chat.chatId },
+      create: { userId: linkToken.userId, telegramChatId: chat.chatId },
+    }),
+    prisma.telegramLinkToken.update({
+      where: { id: linkToken.id },
+      data: { usedAt: new Date() },
+    }),
+  ])
 
-    await saveLegacySettings(legacy.userId, {
-      ...legacy.prefs,
-      telegramLinkToken: { ...linkToken, usedAt: now },
-      telegramConnection: {
-        chatId: chat.chatId,
-        username: chat.username ?? null,
-        firstName: chat.firstName ?? null,
-        lastName: chat.lastName ?? null,
-        isActive: true,
-        linkedAt: now,
-      },
-    })
-    return { success: true }
-  }
-  if (tokenError) throw tokenError
-  if (!linkToken || linkToken.used_at) throw new Error('TOKEN_INVALID')
-  if (new Date(linkToken.expires_at).getTime() < Date.now()) throw new Error('TOKEN_EXPIRED')
-
-  const { error: upsertError } = await sb
-    .from('telegram_connections')
-    .upsert({
-      user_id: linkToken.user_id,
-      chat_id: chat.chatId,
-      username: chat.username ?? null,
-      first_name: chat.firstName ?? null,
-      last_name: chat.lastName ?? null,
-      is_active: true,
-      updated_at: now,
-    }, { onConflict: 'user_id' })
-
-  if (upsertError) throw upsertError
-
-  const { error: markError } = await sb
-    .from('telegram_link_tokens')
-    .update({ used_at: now })
-    .eq('id', linkToken.id)
-
-  if (markError) throw markError
   return { success: true }
 }
 
 export async function createLeadFromTelegram(input: TelegramLeadInput) {
-  const sb = supabase()
-  const connection = await connectionByChatId(input.chatId)
+  const settings = await findSettingsByChatId(input.chatId)
   const email = `telegram-${input.chatId}-${Date.now()}@rieltcrm.local`
   const notes = [
     input.notes,
@@ -394,7 +169,7 @@ export async function createLeadFromTelegram(input: TelegramLeadInput) {
     'Источник: Telegram-бот',
   ].filter(Boolean).join('\n')
 
-  const client = await clientsService.createClient(connection.user_id, {
+  const client = await clientsService.createClient(settings.userId, {
     fullName: input.fullName,
     phone: normalizeTelegramPhone(input.phone),
     email,
@@ -403,7 +178,7 @@ export async function createLeadFromTelegram(input: TelegramLeadInput) {
     notes,
   })
 
-  const deal = await dealsService.createDeal(connection.user_id, {
+  const deal = await dealsService.createDeal(settings.userId, {
     title: `Аренда · ${input.fullName}`,
     dealType: 'rent',
     clientId: client.id,
@@ -425,65 +200,84 @@ export async function createLeadFromTelegram(input: TelegramLeadInput) {
     notes,
   })
 
-  await sb.from('deal_tasks').insert({
-    user_id: connection.user_id,
-    deal_id: deal.id,
-    title: 'Созвониться с арендатором из Telegram',
-    due_date: new Date().toISOString().slice(0, 10),
-    priority: 'high',
+  await prisma.dealTask.create({
+    data: {
+      userId: settings.userId,
+      dealId: deal.id,
+      title: 'Созвониться с арендатором из Telegram',
+      dueDate: new Date(),
+      priority: 'high',
+    },
   })
 
-  await sb.from('telegram_incoming_leads').insert({
-    user_id: connection.user_id,
-    chat_id: input.chatId,
-    client_id: client.id,
-    deal_id: deal.id,
-    payload: input,
-  })
-
-  return { client, deal: await dealsService.getDeal(deal.id, connection.user_id) }
+  return { client, deal: await dealsService.getDeal(deal.id, settings.userId) }
 }
 
 export async function parseLeadTextFromTelegram(chatId: string, rawText: string) {
-  const sb = supabase()
-  const connection = await connectionByChatId(chatId)
-  const limit = await checkAiLimit(connection.user_id, 'parsing', 1)
+  const settings = await findSettingsByChatId(chatId)
 
-  if (!limit.allowed) {
-    await sb.from('telegram_incoming_leads').insert({
-      user_id: connection.user_id,
-      chat_id: chatId,
-      payload: { raw_text: rawText, ai_skipped: true, reason: 'limit_exceeded' },
-    })
+  // Check Comisio Coins balance before calling provider
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
 
+  if (!balanceCheck.allowed) {
     return {
       aiSkipped: true,
-      reason: 'limit_exceeded',
-      remaining: limit.remaining,
-      plan: limit.plan,
+      reason: 'insufficient_credits' as const,
+      balance: balanceCheck.balance,
       parsed: null,
     }
   }
 
-  const parsed = await parseLeadText(connection.user_id, rawText)
-  await sb.from('telegram_incoming_leads').insert({
-    user_id: connection.user_id,
-    chat_id: chatId,
-    payload: {
-      raw_text: rawText,
-      parsed: parsed.parsed,
-      model: parsed.model,
-      tokens_used: parsed.tokensUsed,
-      ai_used: parsed.aiUsed,
-    },
-  })
+  const parseResult = await parseLeadText(settings.userId, rawText)
+
+  // Spend 1 Coin only when the AI provider actually ran (not a local fallback)
+  if (parseResult.aiUsed) {
+    await spendAiCredits(settings.userId, 'lead_parsing', {
+      provider: 'anthropic',
+      model: parseResult.model,
+      inputTokens: parseResult.inputTokens,
+      outputTokens: parseResult.outputTokens,
+      providerCostUsd: parseResult.providerCostUsd,
+      providerCostRub: parseResult.providerCostRub,
+      durationMs: parseResult.durationMs,
+      callStatus: 'success',
+    })
+  }
 
   return {
     aiSkipped: false,
-    parsed: parsed.parsed,
-    warning: shouldWarnLimit(limit.current, limit.limit)
-      ? { current: limit.current, limit: limit.limit, remaining: limit.remaining }
-      : null,
+    parsed: parseResult.parsed,
+    aiUsed: parseResult.aiUsed,
+  }
+}
+
+export async function parseIntakeFromTelegram(
+  chatId: string,
+  text: string,
+  source: IntakeSource,
+  sourceMeta?: IntakeSourceMeta,
+) {
+  const settings = await findSettingsByChatId(chatId)
+  try {
+    const result = await parseIntakeMessage({
+      userId: settings.userId,
+      text,
+      source,
+      sourceMeta,
+      checkLeadHeuristic: true,
+    })
+    return result
+  } catch (err) {
+    if (err instanceof InsufficientCreditsError || err instanceof AiBlockedError) {
+      return {
+        isLead: true as const,
+        aiSkipped: true as const,
+        source,
+        sourceLabel: source === 'forwarded_text' ? '📩 Пересланное сообщение' : '✍️ Текстовое сообщение',
+        balance: err instanceof InsufficientCreditsError ? err.balance : 0,
+      }
+    }
+    throw err
   }
 }
 
@@ -503,7 +297,7 @@ export async function createParsedLeadFromTelegram(input: TelegramParsedLeadInpu
   return createLeadFromTelegram({
     chatId: input.chatId,
     fullName,
-    phone: formatPhoneFallback(input.chatId),
+    phone: parsed.phone ?? formatPhoneFallback(input.chatId),
     budget: parsed.budget_max,
     area: parsed.district,
     moveInDate: parsed.move_date,
@@ -514,8 +308,8 @@ export async function createParsedLeadFromTelegram(input: TelegramParsedLeadInpu
 }
 
 export async function listActiveRentDealsForChat(chatId: string) {
-  const connection = await connectionByChatId(chatId)
-  return (await dealsService.listDeals(connection.user_id))
+  const settings = await findSettingsByChatId(chatId)
+  return (await dealsService.listDeals(settings.userId))
     .filter((deal) => deal.dealType === 'rent' && deal.pipelineStage !== 'move_in' && deal.pipelineStage !== 'rejected')
     .slice(0, 10)
     .map((deal) => ({
@@ -525,45 +319,188 @@ export async function listActiveRentDealsForChat(chatId: string) {
       pipelineStage: deal.pipelineStage,
       clientName: deal.client?.fullName ?? 'Клиент',
       clientPhone: deal.client?.phone ?? '',
-      moveInDate: deal.rentDetails?.moveInDate ?? null,
+      moveInDate: (deal.rentDetails as Record<string, unknown>)?.moveInDate ?? null,
       area: typeof deal.notes === 'string' ? (deal.notes.match(/Район: (.+)/)?.[1] ?? null) : null,
     }))
 }
 
-export async function getTodayForChat(chatId: string) {
-  const sb = supabase()
-  const connection = await connectionByChatId(chatId)
-  const range = todayRange()
+// ─── TODAY dashboard ─────────────────────────────────────────────────────────
 
-  const [tasksResult, showingsResult] = await Promise.all([
-    sb
-      .from('deal_tasks')
-      .select('id, title, due_date, priority, status, deals(id, title, pipeline_stage)')
-      .eq('user_id', connection.user_id)
-      .eq('status', 'open')
-      .eq('due_date', range.date)
-      .order('created_at', { ascending: true }),
-    sb
-      .from('deal_showings')
-      .select('id, scheduled_at, result, notes, deals(id, title)')
-      .eq('user_id', connection.user_id)
-      .gte('scheduled_at', range.start)
-      .lt('scheduled_at', range.end)
-      .order('scheduled_at', { ascending: true }),
+// Thresholds for stale/stuck detection
+const STALE_MS = 3 * 86_400_000 // Deal.updatedAt proxy for last contact (no lastContactedAt field)
+const STUCK_MS = 7 * 86_400_000 // Decision-pending stages with no movement
+
+const INACTIVE_STAGES = ['move_in', 'rejected', 'closed', 'cancelled']
+const STUCK_STAGES    = ['call', 'thinking', 'viewing', 'documents']
+const TODAY_TAKE      = 5
+
+export interface TodayShowing {
+  id: string
+  dealId: string
+  dealTitle: string
+  clientName: string | null
+  address: string | null
+  scheduledAt: string // ISO
+}
+
+export interface TodayTask {
+  id: string
+  title: string
+  dealId: string | null
+  dealTitle: string | null
+  dueDate: string | null // ISO
+  daysOverdue: number    // 0 for tasksToday
+}
+
+export interface TodayDealSummary {
+  id: string
+  dealTitle: string
+  clientName: string | null
+  clientPhone: string | null
+  stage: string
+  daysSinceUpdate: number
+}
+
+export interface TodayDashboard {
+  showingsToday: TodayShowing[]
+  showingsTomorrow: TodayShowing[]
+  overdueTasks: TodayTask[]
+  tasksToday: TodayTask[]
+  /** Active deals not updated in 3+ days — Deal.updatedAt is the contact-recency proxy. */
+  staleDeals: TodayDealSummary[]
+  /** Deals stuck in call/thinking/viewing/documents for 7+ days with no update. */
+  stuckDeals: TodayDealSummary[]
+}
+
+export async function getTodayForChat(chatId: string): Promise<TodayDashboard> {
+  const settings = await findSettingsByChatId(chatId)
+  const userId = settings.userId
+
+  const now = new Date()
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  const tomorrow = new Date(today)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const dayAfter = new Date(tomorrow)
+  dayAfter.setDate(dayAfter.getDate() + 1)
+  const staleBefore = new Date(now.getTime() - STALE_MS)
+  const stuckBefore  = new Date(now.getTime() - STUCK_MS)
+
+  const showingInclude = {
+    deal: {
+      include: {
+        client:   { select: { fullName: true } },
+        property: { select: { address: true } },
+      },
+    },
+  } as const
+
+  const [
+    showingsToday,
+    showingsTomorrow,
+    overdueTasks,
+    tasksToday,
+    staleDeals,
+    stuckDeals,
+  ] = await Promise.all([
+    // Planned showings today
+    prisma.dealShowing.findMany({
+      where: { userId, result: 'planned', date: { gte: today, lt: tomorrow } },
+      include: showingInclude,
+      orderBy: { date: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Planned showings tomorrow
+    prisma.dealShowing.findMany({
+      where: { userId, result: 'planned', date: { gte: tomorrow, lt: dayAfter } },
+      include: showingInclude,
+      orderBy: { date: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Open tasks with dueDate before today (overdue)
+    prisma.dealTask.findMany({
+      where: { userId, status: 'open', dueDate: { lt: today } },
+      include: { deal: { select: { id: true, title: true } } },
+      orderBy: { dueDate: 'asc' }, // oldest overdue first
+      take: TODAY_TAKE,
+    }),
+    // Open tasks due today
+    prisma.dealTask.findMany({
+      where: { userId, status: 'open', dueDate: { gte: today, lt: tomorrow } },
+      include: { deal: { select: { id: true, title: true } } },
+      orderBy: { dueDate: 'asc' },
+      take: TODAY_TAKE,
+    }),
+    // Active deals not updated in 3+ days — proxy for "no contact"
+    prisma.deal.findMany({
+      where: { userId, stage: { notIn: INACTIVE_STAGES }, updatedAt: { lt: staleBefore } },
+      include: { client: { select: { fullName: true, phone: true } } },
+      orderBy: { updatedAt: 'asc' }, // most stale first
+      take: TODAY_TAKE,
+    }),
+    // Deals stuck in a decision stage for 7+ days
+    prisma.deal.findMany({
+      where: { userId, stage: { in: STUCK_STAGES }, updatedAt: { lt: stuckBefore } },
+      include: { client: { select: { fullName: true, phone: true } } },
+      orderBy: { updatedAt: 'asc' }, // most stuck first
+      take: TODAY_TAKE,
+    }),
   ])
 
-  if (tasksResult.error) throw tasksResult.error
-  if (showingsResult.error) throw showingsResult.error
+  const mapShowing = (s: typeof showingsToday[number]): TodayShowing => ({
+    id: s.id,
+    dealId: s.dealId,
+    dealTitle: s.deal.title,
+    clientName: s.deal.client?.fullName ?? null,
+    address: s.address ?? s.deal.property?.address ?? null,
+    scheduledAt: s.date.toISOString(),
+  })
+
+  const mapTask = (t: typeof overdueTasks[number]): TodayTask => ({
+    id: t.id,
+    title: t.title,
+    dealId: t.dealId,
+    dealTitle: t.deal?.title ?? null,
+    dueDate: t.dueDate?.toISOString() ?? null,
+    daysOverdue: t.dueDate ? daysSince(t.dueDate) : 0,
+  })
+
+  const mapDeal = (d: typeof staleDeals[number]): TodayDealSummary => ({
+    id: d.id,
+    dealTitle: d.title,
+    clientName: d.client?.fullName ?? null,
+    clientPhone: d.client?.phone ?? null,
+    stage: d.stage,
+    daysSinceUpdate: daysSince(d.updatedAt),
+  })
 
   return {
-    tasks: tasksResult.data ?? [],
-    showings: showingsResult.data ?? [],
+    showingsToday:    showingsToday.map(mapShowing),
+    showingsTomorrow: showingsTomorrow.map(mapShowing),
+    overdueTasks:     overdueTasks.map(mapTask),
+    tasksToday:       tasksToday.map((t) => ({ ...mapTask(t), daysOverdue: 0 })),
+    staleDeals:       staleDeals.map(mapDeal),
+    stuckDeals:       stuckDeals.map(mapDeal),
   }
 }
 
+export async function getStatsForChat(chatId: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const now = new Date()
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+
+  const [dealsCount, closedCount, clientsCount] = await Promise.all([
+    prisma.deal.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+    prisma.deal.count({ where: { userId: settings.userId, closedAt: { gte: startOfMonth } } }),
+    prisma.client.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+  ])
+
+  return { dealsCount, closedCount, clientsCount }
+}
+
 export async function performRentActionFromTelegram(chatId: string, dealId: string, action: RentAction, reason?: string | null) {
-  const connection = await connectionByChatId(chatId)
-  return dealsService.performRentAction(dealId, connection.user_id, {
+  const settings = await findSettingsByChatId(chatId)
+  return dealsService.performRentAction(dealId, settings.userId, {
     action,
     scheduledAt: null,
     notes: 'Действие из Telegram-бота',
@@ -572,13 +509,13 @@ export async function performRentActionFromTelegram(chatId: string, dealId: stri
 }
 
 export async function patchRentStageFromTelegram(chatId: string, dealId: string, stage: TelegramRentStage) {
-  const connection = await connectionByChatId(chatId)
-  return dealsService.patchDealStage(dealId, connection.user_id, stage, 'inquiry')
+  const settings = await findSettingsByChatId(chatId)
+  return dealsService.patchDealStage(dealId, settings.userId, stage, 'inquiry')
 }
 
 export async function scheduleShowingFromTelegram(input: TelegramShowingInput) {
-  const connection = await connectionByChatId(input.chatId)
-  return dealsService.performRentAction(input.dealId, connection.user_id, {
+  const settings = await findSettingsByChatId(input.chatId)
+  return dealsService.performRentAction(input.dealId, settings.userId, {
     action: 'schedule_showing',
     scheduledAt: input.scheduledAt,
     notes: input.notes || 'Показ запланирован из Telegram-бота',
@@ -587,101 +524,298 @@ export async function scheduleShowingFromTelegram(input: TelegramShowingInput) {
 }
 
 export async function listPendingShowingReminders() {
-  const sb = supabase()
-  const from = new Date(Date.now() + 25 * 60 * 1000).toISOString()
-  const to = new Date(Date.now() + 35 * 60 * 1000).toISOString()
+  const from = new Date(Date.now() + 25 * 60 * 1000)
+  const to = new Date(Date.now() + 35 * 60 * 1000)
 
-  const { data, error } = await sb
-    .from('deal_showings')
-    .select('id, deal_id, user_id, scheduled_at, deals(id, title, clients(full_name), properties(address))')
-    .eq('reminder_sent', false)
-    .gte('scheduled_at', from)
-    .lte('scheduled_at', to)
+  const showings = await prisma.dealShowing.findMany({
+    where: { reminderSent: false, date: { gte: from, lte: to } },
+    include: {
+      deal: { include: { client: true, property: true } },
+      user: { include: { settings: true } },
+    },
+  })
 
-  if (error) throw error
-  const rows = (data ?? []) as Array<Record<string, any>>
-  const chatIds = await activeChatIdsByUser(rows.map((row) => row.user_id))
-  const ids = rows.map((row) => row.id)
-  if (ids.length) {
-    const { error: updateError } = await sb.from('deal_showings').update({ reminder_sent: true }).in('id', ids)
-    if (updateError) throw updateError
+  const toUpdate = showings.filter((s) => s.user.settings?.telegramChatId)
+  if (toUpdate.length) {
+    await prisma.dealShowing.updateMany({
+      where: { id: { in: toUpdate.map((s) => s.id) } },
+      data: { reminderSent: true },
+    })
   }
 
-  return rows
-    .map((row) => ({
-      showingId: row.id,
-      dealId: row.deal_id,
-      chatId: chatIds.get(row.user_id),
-      dealTitle: row.deals?.title || 'Сделка',
-      clientName: Array.isArray(row.deals?.clients) ? row.deals.clients[0]?.full_name : row.deals?.clients?.full_name,
-      propertyAddress: Array.isArray(row.deals?.properties) ? row.deals.properties[0]?.address : row.deals?.properties?.address,
-      scheduledAt: row.scheduled_at,
-    }))
-    .filter((row) => row.chatId)
+  return toUpdate.map((s) => ({
+    showingId: s.id,
+    dealId: s.dealId,
+    chatId: s.user.settings!.telegramChatId!,
+    dealTitle: s.deal.title,
+    clientName: s.deal.client?.fullName ?? null,
+    propertyAddress: s.deal.property?.address ?? s.address ?? null,
+    scheduledAt: s.date.toISOString(),
+  }))
 }
 
 export async function listPendingPostShowingPrompts() {
-  const sb = supabase()
-  const before = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+  const before = new Date(Date.now() - 30 * 60 * 1000)
 
-  const { data, error } = await sb
-    .from('deal_showings')
-    .select('id, deal_id, user_id, scheduled_at, result, deals(id, title, pipeline_stage, clients(full_name))')
-    .eq('post_showing_prompt_sent', false)
-    .eq('result', 'planned')
-    .lte('scheduled_at', before)
-    .limit(50)
+  const showings = await prisma.dealShowing.findMany({
+    where: { postShowingPromptSent: false, result: 'planned', date: { lte: before } },
+    include: {
+      deal: true,
+      user: { include: { settings: true } },
+    },
+    take: 50,
+  })
 
-  if (error) throw error
-  const rows = (data ?? []) as Array<Record<string, any>>
-  const chatIds = await activeChatIdsByUser(rows.map((row) => row.user_id))
-  const activeRows = rows.filter((row) => !['thinking', 'contract', 'move_in', 'rejected'].includes(row.deals?.pipeline_stage))
-  const ids = activeRows.map((row) => row.id)
-  if (ids.length) {
-    const { error: updateError } = await sb.from('deal_showings').update({ post_showing_prompt_sent: true }).in('id', ids)
-    if (updateError) throw updateError
+  const active = showings.filter(
+    (s) => !['thinking', 'contract', 'move_in', 'rejected'].includes(s.deal.stage) && s.user.settings?.telegramChatId,
+  )
+
+  if (active.length) {
+    await prisma.dealShowing.updateMany({
+      where: { id: { in: active.map((s) => s.id) } },
+      data: { postShowingPromptSent: true },
+    })
   }
 
-  return activeRows
-    .map((row) => ({
-      showingId: row.id,
-      dealId: row.deal_id,
-      chatId: chatIds.get(row.user_id),
-      dealTitle: row.deals?.title || 'Сделка',
-      clientName: Array.isArray(row.deals?.clients) ? row.deals.clients[0]?.full_name : row.deals?.clients?.full_name,
-    }))
-    .filter((row) => row.chatId)
+  return active.map((s) => ({
+    showingId: s.id,
+    dealId: s.dealId,
+    chatId: s.user.settings!.telegramChatId!,
+    dealTitle: s.deal.title,
+    clientName: null as string | null,
+  }))
 }
 
 export async function listPendingFollowUps() {
-  const sb = supabase()
-  const staleBefore = new Date(Date.now() - 3 * 86_400_000).toISOString()
-  const sentBefore = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const staleBefore = new Date(Date.now() - 3 * 86_400_000)
+  const sentBefore = new Date(Date.now() - 7 * 86_400_000)
 
-  const { data, error } = await sb
-    .from('deals')
-    .select('id, user_id, title, updated_at, follow_up_sent_at, clients(full_name)')
-    .eq('pipeline_stage', 'thinking')
-    .lt('updated_at', staleBefore)
-    .or(`follow_up_sent_at.is.null,follow_up_sent_at.lt.${sentBefore}`)
-    .limit(50)
+  const deals = await prisma.deal.findMany({
+    where: {
+      stage: 'thinking',
+      updatedAt: { lt: staleBefore },
+      OR: [{ followUpSentAt: null }, { followUpSentAt: { lt: sentBefore } }],
+    },
+    include: {
+      client: true,
+      user: { include: { settings: true } },
+    },
+    take: 50,
+  })
 
-  if (error) throw error
-  const rows = (data ?? []) as Array<Record<string, any>>
-  const chatIds = await activeChatIdsByUser(rows.map((row) => row.user_id))
-  const ids = rows.map((row) => row.id)
-  if (ids.length) {
-    const { error: updateError } = await sb.from('deals').update({ follow_up_sent_at: new Date().toISOString() }).in('id', ids)
-    if (updateError) throw updateError
+  const toNotify = deals.filter((d) => d.user.settings?.telegramChatId)
+
+  if (toNotify.length) {
+    await prisma.deal.updateMany({
+      where: { id: { in: toNotify.map((d) => d.id) } },
+      data: { followUpSentAt: new Date() },
+    })
   }
 
-  return rows
-    .map((row) => ({
-      dealId: row.id,
-      chatId: chatIds.get(row.user_id),
-      dealTitle: row.title || 'Сделка',
-      clientName: Array.isArray(row.clients) ? row.clients[0]?.full_name : row.clients?.full_name,
-      silentDays: daysSince(row.updated_at),
-    }))
-    .filter((row) => row.chatId)
+  return toNotify.map((d) => ({
+    dealId: d.id,
+    chatId: d.user.settings!.telegramChatId!,
+    dealTitle: d.title,
+    clientName: d.client?.fullName ?? null,
+    silentDays: daysSince(d.updatedAt),
+  }))
+}
+
+// ─── Notification helpers ────────────────────────────────────────────────────
+
+export async function newClientNotification(userId: string, client: { fullName: string; phone: string }) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  await sendTelegramMessage(settings.telegramChatId, `🆕 Новый клиент: ${client.fullName}, ${client.phone}`)
+}
+
+export async function showingReminderNotification(userId: string, showing: { address?: string | null; date: Date }) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  const time = showing.date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  const address = showing.address || 'адрес не указан'
+  await sendTelegramMessage(settings.telegramChatId, `📅 Показ завтра: ${address} в ${time}`)
+}
+
+export async function dealClosedNotification(userId: string, deal: { title: string; commissionAmount?: number | null }) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  const amount = deal.commissionAmount ? `${deal.commissionAmount.toLocaleString('ru-RU')}₽` : '—'
+  await sendTelegramMessage(settings.telegramChatId, `🎉 Сделка закрыта: ${deal.title}, комиссия ${amount}`)
+}
+
+export async function noContactNotification(userId: string, client: { fullName: string; phone: string }) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  await sendTelegramMessage(
+    settings.telegramChatId,
+    `⚠️ Клиент без контакта 3+ дня\n👤 ${client.fullName}\n📱 ${client.phone}\n🔴 Статус: горящий\n→ Позвонить сейчас`,
+  )
+}
+
+export async function matchingReadyNotification(
+  userId: string,
+  property: { address: string },
+  matchedClients: Array<{ fullName: string }>,
+) {
+  const settings = await prisma.userSettings.findUnique({ where: { userId } })
+  if (!settings?.telegramChatId) return
+  const names = matchedClients.slice(0, 5).map((c) => c.fullName).join(', ')
+  const more = matchedClients.length > 5 ? ` и ещё ${matchedClients.length - 5}` : ''
+  await sendTelegramMessage(
+    settings.telegramChatId,
+    `🏠 Объект подобран ${matchedClients.length} клиентам\n📍 ${property.address}\n👥 Клиенты: ${names}${more}\n→ Отправить подборку`,
+  )
+}
+
+// ─── Bot webhook handler ─────────────────────────────────────────────────────
+
+/**
+ * @deprecated ADR-009 (2026-05-22): command delivery moved to polling bot.js.
+ * Do not add new commands here. Push notifications (sendTelegramMessage) remain active.
+ */
+export async function handleBotWebhook(update: Record<string, unknown>) {
+  const message = update.message as Record<string, unknown> | undefined
+  if (!message) return
+
+  const chat = message.chat as { id: number } | undefined
+  const text = message.text as string | undefined
+  if (!chat || !text) return
+
+  const chatId = String(chat.id)
+  const from = message.from as { username?: string; first_name?: string; last_name?: string } | undefined
+
+  if (text.startsWith('/start')) {
+    const token = text.trim().split(/\s+/)[1]
+
+    if (token) {
+      try {
+        await linkChatByToken(token, {
+          chatId,
+          username: from?.username ?? null,
+          firstName: from?.first_name ?? null,
+          lastName: from?.last_name ?? null,
+        })
+        await sendTelegramMessage(
+          chatId,
+          `✅ Telegram успешно подключён к RieltCRM!\n\nТеперь вы будете получать уведомления о новых клиентах, показах и закрытых сделках.\n\nДоступные команды:\n/mydeals — активные сделки\n/stats — статистика за месяц\n/help — помощь`,
+        )
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : ''
+        if (msg === 'TOKEN_EXPIRED') {
+          await sendTelegramMessage(chatId, '⏰ Код привязки истёк. Создайте новый в настройках CRM.')
+        } else {
+          await sendTelegramMessage(chatId, '❌ Код привязки не найден или уже использован. Попробуйте снова в настройках CRM.')
+        }
+      }
+      return
+    }
+
+    await sendTelegramMessage(
+      chatId,
+      `👋 Привет! Это бот RieltCRM.\n\nДля подключения перейдите в настройки CRM → Уведомления → Подключить Telegram и скопируйте команду привязки.\n\nДоступные команды:\n/mydeals — активные сделки\n/stats — статистика за месяц\n/help — помощь`,
+    )
+    return
+  }
+
+  if (text === '/mydeals') {
+    try {
+      const deals = await listActiveRentDealsForChat(chatId)
+      if (!deals.length) {
+        await sendTelegramMessage(chatId, '📋 Активных сделок нет.')
+        return
+      }
+      const lines = deals.slice(0, 5).map((d, i) => `${i + 1}. ${d.title} — ${d.pipelineStage} (${d.clientName})`)
+      await sendTelegramMessage(chatId, `📋 Ваши активные сделки:\n\n${lines.join('\n')}`)
+    } catch {
+      await sendTelegramMessage(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+    }
+    return
+  }
+
+  if (text === '/stats') {
+    try {
+      const settings = await findSettingsByChatId(chatId)
+      const now = new Date()
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+
+      const [dealsCount, closedCount, newClientsCount] = await Promise.all([
+        prisma.deal.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+        prisma.deal.count({ where: { userId: settings.userId, closedAt: { gte: startOfMonth } } }),
+        prisma.client.count({ where: { userId: settings.userId, createdAt: { gte: startOfMonth } } }),
+      ])
+
+      const month = now.toLocaleDateString('ru-RU', { month: 'long' })
+      await sendTelegramMessage(
+        chatId,
+        `📊 Статистика за ${month}:\n\n🏠 Новых сделок: ${dealsCount}\n✅ Закрытых: ${closedCount}\n👤 Новых клиентов: ${newClientsCount}`,
+      )
+    } catch {
+      await sendTelegramMessage(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+    }
+    return
+  }
+
+  if (text.startsWith('/add_client')) {
+    try {
+      const settings = await findSettingsByChatId(chatId)
+      const args = text.slice('/add_client'.length).trim()
+      // Last token is phone, everything before is name
+      const parts = args.split(/\s+/)
+      if (parts.length < 2) {
+        await sendTelegramMessage(chatId, '❌ Формат: /add_client Имя Фамилия +79001234567')
+        return
+      }
+      const phone = parts[parts.length - 1]!
+      const fullName = parts.slice(0, parts.length - 1).join(' ')
+      if (!TELEGRAM_PHONE_RE.test(phone)) {
+        await sendTelegramMessage(chatId, '❌ Телефон должен быть в формате +7 (999) 999-99-99\nПример: /add_client Иван Петров +79001234567')
+        return
+      }
+      const client = await prisma.client.create({
+        data: {
+          userId: settings.userId,
+          fullName,
+          phone,
+          email: `telegram-${Date.now()}@rieltcrm.local`,
+          status: 'Hot',
+          notes: 'Добавлен через Telegram-бот',
+        },
+      })
+      await sendTelegramMessage(chatId, `✅ Клиент ${client.fullName} добавлен.\nСтатус: Горячий 🔥\nИщем подходящие объекты...`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      if (msg === 'TELEGRAM_NOT_LINKED') {
+        await sendTelegramMessage(chatId, '❌ Telegram не привязан к CRM. Используйте /start для подключения.')
+      } else {
+        await sendTelegramMessage(chatId, '❌ Не удалось добавить клиента. Проверьте формат: /add_client Имя +79001234567')
+      }
+    }
+    return
+  }
+
+  if (text === '/help') {
+    await sendTelegramMessage(
+      chatId,
+      `ℹ️ Доступные команды:\n\n/start — приветствие и подключение\n/mydeals — список активных сделок (топ 5)\n/stats — статистика за текущий месяц\n/add_client Имя +7999... — добавить клиента\n/help — список команд\n\nПодключите Telegram в настройках CRM для получения уведомлений.`,
+    )
+  }
+}
+
+export async function getAiBalanceForChat(chatId: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const balance = await getAiBalance(settings.userId)
+  const periodEnd = balance.periodEnd
+  const resetInDays = periodEnd
+    ? Math.max(0, Math.ceil((new Date(periodEnd).getTime() - Date.now()) / 86_400_000))
+    : 0
+  return {
+    monthlyLimit: balance.monthlyCreditsLimit,
+    monthlyUsed: balance.monthlyCreditsUsed,
+    monthlyRemaining: balance.monthlyCreditsRemaining,
+    purchasedBalance: balance.purchasedCreditsBalance,
+    totalAvailable: balance.totalCreditsAvailable,
+    resetInDays,
+    isAiBlocked: balance.isAiBlocked,
+  }
 }

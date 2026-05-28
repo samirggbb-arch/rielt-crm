@@ -1,0 +1,372 @@
+# Product Roadmap — Comisio (RieltCRM)
+
+**Обновлён:** 2026-05-28  
+**Язык:** русский  
+**Статус выполненного:** в `ai-workspace/history/completed-work.md`
+
+> Этот файл — живой roadmap. Обновляй статусы при каждом значимом прогрессе.
+> Детальные task-файлы в `/tasks/`. Execution order — в `next-execution-plan.md`.
+
+---
+
+## Легенда
+
+| Статус | Значение |
+|---|---|
+| `planned` | Понятно что делать, нет task-файла |
+| `design-only` | Требует дизайн-задачи перед реализацией |
+| `in progress` | Активная работа |
+| `done` | Завершено |
+| `postponed` | Отложено с причиной |
+
+| Приоритет | Значение |
+|---|---|
+| P0 | Блокирует работу / безопасность |
+| P1 | Важно для продукта — следующий шаг |
+| P2 | Нужно, не срочно |
+| Later | Хорошая идея |
+
+---
+
+## P0.1 — Ребрендинг Comisio
+
+Внутри кода всё остаётся RieltCRM. Rebrand = публичные тексты, домен, PWA, маркетинг.
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| R0 | Стратегия ребрендинга — ADR + решения | design-only | P1 | planned | BL-001; что меняем, что нет, порядок |
+| R1 | UI тексты: RieltCRM → Comisio (публичные) | implementation | P1 | planned | Только visible strings, без переименования переменных |
+| R2 | Домен comisio.ru — DNS + Coolify | deployment | P1 | planned | Зависит от R9 |
+| R3 | Логотип и фирменные цвета | design-only | P1 | planned | Нужен дизайн-файл / ресурсы |
+| R4 | PWA manifest: имя, иконки | implementation | P1 | planned | Только manifest.json + иконки |
+| R5 | Лендинг redesign под Comisio | design-only | P2 | planned | BL-011; сначала дизайн |
+| R6 | Email sender noreply@comisio.ru | deployment | P2 | planned | Настройка nodemailer + домен |
+| R7 | Telegram bot rename @ComisioBot | deployment | P2 | planned | BotFather + обновление env |
+| R8 | GitHub repo rename | infra | Later | planned | Низкий риск, низкий приоритет |
+| R9 | Coolify domains plan | deployment | P1 | planned | Архитектура доменов dev/staging/prod |
+| R10 | Упоминания в коде — ревизия | implementation | Later | planned | Не blind global rename; только осмысленные |
+
+**Зависимости:** R0 → R1, R2, R3, R5, R10. R9 → R2.
+
+---
+
+## P0.5 — Оставшаяся безопасность
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| S6 | SSH: только key-based auth, отключить пароль | infra | P1 | planned | Checklist в security/ |
+| S7 | Cloudflare Proxy — DDoS защита + WAF | infra | P1 | planned | Для comisio.ru |
+| S8 | npm audit в CI — финализация | security | P1 | planned | GitHub Actions step |
+
+---
+
+## P4 — Telegram bot (продолжение)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| T4 | Команды /mydeals, /stats, /add_client — E2E тест | test-fix | P0 | done | E2E проверено 2026-05-25 через staging |
+| T5 | Settings: Telegram connection end-to-end | test-fix | P0 | done | Полный flow проверен 2026-05-25 |
+| infra | telegram-bot-staging в Coolify, ADR-009, lightweight Dockerfile | infra | P0 | done | dev ветка → staging.evometr.ru |
+| TG-UX-1 | /lead professional flow (skip, cancel, confirm) | implementation | P0 | done | |
+| TG-UX-2 | /lead missing-phone draft fix | implementation | P0 | done | |
+| TG-UX-3 | /rent compact list → select → detail → back | implementation | P0 | done | BL-021 готовится |
+
+---
+
+## P4.1 — Telegram UX (следующая волна)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| TG-HARD | Preprod P1 hardening: F-01..F-05 | implementation | P1 | done | BL-025; выполнено 2026-05-25 |
+| TG-UX-5 | Качество текстов ошибок | implementation | P1 | done | BL-022; getUserFriendlyError + isPhoneError |
+| TG-UX-6 | Telegram MVP финальный E2E чек-лист | test-fix | P1 | done | BL-023; manual staging E2E пройден 2026-05-25 — все PASS |
+| TG-UX-4 | Open Comisio deep links | implementation | P1 | done | BL-021; все 10 точек с /app/deals/:id — выполнено 2026-05-25 |
+| TG-APP-1 | Telegram Mini App architecture plan | architecture | P1 | done | BL-026; ADR-011 создан 2026-05-25 |
+| TG-APP-2 | Frontend `/tg/*` shell (5 роутов) | implementation | P1 | done | BL-028; 2026-05-25; staging verified |
+| TG-APP-3 | Backend auth: `POST /api/auth/telegram-miniapp` (HMAC) | implementation | P1 | done | BL-027; реализовано 2026-05-25 |
+| TG-APP-4 | Mini App dashboard MVP (`/tg/dashboard`, `/tg/deals/:id`) | implementation | P1 | done | BL-029; реализовано 2026-05-25 |
+| TG-APP-5 | Bot `web_app` кнопки + BotFather menu button | implementation | P2 | done | BL-030; реализовано 2026-05-25 |
+| Bot Studio | Admin panel для управления текстами бота | design-only | Later | planned | BL-024; после стабилизации MVP |
+
+---
+
+## P3.0 — Infrastructure: EU AI Gateway + Security Hardening 🔴 P0
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| INFRA-AI-TUNNEL-PROOF | Доказательство: RU IP блокирован Anthropic | infra-diagnostics | P0 | done | BL-067; 2026-05-27; RU=403, EU Amsterdam=200 |
+| INFRA-EU-AI-GATEWAY | RU Core + EU AI Gateway — comprehensive arch + security + migration | architecture | P0 | done | BL-068; `ru-core-eu-ai-gateway-architecture.md` v2 2026-05-27 |
+| AI-GATEWAY-1 | EU gateway сервис (Fastify, HMAC, TLS, Dockerfile) | implementation | P0 | done | BL-069; eu-gateway/; Amsterdam VPS; stateless proxy |
+| AI-GATEWAY-2 | RU backend → gateway (claude.service.ts, AI_PROVIDER_MODE env) | implementation | P0 | done | BL-070; 144 тестов pass; build clean |
+| SEC-GATEWAY-1 | MVP security: timestamp anti-replay + toBodyString fix + 31 тест | security | P0 | done | BL-072; done 2026-05-28; 31/31 gateway tests pass; E2E staging confirmed |
+| AI-REDACTION-1 | PII redaction перед EU gateway (local extraction + merge) | implementation | P1 | planned | BL-071; required before broad prod use (152-ФЗ) |
+| SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | planned | BL-074; зависит от SEC-GATEWAY-1 |
+| SEC-SECRETS-1 | Secret rotation runbook + staging/prod key separation docs | security | P1 | planned | BL-076 |
+| SEC-OBS-1 | Monitoring + uptime alerts + spend anomaly detection | infra | P1 | planned | BL-077 |
+| SEC-LEGAL-1 | Cross-border AI/ПД legal review + DPA с Anthropic | legal | P1 | planned | BL-078 |
+| AI-GATEWAY-STRUCTURED | Structured /ai/lead-parse endpoint (post-redaction) | implementation | P2 | planned | BL-073; зависит от BL-071 + BL-072 |
+| SEC-GATEWAY-3 | mTLS research / stronger service-to-service auth | research | P3 | idea | BL-075 |
+
+**Факт:** `POST api.anthropic.com/v1/messages` из Timeweb/RU → 403. Из EU Amsterdam → 200.  
+**Решение:** EU stateless proxy. `ANTHROPIC_API_KEY` на EU; RU получает `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`.  
+**Staging domain:** `ai-gateway.evometr.ru` → Amsterdam VPS (развёрнут, работает). **Prod domain:** `ai-gateway.comisio.ru`.  
+**E2E статус (2026-05-28):** `/health` → 200 ✅; `POST /v1/messages status=200 latencyMs=265` ✅; Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 ✅.  
+**Security:** SEC-GATEWAY-1 ✅ — HMAC timestamp anti-replay, toBodyString fix, 31 тест pass.  
+**Блокер снят (2026-05-28):** AI-FINANCE-2 (BL-058..062) и ADMIN-AI-FINANCE-1 (BL-079) — выполнены. Следующий шаг: PROD-ROLLOUT-1 (BL-080).  
+**Privacy:** AI-REDACTION-1 required before broad production — трансграничная передача ПД по 152-ФЗ.
+
+---
+
+## P3.1 — Production Rollout + Domain Migration
+
+| Шаг | Код | Задача | Тип | Статус | Примечание |
+|---|---|---|---|---|---|
+| pre | AI-FINANCE-2 | Provider usage/cost persistence | implementation | done | BL-058..062; done 2026-05-28; 187 тестов pass |
+| pre | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export | implementation | done | BL-079; done 2026-05-28; 29 тестов pass |
+| **1** | **PROD-ROLLOUT-1** | **Production rollout checklist** | **deployment** | **🔄 in progress** | **BL-080; pending: prisma migrate deploy + git merge main approval** |
+| 2 | R9 | Coolify domains plan (staging/prod separation) | deployment | planned | BL-001; R9 → R2 |
+| 3 | R2 | DNS comisio.ru + Coolify production domains | deployment | planned | DNS A-records + env update only |
+| 4 | GW-PROD | Gateway migration: ai-gateway.comisio.ru | deployment | planned | New GATEWAY_SHARED_SECRET; new Let's Encrypt cert |
+| 5 | ENV-PROD | Production env: FRONTEND_URL, CORS, TELEGRAM_MINI_APP_URL | deployment | planned | Env-only change, no code |
+| 6 | TG-BOT | Telegram BotFather menu button URL → comisio.ru | deployment | planned | BotFather + env update |
+
+**Блокер снят (2026-05-28):** AI-FINANCE-2 и ADMIN-AI-FINANCE-1 завершены. AiUsageLedger заполняет все финансовые поля. Admin AI Finance dashboard работает.  
+**Следующий шаг:** `npx prisma migrate deploy` на staging → проверить → explicit product owner approval → `git merge dev → main`.  
+**Rule:** Migration requires DNS + env only. No hardcoded domains in runtime code.  
+**Checklist:** `ru-core-eu-ai-gateway-architecture.md` раздел 13.
+
+---
+
+## P4.2 — AI Features & Credits
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AI-ARCH-1 | Архитектура AI credits, лимитов, Intake Router | architecture | P1 | done | BL-034; расширен 2026-05-25; `ai-usage-credits-architecture.md` |
+| AI-PARSE-1 | Lead parsing hardening: model + phone + UX | implementation | P1 | done | BL-035; реализовано 2026-05-25 |
+| AI-LIMITS-1 | Ledger + AiCreditAccount в Prisma | implementation | P1 | done | BL-036; реализовано 2026-05-26; 4 модели + $transaction + 15 тестов |
+| AI-LIMITS-2 | Comisio Coins: CRM dropdown + Mini App + bot /ai_balance | implementation | P1 | done | BL-037; реализовано 2026-05-26 |
+| AI-PARSE-2 | Lead parsing → spendAiCredits (charge on success, free on fallback) | implementation | P1 | done | BL-056; реализовано 2026-05-26; logAiCall fire-and-forget fix |
+| AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | done | BL-040; реализовано 2026-05-27; ai-intake.service.ts + bot handleIntakeLead |
+| AI-INTAKE-1b | Safer fallback: suspicious names, «Черновик по шаблону», low-data warning | implementation | P1 | done | Реализовано 2026-05-27 как часть AI-INTAKE-1 sprint |
+| MODEL-ROUTER-1 | AI model router: resolveModel(actionType, plan) | implementation | P1 | done | Реализовано 2026-05-27; resolveModel + env routing + 12 тестов |
+| AI-PROVIDER-E2E | E2E тест AI парсинга через EU gateway на staging | test | P1 | done | Done 2026-05-28; health ✅; latencyMs=265 ✅; 🤖 AI + /ai_balance -1 ✅ |
+| AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 ✅ |
+| BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 ✅ |
+| AI-INTAKE-2 | Intake Router: скриншот / vision parse | implementation | P2 | planned | BL-041; зависит от AI-INTAKE-1 ✅ |
+| AI-INTAKE-3 | Intake Router: голосовая записка / STT | implementation | P3 | planned | BL-042; зависит от AI-INTAKE-2 |
+
+| AI-FINANCE-2 | Provider cost persistence: migration + aiProviderCost + both spend paths | implementation | P0 | done | BL-058..062; done 2026-05-28; 187 тестов pass; pending prisma migrate deploy |
+| ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export | implementation | P1 | done | BL-079; done 2026-05-28; 3 endpoints + AdminAiFinanceSection.tsx + 29 тестов |
+
+**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 🔄 → AI-INTAKE-2 → AI-INTAKE-3.
+
+---
+
+## P5.0 — Тарифная архитектура (Monetization foundation)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| TARIFF-ARCH-1 | Финальная модель тарифов, AI кредитов, top-up, маржа | architecture | P1 | done | BL-053; `pricing-ai-credits-architecture.md` 2026-05-25 |
+| AI-LIMITS-1 | Prisma AI credit account + ledger + ai-credits.service.ts | implementation | P1 | done | BL-036; реализовано 2026-05-26 |
+| AI-LIMITS-2 | Comisio Coins visibility: CRM + Mini App + bot | implementation | P1 | done | BL-037; реализовано 2026-05-26 |
+| AI-PARSE-2 | Lead parsing → Comisio Coins ledger | implementation | P1 | done | BL-056; реализовано 2026-05-26 |
+| ADMIN-PLAN-1 | Admin: plan assignment + Comisio Coins management | implementation | P1 | done | BL-056; реализовано 2026-05-27 |
+| BILLING-CREDITS-1 | Top-up пакеты (100/300/800 кр) + YooKassa webhook | implementation | P2 | planned | BL-054; зависит от ADMIN-PLAN-1 |
+| REF-ARCH-1 | Реферальные монеты — детальная архитектура | architecture | P2 | planned | BL-055; зависит от BILLING-CREDITS-1 |
+
+**Тарифы (финал из TARIFF-ARCH-1):** Free (0кр) / Trial 14д (100кр) / Pro 1290₽ (250кр/мес) / Business 3990₽ (1000кр/мес)  
+**Top-up:** pack_100 (490₽/92.9% margin), pack_300 (1190₽/91.2%), pack_800 (2490₽/88.8%)  
+**Зависимости:** TARIFF-ARCH-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → ADMIN-PLAN-1 ✅ → BILLING-CREDITS-1 → REF-ARCH-1
+
+---
+
+## P5 — Монетизация (legacy tasks, superseded by P5.0)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| B1 | Тарифные планы в БД: Starter/Pro/Enterprise | design-only | P1 | postponed | Заменён TARIFF-ARCH-1 |
+| B2 | Middleware лимитов по тарифу | implementation | P1 | planned | Зависит от AI-LIMITS-1 |
+| B3 | YooKassa интеграция | implementation | P2 | planned | Заменён BILLING-CREDITS-1 |
+| B4 | Страница /app/billing | frontend | P1 | planned | Зависит от AI-LIMITS-2 |
+| B5 | Онбординг после регистрации | implementation | P2 | planned | UX flow + welcome email |
+
+**Зависимости:** AI-LIMITS-1 → B2. AI-LIMITS-2 → B4.
+
+---
+
+## P5.5 — Smart client workflows
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| F1 | Расширить модель Client: budgetMin/Max, propertyType, districts, rooms, urgency, deadline, source | design-only | P1 | planned | Schema change — нужен ADR |
+| F2 | Алгоритм matching клиент–объект | design-only | P1 | planned | BL-006; design first |
+| F3 | Hot/warm/cold статус — полировка | implementation | P1 | done | BL-005 закрыт 2026-05-22; 005a + 005b реализованы |
+| F4 / TODAY-1 | /today аудит + дизайн «что горит» | audit | P2 | done | BL-031; аудит 2026-05-25 |
+| TODAY-2a | Backend: расширить getTodayForChat | implementation | P2 | done | BL-032; реализовано 2026-05-25 |
+| TODAY-2b | Bot: переписать handleToday | implementation | P2 | done | BL-033; реализовано 2026-05-25 |
+| F5 | Lead parsing через Claude API | implementation | P2 | planned | BL-007 частично |
+| F6 | Channel onboarding: Avito → TG → сайт | design-only | Later | planned | |
+| F7 | Первое smart-уведомление «wow moment» | implementation | P2 | planned | |
+
+---
+
+## P5.6 — Custom dashboard
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| D1 | react-grid-layout drag/drop виджеты | implementation | P2 | planned | Новая зависимость — нужен ADR |
+| D2 | Библиотека виджетов 10+ | implementation | P2 | planned | Зависит от D1 |
+| D3 | Сохранение layout в БД | implementation | P2 | planned | Schema change |
+| D4 | Виджет быстрых действий | implementation | P2 | planned | |
+| D5 | Виджет Avito/Cian inbox | implementation | Later | planned | Зависит от AV1/AV2 |
+
+---
+
+## P4.4 — Security & Operations Layer
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| SEC-OPS-1 | Product Safety & Ops — архитектура | architecture | P1 | done | BL-048; `product-safety-ops-architecture.md` 2026-05-25 |
+| SEC-AUDIT-1 | Иммутабельный audit log (platform_audit_log, Prisma) | implementation | P1 | done | BL-049; реализовано 2026-05-25; Prisma migration + audit-log.service.ts |
+| SEC-FLAGS-1 | Feature flags + kill switches (feature_flags) | implementation | P1 | planned | BL-050; зависит от SEC-AUDIT-1 |
+| SEC-RISK-1 | Risk scoring (AI + referral + payment + spam) | implementation | P2 | planned | BL-051; зависит от SEC-AUDIT-1 + AI-LIMITS-1 |
+| BILLING-LEDGER-1 | Payment ledger + webhook safety | implementation | P2 | planned | BL-052; зависит от SEC-AUDIT-1 |
+| ADMIN-OPS-1 | Owner ops dashboard (health + billing + security) | implementation | P2 | planned | зависит от SEC-AUDIT-1 + BILLING-LEDGER-1 |
+
+**Зависимости:** SEC-OPS-1 → SEC-AUDIT-1 → SEC-FLAGS-1. SEC-AUDIT-1 → SEC-RISK-1, BILLING-LEDGER-1 → BILLING-1, ADMIN-OPS-1.
+
+---
+
+## P4.3 — AI Admin Control Center
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| ADMIN-AI-1 | AI Admin Control Center — архитектура | architecture | P1 | done | BL-043; `ai-admin-control-center-architecture.md` 2026-05-25 |
+| ADMIN-PLAN-1 | Admin: план + Comisio Coins управление (grant/revoke/block) | implementation | P1 | done | BL-056; реализовано 2026-05-27; adminBilling.service.ts + 8 endpoints + UI вкладка |
+| ADMIN-AI-2 | Read-only AI admin dashboard (/admin/ai) | implementation | P1 | planned | BL-044; зависит от AI-LIMITS-1 ✅ |
+| ADMIN-AI-3 | Ручные корректировки кредитов + блокировка (Supabase) | implementation | P1 | postponed | BL-045; заменён ADMIN-PLAN-1 (Prisma) |
+| ADMIN-AI-4 | Action/model config management без деплоя | implementation | P2 | planned | BL-046; зависит от ADMIN-PLAN-1 |
+| ADMIN-AI-5 | Kill switches + abuse monitoring + auto-block | implementation | P2 | planned | BL-047; зависит от ADMIN-AI-4 |
+
+**Зависимости:** AI-LIMITS-1 ✅ → ADMIN-PLAN-1 ✅ → ADMIN-AI-2 → ADMIN-AI-4 → ADMIN-AI-5.
+
+---
+
+## P4.5 — AI Finance Reporting
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AI-FINANCE-1 | AI cost & margin reporting — архитектура | architecture | P1 | done | BL-057; `ai-finance-reporting-architecture.md` 2026-05-27 |
+| AI-FINANCE-2 | `durationMs + callStatus` migration + price list + both spend paths | implementation | P0 | done | BL-058..062; done 2026-05-28; 187 тестов; migration pending `migrate deploy` |
+| ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (объединяет AI-FINANCE-3..6) | implementation | P1 | done | BL-079; done 2026-05-28; 29 тестов |
+| ~~AI-FINANCE-3~~ | ~~aiProviderCost.service.ts~~ | implementation | P1 | done | BL-059; включён в AI-FINANCE-2 |
+| ~~AI-FINANCE-4~~ | ~~aiFinanceReport.service.ts + admin endpoints~~ | implementation | P1 | done | BL-060; включён в ADMIN-AI-FINANCE-1 |
+| ~~AI-FINANCE-5~~ | ~~Admin UI — «AI Финансы» вкладка~~ | implementation | P2 | done | BL-061; включён в ADMIN-AI-FINANCE-1 |
+| ~~AI-FINANCE-6~~ | ~~CSV export endpoint~~ | implementation | P2 | done | BL-062; включён в ADMIN-AI-FINANCE-1 |
+
+**Провайдерский прайс-лист (2026-05):** opus-4-7 ($15/$75/MTok) · sonnet-4-6 ($3/$15/MTok) · haiku-4-5 ($0.80/$4/MTok)  
+**Revenue model:** creditsSpent × `AI_COIN_SELL_PRICE_RUB` (default 1 RUB/кр) · курс `AI_USD_RUB_RATE` (default 90)  
+**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 🔄
+
+---
+
+## P4.6 — Admin Integrations Management
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations — архитектура | architecture | P1 | done | BL-063; `admin-integrations-architecture.md` 2026-05-27 |
+| ADMIN-INTEGRATIONS-1 | Read-only integration status page + `/test` endpoint | implementation | P1 | planned | BL-064; env-based status, masked keys, rate-limited tests, audit log |
+| ADMIN-RBAC-1 | Role-based access: owner/admin/support (granular admin roles) | implementation | P1 | planned | BL-066; dependency для ADMIN-INTEGRATIONS-2; расширяет ADMIN_EMAILS механизм |
+| ADMIN-INTEGRATIONS-2 | Encrypted IntegrationSecret table + UI editing | implementation | P2 | planned | BL-065; AES-256-GCM; owner-only; зависит от ADMIN-RBAC-1 |
+
+**Env vars inventory (платформенные интеграции):**
+
+| Интеграция | Env vars | Секрет? | Safe to show |
+|---|---|---|---|
+| Anthropic | `ANTHROPIC_API_KEY`, `CLAUDE_PARSING_MODEL`, `CLAUDE_BUSINESS_PARSING_MODEL` | key — да | model names — да, key — маска first6+last4 |
+| Telegram Bot | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_SECRET`, `TELEGRAM_BOT_USERNAME` | token — да | username — да |
+| Email/SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | pass — да | host, port, from — да |
+| YooKassa | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` | secret — да | shop_id — да |
+| OpenAI | `OPENAI_API_KEY` | да | маска first6+last4 |
+| Supabase | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | keys — да | url — да |
+
+**Безопасность:** никогда не логировать/возвращать полные значения; test endpoint sanitizes ошибки; rate limit 1/provider/min; PlatformAuditLog на каждый test  
+**RBAC dependency:** secret editing из UI заблокировано → 501 до ADMIN-RBAC-1  
+**Зависимости:** ADMIN-INTEGRATIONS-ARCH-1 ✅ → ADMIN-INTEGRATIONS-1 → ADMIN-RBAC-1 → ADMIN-INTEGRATIONS-2
+
+---
+
+## P6 — Admin panel
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| A1 | Реальные метрики обзора | implementation | P2 | planned | Убрать хардкод |
+| A2 | Управление пользователями: блок, роли | implementation | P2 | planned | |
+| A3 | Audit log — лог действий | implementation | P2 | planned | Schema change |
+| A4 | Управление тарифами пользователей | implementation | P2 | planned | Зависит от B1 |
+| A5 | Micro changes через UI | implementation | Later | planned | |
+| A6 | Support tickets | implementation | Later | planned | |
+
+---
+
+## P7 — Platform integrations
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| AV1 | Avito: листинги + лиды + статистика | implementation | P2 | planned | BL-010 частично; ADR нужен |
+| AV2 | Cian интеграция | design-only | Later | planned | API сложнее Avito |
+| AV3 | Bayut / Property Finder | design-only | Later | postponed | Международный рынок |
+| AV4 | Krysha.kz | design-only | Later | postponed | Казахстан |
+| AV5 | Sahibinden | design-only | Later | postponed | Турция |
+| AV6 | Idealista / Rightmove | design-only | Later | postponed | Европа |
+
+---
+
+## P8 — Product polish
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| P1 | Глобальный поиск — реальный | implementation | P2 | planned | Сейчас заглушка |
+| P2 | Экспорт PDF/Excel | implementation | Later | planned | |
+| P3 | i18n — все страницы | implementation | Later | planned | Фундамент есть |
+
+---
+
+## P9 — Mobile app
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| MOB1 | Брендированные PWA иконки | implementation | P1 | planned | Часть R4 |
+| MOB2 | Offline mode | implementation | Later | planned | Service worker |
+| MOB3 | React Native / Capacitor | design-only | Later | postponed | После PWA готова |
+
+---
+
+## P10 — Landing и маркетинг
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| L1 | Реальные скриншоты продукта | marketing | P1 | planned | Для лендинга и BL-011 |
+| L2 | SEO: title, description, OG, sitemap | implementation | P1 | planned | |
+| L3 | Yandex Metrica | implementation | P2 | planned | |
+| L4 | Marketing plan: VC.ru, TG группы, outreach | marketing | P2 | planned | |
+
+---
+
+## P11 — Enterprise subdomains
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| E1 | Multi-tenancy архитектура | design-only | Later | planned | Большой ADR |
+| E2 | Авто-создание subdomain после Enterprise | implementation | Later | planned | Зависит от E1 |
+| E3 | Agency branding: логотип/цвета | implementation | Later | planned | Зависит от E1 |
+| E4 | White-label | design-only | Later | planned | |
+
+---
+
+## Связанные документы
+
+- [completed-work.md](../history/completed-work.md) — архив выполненного
+- [next-execution-plan.md](next-execution-plan.md) — ближайшие 15 задач
+- [backlog.md](backlog.md) — BL-001..BL-020
+- [architecture-decisions.md](../decisions/architecture-decisions.md) — ADR лог

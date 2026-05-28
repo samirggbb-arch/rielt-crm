@@ -1,5 +1,7 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
+import { adminApi } from '@/api/admin'
 
 import LandingPage from '@/features/landing/LandingPage'
 import LoginPage from '@/features/auth/pages/LoginPage'
@@ -23,18 +25,41 @@ import TasksPage from '@/features/tasks/pages/TasksPage'
 import SettingsPage from '@/features/settings/SettingsPage'
 import AdminPage from '@/features/admin/AdminPage'
 import IntegrationsPage from '@/features/integrations/IntegrationsPage'
+import TelegramLayout from '@/features/telegram/TelegramLayout'
+import TgAuthPage from '@/features/telegram/TgAuthPage'
+import TgNotLinkedPage from '@/features/telegram/TgNotLinkedPage'
+import TgDashboardPage from '@/features/telegram/TgDashboardPage'
+import TgDealPage from '@/features/telegram/TgDealPage'
+import TgClientPage from '@/features/telegram/TgClientPage'
 
 /* eslint-disable react-refresh/only-export-components */
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((s) => s.token)
+  const user = useAuthStore((s) => s.user)
   const initialized = useAuthStore((s) => s.initialized)
   if (!initialized) return null
-  return token ? <>{children}</> : <Navigate to="/auth/login" replace />
+  return user ? <>{children}</> : <Navigate to="/auth/login" replace />
 }
 
+function AdminRoute() {
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
 
+  useEffect(() => {
+    adminApi.access()
+      .then(({ data }) => setIsAdmin(Boolean(data.isAdmin)))
+      .catch(() => setIsAdmin(false))
+  }, [])
 
+  if (isAdmin === null) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+      </div>
+    )
+  }
+  if (!isAdmin) return <Navigate to="/app/dashboard" replace />
+  return <Outlet />
+}
 
 function ReportsPage() {
   return (
@@ -79,12 +104,26 @@ export const router = createBrowserRouter([
   { path: '/auth/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/auth/reset-password', element: <ResetPasswordPage /> },
   {
+    path: '/tg',
+    element: <TelegramLayout />,
+    children: [
+      { path: 'auth', element: <TgAuthPage /> },
+      { path: 'not-linked', element: <TgNotLinkedPage /> },
+      { path: 'dashboard', element: <TgDashboardPage /> },
+      { path: 'deals/:id', element: <TgDealPage /> },
+      { path: 'clients/:id', element: <TgClientPage /> },
+    ],
+  },
+  {
     path: '/admin',
     element: (
       <PrivateRoute>
-        <AdminPage />
+        <AdminRoute />
       </PrivateRoute>
     ),
+    children: [
+      { index: true, element: <AdminPage /> },
+    ],
   },
   {
     path: '/app',
@@ -101,7 +140,6 @@ export const router = createBrowserRouter([
       { path: 'deals/:id', element: <DealEditPage /> },
       { path: 'dashboard/clients', element: <ClientsListPage /> },
       { path: 'dashboard/clients/new', element: <ClientNewPage /> },
-      { path: 'dashboard/clients/:id', element: <ClientEditPage /> },
       { path: 'clients/:id', element: <ClientEditPage /> },
       { path: 'properties', element: <PropertiesListPage /> },
       { path: 'properties/new', element: <PropertyNewPage /> },

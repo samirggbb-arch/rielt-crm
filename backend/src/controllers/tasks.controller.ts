@@ -1,10 +1,13 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import prisma from '../utils/prisma'
+import { assertDealOwned } from '../utils/ownership'
+import { logger } from '../utils/logger'
 
 function mapTask(task: {
   id: string; dealId: string | null; userId: string; title: string
-  completed: boolean; dueDate: Date | null; createdAt: Date
+  description?: string | null; priority?: string
+  status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date
   deal?: { id: string; budget: number | null; status: string } | null
 }) {
   return {
@@ -13,11 +16,11 @@ function mapTask(task: {
     dealId: task.dealId,
     clientId: null,
     title: task.title,
-    description: null,
-    status: task.completed ? 'done' : 'open',
-    priority: 'medium',
+    description: task.description ?? null,
+    status: task.status,
+    priority: task.priority ?? 'medium',
     dueAt: task.dueDate ? task.dueDate.toISOString() : null,
-    completedAt: task.completed ? task.createdAt.toISOString() : null,
+    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.createdAt.toISOString(),
     client: null,
@@ -36,7 +39,7 @@ export async function list(req: AuthRequest, res: Response) {
     })
     res.json(tasks.map(mapTask))
   } catch (err) {
-    console.error('Failed to fetch tasks:', err)
+    logger.error('Failed to fetch tasks', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to fetch tasks' })
   }
 }
@@ -47,19 +50,26 @@ export async function create(req: AuthRequest, res: Response) {
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Title required' })
     }
+    if (dealId) {
+      await assertDealOwned(String(dealId), req.userId!)
+    }
     const task = await prisma.dealTask.create({
       data: {
         userId: req.userId!,
         dealId: dealId || null,
         title: String(title).trim(),
+        description: typeof description === 'string' && description.trim() ? description.trim().slice(0, 2000) : null,
+        priority: typeof priority === 'string' && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
         dueDate: dueAt ? new Date(dueAt) : null,
       },
       include: { deal: { select: { id: true, budget: true, status: true } } },
     })
-    void priority; void description
     res.status(201).json(mapTask(task))
   } catch (err) {
-    console.error('Failed to create task:', err)
+    if (err instanceof Error && err.message === 'DEAL_NOT_OWNED') {
+      return res.status(404).json({ error: 'Deal not found' })
+    }
+    logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to create task' })
   }
 }
@@ -70,14 +80,18 @@ export async function update(req: AuthRequest, res: Response) {
     const { status } = req.body
     const existing = await prisma.dealTask.findFirst({ where: { id, userId: req.userId! } })
     if (!existing) return res.status(404).json({ error: 'Task not found' })
+    const isDone = status === 'done'
     const task = await prisma.dealTask.update({
       where: { id },
-      data: { completed: status === 'done' },
+      data: {
+        status,
+        completedAt: isDone ? new Date() : null,
+      },
       include: { deal: { select: { id: true, budget: true, status: true } } },
     })
     res.json(mapTask(task))
   } catch (err) {
-    console.error('Failed to update task:', err)
+    logger.error('Failed to update task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to update task' })
   }
 }
@@ -90,7 +104,7 @@ export async function remove(req: AuthRequest, res: Response) {
     await prisma.dealTask.delete({ where: { id } })
     res.json({ success: true })
   } catch (err) {
-    console.error('Failed to delete task:', err)
+    logger.error('Failed to delete task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to delete task' })
   }
 }

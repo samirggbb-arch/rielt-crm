@@ -11,9 +11,9 @@ interface User {
 
 interface AuthState {
   user: User | null
-  token: string | null
+  token: null
   initialized: boolean
-  setAuth: (user: User, token: string) => void
+  setAuth: (user: User) => void
   setInitialized: (initialized: boolean) => void
   logout: () => void
 }
@@ -24,14 +24,14 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       initialized: false,
-      setAuth: (user, token) => set({ user, token, initialized: true }),
+      setAuth: (user) => set({ user, token: null, initialized: true }),
       setInitialized: (initialized) => set({ initialized }),
       logout: () => set({ user: null, token: null, initialized: true }),
     }),
     {
       name: 'auth-storage-v2',
       storage: createJSONStorage(() => sessionStorage),
-      partialize: (state) => ({ user: state.user, token: state.token }),
+      partialize: (state) => ({ user: state.user }),
     },
   ),
 )

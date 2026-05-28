@@ -120,7 +120,7 @@ function TaskCard({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
             {task.client ? (
-              <Link to={`/app/dashboard/clients/${task.client.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
+              <Link to={`/app/clients/${task.client.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
                 {task.client.fullName}
               </Link>
             ) : null}
@@ -291,6 +291,7 @@ export default function TasksPage() {
       })
       setTasks((prev) => [created, ...prev])
       setNotice('Задача создана')
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось создать задачу'))
     } finally {
@@ -303,6 +304,7 @@ export default function TasksPage() {
     try {
       const updated = await tasksApi.updateStatus(id, status)
       setTasks((prev) => prev.map((task) => (task.id === id ? updated : task)))
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось обновить задачу'))
     }
@@ -315,6 +317,7 @@ export default function TasksPage() {
       await tasksApi.delete(id)
       setTasks((prev) => prev.filter((task) => task.id !== id))
       setNotice('Задача удалена')
+      window.dispatchEvent(new Event('tasks-changed'))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось удалить задачу'))
     }

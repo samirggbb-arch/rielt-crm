@@ -15,9 +15,11 @@ function getFrontendUrl() {
   return (process.env.FRONTEND_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '')
 }
 
-function avitoWebhookAuthorized(req: Request) {
+function avitoWebhookAuthorized(req: Request): boolean {
   const secret = process.env.AVITO_WEBHOOK_SECRET
-  return Boolean(secret && req.headers['x-avito-webhook-secret'] === secret)
+  if (!secret) return false
+  const incoming = req.headers['x-avito-secret']
+  return incoming === secret
 }
 
 // ─── account ──────────────────────────────────────────────────────────────────
@@ -26,7 +28,9 @@ export async function getAccount(req: AuthRequest, res: Response) {
   try {
     res.json(await avitoService.getAccountStatus(req.userId!))
   } catch {
-    res.status(500).json({ error: 'Failed to load Avito account' })
+    // Return graceful "not connected" so the Integrations page can render
+    // without errors regardless of Supabase/Avito configuration state.
+    res.json({ connected: false, profileName: null, avitoUserId: null, feedToken: null, hasToken: false })
   }
 }
 

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as telegramService from '../services/telegram.service'
+import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 
@@ -21,7 +22,6 @@ function messageForError(err: unknown) {
     TOKEN_INVALID: 'Код привязки не найден или уже использован',
     TOKEN_EXPIRED: 'Код привязки истек',
     TELEGRAM_NOT_LINKED: 'Telegram не привязан к CRM',
-    SUPABASE_NOT_CONFIGURED: 'Supabase не настроен',
     PHONE_INVALID: 'Телефон должен быть в формате +7 (999) 000-00-00',
   }
   return messages[err.message] || 'Telegram integration failed'
@@ -57,6 +57,20 @@ export async function revoke(req: AuthRequest, res: Response) {
     res.json({ success: true })
   } catch {
     res.status(500).json({ error: 'Failed to revoke Telegram connection' })
+  }
+}
+
+export async function botStatus(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getBotStatus(String(chatId)))
+  } catch (err) {
+    res.status(500).json({ error: 'Status check failed' })
   }
 }
 
@@ -117,6 +131,20 @@ export async function botToday(req: Request, res: Response) {
       return
     }
     res.json(await telegramService.getTodayForChat(String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botStats(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getStatsForChat(String(chatId)))
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }
@@ -195,11 +223,22 @@ export async function botRentStage(req: Request, res: Response) {
 export async function botParseLead(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
-    const { chatId, text } = req.body ?? {}
+    const { chatId, text, source, sourceMeta } = req.body ?? {}
     if (!chatId || !text) {
       res.status(400).json({ error: 'chatId and text are required' })
       return
     }
+    // New intake path: source is provided by the bot (handleIntakeLead)
+    if (source) {
+      res.json(await telegramService.parseIntakeFromTelegram(
+        String(chatId),
+        String(text),
+        source,
+        sourceMeta ?? undefined,
+      ))
+      return
+    }
+    // Legacy path: AI mode from /lead (no source = skip lead heuristic)
     res.json(await telegramService.parseLeadTextFromTelegram(String(chatId), String(text)))
   } catch (err) {
     res.status(200).json({ aiSkipped: true, error: messageForError(err) })
@@ -246,6 +285,50 @@ export async function botPendingFollowUps(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
     res.json(await telegramService.listPendingFollowUps())
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+function telegramWebhookAuthorized(req: Request): boolean {
+  const secret = process.env.TELEGRAM_BOT_SECRET?.trim()
+  if (!secret) return false
+  return req.headers['x-telegram-bot-api-secret-token'] === secret
+}
+
+export async function botWebhook(req: Request, res: Response) {
+  if (!telegramWebhookAuthorized(req)) {
+    logger.warn('[TG WEBHOOK] unauthorized request')
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+
+  res.sendStatus(200)
+
+  try {
+    await telegramService.handleBotWebhook(req.body ?? {})
+  } catch (err) {
+    logger.error('[TG WEBHOOK] handler error', { error: err instanceof Error ? err.message : err })
+  }
+}
+
+export async function botWebhookTest(req: Request, res: Response) {
+  if (!telegramWebhookAuthorized(req)) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  res.json({ ok: true })
+}
+
+export async function botGetAiBalance(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const chatId = req.query['chatId']
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramService.getAiBalanceForChat(String(chatId)))
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }

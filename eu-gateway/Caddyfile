@@ -1,0 +1,18 @@
+# Replace eu-ai.comisio.ru with your actual domain pointing to this VPS
+eu-ai.comisio.ru {
+    reverse_proxy localhost:3100
+
+    # Log only metadata — no request/response bodies
+    log {
+        output stdout
+        format json
+        level INFO
+    }
+
+    # Security headers
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        -Server
+    }
+}

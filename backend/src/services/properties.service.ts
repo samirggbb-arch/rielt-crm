@@ -118,15 +118,17 @@ export async function updateProperty(id: string, userId: string, input: Property
   }
 
   if (input.photos !== undefined) {
-    await prisma.propertyPhoto.deleteMany({ where: { propertyId: id } })
-    if (input.photos.length > 0) {
-      await prisma.propertyPhoto.createMany({
-        data: input.photos.map((ph) => ({
-          propertyId: id,
-          url: ph.publicUrl ?? ph.storagePath,
-        })),
-      })
-    }
+    await prisma.$transaction(async (tx) => {
+      await tx.propertyPhoto.deleteMany({ where: { propertyId: id } })
+      if (input.photos!.length > 0) {
+        await tx.propertyPhoto.createMany({
+          data: input.photos!.map((ph) => ({
+            propertyId: id,
+            url: ph.publicUrl ?? ph.storagePath,
+          })),
+        })
+      }
+    })
   }
 
   return getProperty(id, userId)

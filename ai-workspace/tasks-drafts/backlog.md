@@ -1,0 +1,2177 @@
+# Бэклог задач — Comisio (RieltCRM)
+
+**Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
+**Язык:** русский.  
+**Обновлён:** 2026-05-28  
+
+> Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
+> Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
+> из `ai-workspace/tasks-drafts/task-template.md`.
+
+---
+
+## Как пользоваться
+
+1. **Добавить задачу** — скопируй карточку ниже, заполни поля, выбери статус и приоритет.
+2. **Взять в работу** — смени статус на `in progress`, создай `/tasks/NNN-название.md`.
+3. **Закрыть** — смени статус на `done`, добавь ссылку на task-файл.
+4. **Отложить** — смени статус на `postponed`, укажи почему.
+
+---
+
+## Легенда
+
+### Статусы
+
+| Статус | Значение |
+|---|---|
+| `💡 idea` | Сырая идея, ещё не оформлена |
+| `📋 planned` | Идея понята, нужен task-файл |
+| `✅ ready` | Task-файл готов, можно брать в работу |
+| `🔄 in progress` | Агент работает |
+| `✔️ done` | Реализовано, закоммичено |
+| `⏸️ postponed` | Отложено с причиной |
+
+### Приоритеты
+
+| Приоритет | Значение |
+|---|---|
+| **P0** | Блокирует работу или безопасность — сделать немедленно |
+| **P1** | Важно для продукта — следующий sprint |
+| **P2** | Нужно, но не срочно |
+| **Later** | Хорошая идея, не в ближайших планах |
+
+---
+
+## Сводная таблица
+
+| ID | Задача | Тип | Приоритет | Статус |
+|---|---|---|---|---|
+| BL-001 | Стратегия ребрендинга → Comisio | documentation | P1 | 📋 planned |
+| BL-002 | Снимок архитектуры для агентов | documentation | P1 | ✔️ done |
+| BL-003 | Security checklist перед main | documentation | P1 | ✔️ done |
+| BL-004 | Разбор ошибок агентов | documentation | P2 | ✔️ done |
+
+| BL-005 | Urgency-статусы клиентов | implementation | P1 | ✔️ done |
+| BL-006 | Matching клиентов и объектов MVP | implementation | P1 | 📋 planned |
+| BL-007 | Lead inbox | implementation | P2 | 💡 idea |
+| BL-008 | Telegram notification triggers | implementation | P1 | 📋 planned |
+| BL-009 | Dashboard «что горит» | implementation | P2 | 💡 idea |
+| BL-010 | Avito/Cian adapter design | design-only | P2 | 💡 idea |
+| BL-011 | Лендинг Comisio | product | Later | 💡 idea |
+| BL-012 | Telegram T4/T5 — E2E тест и фикс команд | test-fix | P0 | ✔️ done |
+| BL-013 | Монетизация: тарифы, middleware, billing UI | design-only | P1 | 📋 planned |
+| BL-014 | S6 SSH keys only — infra | infra | P1 | 📋 planned |
+| BL-015 | S7 Cloudflare Proxy — infra | infra | P1 | 📋 planned |
+| BL-016 | PWA manifest: имя Comisio + иконки (R4) | implementation | P1 | 📋 planned |
+| BL-017 | Расширение модели Client (F1) | design-only | P1 | 📋 planned |
+| BL-018 | Lead parsing через Claude API (F5) | implementation | P2 | 💡 idea |
+| BL-019 | Custom dashboard drag/drop виджеты (D1-D5) | design-only | P2 | 💡 idea |
+| BL-020 | Admin panel реальные метрики (A1-A6) | implementation | P2 | 💡 idea |
+| BL-021 | TG-UX-4: Open Comisio deep links | implementation | P1 | ✔️ done |
+| BL-022 | TG-UX-5: Качество текстов ошибок бота | implementation | P1 | ✔️ done |
+| BL-023 | TG-UX-6: Telegram MVP финальный E2E | test-fix | P1 | ✔️ done |
+| BL-024 | Admin / Bot Studio | design-only | Later | 💡 idea |
+| BL-025 | Telegram preprod P1 hardening (F-01..F-05) | implementation | P1 | ✔️ done |
+| BL-026 | TG-APP-1: Telegram Mini App — architecture plan | architecture | P1 | ✔️ done |
+| BL-027 | TG-APP-3: Backend `POST /api/auth/telegram-miniapp` (HMAC auth) + frontend /tg/auth + CSP | implementation | P1 | ✔️ done |
+| BL-028 | TG-APP-2: Frontend `/tg/*` router + auth shell | implementation | P1 | ✔️ done |
+| BL-029 | TG-APP-4: Mini App dashboard MVP — реальные данные в `/tg/dashboard` | implementation | P1 | ✔️ done |
+| BL-030 | TG-APP-5: Bot `web_app` кнопки + `setChatMenuButton` persistent menu | implementation | P2 | ✔️ done |
+| BL-031 | TODAY-1: Аудит /today + дизайн «что горит» | audit | P2 | ✔️ done |
+| BL-032 | TODAY-2a: Расширить getTodayForChat backend (overdue, no-contact, stuck deals) | implementation | P2 | ✔️ done |
+| BL-033 | TODAY-2b: Переписать handleToday в bot.js (scoring, sections, inline buttons) | implementation | P2 | ✔️ done |
+| BL-034 | AI-ARCH-1: Архитектура AI credits, лимитов и видимости | architecture | P1 | ✔️ done |
+| BL-035 | AI-PARSE-1: Lead parsing hardening (модель, phone, UX) | implementation | P1 | ✔️ done |
+| BL-036 | AI-LIMITS-1: Ledger + AiCreditAccount в Prisma (не Supabase) | implementation | P1 | ✔️ done |
+| BL-037 | AI-LIMITS-2: Видимость баланса в CRM header + bot /ai_balance + Mini App | implementation | P1 | ✔️ done |
+| BL-056 | ADMIN-PLAN-1: Admin план + Comisio Coins management | implementation | P1 | ✔️ done |
+| BL-038 | AI-ACTIONS-1: AI-рекомендации /today (stuck, next action) | implementation | P2 | 📋 planned |
+| BL-039 | BILLING-1: Credit top-up пакеты + YooKassa | implementation | P2 | 📋 planned |
+| BL-040 | AI-INTAKE-1: Intake Router — текст + forwarded message | implementation | P1 | ✔️ done |
+| BL-041 | AI-INTAKE-2: Intake Router — скриншот / vision parse | implementation | P2 | 📋 planned |
+| BL-042 | AI-INTAKE-3: Intake Router — голосовая записка / STT | implementation | P3 | 📋 planned |
+| BL-043 | ADMIN-AI-1: AI Admin Control Center — архитектура | architecture | P1 | ✔️ done |
+| BL-048 | SEC-OPS-1: Product Safety & Ops — архитектура | architecture | P1 | ✔️ done |
+| BL-049 | SEC-AUDIT-1: Иммутабельный platform_audit_log (Prisma) | implementation | P1 | ✔️ done |
+| BL-050 | SEC-FLAGS-1: Feature flags + kill switches | implementation | P1 | 📋 planned |
+| BL-051 | SEC-RISK-1: Risk scoring (AI + referral + payment + spam) | implementation | P2 | 📋 planned |
+| BL-052 | BILLING-LEDGER-1: Payment ledger + webhook safety | implementation | P2 | 📋 planned |
+| BL-044 | ADMIN-AI-2: Read-only AI admin dashboard | implementation | P1 | 📋 planned |
+| BL-045 | ADMIN-AI-3: Ручные корректировки кредитов + блокировка | implementation | P1 | 📋 planned |
+| BL-046 | ADMIN-AI-4: Action/model config management | implementation | P2 | 📋 planned |
+| BL-047 | ADMIN-AI-5: Kill switches + abuse monitoring | implementation | P2 | 📋 planned |
+| BL-053 | TARIFF-ARCH-1: Финальная модель тарифов, AI кредитов, top-up, маржа | architecture | P1 | ✔️ done |
+| BL-054 | BILLING-CREDITS-1: Top-up пакеты + YooKassa webhook | implementation | P2 | 📋 planned |
+| BL-055 | REF-ARCH-1: Реферальные монеты — архитектура | architecture | P2 | 📋 planned |
+| BL-057 | AI-FINANCE-1: AI cost & margin reporting — архитектура | architecture | P1 | ✔️ done |
+| BL-058 | AI-FINANCE-2: Миграция durationMs + callStatus + оба spend-path | implementation | P1 | ✔️ done |
+| BL-059 | AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист | implementation | P1 | ✔️ done |
+| BL-060 | AI-FINANCE-4: adminAiFinance.service.ts + admin endpoints | implementation | P1 | ✔️ done |
+| BL-061 | AI-FINANCE-5: Admin UI — «AI Финансы» вкладка AdminAiFinanceSection.tsx | implementation | P2 | ✔️ done |
+| BL-062 | AI-FINANCE-6: CSV export endpoint + blob download | implementation | P2 | ✔️ done |
+| BL-063 | ADMIN-INTEGRATIONS-ARCH-1: Platform integrations — архитектура | architecture | P1 | ✔️ done |
+| BL-064 | ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint | implementation | P1 | 📋 planned |
+| BL-065 | ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage | implementation | P2 | 📋 planned |
+| BL-066 | ADMIN-RBAC-1: Role-based access control (owner/admin/support) | implementation | P1 | 📋 planned |
+| BL-067 | INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic через EU SSH туннель | infra-diagnostics | P0 | ✔️ done |
+| BL-068 | INFRA-EU-AI-GATEWAY: EU AI Gateway архитектура (RU Core + EU proxy) | architecture | P0 | ✔️ done |
+| BL-069 | AI-GATEWAY-1: Реализация EU gateway сервиса (Node.js/Fastify, HMAC, TLS) | implementation | P0 | ✔️ done |
+| BL-070 | AI-GATEWAY-2: RU backend → gateway (claude.service.ts + env) | implementation | P0 | ✔️ done |
+| BL-071 | AI-REDACTION-1: PII redaction перед отправкой на EU gateway | implementation | P1 | 📋 planned |
+| BL-072 | SEC-GATEWAY-1: MVP security hardening (timestamp anti-replay + max body + sanitized errors) | security | P0 | ✔️ done |
+| BL-073 | AI-GATEWAY-STRUCTURED: Structured /ai/lead-parse endpoint (post-redaction) | implementation | P2 | 📋 planned |
+| BL-074 | SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | 📋 planned |
+| BL-075 | SEC-GATEWAY-3: mTLS research / stronger service-to-service auth | research | P3 | 💡 idea |
+| BL-076 | SEC-SECRETS-1: Secret rotation runbook + separated staging/prod key docs | security | P1 | 📋 planned |
+| BL-077 | SEC-OBS-1: Monitoring + uptime alerts + provider spend anomaly detection | infra | P1 | 📋 planned |
+| BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
+| BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
+| BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | 🔄 in progress |
+| BL-081 | CRM-UX-1: CRM UX polish — клиенты/сделки/задачи/показы | implementation | P2 | 📋 planned |
+| BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
+
+---
+
+---
+
+## AI Workspace задачи
+
+---
+
+### BL-001 — Стратегия ребрендинга → Comisio
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Продукт публично будет называться Comisio / comisio.ru. Внутри кода всё остаётся
+как RieltCRM — переменные, имена схем, пакетов, папок. Ребрендинг начинается
+с маркетинга и UI-строк, не с кода.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/decisions/rebrand-comisio.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Определение: Comisio — продуктовый бренд, не технический
+- [ ] Что меняется в первую очередь:
+  - UI-строки (заголовки, приветствия)
+  - Telegram-бот: сообщение при подключении
+  - Meta title / description
+  - README
+  - Лендинг
+- [ ] Что НЕ меняется сейчас:
+  - `package.json` name
+  - папки `rielt_crm_mvp/`
+  - имена переменных окружения
+  - схема Supabase
+  - внутренние идентификаторы
+- [ ] Список конкретных строк которые нужно поменять и где они живут
+- [ ] Правило: запрещён глобальный blind rename — только точечные изменения
+- [ ] Создание task-файла для поэтапной реализации
+
+**Промпт для создания файла:**
+```
+Прочитай AGENTS.md и ai-workspace/decisions/architecture-decisions.md (ADR-006).
+Это задача только для документации.
+Создай ai-workspace/decisions/rebrand-comisio.md согласно плану из BL-001 в backlog.md.
+Не меняй ни одного runtime-файла.
+```
+
+**Связанные ADR:** ADR-006
+
+---
+
+### BL-002 — Снимок текущей архитектуры для AI-агентов
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — `ai-workspace/agent-training/current-architecture-snapshot.md` создан 2026-05-21  
+
+**Контекст:**  
+AI-агент приходящий в проект впервые тратит время на изучение структуры. Нужен
+один файл который даёт полную картину: сервисы, домены, переменные, команды, риски.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/agent-training/current-architecture-snapshot.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Схема сервисов (текстовая диаграмма)
+- [ ] Frontend:
+  - технологии, точка входа, порт в dev
+  - команды: dev, build, preview
+- [ ] Backend:
+  - технологии, точка входа, порт
+  - команды: dev, build, start
+  - ключевые маршруты API
+- [ ] Telegram-bot:
+  - как работает (webhook vs polling)
+  - как соединяется с backend
+- [ ] База данных:
+  - Prisma + PostgreSQL
+  - Supabase legacy layer
+  - что где хранится
+- [ ] Домены и окружения:
+  - production
+  - staging (test.evometr.ru)
+  - localhost
+- [ ] Переменные окружения — список без значений
+- [ ] Dockerfile / docker-compose: что делает каждый шаг
+- [ ] Coolify deployment flow
+- [ ] Интеграции: Avito, Telegram Bot API, Claude API
+- [ ] Зоны риска: что нельзя трогать без понимания
+- [ ] Известные ограничения / технический долг
+
+**Промпт для создания файла:**
+```
+Прочитай AGENTS.md, backend/src/app.ts, Dockerfile, docker-compose.yml,
+ai-workspace/decisions/architecture-decisions.md.
+Это задача только для документации. Не меняй runtime-файлы.
+Создай ai-workspace/agent-training/current-architecture-snapshot.md
+согласно плану из BL-002 в backlog.md.
+```
+
+---
+
+### BL-003 — Security checklist перед слиянием в main
+
+**Тип:** documentation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — `ai-workspace/security/pre-main-security-checklist.md` создан 2026-05-21  
+
+**Контекст:**  
+Несколько раз Docker build или TypeScript компиляция падали уже после деплоя.
+Нужен повторяемый ручной checklist который выполняется до `git push origin main`.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/security/pre-main-security-checklist.md`
+
+**Содержимое файла должно включать:**
+
+- [ ] Блок 1 — Git состояние:
+  ```bash
+  git status --short
+  git diff --stat main...dev
+  ```
+  Что проверять: нет ли изменений в запрещённых файлах
+
+- [ ] Блок 2 — Сборка:
+  ```bash
+  npm run build --workspace backend
+  npm run build --workspace frontend
+  npm ci
+  ```
+
+- [ ] Блок 3 — Тесты:
+  ```bash
+  npm test --workspace backend
+  ```
+
+- [ ] Блок 4 — Security checks (ручной ревью):
+  - [ ] Auth изменения: authMiddleware, JWT, cookies
+  - [ ] userId isolation: каждый DB-запрос фильтрует по userId?
+  - [ ] Утечка токенов: access_token, refresh_token, feedToken в ответах?
+  - [ ] Публичные эндпоинты без authMiddleware — намеренно?
+  - [ ] Prisma/Supabase симметрия: обе ветки обновлены?
+  - [ ] Telegram bot secret: hasBotAccess проверяется?
+  - [ ] Avito feedToken: возвращается ли фронтенду?
+  - [ ] Новые зависимости в package.json: зачем, не вредоносные?
+  - [ ] Миграции: schema и lockfile закоммичены вместе?
+
+- [ ] Блок 5 — Промпт для QA перед main:
+  ```
+  [Готовый промпт для ChatGPT — вставь git diff и попроси QA]
+  ```
+
+- [ ] Чек-лист Definition of Done перед merge
+
+**Связанные ADR:** ADR-008
+
+---
+
+### BL-004 — Разбор реальных ошибок агентов
+
+**Тип:** documentation / agent-training  
+**Приоритет:** P2  
+**Статус:** ✔️ done — `ai-workspace/agent-training/common-mistakes.md` создан 2026-05-21  
+
+**Контекст:**  
+Несколько реальных ошибок уже произошли в этом проекте. Их нужно задокументировать
+чтобы не повторять и чтобы агенты учились на них.
+
+**Что нужно создать:**
+
+- [ ] `ai-workspace/agent-training/common-mistakes.md`
+
+**Случаи для включения:**
+
+- [ ] **node-cron не закоммичен в lockfile**
+  - Что: `npm install node-cron` обновил `package-lock.json`, но файл не попал в коммит
+  - Почему: `git add backend/package.json` без `git add package-lock.json`
+  - Последствие: Docker `npm ci` падал с exit code 1
+  - Профилактика + промпт
+
+- [ ] **cookieParser после telegram routes**
+  - Что: `cookieParser()` зарегистрирован на строке 117, telegram routes на строке 66
+  - Почему: при рефакторинге порядка middleware агент не учёл зависимость
+  - Последствие: все `/api/telegram/*` возвращали 401
+  - Профилактика + промпт
+
+- [ ] **tsc --noEmit vs tsc -b**
+  - Что: `npx tsc --noEmit` прошёл без ошибок, `npm run build` (tsc -b) упал
+  - Почему: разные tsconfig и поведение project references
+  - Последствие: Docker build падал уже в Coolify
+  - Профилактика: всегда запускать `npm run build`, не только `--noEmit`
+
+- [ ] **git add . с лишними файлами**
+  - Что: в git status были `??` файлы (.env.local, debug.log, артефакты)
+  - Почему: промпт не запрещал `git add .`
+  - Последствие: чувствительные данные едва не попали в репозиторий
+  - Профилактика + промпт
+
+- [ ] **Промпт без Forbidden → слишком много изменений**
+  - Что: промпт «улучши сервис» без явного списка файлов
+  - Почему: агент трогал всё что казалось ему «улучшаемым»
+  - Последствие: 8 изменённых файлов вместо 1
+  - Профилактика + промпт
+
+---
+
+---
+
+## Product задачи
+
+---
+
+### BL-005 — Urgency-статусы клиентов: hot / warm / cold
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-22. 005a: `clients.service.ts` write isolation. 005b: `clientSubtitle` заменён реальными данными. Build: ✅ backend + frontend.  
+
+**Контекст:**  
+Сейчас у клиента есть поле `status: Hot | Warm | Cold | Closed`. Нужно сделать
+urgency-статус более явным: вычисляемый или задаваемый вручную, с визуальным
+индикатором в списке и карточке клиента.
+
+**Что нужно сделать:**
+
+- [ ] Определить: urgency вычисляемый (по давности контакта) или задаётся вручную?
+- [ ] Backend: добавить поле или вычислять в сервисе (без schema change если возможно)
+- [ ] Frontend: цветовой индикатор в ClientsListPage и ClientCard
+- [ ] Фильтрация по urgency в списке клиентов
+- [ ] Если вычисляемый — определить пороговые значения (например: hot < 2 дня, warm 2-7, cold > 7)
+
+**Что НЕ менять:**
+- существующее поле `status` — это отдельный статус (не urgency)
+- Prisma schema — если можно вычислять на лету
+
+**Связанные ADR:** ADR-005
+
+---
+
+### BL-006 — Matching клиентов и объектов MVP
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Базовый matching уже реализован в `scheduler.ts` (ежедневный cron, ±30% бюджета).
+Нужно добавить возможность запускать matching вручную и видеть результаты в UI.
+
+**Что нужно сделать:**
+
+- [ ] Endpoint `POST /api/clients/:id/match` — найти подходящие объекты для клиента
+- [ ] Endpoint `GET /api/clients/:id/matches` — список совпадений
+- [ ] Frontend: кнопка «Найти объекты» в карточке клиента
+- [ ] Показать список подходящих объектов с адресом и ценой
+- [ ] Ручной запуск matching не должен дублировать cron-уведомления
+
+**Что НЕ менять:**
+- существующий cron-scheduler — он остаётся как есть
+- алгоритм matching — ±30% без изменений для MVP
+
+**Связанные ADR:** ADR-004
+
+---
+
+### BL-007 — Lead inbox
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Лиды приходят из разных источников: Telegram-бот, Avito, ручной ввод. Сейчас они
+сразу создаются как клиенты. Нужен промежуточный этап — «входящие» где можно
+проверить лида до добавления в CRM.
+
+**Что нужно продумать:**
+
+- [ ] Нужна ли отдельная модель `Lead` или это свойство `Client` (status: 'new')?
+- [ ] Какие действия доступны: принять, отклонить, дублировать?
+- [ ] Откуда приходят лиды: Telegram, Avito webhook, форма на сайте
+- [ ] Уведомления о новых лидах в Telegram
+
+**Статус:** требует design-only задачи перед реализацией
+
+---
+
+### BL-008 — Telegram notification triggers
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Базовые уведомления уже подключены в коде (`newClientNotification`,
+`dealClosedNotification`, `showingReminderNotification`). Но они не всегда
+срабатывают — нужно проверить все точки подключения и дописать недостающие.
+
+**Что нужно сделать:**
+
+- [ ] Аудит: где вызываются notification-функции сейчас?
+- [ ] Проверить: `newClientNotification` вызывается из `clients.controller.ts`?
+- [ ] Проверить: `dealClosedNotification` вызывается во всех local-close-путях?
+- [ ] Добавить: уведомление когда задача просрочена (dueDate < today, status: open)
+- [ ] Добавить: уведомление когда клиент получает статус Hot
+- [ ] Убедиться что fire-and-forget (`void`) не ломает основной flow при ошибке сети
+
+**Что НЕ менять:**
+- логику отправки сообщений (`sendTelegramMessage`) — она уже правильная
+
+---
+
+### BL-009 — Dashboard «что горит»
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Текущий дашборд показывает KPI-цифры. Не хватает секции «что нужно сделать
+прямо сейчас»: просроченные задачи, горячие клиенты без контакта, показы сегодня.
+
+**Что нужно продумать:**
+
+- [ ] Виджет «Горит сегодня»:
+  - задачи с dueDate = сегодня
+  - показы сегодня
+  - горячие клиенты без контакта 3+ дня
+- [ ] Максимум 5-7 элементов — не перегружать
+- [ ] Клик → переход в соответствующую сущность
+- [ ] Данные из существующих endpoints или нужен новый?
+
+**Статус:** требует design-only задачи перед реализацией
+
+---
+
+### BL-010 — Avito / Cian adapter design
+
+**Тип:** design-only  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Avito интеграция сделана напрямую в `avito.service.ts`. Если добавить Cian или
+другой источник — придётся дублировать логику. Нужно спроектировать абстракцию.
+
+**Что нужно продумать:**
+
+- [ ] Интерфейс `ListingAdapter`: `importItems()`, `publishProperty()`, `getStats()`
+- [ ] Как хранить токены/аккаунты для разных провайдеров (отдельные таблицы?)
+- [ ] Что является общим: нормализация объявлений, matching с `Property`
+- [ ] Риски: Cian API гораздо сложнее Avito, нет официального SDK
+
+**Статус:** требует design-only задачи, не implementation  
+**Ограничение:** не трогать существующий `avito.service.ts` до принятия решения
+
+---
+
+### BL-011 — Лендинг Comisio
+
+**Тип:** product  
+**Приоритет:** Later  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Нужна публичная страница для comisio.ru. Ориентирована на риэлторов и агентства.
+Подчёркивает: быстрый старт, Telegram-бот, воронка аренды, Avito-интеграция.
+
+**Что нужно продумать:**
+
+- [ ] Основной месседж: «CRM для риэлтора которая не требует обучения»
+- [ ] Ключевые блоки: hero, features, screenshots, pricing, CTA
+- [ ] Технология: отдельная страница или `/frontend/src/features/landing/`?
+- [ ] SEO: meta title/description на русском языке
+- [ ] Связь с ребрендингом: ждать пока Comisio будет определён (BL-001)
+
+**Зависимость:** ждать BL-001 (rebrand strategy)
+
+---
+
+### BL-012 — Telegram T4/T5: E2E тест и фикс команд
+
+**Тип:** test-fix  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-25. /mydeals, /stats, /add_client, /rent, /lead работают E2E через staging. /start linking полностью протестирован.  
+
+**Контекст:**  
+T1 (Prisma migration), T2 (notifications), T3 (cron) выполнены. Команды `/mydeals`, `/stats`,
+`/add_client` реализованы в `telegram.service.ts`, но не прошли E2E-проверку через реальный webhook.
+Также: `Settings → Telegram connection` (T5) — UI готов, полная цепочка не протестирована.
+
+**Что нужно сделать:**
+
+- [ ] T4: Проверить каждую команду через реальный Telegram-бот (webhook dev или ngrok)
+- [ ] T4: Убедиться что `TELEGRAM_BOT_SECRET` проверяется жёстко (не только `if (secret && ...)`)
+- [ ] T5: Пройти полный flow link-token: получить токен → `/start [token]` → `telegramChatId` в БД
+- [ ] T5: Проверить disconnect и expiry токена через 10 минут
+- [ ] Исправить найденные баги
+
+**Связанные файлы:**  
+`backend/src/services/telegram.service.ts`, `backend/src/controllers/telegram.controller.ts`,  
+`frontend/src/features/settings/SettingsPage.tsx`
+
+---
+
+### BL-013 — Монетизация: тарифы, middleware лимитов, billing UI
+
+**Тип:** design-only → implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Starter/Pro/Enterprise тарифы. Нужны: модель в БД, middleware для проверки лимитов (клиенты,
+сделки, пользователи в команде), YooKassa интеграция, страница `/app/billing`.
+
+**Что нужно продумать:**
+
+- [ ] Модель `Subscription` или `UserPlan` в Prisma: поля, лимиты, даты
+- [ ] Middleware: как внедряется, какие 402-ответы возвращает
+- [ ] YooKassa: webhook безопасность, idempotency
+- [ ] Billing UI: текущий план, лимиты, кнопка upgrade
+
+**Ограничение:** сначала design-only задача (B1), потом реализация поэтапно (B2 → B3 → B4)  
+**Зависимость:** B1 → B2 → B3; B1 → B4
+
+---
+
+### BL-014 — S6: SSH только по ключам
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+На VPS Timeweb доступ по паролю потенциально уязвим. Fail2ban есть (S5 done), но
+password auth должен быть отключён полностью.
+
+**Что нужно сделать:**
+
+- [ ] Убедиться что SSH-ключ добавлен в `authorized_keys`
+- [ ] Выполнить: `PasswordAuthentication no` в `/etc/ssh/sshd_config`
+- [ ] Перезапустить sshd, проверить подключение по ключу не закрывая текущую сессию
+- [ ] Создать checklist в `ai-workspace/security/ssh-hardening.md`
+
+**Риск:** если ключ не добавлен до отключения пароля — потеря доступа к серверу.
+
+---
+
+### BL-015 — S7: Cloudflare Proxy
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Для comisio.ru нужна защита от DDoS и WAF. Cloudflare Proxy скрывает IP VPS.
+
+**Что нужно продумать:**
+
+- [ ] DNS comisio.ru → Cloudflare → VPS (NGINX → Coolify)
+- [ ] SSL mode: Full (strict) чтобы не ломать httpOnly cookies
+- [ ] Проверить что `app.set('trust proxy', 1)` уже есть (есть — ADR-007)
+- [ ] WAF: минимальный managed ruleset
+- [ ] Rate limiting на Cloudflare vs rate limiting в приложении
+
+**Зависимость:** R9 (Coolify domains plan), R2 (comisio.ru DNS)
+
+---
+
+### BL-016 — R4: PWA manifest: имя Comisio + иконки
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+PWA manifest сейчас содержит «RieltCRM» или дефолтное имя. После rebrand strategy (R0)
+нужно обновить manifest.json и добавить branded иконки.
+
+**Что нужно сделать:**
+
+- [ ] `frontend/public/manifest.json`: name → «Comisio», short_name → «Comisio»
+- [ ] Добавить иконки 192x192 и 512x512 PNG
+- [ ] Проверить PWA install prompt на iOS Safari и Android Chrome
+
+**Зависимость:** R0 (rebrand strategy), R3 (логотип/иконки готовы)
+
+---
+
+### BL-017 — F1: Расширение модели Client
+
+**Тип:** design-only  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Контекст:**  
+Текущая модель Client слишком простая для smart workflows. Нужно добавить поля для
+точного matching и приоритизации.
+
+**Предполагаемые новые поля:**
+
+- [ ] `budgetMin / budgetMax` (Float) — диапазон вместо одного budget
+- [ ] `propertyType` (String) — квартира, дом, коммерция
+- [ ] `districts` (String[]) — желаемые районы
+- [ ] `rooms` (Int) — количество комнат
+- [ ] `urgency` (String) — отдельное поле или оставить status?
+- [ ] `deadline` (DateTime) — до когда нужно найти
+- [ ] `source` (String) — откуда пришёл лид
+
+**Ограничение:** это Schema change — нужен ADR + design-only задача перед реализацией.  
+**Зависимость:** сначала BL-005 закрыт (F3 done), потом это
+
+---
+
+### BL-018 — F5: Lead parsing через Claude API
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+AI-помощник уже частично реализован. Парсинг лида из Telegram-сообщения через Claude API.
+Текущая проблема: неверное имя модели, cache-заголовок не отправляется.
+
+**Что нужно продумать:**
+
+- [ ] Исправить имя модели: `claude-sonnet-4-6` (текущий Sonnet)
+- [ ] Добавить `cache_control` заголовок для снижения стоимости
+- [ ] Fallback: если Claude возвращает невалидный JSON — graceful degradation
+- [ ] Лимиты использования через `ai-limits.service.ts` (уже есть)
+
+**Связан с:** BL-007 (Lead inbox)
+
+---
+
+### BL-019 — D1-D5: Custom dashboard drag/drop виджеты
+
+**Тип:** design-only  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Дашборд сейчас статичный. Хотим: drag/drop виджеты, сохранение layout в БД,
+библиотека из 10+ виджетов включая Avito/Cian inbox.
+
+**Что нужно продумать:**
+
+- [ ] Библиотека: `react-grid-layout` — новая зависимость, нужен ADR
+- [ ] Schema: `UserDashboardLayout` — где хранить, как версионировать
+- [ ] Виджеты: список 10+, API данных для каждого
+- [ ] Авто-fallback если layout повреждён
+
+**Ограничение:** большая задача, требует design-only + ADR перед реализацией
+
+---
+
+### BL-020 — A1-A6: Admin panel реальные функции
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Admin panel существует, но метрики — хардкод, управление пользователями — заглушка.
+
+**Что нужно:**
+
+- [ ] A1: Реальные метрики (users count, deals, revenue) из БД
+- [ ] A2: Управление пользователями: block/unblock, смена роли
+- [ ] A3: Audit log — `AuditEvent` модель, логирование ключевых действий
+- [ ] A4: Управление тарифами пользователей (зависит от BL-013)
+- [ ] A5/A6: Micro changes UI, support tickets — later
+
+**Ограничение:** A4 зависит от BL-013 (монетизация)
+
+---
+
+### BL-021 — TG-UX-4: Open Comisio / deep links
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `telegram-bot/src/bot.js`
+
+**Что сделано:**
+- Все 10 точек отправки сообщений включают `🌐 Открыть в Comisio` с `/app/deals/:id`:
+  - `/start` connected menu → `/app/dashboard`
+  - bottom keyboard `🌐 Открыть Comisio` → `/app/dashboard`
+  - `/rent` deal detail card → `/app/deals/:id`
+  - `/add_client` success → `/app/deals/:id`
+  - `/lead` create success → `/app/deals/:id`
+  - `ai:save` success → `/app/deals/:id`
+  - showing scheduled confirmation → `/app/deals/:id` *(TG-UX-4b)*
+  - `post:thinking` / `post:contract` → `/app/deals/:id` *(TG-UX-4b)*
+  - `stage:call` success → `/app/deals/:id` *(TG-UX-4b)*
+  - `rent:action` success → `/app/deals/:id` *(TG-UX-4b)*
+- Frontend routes verified: `/app/dashboard` ✅, `/app/deals/:id` ✅
+- Client links (`/app/clients/:id`) — nice-to-have later; route exists but no clientId in rent list response
+
+---
+
+### BL-022 — TG-UX-5: Качество текстов ошибок бота
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25 в рамках TG-UX-5 + P1 hardening
+
+**Что сделано:**
+- `getUserFriendlyError(err, context)` — единая функция дружелюбных ошибок
+- Покрывает: phone errors (RU+EN паттерны), token errors (scope=start only), 400/401/403/404/5xx, network errors
+- `[telegram-bot] <context> failed:` формат логов с полным `err` объектом
+- Применено ко всем catch-блокам в bot.js
+
+---
+
+### BL-023 — TG-UX-6: Telegram MVP финальный E2E чек-лист
+
+**Тип:** test-fix  
+**Приоритет:** P1  
+**Статус:** ✔️ done — manual staging E2E пройден 2026-05-25, все сценарии PASS
+
+**Что сделано:**
+- Static code audit: `ai-workspace/audits/telegram-mvp-final-e2e.md`
+- TG-BUG-1 исправлен (F-02 / isPhoneError)
+- TG-BUG-2 исправлен (showing.date + showing.deal?.title)
+- P1 hardening F-01..F-05 выполнен (BL-025)
+- TG-UX-5 выполнен (BL-022)
+- **Manual staging E2E — все сценарии 2.1–2.14 пройдены, все PASS**
+
+**Аудит:** `ai-workspace/audits/telegram-mvp-final-e2e.md`
+
+---
+
+### BL-024 — Admin / Bot Studio
+
+**Тип:** design-only  
+**Приоритет:** Later  
+**Статус:** 💡 idea  
+
+**Контекст:**  
+Сейчас все тексты бота (приветствия, вопросы в /lead, кнопки меню, шаблоны уведомлений)
+хардкодированы в `bot.js`. Для масштабирования нужна возможность редактировать их из UI
+без деплоя.
+
+**Что нужно продумать:**
+
+- [ ] Модель в БД: `BotConfig` — ключ → значение, версионирование
+- [ ] Admin UI: редактор текстов, preview
+- [ ] Управление slash command меню через BotFather API
+- [ ] Управление inline кнопками сделок
+- [ ] Редактор вопросов в /lead flow
+- [ ] Шаблоны Telegram уведомлений
+- [ ] Telegram Web App / Mini App design settings
+
+**Статус:** требует design-only задачи + ADR перед реализацией.  
+**Зависимость:** после стабилизации Telegram MVP (TG-UX-4, TG-UX-5, TG-UX-6)
+
+### BL-025 — Telegram preprod P1 hardening (F-01..F-05)
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `telegram-bot/src/bot.js`
+
+| Код | Что сделано |
+|---|---|
+| F-01 | `drainPendingUpdates()`: при старте два `getUpdates({timeout:0})` дропают очередь; `poll()` начинает с `maxId+1` |
+| F-02 | `isPhoneError(err)` helper: 6 паттернов (PHONE_INVALID, phone, Телефон должен быть, формате +7, номер телефона, телефон); используется в `getUserFriendlyError` и `lead:create` catch |
+| F-03 | `if (type === 'noop')` в `handleCallback`: `call/tg/sleep` → конкретные тексты toast; без backend вызовов |
+| F-04 | `isChatLinked()` вызывается ДО `handleFreeTextLead`; незарегистрированные получают инструкцию по подключению |
+| F-05 | `ensurePollingMode()` в `poll()`: `getWebhookInfo` + `deleteWebhook({drop_pending_updates:false})` если webhook активен |
+
+**Аудит:** `ai-workspace/audits/telegram-preprod-hardening-audit.md`
+
+---
+
+### BL-026 — TG-APP-1: Telegram Mini App — архитектурный план
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — архитектурный документ создан 2026-05-25
+
+**Что сделано:**
+- `ai-workspace/decisions/telegram-mini-app-architecture.md` — полный ADR-011
+- Описаны различия Bot vs Mini App vs PWA
+- Предложена архитектура: Mini App = тонкий слой поверх существующего React frontend
+- Auth flow: `initData` (HMAC) → `POST /api/auth/telegram-miniapp` → JWT cookie
+- Роуты: `/tg/auth`, `/tg/not-linked`, `/tg/dashboard`, `/tg/deals/:id`, `/tg/clients/:id`
+- 5 фаз реализации (TG-APP-2..TG-APP-5)
+- Таблица безопасности: HMAC verify, replay protection, unlinked 401
+
+**Аудит:** `ai-workspace/decisions/telegram-mini-app-architecture.md`
+
+---
+
+### BL-027 — TG-APP-3: Backend auth + frontend /tg/auth + CSP
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано и проверено на staging 2026-05-25  
+**Аудит:** `ai-workspace/audits/telegram-miniapp-auth-audit.md`
+
+**Что сделано:**
+
+**TG-APP-3a — backend:**
+- [x] Создан `backend/src/utils/telegramInitData.ts` — `verifyTelegramInitData()`: HMAC-SHA256 + `timingSafeEqual`, auth_date < 24h
+- [x] Добавлен `telegramMiniAppAuth` в `backend/src/controllers/auth.controller.ts`
+- [x] Добавлен `POST /api/auth/telegram-miniapp` в `backend/src/routes/auth.routes.ts`
+- [x] `authLimiter` (5/15min) добавлен в `backend/src/app.ts`
+- [x] 4 unit-теста в `backend/test/telegramInitData.test.ts`; 11/11 pass
+
+**TG-APP-3b — frontend:**
+- [x] `frontend/src/features/telegram/TgAuthPage.tsx` переписан: native `fetch` + `credentials:include`; 200→/tg/dashboard; 404→/tg/not-linked; DiagBlock (без вывода initData)
+
+**CSP + SDK:**
+- [x] `backend/src/app.ts`: `https://telegram.org` добавлен в `scriptSrc`
+- [x] `frontend/index.html`: `<script src="https://telegram.org/js/telegram-web-app.js">` в `<head>`
+
+**Staging E2E:** window.Telegram ✅ · WebApp ✅ · initData present ✅ · /tg/dashboard ✅
+
+---
+
+### BL-028 — TG-APP-2: Frontend `/tg/*` router + shell
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25; только `frontend/src/`  
+**Примечание:** переименован с TG-APP-3 → TG-APP-2 (frontend shell реализован до backend auth)
+
+**Что сделано:**
+
+- [x] `frontend/src/router/index.tsx` — `/tg` parent + 5 children (без PrivateRoute/DashboardLayout)
+- [x] `TelegramLayout.tsx` — mobile-first shell, CSS vars, safe-area insets
+- [x] `TgAuthPage.tsx` — `/tg/auth`: spinner + note о TG-APP-3 + link `/app/dashboard`
+- [x] `TgNotLinkedPage.tsx` — `/tg/not-linked`: 4-шаговая инструкция + link `/app/integrations`
+- [x] `TgDashboardPage.tsx` — `/tg/dashboard`: Comisio header + 4 tappable cards
+- [x] `TgDealPage.tsx` — `/tg/deals/:id`: placeholder + link `/app/deals/:id`
+- [x] `TgClientPage.tsx` — `/tg/clients/:id`: placeholder + link `/app/clients/:id`
+
+**Staging:** все 5 роутов верифицированы на staging.evometr.ru ✅  
+**Build:** 252 модуля, 0 ошибок ✅  
+**Следующий шаг:** BL-027 / TG-APP-3 — backend HMAC auth endpoint
+
+---
+
+### BL-029 — TG-APP-4: Telegram Mini App dashboard MVP
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-25
+
+**План реализации:** `ai-workspace/audits/tg-app4-dashboard-plan.md`
+
+**Контекст:**  
+TG-APP-3 ✅ — auth работает, cookie установлен. Нужно заменить shell на реальный дашборд.
+Frontend-only через существующие API: `analyticsApi + dealsApi + tasksApi` (`Promise.allSettled`).
+Новый backend-эндпоинт не нужен.
+
+**Что сделано:**
+
+- [x] `TgDashboardPage.tsx` — `Promise.allSettled([analyticsApi, dealsApi, tasksApi])`, 4 секции + skeleton + all-failed error
+- [x] Секция "Сегодня": задачи (dueAt=today||overdue, max 4) + показы (result='planned', today) с временем
+- [x] Секция "Активные сделки": filter !inactive, sort updatedAt desc, slice(0,4), Link → `/tg/deals/:id`; "Все сделки →" если total > 4
+- [x] Секция "Статистика": `kpi.activeDeals`, `kpi.commissionMonth` (formatMoney), `kpi.viewingsWeek`
+- [x] Greeting: `useAuthStore.user.fullName` + дата в ru-RU locale
+- [x] Loading (animate-pulse skeleton) / Error (inline + retry + "Войти заново") / Empty states
+- [x] `TgDealPage.tsx` — `dealsApi.getById(id)`: клиент + tel: link, стадия badge, сумма, следующая задача, следующий показ
+- [x] Устаревший footer удалён, build чистый (0 TS ошибок, 252 модулей)
+
+**Scope:** `frontend/src/features/telegram/TgDashboardPage.tsx`, `TgDealPage.tsx`
+
+---
+
+### BL-030 — TG-APP-5: Bot integration — web_app кнопки
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** ✔️ done — реализовано 2026-05-25  
+
+**Что сделано:**
+
+- [x] Добавлена `buildMiniAppLink()` — возвращает `CRM_APP_URL + '/tg/auth'`
+- [x] `sendConnectedMenu()` — два inline-button блока: `📱 Открыть Mini App` (`web_app`) + `🌐 Открыть полную версию` (`url`)
+- [x] Обработчик `'🌐 Открыть Comisio'` — те же два блока (keyboard + inline)
+- [x] `configureBotMenuButton()` — `setChatMenuButton` с `type:'web_app'`, text: 'Comisio', url: miniAppLink; fire-and-forget в `poll()`
+- [x] Fallback: оба типа кнопок присутствуют (url fallback для полной версии)
+
+**Scope:** `telegram-bot/src/bot.js`
+
+### BL-031 — TODAY-1: Аудит /today и дизайн «что горит»
+
+**Тип:** audit  
+**Приоритет:** P2  
+**Статус:** ✔️ done — аудит выполнен 2026-05-25
+
+**Что сделано:**
+- Инспектированы: `telegram-bot/src/bot.js` (handleToday), `backend/src/controllers/telegram.controller.ts` (botToday), `backend/src/services/telegram.service.ts` (getTodayForChat), `backend/prisma/schema.prisma`
+- Задокументированы текущие данные (tasks today + showings today only)
+- Выявлены гэпы: overdue tasks, showings tomorrow, hot clients без контакта, stuck deals
+- Спроектированы секции v2 с urgency-скорингом (6 секций, приоритет 1–6)
+- Разработаны промпты для TODAY-2a (backend) и TODAY-2b (bot)
+- Принято решение: split TODAY-2a + TODAY-2b (bot-only невозможно)
+
+**Аудит:** `ai-workspace/audits/telegram-today-audit.md`
+
+---
+
+### BL-032 — TODAY-2a: Backend расширение getTodayForChat
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** ✔️ done — реализовано 2026-05-25
+
+**Что сделано:**
+
+- [x] Расширить `getTodayForChat` в `telegram.service.ts`
+- [x] 6 параллельных Prisma-запросов в `Promise.all` (все userId-scoped, take: 5):
+  - `showingsToday`: `DealShowing.date` сегодня, `result = 'planned'`
+  - `showingsTomorrow`: `DealShowing.date` завтра, `result = 'planned'`
+  - `overdueTasks`: `DealTask.dueDate < today && status = 'open'`
+  - `tasksToday`: `DealTask.dueDate` сегодня, `status = 'open'`
+  - `staleDeals`: `Deal.updatedAt < 3 дня назад`, активные стадии (proxy для lastContact)
+  - `stuckDeals`: `Deal.stage IN ['call','thinking','viewing','documents'] && updatedAt < 7d`
+- [x] Возвращает типизированный `TodayDashboard` с 6 полями
+- [x] Экспортированные интерфейсы: `TodayShowing`, `TodayTask`, `TodayDealSummary`, `TodayDashboard`
+- [x] Backend build clean (tsc 0 ошибок), тесты 11/11 pass
+
+**Scope:** только `backend/src/services/telegram.service.ts`  
+**Запрещено:** не менять controller, route, schema, Dockerfile  
+**Зависимость:** ничего — TODAY-2b зависит от этой задачи
+
+---
+
+### BL-033 — TODAY-2b: Bot handleToday formatting
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** ✔️ done — реализовано 2026-05-25
+
+**Что сделано:**
+
+- [x] Переписать `handleToday(chatId)` в `bot.js`
+- [x] 6 секций с иконками, только непустые показываются:
+  - 🏠 Показы сегодня · 🗓 Показы завтра
+  - ⚠️ Просроченные задачи · 📋 Задачи сегодня
+  - 📞 Без контакта 3+ дней · 🤔 Зависшие сделки 7+ дней
+- [x] Лимит 3 элемента на секцию + `…ещё N` если больше
+- [x] Показывать только непустые секции
+- [x] Пустое состояние: `✅ Всё спокойно` + `/lead` подсказка
+- [x] Заголовок: `🔥 Что горит сегодня`
+- [x] Inline кнопки: `🌐 Открыть Comisio` (url) + `📱 Mini App` (web_app) через `buildAppLink`/`buildMiniAppLink`
+- [x] Деструктуризация с дефолтами `= []` — безопасно при partial backend response
+
+**Scope:** только `telegram-bot/src/bot.js`, функция `handleToday`  
+**Запрещено:** не менять backend, schema, Dockerfile  
+**Зависимость:** TODAY-2a (backend must return new fields)
+
+---
+
+## Как перевести задачу из бэклога в /tasks/
+
+Когда задача готова к реализации:
+
+1. Смени статус на `✅ ready`
+2. Скопируй шаблон из `ai-workspace/tasks-drafts/task-template.md`
+3. Создай `/tasks/NNN-название.md` с заполненным шаблоном
+4. В этом файле добавь ссылку на task-файл: `Задача → tasks/NNN-название.md`
+5. Отправь Claude Code промпт:
+
+```
+Прочитай AGENTS.md.
+Прочитай tasks/NNN-название.md.
+[Тип задачи]-задача. [Покажи план перед изменениями / только анализ / и т.д.]
+```
+
+---
+
+### BL-034 — AI-ARCH-1: Архитектура AI credits, лимитов и видимости
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/ai-usage-credits-architecture.md`
+
+**Охватывает:**
+- Текущее состояние ai-limits.service.ts и claude.service.ts
+- Продуктовая терминология: AI кредиты (не токены)
+- Тарифные планы: Free / Pro / Business с included monthly кредитами
+- Таблица стоимости AI-действий (1–5 кредитов)
+- Новые Supabase-таблицы: `ai_credit_accounts`, `ai_usage_ledger`, `ai_credit_purchases`, `plan_entitlements`
+- Backend сервис: `checkBalance`, `reserveCredits`, `commitUsage`, `refundUsage`, `getUsageSummary`
+- Правила списания (charge/refund/no-charge)
+- UX видимости: CRM header chip, /app/billing, Telegram /stats, Mini App chip
+- Риски: двойное списание, stale balance, expiration
+
+---
+
+### BL-035 — AI-PARSE-1: Lead parsing hardening
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-ARCH-1 (документ — этот файл)  
+**Подробный план:** `ai-workspace/audits/bl018-ai-lead-parsing-plan.md` (создать перед реализацией)
+
+**Что нужно сделать:**
+
+Backend (`claude.service.ts`):
+- [ ] Исправить модель: `'claude-haiku-4-5-20251001'` → `'claude-sonnet-4-6'`
+- [ ] Добавить поле `phone: string | null` в `ParsedLead` интерфейс
+- [ ] Добавить phone в Claude-промпт + `normalizeParsedLead`
+- [ ] Propagate `aiUsed` через `parseLeadTextFromTelegram`
+
+Backend (`telegram.service.ts`):
+- [ ] `createParsedLeadFromTelegram`: использовать `parsed.phone` если есть, иначе `formatPhoneFallback`
+
+Bot (`bot.js`):
+- [ ] Исправить aiSkipped сообщение (убрать "Текст сохранен в CRM")
+- [ ] Добавить `aiInputStates` Set + `/lead` AI-кнопку (callback `lead:mode:ai`)
+- [ ] Добавить индикатор AI vs fallback в confirmation card
+- [ ] Добавить phone в confirmation card + reminder после save
+
+**Scope:** `backend/src/services/claude.service.ts`, `backend/src/services/telegram.service.ts`, `telegram-bot/src/bot.js`  
+**Запрещено:** не менять schema, не добавлять зависимости
+
+---
+
+### BL-036 — AI-LIMITS-1: Ledger + ai_credit_accounts в Supabase
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-ARCH-1  
+
+**Что нужно сделать:**
+- [ ] Создать Supabase-таблицы: `ai_credit_accounts`, `ai_usage_ledger`, `ai_credit_purchases`, `plan_entitlements`
+- [ ] Создать Supabase RPC: `reserve_ai_credits`, `refund_ai_credits`, `grant_plan_credits`
+- [ ] Написать `backend/src/services/ai-credits.service.ts` с `checkBalance`, `reserveCredits`, `commitUsage`, `refundUsage`, `getUsageSummary`
+- [ ] Мигрировать `parseLeadTextFromTelegram` на новый сервис (backward-compatible период)
+- [ ] Добавить admin endpoint `GET /api/admin/ai-usage` для сводки
+
+**Scope:** Supabase SQL (migrations), `backend/src/services/ai-credits.service.ts` (новый)  
+**Запрещено:** не менять Prisma schema, не ломать текущий `checkAiLimit`
+
+---
+
+### BL-037 — AI-LIMITS-2: Видимость AI-баланса для пользователей
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: `GET /api/user/ai-balance` → `{ planCredits, paidCredits, total, period, usageByFeature }`
+- [ ] Frontend: chip в header `[⚡ N AI кредитов]` → клик открывает /app/settings/billing
+- [ ] Frontend `/app/settings/billing`: plan info + balance breakdown + usage this month
+- [ ] Telegram `/stats`: добавить строку `⚡ AI кредитов: N / limit`
+- [ ] Mini App `TgDashboardPage`: маленький chip с балансом
+
+**Scope:** `backend/src/controllers/`, `frontend/src/`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-038 — AI-ACTIONS-1: AI-рекомендации /today
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: новый Claude-вызов `generateTodayRecommendations(userId, todayDashboard)` — 2 кредита
+- [ ] Возвращает: top 3 рекомендуемых действия в виде текста
+- [ ] Bot: добавить секцию `🤖 AI рекомендует` в `/today` (только если есть баланс)
+- [ ] Mini App: секция `AI insights` в `TgDashboardPage`
+
+**Запрещено:** не менять schema  
+**Scope:** `backend/src/services/`, `telegram-bot/src/bot.js`, `frontend/src/features/telegram/`
+
+---
+
+### BL-039 — BILLING-1: Credit top-up пакеты + YooKassa
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036)  
+
+**Что нужно сделать:**
+- [ ] Backend: `POST /api/billing/create-payment` → создать YooKassa платёж, вернуть payment URL
+- [ ] Backend: `POST /api/billing/webhook/yookassa` → подтвердить платёж, вызвать `confirmCreditPurchase`
+- [ ] Webhook security: HMAC проверка YooKassa подписи
+- [ ] Frontend: кнопки пополнения на /app/billing
+- [ ] Admin: список всех покупок + ручное начисление
+
+**Scope:** новый файл `backend/src/services/billing.service.ts`, webhook route
+
+---
+
+### BL-040 — AI-INTAKE-1: Intake Router — текст + forwarded message
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (AI-INTAKE-1 + AI-INTAKE-1b)
+
+**Зависимость:** AI-LIMITS-1 (BL-036) — нужен баланс-чек до вызова  
+
+**Что сделано:**
+- `backend/src/services/ai-intake.service.ts` (новый): `parseIntakeMessage`, `looksLikeLead`, `detectSourceLabel`, `normalizeIntakeText`, `countMeaningfulFields`
+- `backend/src/services/claude.service.ts`: `SUSPICIOUS_NAMES`, `isSuspiciousName()`, `fallbackParse` фильтрует подозрительные имена
+- `backend/src/services/telegram.service.ts`: `parseIntakeFromTelegram` — resolvesUserId + вызов `parseIntakeMessage`
+- `backend/src/controllers/telegram.controller.ts`: `botParseLead` ветвится по наличию `source` поля
+- `telegram-bot/src/bot.js`: `detectForwardedSource`, `handleIntakeLead`, `buildLeadCardLines`, `countLeadFields`; fallback-карточка показывает «📝 Черновик по шаблону», не «🤖 Распознано AI»
+- Canonical actionType: `lead_parsing` (ghost aliases removed from `ACTION_CREDIT_COSTS`)
+- 132 тестов pass; backend build clean; bot syntax clean
+
+**Контекст:**  
+Риэлтор пересылает боту сообщение от клиента или вводит описание свободным текстом.  
+Бот определяет тип входа (free text vs forwarded), извлекает метаданные источника у forwarded,  
+передаёт в text parser, показывает черновик лида с кнопкой подтверждения.  
+Это продолжение AI-PARSE-1: унифицированная точка входа вместо разрозненных обработчиков.
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/ai-intake.service.ts` с `routeIntake(userId, input)`
+- [ ] Добавить `AiDraft` интерфейс (тип, payload, confidence, creditsCharged, forwardMeta)
+- [ ] `extractForwardMeta(message)` — достать `forward_from.first_name`, `forward_date`
+- [ ] Маршрут `text` и `forwarded_message` → `parseLeadText` (claude.service.ts)
+- [ ] Новый backend endpoint `POST /api/telegram/bot/intake` принимает `{ chatId, inputType, text, forwardMeta }`
+- [ ] Заменить (или обернуть) существующий `/parse-lead` через intake router
+
+Bot:
+- [ ] В `handleMessage`: определять `message.forward_from` / `message.forward_origin` → передать `inputType: 'forwarded_message'`
+- [ ] Показывать forwarded source в confirmation card: `↩️ Источник: Имя · дата`
+- [ ] Показывать `⚡ -1 AI кредит · Осталось N` в confirmation card (после AI-LIMITS-2)
+
+**Scope:** `backend/src/services/ai-intake.service.ts` (новый), `backend/src/controllers/telegram.controller.ts`, `telegram-bot/src/bot.js`  
+**Запрещено:** не менять Prisma schema, не добавлять npm зависимости
+
+---
+
+### BL-041 — AI-INTAKE-2: Intake Router — скриншот / vision parse
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-INTAKE-1 (BL-040), AI-LIMITS-1 (BL-036)  
+
+**Контекст:**  
+Риэлтор отправляет скриншот переписки с клиентом.  
+Бот показывает typing indicator, вызывает Claude vision API, извлекает данные,  
+показывает черновик лида. Стоимость: 3 кредита (дороже текстового парсинга).
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/ai-vision.service.ts` с `parseImageToText(base64)`
+- [ ] Вызов Claude messages API с `content: [{ type: 'image', source: { type: 'base64', ... } }]`
+- [ ] Добавить в `routeIntake` маршрут `screenshot` → `ai-vision.service` → `parseLeadText`
+- [ ] Endpoint для загрузки изображения: принять base64 или Telegram file_id, скачать через Telegram File API
+- [ ] Проверка: размер ≤ 10 MB, MIME-type = image/*; отклонить иначе
+- [ ] confidence < 0.5 → fallback с предупреждением "Плохое качество скриншота"
+
+Bot:
+- [ ] Обрабатывать `message.photo[]` — брать последний (самый высокого качества) photo.file_id
+- [ ] Показывать typing indicator пока идёт запрос
+- [ ] "📷 Читаю скриншот..." → через 2–5 сек → confirmation card
+- [ ] Показывать `📷 Я прочитал скриншот` в заголовке confirmation
+- [ ] Показать стоимость: `⚡ -3 AI кредита · Осталось N`
+- [ ] Предупреждение если balance < 3: "Недостаточно AI кредитов. Введите текстом (1 кр)"
+
+**Safeguards:**
+- [ ] Не хранить изображение — process-and-discard
+- [ ] Не логировать base64 или содержимое изображения
+- [ ] Логировать только: `{ userId, type: 'screenshot', fileSizeKb, durationMs, confidence }`
+
+**Scope:** `backend/src/services/ai-vision.service.ts` (новый), `ai-intake.service.ts`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-042 — AI-INTAKE-3: Intake Router — голосовая записка / STT
+
+**Тип:** implementation  
+**Приоритет:** P3  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-INTAKE-2 (BL-041), AI-LIMITS-1 (BL-036)  
+
+**Контекст:**  
+Риэлтор отправляет голосовую записку с описанием клиента или разговором с клиентом.  
+Бот транскрибирует через STT API (Whisper или аналог), передаёт текст в text parser.  
+Стоимость: 2 кредита. Лимит: 3 минуты.
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Выбрать STT-провайдер (OpenAI Whisper API — первый кандидат, поддерживает русский)
+- [ ] Создать `backend/src/services/ai-transcription.service.ts` с `transcribeVoice(telegramFileId)`
+- [ ] Шаги: скачать файл через Telegram File API → отправить в STT → вернуть транскрипт + длительность
+- [ ] Добавить в `routeIntake` маршрут `voice` → `ai-transcription` → `parseLeadText`
+- [ ] Проверка: duration ≤ 180 сек; иначе reject с понятным сообщением
+
+Bot:
+- [ ] Обрабатывать `message.voice` — брать `file_id` и `duration`
+- [ ] Если `duration > 180` — сразу: "🎤 Голосовое слишком длинное (>3 мин). Введите текстом."
+- [ ] Показывать typing indicator + "🎤 Транскрибирую..."
+- [ ] Показывать транскрипт (кратко, первые 150 символов) в confirmation card
+- [ ] `⚡ -2 AI кредита · Осталось N`
+- [ ] Если STT провайдер недоступен → "Голосовой парсинг временно недоступен. Введите текстом." + refund
+
+**Открытые вопросы:**
+- [ ] STT провайдер: OpenAI Whisper vs AssemblyAI — решить при реализации
+- [ ] Хранить транскрипт? — предложение: нет, только во время обработки
+- [ ] Обрабатывать `message.video_note` (кружки)? — отложить
+
+**Scope:** `backend/src/services/ai-transcription.service.ts` (новый), `ai-intake.service.ts`, `telegram-bot/src/bot.js`
+
+---
+
+### BL-043 — ADMIN-AI-1: AI Admin Control Center — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/ai-admin-control-center-architecture.md`
+
+**Охватывает:**
+- 9 секций Admin AI Control Center (overview, users, ledger, actions, models, providers, abuse, adjustments, kill switches)
+- Суpabase-таблицы: `ai_action_configs`, `ai_provider_configs`, `ai_provider_status`, `ai_user_overrides`, `admin_audit_log`, `ai_risk_thresholds`
+- Backend сервисы: `adminAiDashboard`, `aiCreditAdjustment`, `aiActionConfig`, `aiProviderMonitor`
+- Все admin API routes (`/api/admin/ai/*`)
+- AI Gross Margin расчёт и пороги
+- Права доступа (roles: superadmin, admin, finance, support)
+- Risk score автоблокировка (порог 80)
+- Фазы: ADMIN-AI-1 → AI-LIMITS-1 → ADMIN-AI-2 → ADMIN-AI-3 → ADMIN-AI-4 → ADMIN-AI-5
+
+---
+
+### BL-044 — ADMIN-AI-2: Read-only AI admin dashboard
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** AI-LIMITS-1 (BL-036) — нужен `ai_usage_ledger`
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать таблицы: `ai_action_configs`, `ai_provider_configs`, `ai_provider_status`, `ai_risk_thresholds`
+- [ ] Заполнить начальными данными (INSERT из документа ADMIN-AI-1)
+
+Backend:
+- [ ] Создать `backend/src/services/adminAiDashboard.service.ts`
+  - [ ] `getAiOverview(params)` — KPI cards + trends
+  - [ ] `listUserAiUsage(params)` — таблица с AI-метриками
+  - [ ] `getUserAiLedger(userId, params)` — транзакции юзера
+  - [ ] `getAiMarginReport(params)` — margin по периодам/срезам
+  - [ ] `getProviderMetrics(params)` — статистика провайдеров
+- [ ] Создать `backend/src/routes/adminAi.routes.ts` с GET endpoints
+- [ ] Подключить к `admin.routes.ts` или отдельным файлом
+
+Frontend:
+- [ ] Добавить `'ai'` секцию в `AdminPage.tsx` sidebar (group "AI Control")
+- [ ] Секция 1: AI Обзор (KPI + графики)
+- [ ] Секция 2: Пользователи AI Usage (таблица, фильтры)
+- [ ] Секция 3: Ledger (таблица, фильтры по userId)
+- [ ] Секция 6: Провайдеры (метрики)
+
+**Scope:** `admin.service.ts` → новый `adminAiDashboard.service.ts`, `adminAi.routes.ts`, `AdminPage.tsx`  
+**Запрещено:** не изменять Prisma schema; все данные из Supabase
+
+---
+
+### BL-045 — ADMIN-AI-3: Ручные корректировки кредитов + блокировка
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-2 (BL-044)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать таблицы: `ai_user_overrides`, `admin_audit_log`
+- [ ] RLS: `admin_audit_log` — только INSERT и SELECT, нет DELETE/UPDATE
+- [ ] RLS: `ai_user_overrides` — только через backend service
+
+Backend:
+- [ ] Создать `backend/src/services/aiCreditAdjustment.service.ts`
+  - [ ] `grantCredits(input)` — зачислить кредиты с reason
+  - [ ] `revokeCredits(input)` — списать кредиты с reason
+  - [ ] `blockUserAi(input)` — заблокировать AI для юзера
+  - [ ] `unblockUserAi(input)` — снять блокировку
+  - [ ] `setUserAiOverride(input)` — персональный лимит / override
+- [ ] Добавить POST routes в `adminAi.routes.ts`
+- [ ] Интегрировать `ai_user_overrides` в `checkAiLimit` / `checkBalance`
+
+Frontend (Admin):
+- [ ] Секция 8: Ручные корректировки (форма с preview)
+- [ ] Секция 7 (частично): кнопки блокировки из таблицы юзеров
+- [ ] Форма: поле reason обязательно (мин. 10 символов)
+- [ ] Preview изменения до применения
+- [ ] Audit log просмотр (`GET /api/admin/ai/audit-log`)
+
+**Safety:** reason обязателен; лимит +1000 кр за раз; двойное подтверждение для global operations
+
+---
+
+### BL-046 — ADMIN-AI-4: Action/model config management
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-3 (BL-045)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/aiActionConfig.service.ts`
+  - [ ] `listActionConfigs()` — все action types
+  - [ ] `updateActionCost(input)` — изменить кол-во кредитов
+  - [ ] `updateActionModel(input)` — изменить модель для plan × action
+  - [ ] `setActionEnabled(input)` — enable/disable action type
+- [ ] Создать `backend/src/services/aiModelRouter.service.ts`
+  - [ ] `resolveModel(actionType, plan)` — читает из `ai_action_configs`
+  - [ ] Кэш: TTL 60 сек на чтение конфига (не ходить в Supabase на каждый вызов)
+- [ ] Мигрировать `claude.service.ts` на `aiModelRouter.resolveModel()` вместо хардкода
+- [ ] PATCH routes в `adminAi.routes.ts`
+
+Frontend:
+- [ ] Секция 4: Типы действий (таблица + инлайн редактирование стоимости и модели)
+- [ ] Секция 5: Маршрутизация моделей (матрица plan × action)
+- [ ] Секция 6: обновление ставок провайдеров (форма)
+
+---
+
+### BL-047 — ADMIN-AI-5: Kill switches + abuse monitoring
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** ADMIN-AI-4 (BL-046)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/aiProviderMonitor.service.ts`
+  - [ ] `setGlobalAiEnabled(input)` — глобальный kill switch
+  - [ ] `setProviderEnabled(input)` — отключить модель/провайдера
+  - [ ] `listRiskUsers(params)` — пользователи с risk_score > threshold
+  - [ ] `calculateRiskScore(userId)` — автоматический пересчёт risk score
+- [ ] Фоновый job (cron): пересчёт risk scores каждые 15 минут
+- [ ] Автоблокировка: risk_score ≥ 80 → `blockUserAi` + уведомление admin
+
+Frontend:
+- [ ] Секция 9: Kill Switches (toggle список с reason обязателен)
+- [ ] Секция 7: Риск / Злоупотребления (таблица с risk score + actions)
+- [ ] Badge: "Kill switch активен" в sidebar + header предупреждение
+- [ ] Global AI disabled banner в CRM header (если global_ai_enabled = false)
+
+---
+
+### BL-048 — SEC-OPS-1: Product Safety & Ops — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — документ создан 2026-05-25
+
+**Документ:** `ai-workspace/decisions/product-safety-ops-architecture.md`
+
+**Охватывает:**
+- Аудит существующих защит (helmet, JWT, HMAC, rate limit, userId scope, CORS)
+- 8 принципов безопасности продукта
+- Модели угроз + текущие пробелы
+- Иммутабельный `platform_audit_log` (Supabase RLS, только INSERT)
+- Таксономия audit events (auth/billing/ai/admin/data/security/system)
+- Feature flags + kill switch иерархия (4 уровня)
+- Abuse/risk scoring: AI, referral, payment, Telegram spam, media upload
+- Billing safety: `payment_events` + `subscription_history` (иммутабельные)
+- Grace period модель (3 дня)
+- Webhook idempotency + replay protection
+- Ownership/security: userId scope rule, admin middleware, Telegram chatId protection
+- Secrets/logging policy (что никогда не логируем)
+- Admin roles: owner, admin, finance, support, developer
+- Operational dashboards: health, billing events, security, failed jobs
+
+---
+
+### BL-049 — SEC-AUDIT-1: Иммутабельный platform_audit_log
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-OPS-1 (BL-048)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `platform_audit_log` по схеме из SEC-OPS-1 документа
+- [ ] Настроить RLS: только INSERT и SELECT; нет UPDATE/DELETE
+- [ ] Создать все индексы (actor, target, category, action, result)
+
+Backend:
+- [ ] Создать `backend/src/services/auditLog.service.ts`
+  - [ ] `writeAudit(entry)` — fire-and-forget; fallback в winston `[AUDIT]`
+  - [ ] `queryAuditLog(params)` — SELECT с фильтрами для admin
+  - [ ] `auditMiddleware(action, category)` — Express middleware
+- [ ] Интегрировать `writeAudit` в существующие критические точки:
+  - [ ] `auth.controller.ts` — login, register, logout
+  - [ ] `admin.service.ts` — checkAdminAccess failures
+  - [ ] `telegramInitData.ts` — failed HMAC verification
+  - [ ] `ai-limits.service.ts` — AI blocked events
+
+Admin dashboard:
+- [ ] `GET /api/admin/audit-log` endpoint с фильтрами
+- [ ] Секция "Аудит" в AdminPage.tsx (просмотр, фильтры)
+
+**Scope:** `backend/src/services/auditLog.service.ts` (новый), интеграция в 4+ существующих файла  
+**Запрещено:** не изменять Prisma schema; не хранить secrets в payload
+
+---
+
+### BL-050 — SEC-FLAGS-1: Feature flags + kill switches
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `feature_flags` по схеме из SEC-OPS-1
+- [ ] Заполнить начальными данными (INSERT всех 10 flags)
+
+Backend:
+- [ ] Создать `backend/src/services/featureFlags.service.ts`
+  - [ ] `isFeatureEnabled(flagKey, { userId, plan })` — с 30-сек кэшем
+  - [ ] `setKillSwitch(flagKey, enabled, reason, adminId)` — инвалидирует кэш
+  - [ ] `listFeatureFlags()` — для admin dashboard
+- [ ] Мигрировать AI action configs kill switch на `feature_flags` (или интегрировать оба слоя)
+- [ ] Заменить хардкод "enabled/disabled" в `ai_action_configs` → `featureFlags.isFeatureEnabled`
+
+Admin dashboard:
+- [ ] Секция Kill Switches в AdminPage.tsx читает из `feature_flags`
+- [ ] Toggle включить/выключить с reason обязательным
+
+**Scope:** `backend/src/services/featureFlags.service.ts` (новый), интеграция в AI сервисы
+
+---
+
+### BL-051 — SEC-RISK-1: Risk scoring (AI + referral + payment + spam)
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049), AI-LIMITS-1 (BL-036)
+
+**Что нужно сделать:**
+
+Backend:
+- [ ] Создать `backend/src/services/riskScoring.service.ts`
+  - [ ] `recalculateRiskScores()` — batch пересчёт для всех активных юзеров
+  - [ ] `getRiskProfile(userId)` — текущий risk profile + сигналы
+  - [ ] `applyRiskSignal(userId, signal, weight)` — добавить конкретный сигнал
+- [ ] AI signals: daily calls, consecutive failures, multi-chatId, duplicate inputs
+- [ ] Telegram signals: commands/min rate, /lead frequency
+- [ ] Payment signals: failed payment count, chargeback detection
+- [ ] Auto-block при risk_score ≥ 80: `blockUserAi` + `writeAudit`
+- [ ] Scheduler job: `recalculateRiskScores` каждые 15 минут
+
+Admin dashboard:
+- [ ] Секция "Риск / Злоупотребления" — таблица юзеров с risk_score > 40
+- [ ] Risk breakdown по сигналам для каждого юзера
+- [ ] Кнопки: заблокировать, сбросить score, добавить примечание
+
+**Scope:** `backend/src/services/riskScoring.service.ts` (новый), `backend/src/scheduler.ts`
+
+---
+
+### BL-052 — BILLING-LEDGER-1: Payment ledger + webhook safety
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+
+**Зависимость:** SEC-AUDIT-1 (BL-049)
+
+**Что нужно сделать:**
+
+Supabase:
+- [ ] Создать `payment_events` по схеме из SEC-OPS-1
+- [ ] Создать `subscription_history`
+- [ ] RLS: только INSERT и SELECT; нет DELETE/UPDATE
+
+Backend:
+- [ ] Создать `backend/src/services/billingLedger.service.ts`
+  - [ ] `processPaymentWebhook(event)` — idempotency check + INSERT + credits grant
+  - [ ] `refundPayment(paymentId, reason)` — новая reversal запись
+  - [ ] `getUserPaymentHistory(userId)` — для user billing page
+  - [ ] `getSubscriptionHistory(userId)` — история смен плана
+  - [ ] `recordGracePeriod(userId)` — при истечении подписки
+- [ ] YooKassa webhook: HMAC verify (`verifyYooKassaWebhook`)
+- [ ] Idempotency: `external_id` UNIQUE → дубли игнорируются (return 'duplicate')
+- [ ] Replay protection: проверка `external_id` при каждом webhook
+- [ ] Grace period job: проверять истёкшие подписки каждые 6 часов
+
+**Интеграция с BILLING-1:** `billingLedger.service.ts` — фундамент; `billing.service.ts` (BILLING-1) использует его для обработки реальных YooKassa платежей.
+
+**Scope:** `backend/src/services/billingLedger.service.ts` (новый), webhook route
+
+---
+
+---
+
+### BL-056 — ADMIN-PLAN-1: Admin plan assignment and Comisio Coins management
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (ADMIN-PLAN-1a/b/c/d)  
+**Обновлён:** 2026-05-27  
+
+**Зависимости:** AI-LIMITS-1 ✅ (BL-036), AI-LIMITS-2 ✅ (BL-037), AI-PARSE-2 ✅  
+**Заменяет:** ADMIN-AI-3 (BL-045) — та версия ссылалась на Supabase-таблицы, которые не используются
+
+**Что сделано:**
+- `backend/src/services/adminBilling.service.ts` (новый): `grantPlan`, `revokePlan`, `grantCoins`, `revokeAvailableCoins`, `blockUserAi`, `unblockUserAi`, `getUserAiLedger`, `getUserAuditLog`
+- 8 новых admin endpoints в `admin.routes.ts`: plan assign/revoke, coins grant/revoke, ai block/unblock, ledger, audit-log
+- Zod-схемы для всех входных данных; `reason` ≥ 10 символов обязателен
+- Frontend: `AdminUserDetailPage.tsx` — вкладка «Монеты и AI» с формами
+- `PlatformAuditLog` пишется на каждую операцию (append-only)
+- `AiUsageLedger`: `monthly_grant`, `topup`, `refund` типы; ledger не удаляется
+- Unit-тесты для всех service-функций
+
+**Контекст:** владелец/администратор должен управлять планами и балансом Comisio Coins через admin panel, а не через terminal-скрипты. Основа — Prisma `AiCreditAccount`, `AiUsageLedger`, `PlatformAuditLog`.
+
+**Что нужно реализовать:**
+
+Backend (`backend/src/routes/admin.routes.ts` + новый `adminBilling.service.ts`):
+- [ ] `POST /api/admin/users/:userId/plan` — назначить Trial / Pro / Business
+  - Вызывает `grantMonthlyCredits(userId, plan, periodStart, periodEnd)`
+  - Пишет `AiUsageLedger` (тип `monthly_grant`)
+  - Пишет `PlatformAuditLog` (eventType `admin.plan.assign`, reason required)
+- [ ] `DELETE /api/admin/users/:userId/plan` — отозвать план → установить free
+- [ ] `POST /api/admin/users/:userId/coins/grant` — зачислить Comisio Coins
+  - Вызывает `grantPurchasedCredits(userId, amount, metadata)`
+  - `AiUsageLedger` тип `topup`; `PlatformAuditLog` eventType `admin.coins.grant`
+- [ ] `POST /api/admin/users/:userId/coins/revoke` — списать монеты через reversal entry
+  - Вызывает `refundAiCredits` с отрицательным amount (или новую `revokeCredits`)
+  - `AiUsageLedger` тип `adjustment`; `PlatformAuditLog` eventType `admin.coins.revoke`
+- [ ] `POST /api/admin/users/:userId/ai/block` — заблокировать AI (`isAiBlocked = true`)
+  - Prisma update `AiCreditAccount`; `PlatformAuditLog` eventType `admin.ai.block`
+- [ ] `POST /api/admin/users/:userId/ai/unblock` — снять блокировку
+  - `PlatformAuditLog` eventType `admin.ai.unblock`
+- [ ] `GET /api/admin/users/:userId/coins/ledger` — просмотр `AiUsageLedger` (пагинация)
+- [ ] `GET /api/admin/users/:userId/audit-log` — просмотр `PlatformAuditLog` для юзера
+
+**Инварианты безопасности:**
+- [ ] Все endpoints: `reason` (строка мин. 10 символов) — обязательный параметр
+- [ ] Все endpoints: только owner/admin роль (middleware isAdmin)
+- [ ] Нельзя удалять строки из `AiUsageLedger` — только reversal entries
+- [ ] Нельзя редактировать `PlatformAuditLog` — append-only
+- [ ] Нельзя напрямую писать в `AiCreditAccount.monthlyCreditsUsed` — только через сервисные функции
+- [ ] Зачисление монет: максимум +5000 за одну операцию (safeguard)
+
+**Frontend (Admin Panel):**
+- [ ] Страница `/admin/users/:id` — вкладка «Тариф и монеты»
+  - Текущий план + период + остаток
+  - Кнопки: Назначить план / Заблокировать AI / Зачислить монеты / Списать монеты
+  - Форма с `reason` обязательным полем
+  - Preview изменения до подтверждения
+- [ ] Таблица `AiUsageLedger` для пользователя (read-only)
+- [ ] Таблица `PlatformAuditLog` для пользователя (read-only)
+
+**Scope:**  
+- `backend/src/services/adminBilling.service.ts` (новый)  
+- `backend/src/routes/admin.routes.ts` (новые endpoints)  
+- `frontend/src/features/admin/` (UserDetailPage → вкладка Billing)  
+- `backend/test/adminBilling.service.test.ts`
+
+**Запрещено:** не использовать Supabase; не удалять ledger-строки; не хардкодить userId; не создавать migrations без необходимости
+
+---
+
+### BL-057 — AI-FINANCE-1: AI cost & margin reporting — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (AI-FINANCE-1)  
+**Обновлён:** 2026-05-27
+
+**Что сделано:**
+- `ai-workspace/decisions/ai-finance-reporting-architecture.md` создан
+- Gap-анализ: `AiUsageLedger.providerCostUsd/providerCostRub` существуют, но NULL; нужны `durationMs` + `callStatus`
+- Стоимость вычисляется on-the-fly из токенов + статического прайс-листа (не хранится в ledger)
+- Определены 20+ метрик, дизайн dashboard (4 KPI + 4 таблицы), CSV-экспорт
+- Roadmap AI-FINANCE-2 → AI-FINANCE-6 расписан по BL-058..BL-062
+
+**Связанные документы:** `ai-finance-reporting-architecture.md`
+
+---
+
+### BL-058 — AI-FINANCE-2: Аддитивная миграция durationMs + callStatus + logAiCall
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-1 ✅ (BL-057)
+
+**Что нужно сделать:**
+- Аддитивная Prisma-миграция: добавить `durationMs Int?` и `callStatus String?` в `AiUsageLedger`
+- Обновить `logAiCall` в `ai-limits.service.ts`: принимать и писать `durationMs`, `callStatus`
+- Обновить `claude.service.ts` `parseLeadText`: передавать `durationMs = Date.now() - started`, `callStatus = 'success'|'fallback'|'error'`
+- Тесты: `logAiCall` с новыми полями; fallback path устанавливает `callStatus='fallback'`
+
+**Scope:** `backend/prisma/schema.prisma` + новая миграция + `ai-limits.service.ts` + `claude.service.ts`  
+**Запрещено:** не трогать Supabase; не менять другие поля ledger
+
+---
+
+### BL-059 — AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-2 (BL-058)
+
+**Что нужно сделать:**
+- Новый файл `backend/src/services/aiProviderCost.service.ts`
+- Экспортировать `computeProviderCost(model, inputTokens, outputTokens): { costUsd: number; estimatedPrice: boolean }`
+- Прайс-лист (в коде, не в БД): opus-4-7 ($15/$75 per MTok), sonnet-4-6 ($3/$15), haiku-4-5 ($0.80/$4)
+- Неизвестная модель: fallback на sonnet-4-6 цены + `estimatedPrice: true`
+- Env var: `EXCHANGE_RATE_USD_TO_RUB` (default 90), `COIN_INTERNAL_PRICE_RUB` (default 5.0)
+- Тесты: 4 теста — известные модели × корректный USD; неизвестная модель; zero tokens → 0
+
+---
+
+### BL-060 — AI-FINANCE-4: aiFinanceReport.service.ts + admin endpoints
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-3 (BL-059)
+
+**Что нужно сделать:**
+- Новый файл `backend/src/services/aiFinanceReport.service.ts`
+- Функции: `getFinanceReport(from, to, groupBy)` → агрегация из `AiUsageLedger`
+- Новые admin endpoints в `admin.routes.ts`:
+  - `GET /api/admin/ai/finance?from=&to=&groupBy=` → JSON report
+  - `GET /api/admin/ai/finance/kpi?from=&to=` → 4 KPI числа
+- Тесты: агрегация, нулевые периоды, деление на 0 → 0%, auth 401
+
+---
+
+### BL-061 — AI-FINANCE-5: Admin UI — «AI Финансы» вкладка
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-4 (BL-060)
+
+**Что нужно сделать:**
+- Добавить `'ai_finance'` в `Section` union type в `AdminPage.tsx`
+- Новый компонент `AiFinanceSection.tsx`: 4 KPI cards + 4 таблицы + period filter
+- Период: кнопки 7д / 30д / 90д + custom DatePicker
+- Данные из `GET /api/admin/ai/finance`
+
+---
+
+### BL-062 — AI-FINANCE-6: CSV export endpoint
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-FINANCE-4 (BL-060)
+
+**Что нужно сделать:**
+- Endpoint `GET /api/admin/ai/finance/export?from=&to=&groupBy=`
+- Content-Type: `text/csv; charset=utf-8`
+- Content-Disposition: `attachment; filename="ai-finance-YYYY-MM.csv"`
+- Колонки: createdAt, userId, feature, model, actionType, callStatus, success, inputTokens, outputTokens, cachedInputTokens, tokensUsed, durationMs, creditsSpent, costUsd, costRub, revenueRub, marginRub
+- Auth: requireAdmin middleware
+
+---
+
+---
+
+### BL-063 — ADMIN-INTEGRATIONS-ARCH-1: Platform integrations — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** ✔️ done — реализовано 2026-05-27 (ADMIN-INTEGRATIONS-ARCH-1)  
+**Обновлён:** 2026-05-27
+
+**Что сделано:**
+- `ai-workspace/decisions/admin-integrations-architecture.md` создан
+- Определены 2 категории: платформенные (admin-managed) и пользовательские (user-managed)
+- Платформенные: Anthropic, OpenAI, YooKassa, Telegram Bot, Email/SMTP, Avito, Supabase
+- MVP: read-only status page + `GET /api/admin/integrations/status` + `POST .../test`
+- Правила маскирования: Anthropic first6+last4; Telegram token — никогда; SMTP pass — никогда
+- Test results sanitization pipeline (strip sk-/long strings/truncate 200 chars)
+- Rate limit: 1 test/provider/minute (in-memory)
+- Audit log на каждый test call через PlatformAuditLog
+- RBAC dependency: редактирование ключей заблокировано до ADMIN-RBAC-1 (BL-066)
+- Roadmap: BL-063→BL-064→BL-066→BL-065
+
+---
+
+### BL-064 — ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-ARCH-1 ✅ (BL-063)
+
+**Что нужно сделать:**
+
+Backend:
+- Новый `backend/src/services/integrationStatus.service.ts`: `buildIntegrationStatus()`, `testIntegration(provider)`, in-memory rate limit + test cache
+- Новый `backend/src/controllers/admin.integrations.controller.ts`: `getStatus`, `test`
+- В `admin.routes.ts`: `GET /integrations/status`, `POST /integrations/:provider/test`
+- `maskApiKey(key)` — маскирует согласно правилам в архитектуре
+- `sanitizeTestError(err)` — strip sk-/длинные строки/truncate 200
+- `auditLogFireAndForget` на каждый test call
+
+Frontend:
+- Добавить `'integrations'` в `Section` type в `AdminPage.tsx`
+- Новый `IntegrationsSection.tsx`: категории AI / Payments / Messaging / Infrastructure
+- IntegrationCard: статус-индикатор + maskedKey + extraInfo + [Проверить] кнопка
+- Test button: loading → OK latencyMs / ✗ sanitizedError
+
+Tests:
+- `buildIntegrationStatus()`: present → connected; missing → missing; masked key shape
+- `maskApiKey()`: длинный ключ → корректная маска; короткий → `•••`
+- `sanitizeTestError()`: паттерны sk- и длинные строки удалены
+- Rate limiter: 2-й вызов → 429
+- Integration: 401 без auth; 200 + cards array с auth; 400 unknown provider
+
+**Scope:** `integrationStatus.service.ts` (новый) + `admin.integrations.controller.ts` (новый) + `admin.routes.ts` + `AdminPage.tsx` + `IntegrationsSection.tsx` (новый) + тесты  
+**Запрещено:** редактирование ключей из UI; раскрытие полных значений секретов; логирование ключей
+
+---
+
+### BL-065 — ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-1 (BL-064), ADMIN-RBAC-1 (BL-066)
+
+**Что нужно сделать:**
+- Новая Prisma-модель `IntegrationSecret`: `provider`, `encryptedKey` (AES-256-GCM), `keyHint` (маска), `category`, `updatedBy`
+- Аддитивная миграция (только CREATE TABLE)
+- Env var `INTEGRATION_SECRETS_ENCRYPTION_KEY` (32 bytes base64)
+- `integrationSecrets.service.ts`: `encryptKey()`, `decryptKey()`, `getKeyHint()` — никогда не возвращает plaintext
+- `PUT /api/admin/integrations/:provider/secret` — owner only (ADMIN-RBAC-1 dependency)
+- `DELETE /api/admin/integrations/:provider/secret` — owner only
+- `PlatformAuditLog` на create/update/delete
+- Приоритет при чтении: IntegrationSecret DB > env var
+
+---
+
+### BL-066 — ADMIN-RBAC-1: Role-based access control
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** ADMIN-INTEGRATIONS-1 (BL-064)
+
+**Что нужно сделать:**
+- Расширить механизм admin access: `owner` | `admin` | `support` | `finance` (stub уже есть в `admin.service.ts`)
+- Новый middleware `requireRole('owner')` — для secret editing
+- `GET /api/admin/integrations/status`: любой admin
+- `POST /api/admin/integrations/:provider/test`: любой admin  
+- `PUT /api/admin/integrations/:provider/secret`: только `owner`
+- Миграция от `ADMIN_EMAILS` (flat list) к role-aware структуре
+- PlatformAuditLog на role grant/revoke
+
+**Примечание:** ADMIN-RBAC-1 блокирует ADMIN-INTEGRATIONS-2 — без него секреты нельзя редактировать из UI.
+
+---
+
+---
+
+### BL-067 — INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic
+
+**Тип:** infra-diagnostics  
+**Приоритет:** P0  
+**Статус:** ✔️ done — выполнено 2026-05-27
+
+**Результат:**  
+- RU/Timeweb → Anthropic: **403 Request not allowed**  
+- EU/Amsterdam → Anthropic: **200 OK** (claude-sonnet-4-6, usage returned)  
+- **Вывод:** outbound RU IP заблокирован Anthropic geo-filter. Ключ и workspace валидны.
+
+---
+
+### BL-068 — INFRA-EU-AI-GATEWAY: RU Core + EU AI Gateway — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Документ:** `ai-workspace/decisions/ru-core-eu-ai-gateway-architecture.md`
+
+**Ключевые решения:**
+- RU Core (Timeweb) — источник правды: PostgreSQL, пользователи, coins, ledger, audit
+- EU Gateway (Amsterdam VPS) — stateless proxy: no DB, no raw logs, no coin logic
+- MVP: Anthropic-compatible proxy (`/anthropic/v1/messages`), HMAC-SHA256 auth
+- HMAC: `x-gateway-signature = HMAC-SHA256(GATEWAY_SHARED_SECRET, requestBody)`
+- `ANTHROPIC_API_KEY` переезжает на EU gateway; RU backend получает `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`
+- Rollback: если gateway недоступен → fallback parse, 0 Coins (без изменений UX)
+
+---
+
+### BL-069 — AI-GATEWAY-1: Реализация EU gateway сервиса
+
+**Тип:** implementation  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Зависимости:** BL-068 ✅
+
+**Что нужно сделать:**
+- Создать `eu-gateway/` директорию в репозитории (или отдельный репозиторий)
+- `src/index.ts`: Fastify app, `POST /anthropic/*` (HMAC verify → forward), `GET /health`
+- `src/hmac.ts`: `verifySignature(body, sig, secret)` с `timingSafeEqual`
+- `Dockerfile`: Node 22 alpine, multi-stage build
+- `Caddyfile`: TLS termination для домена gateway
+- `.env.example`: `ANTHROPIC_API_KEY`, `GATEWAY_SHARED_SECRET`, `PORT`
+- Деплой на Amsterdam VPS: `docker build + docker run`
+- Smoke test: `curl https://eu-gateway/health` → `{"status":"ok"}`
+- Full test: `curl POST /anthropic/v1/messages` с правильной HMAC → 200 от Anthropic
+
+**Env на EU VPS:**
+```
+ANTHROPIC_API_KEY=<переносится с Coolify>
+GATEWAY_SHARED_SECRET=<random 32+ байт hex>
+PORT=3100
+```
+
+---
+
+### BL-070 — AI-GATEWAY-2: RU backend → EU gateway wiring
+
+**Тип:** implementation  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Зависимости:** AI-GATEWAY-1 ✅ (BL-069)
+
+**Что нужно сделать:**
+- `backend/src/services/claude.service.ts`: заменить прямой вызов `api.anthropic.com` на вызов через `AI_GATEWAY_URL`
+- Добавить `createHmac` из `node:crypto` для подписи тела
+- Приоритет: если `AI_GATEWAY_URL` задан → gateway; иначе → fallback parse (0 coins)
+- `AbortSignal.timeout(25_000)` на запрос к gateway
+- В Coolify (RU): добавить `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`
+- Staging test: `🤖 Распознано AI` + `/ai_balance` падает на 1
+- После успешного теста: убрать `ANTHROPIC_API_KEY` из Coolify RU env
+
+**Env на RU backend (Coolify):**
+```
+AI_GATEWAY_URL=https://eu-ai.comisio.internal
+AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
+# ANTHROPIC_API_KEY — удалить после верификации
+```
+
+**Тесты:**
+- Unit: `computeGatewaySignature(body, secret)` — корректная HMAC
+- Unit: `parseLeadText` без `AI_GATEWAY_URL` → fallback (0 coins)
+- Integration: mock gateway 200 → `aiUsed: true`
+- Integration: mock gateway 5xx → fallback, 0 coins
+
+---
+
+### BL-071 — AI-REDACTION-1: PII redaction перед EU gateway
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-GATEWAY-2 ✅ (BL-070), SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+- Запустить local phone/name extractor на тексте лида: `phone_regex`, `name_heuristic`
+- Заменить найденные данные в тексте: `"+79001234567"` → `"PHONE_1"`, `"Иван"` → `"NAME_1"`
+- Отправить redacted text на EU gateway → Anthropic
+- Получить parsed JSON с плейсхолдерами: `{phone: "PHONE_1", name: "NAME_1", ...}`
+- Подставить реальные значения обратно из step 1 результата
+- Не хранить mapping на gateway — gateway stateless, mapping живёт только в RU backend request context
+- Написать тесты: `redactLeadText(text)` → заменяет, `mergeRedactedResult(parsed, map)` → восстанавливает
+
+**Цель:** предотвратить трансграничную передачу ПД (152-ФЗ) и снизить legal риск.  
+**Блокирует:** широкое production использование при отсутствии DPA с Anthropic (SEC-LEGAL-1)
+
+---
+
+### BL-072 — SEC-GATEWAY-1: MVP security hardening
+
+**Тип:** security  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-28
+
+**Зависимости:** AI-GATEWAY-1 ✅ (BL-069), AI-GATEWAY-2 ✅ (BL-070)
+
+**Что сделано:**
+
+*EU gateway (`eu-gateway/src/`):*
+- `hmac.ts`: `verifySignature` обновлён — message = `timestamp + "." + rawBody`; добавлен `isTimestampFresh()` с `Math.abs` защитой от clock skew; добавлен `signMessage()` helper; добавлен `toBodyString()` — нормализует `req.body` (string passthrough или JSON.stringify для object)
+- `index.ts`: `x-gateway-timestamp` верификация через `isTimestampFresh`; `toBodyString(req.body)` вместо `req.body as string`; Fastify `parseAs:'string'` content type parser; TIMESTAMP_TOLERANCE_SEC=300; MAX_RPS=20
+- `test/hmac.test.ts`: 31 тест — `isTimestampFresh` (10), `signMessage` (5), `verifySignature` (8), `toBodyString` (7), cross-side (1) — все pass
+
+*RU backend (`claude.service.ts`):*
+- `x-gateway-timestamp` header добавлен в gateway request
+- `computeGatewaySignature(timestamp, body, secret)` — HMAC-SHA256(secret, `${timestamp}.${body}`)
+- `backend/test/gateway-signing.test.ts`: 8 тестов — 152/152 pass
+
+**Security invariants выполнены:**
+- Replay attack: перехваченный запрос отклоняется через 5 мин
+- Tampered body: `verifySignature` → false (timingSafeEqual)
+- Old body-only format: регрессия-тест подтверждает rejection
+- `toBodyString` fix: `req.body as JS object` больше не вызывает HMAC mismatch
+
+**E2E результат (2026-05-28):**
+- `https://ai-gateway.evometr.ru/health` → 200 ✅
+- Gateway logs: `POST /v1/messages status=200 latencyMs=265` ✅
+- Telegram → 🤖 Распознано AI → `/ai_balance` -1 Coin ✅
+
+---
+
+### BL-073 — AI-GATEWAY-STRUCTURED: Structured /ai/lead-parse endpoint
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072), AI-REDACTION-1 ✅ (BL-071)
+
+**Что нужно сделать:**
+- EU gateway: добавить `POST /ai/lead-parse` endpoint
+  - Input: `{requestId, model, maxTokens, systemPrompt, text}`
+  - Output: `{requestId, content, model, inputTokens, outputTokens, durationMs, provider}`
+  - Внутри: вызов Anthropic с перелаженными параметрами
+- RU backend: добавить путь `callStructuredGateway()` в provider client
+- Переключение: `AI_GATEWAY_ENDPOINT_MODE=proxy|structured` env var (default: proxy)
+- После перехода на structured: RU backend не зависит от Anthropic wire format
+
+---
+
+### BL-074 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening
+
+**Тип:** security  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+
+*EU VPS:*
+- SSH: `PasswordAuthentication no`, `PermitRootLogin no`; SSH key-only
+- Создать non-root service user для gateway process
+- UFW: `ufw allow from <admin_IPs> to any port 22`, `ufw allow 80`, `ufw allow 443`, `ufw deny default`
+- Настроить `unattended-upgrades` для автообновлений безопасности
+
+*Gateway code:*
+- Реализовать `ALLOWED_BACKEND_IPS` env var (comma-separated): если задан — проверять `x-forwarded-for` / `req.socket.remoteAddress`; если IP не в списке → 403
+
+*Docs:*
+- Создать `ai-workspace/decisions/eu-gateway-server-hardening.md` с полным чеклистом
+- Включить Docker hardening: `--restart unless-stopped`, pinned base images
+
+---
+
+### BL-075 — SEC-GATEWAY-3: mTLS research
+
+**Тип:** research  
+**Приоритет:** P3  
+**Статус:** 💡 idea
+
+**Зависимости:** SEC-GATEWAY-2 ✅ (BL-074)
+
+**Что нужно сделать:**
+- Исследовать возможность mTLS между RU backend и EU gateway
+- Оценить сложность: cert generation, Coolify support, rotation
+- Сравнить с текущим HMAC+timestamp: аналогичная защита, но разная реализация
+- Вынести recommendation: нужно ли mTLS или HMAC достаточно
+
+---
+
+### BL-076 — SEC-SECRETS-1: Secret rotation runbook
+
+**Тип:** security  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-2 ✅ (BL-074)
+
+**Что нужно сделать:**
+- Создать `ai-workspace/security/secret-rotation-runbook.md`
+- Сценарии ротации:
+  - `GATEWAY_SHARED_SECRET` утечка → шаги с zero-downtime swap
+  - `ANTHROPIC_API_KEY` утечка → revoke в Anthropic Console + новый ключ + deploy EU gateway
+  - Staging vs production secrets — явно разделённые, никогда не пересекаются
+- Задокументировать: где хранятся секреты (Coolify env), кто имеет доступ, как audit access
+- Incident response checklist: leaked key → revoke → new secret → deploy → verify → audit
+
+---
+
+### BL-077 — SEC-OBS-1: Monitoring + spend anomaly alerts
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+- Gateway healthcheck мониторинг: Coolify healthcheck + внешний uptime monitor (UptimeRobot бесплатный tier)
+- Alert если `/health` не отвечает > 2 минуты
+- Provider spend anomaly: мониторинг Anthropic Console spend — alert при >N USD/day (задать threshold)
+- AiUsageLedger spend rate: запрос к PostgreSQL — если creditsSpent > X за час → alert в Telegram/email
+- Логи gateway: centralized log collection (Loki + Grafana или Coolify built-in logs достаточно для MVP)
+
+---
+
+### BL-078 — SEC-LEGAL-1: Cross-border AI/privacy legal review
+
+**Тип:** legal  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-REDACTION-1 (BL-071) или explicit risk acceptance
+
+**Что нужно сделать:**
+- Составить чеклист для правовой оценки:
+  - Соответствие 152-ФЗ при трансграничной передаче ПД через EU gateway → Anthropic
+  - GDPR implications (если есть EU клиенты)
+  - DPA (Data Processing Agreement) с Anthropic — получить и подписать Enterprise DPA
+  - Consent basis для AI обработки текстов клиентов-риэлторов
+  - Retention policy: Anthropic не хранит данные (если zero-data-retention включён)
+- Задокументировать принятое решение: risk accepted / redaction required / DPA подписан
+- Статус: 📋 planned — выполнить до массового production онбординга
+
+---
+
+### BL-079 — ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Обновлён:** 2026-05-28
+
+**Зависимости:** AI-FINANCE-2 ✅ (BL-058) — нужны заполненные поля в AiUsageLedger
+
+**Что объединяет:** BL-059 (AI-FINANCE-3) + BL-060 (AI-FINANCE-4) + BL-061 (AI-FINANCE-5) + BL-062 (AI-FINANCE-6)
+
+**Backend:**
+- Новый `backend/src/services/aiFinanceReport.service.ts`:
+  - `getFinanceKpi(from, to)` → 4 числа: totalRequests, totalCostUsd, totalCostRub, totalCoinsCharged, grossMarginPct
+  - `getFinanceLedger(params)` → таблица с пагинацией + фильтры: dateRange, userId, model, actionType, callStatus
+  - `exportFinanceCsv(from, to)` → CSV stream
+- Новые endpoints в `admin.routes.ts`:
+  - `GET /api/admin/ai/finance/kpi?from=&to=`
+  - `GET /api/admin/ai/finance/ledger?from=&to=&userId=&model=&actionType=&callStatus=&page=&limit=`
+  - `GET /api/admin/ai/finance/export?from=&to=` → `text/csv`
+
+**Frontend:**
+- Добавить `'ai_finance'` в `Section` union type в `AdminPage.tsx`
+- Новый компонент `AiFinanceSection.tsx`:
+  - 4 KPI cards: AI-запросы · провайдер $ · провайдер ₽ · монеты списаны · маржа %
+  - Таблица: createdAt, user, actionType, model, inputTokens, outputTokens, costUsd, costRub, coins, callStatus
+  - Фильтры: dateRange (7д/30д/90д/custom), userId, model, actionType, callStatus
+  - Кнопка «CSV экспорт» → `GET /api/admin/ai/finance/export`
+- Период: кнопки 7д / 30д / 90д + DatePicker
+
+**Тесты:**
+- `getFinanceKpi`: агрегация, пустой период → нули, деление на 0 → 0%
+- `getFinanceLedger`: фильтр по callStatus, пагинация
+- CSV: заголовки + строки + charset utf-8
+- API: 401 без auth; 200 с данными; 400 при невалидных датах
+
+**Scope:** `aiFinanceReport.service.ts` (новый) + 3 endpoints в `admin.routes.ts` + `AdminPage.tsx` + `AiFinanceSection.tsx` (новый)  
+**Запрещено:** не менять Prisma schema (нет миграций); не раскрывать userId/email в CSV без маскирования; не логировать финансовые данные в plaintext
+
+---
+
+### BL-080 — PROD-ROLLOUT-1: Production rollout
+
+**Тип:** deployment  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Обновлён:** 2026-05-28
+
+**Зависимости:** AI-FINANCE-2 ✅ (BL-058) — слепой деплой без финансовой видимости нежелателен
+
+**Цель:** перенести все подтверждённые на staging изменения в production (evometr.ru).
+
+**Чеклист:**
+1. Все тесты pass (backend 152+, eu-gateway 31+)
+2. `npm run build` чист на обоих пакетах
+3. AI-FINANCE-2 задеплоен и верифицирован на staging — `durationMs`, `callStatus`, `providerCostUsd` заполняются
+4. `git merge dev → main` (на локальной машине или через PR)
+5. Coolify автодеплой production запущен
+6. EU gateway уже деплоен — `curl https://ai-gateway.evometr.ru/health` → 200
+7. Coolify production env: `AI_GATEWAY_URL=https://ai-gateway.evometr.ru` задан
+8. `ANTHROPIC_API_KEY` удалён из RU production env (если ещё есть)
+9. E2E: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 → AiUsageLedger запись с заполненными полями
+10. Admin panel: раздел «AI Финансы» показывает реальные данные
+
+**Запрещено:** не делать `git push --force`; не пушить секреты; не деплоить пока тесты красные; не делать merge без явного подтверждения пользователя
+
+---
+
+*Обновляй этот файл когда берёшь задачу в работу или добавляешь новую идею.*

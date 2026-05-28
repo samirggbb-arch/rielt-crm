@@ -1,9 +1,17 @@
+import { createHmac } from 'node:crypto'
 import { logAiCall } from './ai-limits.service'
+import { resolveModel } from './aiModelRouter.service'
+import { computeProviderCost } from './aiProviderCost.service'
 
-const PARSING_MODEL = process.env.CLAUDE_PARSING_MODEL || 'claude-haiku-4-5-20251001'
+// Exported for unit tests — must match eu-gateway/src/hmac.ts verifySignature format exactly.
+// message = timestamp + "." + rawBody  (timestamp = Unix seconds as decimal string)
+export function computeGatewaySignature(timestamp: string, body: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')
+}
 
 export interface ParsedLead {
   name: string | null
+  phone: string | null
   budget_max: number | null
   district: string | null
   rooms: number | null
@@ -18,16 +26,41 @@ type ClaudeResponse = {
   error?: { message?: string }
 }
 
+// Words that look like a capitalized name but are actually lead-description words.
+// Exported for unit tests.
+export const SUSPICIOUS_NAMES = [
+  'привет', 'здравствуйте', 'здравствуй', 'добрый', 'добрая',
+  'ищу', 'ищем',
+  'нужна', 'нужен', 'нужно',
+  'сниму', 'снять', 'снимаем', 'снимем',
+  'клиент', 'квартира', 'квартиру', 'аренда', 'аренду', 'апартаменты',
+] as const
+
+export function isSuspiciousName(name: string): boolean {
+  return SUSPICIOUS_NAMES.includes(name.toLowerCase() as typeof SUSPICIOUS_NAMES[number])
+}
+
+function normalizePhone(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const digits = value.replace(/\D/g, '')
+  if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) return `+7${digits.slice(1)}`
+  if (digits.length === 10) return `+7${digits}`
+  return null
+}
+
 function fallbackParse(text: string): ParsedLead {
   const budgetMatch = text.match(/(?:до|бюджет)?\s*(\d{2,4})\s*(к|тыс|000)?/i)
   const roomsMatch = text.match(/(\d)\s*[кк]/i)
+  const phoneMatch = text.match(/(?:\+7|7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}/)
   const words = text.trim().split(/\s+/)
-  const firstWord = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
+  const candidateName = words[0] && /^[А-ЯЁA-Z][а-яёa-z-]+$/.test(words[0]) ? words[0] : null
+  const firstWord = candidateName && !isSuspiciousName(candidateName) ? candidateName : null
   const budgetValue = budgetMatch ? Number(budgetMatch[1]) : null
   const budgetSuffix = budgetMatch?.[2]?.toLowerCase()
 
   return {
     name: firstWord,
+    phone: normalizePhone(phoneMatch?.[0] ?? null),
     budget_max: budgetValue ? budgetValue * (budgetSuffix === 'к' || budgetSuffix === 'тыс' || budgetValue < 1000 ? 1000 : 1) : null,
     district: null,
     rooms: roomsMatch ? Number(roomsMatch[1]) : null,
@@ -51,6 +84,7 @@ function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
   const rooms = typeof data['rooms'] === 'number' ? data['rooms'] : Number(data['rooms'])
   return {
     name: typeof data['name'] === 'string' && data['name'].trim() ? data['name'].trim().slice(0, 120) : null,
+    phone: normalizePhone(data['phone']),
     budget_max: Number.isFinite(budget) && budget > 0 ? budget : null,
     district: typeof data['district'] === 'string' && data['district'].trim() ? data['district'].trim().slice(0, 120) : null,
     rooms: Number.isInteger(rooms) && rooms > 0 && rooms < 20 ? rooms : null,
@@ -60,39 +94,86 @@ function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
   }
 }
 
-export async function parseLeadText(userId: string, text: string): Promise<{ parsed: ParsedLead; model: string; tokensUsed: number; aiUsed: boolean }> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+export interface ParseLeadResult {
+  parsed: ParsedLead
+  model: string
+  tokensUsed: number
+  inputTokens: number
+  outputTokens: number
+  aiUsed: boolean
+  durationMs: number
+  providerCostUsd: number
+  providerCostRub: number
+}
+
+export async function parseLeadText(
+  userId: string,
+  text: string,
+  options?: { plan?: string },
+): Promise<ParseLeadResult> {
+  const gatewayUrl = process.env.AI_GATEWAY_URL
+  const gatewaySecret = process.env.AI_GATEWAY_SHARED_SECRET
+  // Transitional: direct Anthropic key kept until gateway is verified in production
+  const directApiKey = process.env.ANTHROPIC_API_KEY
+
+  if (!gatewayUrl && !directApiKey) {
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: 0, providerCostUsd: 0, providerCostRub: 0 }
   }
 
+  // TODO MODEL-ROUTER-2: pass plan resolved from AiCreditAccount so per-plan routing works end-to-end.
+  const resolution = resolveModel({ actionType: 'lead_parsing', plan: options?.plan })
   const started = Date.now()
+
   try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
+    const bodyStr = JSON.stringify({
+      model: resolution.model,
+      max_tokens: resolution.maxTokens,
+      system: [
+        {
+          type: 'text',
+          text: 'Извлеки из текста данные клиента для аренды недвижимости. Верни только JSON без markdown.',
+          cache_control: { type: 'ephemeral' },
+        },
+      ],
+      messages: [
+        {
+          role: 'user',
+          content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","phone":"телефон +7XXXXXXXXXX или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
+        },
+      ],
+    })
+
+    let fetchUrl: string
+    let fetchHeaders: Record<string, string>
+
+    if (gatewayUrl && gatewaySecret) {
+      // EU gateway path (primary)
+      const timestamp = Math.floor(Date.now() / 1000).toString()
+      const sig = computeGatewaySignature(timestamp, bodyStr, gatewaySecret)
+      fetchUrl = `${gatewayUrl}/anthropic/v1/messages`
+      fetchHeaders = {
         'Content-Type': 'application/json',
-        'x-api-key': apiKey,
+        'x-gateway-timestamp': timestamp,
+        'x-gateway-signature': sig,
         'anthropic-version': '2023-06-01',
         'anthropic-beta': 'prompt-caching-2024-07-31',
-      },
-      body: JSON.stringify({
-        model: PARSING_MODEL,
-        max_tokens: 300,
-        system: [
-          {
-            type: 'text',
-            text: 'Извлеки из текста данные клиента для аренды недвижимости. Верни только JSON без markdown.',
-            cache_control: { type: 'ephemeral' },
-          },
-        ],
-        messages: [
-          {
-            role: 'user',
-            content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
-          },
-        ],
-      }),
+      }
+    } else {
+      // Direct Anthropic path (transitional — while gateway is being set up)
+      fetchUrl = 'https://api.anthropic.com/v1/messages'
+      fetchHeaders = {
+        'Content-Type': 'application/json',
+        'x-api-key': directApiKey!,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'prompt-caching-2024-07-31',
+      }
+    }
+
+    const response = await fetch(fetchUrl, {
+      method: 'POST',
+      headers: fetchHeaders,
+      body: bodyStr,
+      signal: AbortSignal.timeout(25_000),
     })
 
     const data = await response.json() as ClaudeResponse
@@ -100,27 +181,32 @@ export async function parseLeadText(userId: string, text: string): Promise<{ par
 
     const content = Array.isArray(data.content) ? data.content.find((item: { type?: string }) => item.type === 'text') : null
     const parsed = normalizeParsedLead(JSON.parse(extractJson(content?.text || '')), text)
-    const tokensUsed = Number(data.usage?.input_tokens ?? 0) + Number(data.usage?.output_tokens ?? 0)
+    const inputTokens = Number(data.usage?.input_tokens ?? 0)
+    const outputTokens = Number(data.usage?.output_tokens ?? 0)
+    const durationMs = Date.now() - started
+    const { costUsd, costRub } = computeProviderCost(resolution.model, inputTokens, outputTokens)
 
-    await logAiCall({
+    // Fire-and-forget: Supabase may not be configured; must not affect aiUsed return value
+    logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
-      model: PARSING_MODEL,
-      tokensUsed,
-      durationMs: Date.now() - started,
+      model: resolution.model,
+      tokensUsed: inputTokens + outputTokens,
+      durationMs,
       success: true,
-    })
+    }).catch(() => undefined)
 
-    return { parsed, model: PARSING_MODEL, tokensUsed, aiUsed: true }
+    return { parsed, model: resolution.model, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
   } catch (err) {
-    await logAiCall({
+    // Fire-and-forget: same rationale
+    logAiCall({
       userId,
       feature: 'telegram_lead_parsing',
-      model: PARSING_MODEL,
+      model: resolution.model,
       durationMs: Date.now() - started,
       success: false,
       error: err instanceof Error ? err.message : 'Unknown Claude error',
-    })
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, aiUsed: false }
+    }).catch(() => undefined)
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: Date.now() - started, providerCostUsd: 0, providerCostRub: 0 }
   }
 }

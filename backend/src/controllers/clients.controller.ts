@@ -1,6 +1,7 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as clientsService from '../services/clients.service'
+import * as telegramService from '../services/telegram.service'
 import {
   validateClientListQuery,
   validateCreateClientBody,
@@ -57,6 +58,7 @@ export async function create(req: AuthRequest, res: Response) {
   try {
     const payload = validateCreateClientBody(req.body)
     const client = await clientsService.createClient(req.userId!, payload)
+    void telegramService.newClientNotification(req.userId!, { fullName: client.fullName, phone: client.phone })
     res.status(201).json(client)
   } catch (err: unknown) {
     if (err instanceof Error && (err.message.endsWith('_INVALID') || err.message === 'PAYLOAD_INVALID')) {

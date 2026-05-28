@@ -8,9 +8,11 @@ router.get('/connection', authMiddleware, telegramController.status)
 router.post('/link-token', authMiddleware, telegramController.createToken)
 router.delete('/connection', authMiddleware, telegramController.revoke)
 
+router.get('/bot/status', telegramController.botStatus)
 router.post('/bot/link', telegramController.botLink)
 router.post('/bot/leads', telegramController.botCreateLead)
 router.get('/bot/today', telegramController.botToday)
+router.get('/bot/stats', telegramController.botStats)
 router.get('/bot/rent-deals', telegramController.botRentDeals)
 router.post('/bot/showings', telegramController.botScheduleShowing)
 router.post('/bot/rent-action', telegramController.botRentAction)
@@ -20,5 +22,12 @@ router.post('/bot/parsed-leads', telegramController.botCreateParsedLead)
 router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)
 router.get('/bot/pending-follow-ups', telegramController.botPendingFollowUps)
+router.get('/bot/ai-balance', telegramController.botGetAiBalance)
+
+router.post('/webhook', telegramController.botWebhook)
+
+if (process.env.NODE_ENV !== 'production') {
+  router.post('/webhook/test', telegramController.botWebhookTest)
+}
 
 export default router

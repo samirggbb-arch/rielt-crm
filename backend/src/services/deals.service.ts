@@ -1,5 +1,7 @@
 import prisma from '../utils/prisma'
+import { resolveOwnedClientId, resolveOwnedPropertyId } from '../utils/ownership'
 import type { DealCreateInput, DealShowingCreateInput, DealTaskCreateInput, DealUpdateInput, RentActionInput } from '../validators/deals.validator'
+import * as telegramService from './telegram.service'
 
 async function fetchDeal(id: string, userId: string) {
   const deal = await prisma.deal.findFirst({
@@ -18,16 +20,16 @@ async function fetchDeal(id: string, userId: string) {
 
 type FetchedDeal = Awaited<ReturnType<typeof fetchDeal>>
 
-function mapTask(task: { id: string; dealId: string | null; title: string; completed: boolean; dueDate: Date | null; createdAt: Date }) {
+function mapTask(task: { id: string; dealId: string | null; title: string; status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date }) {
   return {
     id: task.id,
     dealId: task.dealId,
     title: task.title,
     dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
-    status: task.completed ? 'done' as const : 'open' as const,
+    status: task.status,
     priority: 'normal' as const,
     createdAt: task.createdAt.toISOString(),
-    completedAt: task.completed ? task.createdAt.toISOString() : null,
+    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
   }
 }
 
@@ -42,14 +44,14 @@ function mapActivity(a: { id: string; dealId: string; type: string; description:
   }
 }
 
-function mapShowing(s: { id: string; dealId: string; date: Date; address: string | null; notes: string | null; createdAt: Date }) {
+function mapShowing(s: { id: string; dealId: string; date: Date; address: string | null; notes: string | null; result: string; createdAt: Date }) {
   return {
     id: s.id,
     dealId: s.dealId,
     clientId: null,
     propertyId: null,
     scheduledAt: s.date.toISOString(),
-    result: 'planned' as const,
+    result: s.result,
     notes: s.notes,
     createdAt: s.createdAt.toISOString(),
   }
@@ -68,11 +70,11 @@ function mapDeal(deal: FetchedDeal) {
     commissionAmount: deal.commission != null ? Math.round((deal.budget ?? 0) * deal.commission / 100) : null,
     status: deal.status,
     pipelineStage: deal.stage,
-    probability: 25,
+    probability: deal.probability,
     expectedCloseDate: deal.expectedCloseDate ? deal.expectedCloseDate.toISOString().slice(0, 10) : null,
-    closedAt: deal.status === 'closed' ? deal.updatedAt.toISOString() : null,
+    closedAt: deal.closedAt ? deal.closedAt.toISOString() : null,
     lostReason: null as string | null,
-    rentDetails: {} as Record<string, unknown>,
+    rentDetails: (deal.rentDetails as Record<string, unknown>) ?? {},
     notes: deal.notes ?? null,
     createdAt: deal.createdAt.toISOString(),
     updatedAt: deal.updatedAt.toISOString(),
@@ -109,6 +111,10 @@ export async function getDeal(id: string, userId: string) {
 
 export async function createDeal(userId: string, input: DealCreateInput) {
   const title = input.title || `Сделка #${Date.now().toString(36)}`
+  const [clientId, propertyId] = await Promise.all([
+    resolveOwnedClientId(input.clientId, userId),
+    resolveOwnedPropertyId(input.propertyId, userId),
+  ])
   const deal = await prisma.deal.create({
     data: {
       title,
@@ -117,10 +123,13 @@ export async function createDeal(userId: string, input: DealCreateInput) {
       dealType: input.dealType,
       budget: input.amount,
       commission: input.commissionPercent,
+      probability: input.probability ?? 25,
       notes: input.notes,
+      rentDetails: Object.keys(input.rentDetails).length ? (input.rentDetails as object) : undefined,
+      expectedCloseDate: input.expectedCloseDate ? new Date(input.expectedCloseDate) : null,
       userId,
-      clientId: input.clientId || null,
-      propertyId: input.propertyId || null,
+      clientId,
+      propertyId,
     },
     include: {
       client: true,
@@ -144,33 +153,48 @@ export async function updateDeal(id: string, userId: string, input: DealUpdateIn
   if ('commissionPercent' in input) data['commission'] = input.commissionPercent
   if ('status' in input) data['status'] = input.status
   if ('pipelineStage' in input) data['stage'] = input.pipelineStage
-  if ('clientId' in input) data['clientId'] = input.clientId || null
-  if ('propertyId' in input) data['propertyId'] = input.propertyId || null
+  if ('clientId' in input) data['clientId'] = await resolveOwnedClientId(input.clientId, userId)
+  if ('propertyId' in input) data['propertyId'] = await resolveOwnedPropertyId(input.propertyId, userId)
   if ('notes' in input) data['notes'] = input.notes
   if ('dealType' in input) data['dealType'] = input.dealType
+  if ('probability' in input) data['probability'] = input.probability
+  if ('rentDetails' in input) data['rentDetails'] = input.rentDetails
   if ('expectedCloseDate' in input) data['expectedCloseDate'] = input.expectedCloseDate ? new Date(input.expectedCloseDate) : null
+  if ('status' in input) data['closedAt'] = input.status === 'closed' ? new Date() : null
   if (Object.keys(data).length > 0) {
     await prisma.deal.update({ where: { id }, data })
   }
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if ('status' in input && input.status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function patchDealStatus(id: string, userId: string, status: string) {
   await fetchDeal(id, userId)
-  await prisma.deal.update({ where: { id }, data: { status, stage: status } })
+  await prisma.deal.update({ where: { id }, data: { status, stage: status, closedAt: status === 'closed' ? new Date() : null } })
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Статус изменён: ${status}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function patchDealStage(id: string, userId: string, pipelineStage: string, status: string) {
   await fetchDeal(id, userId)
-  await prisma.deal.update({ where: { id }, data: { stage: pipelineStage, status } })
+  await prisma.deal.update({ where: { id }, data: { stage: pipelineStage, status, closedAt: status === 'closed' ? new Date() : null } })
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'stage_changed', description: `Этап изменён: ${pipelineStage}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 const RENT_STAGE_MAP: Record<string, { stage: string; status: string }> = {
@@ -186,7 +210,8 @@ export async function performRentAction(id: string, userId: string, input: RentA
   await fetchDeal(id, userId)
   const next = RENT_STAGE_MAP[input.action]
   if (!next) throw new Error('ACTION_INVALID')
-  await prisma.deal.update({ where: { id }, data: { stage: next.stage, status: next.status } })
+  const closedAt = next.status === 'closed' ? new Date() : null
+  await prisma.deal.update({ where: { id }, data: { stage: next.stage, status: next.status, closedAt } })
   if (input.action === 'schedule_showing' && input.scheduledAt) {
     await prisma.dealShowing.create({
       data: { dealId: id, userId, date: new Date(input.scheduledAt), notes: input.notes },
@@ -195,7 +220,11 @@ export async function performRentAction(id: string, userId: string, input: RentA
   await prisma.dealActivity.create({
     data: { dealId: id, userId, type: 'rent_action', description: `Действие: ${input.action}` },
   })
-  return getDeal(id, userId)
+  const deal = await getDeal(id, userId)
+  if (next.status === 'closed') {
+    void telegramService.dealClosedNotification(userId, { title: deal.title, commissionAmount: deal.commissionAmount })
+  }
+  return deal
 }
 
 export async function deleteDeal(id: string, userId: string) {
@@ -223,7 +252,7 @@ export async function completeDealTask(dealId: string, taskId: string, userId: s
   await fetchDeal(dealId, userId)
   const tasks = await prisma.dealTask.findMany({ where: { id: taskId, dealId } })
   if (!tasks.length) throw new Error('TASK_NOT_FOUND')
-  const task = await prisma.dealTask.update({ where: { id: taskId }, data: { completed: true } })
+  const task = await prisma.dealTask.update({ where: { id: taskId }, data: { status: 'done', completedAt: new Date() } })
   return mapTask(task)
 }
 
@@ -235,6 +264,22 @@ export async function createDealShowing(dealId: string, userId: string, input: D
   await prisma.dealActivity.create({
     data: { dealId, userId, type: 'showing_created', description: 'Показ запланирован' },
   })
+  return mapShowing(showing)
+}
+
+const SHOWING_RESULTS = ['planned', 'completed', 'cancelled'] as const
+
+export async function updateDealShowing(dealId: string, showingId: string, userId: string, result: string) {
+  await fetchDeal(dealId, userId)
+  if (!SHOWING_RESULTS.includes(result as typeof SHOWING_RESULTS[number])) throw new Error('RESULT_INVALID')
+  const existing = await prisma.dealShowing.findFirst({ where: { id: showingId, dealId } })
+  if (!existing) throw new Error('NOT_FOUND')
+  const showing = await prisma.dealShowing.update({ where: { id: showingId }, data: { result } })
+  if (result === 'completed') {
+    await prisma.dealActivity.create({
+      data: { dealId, userId, type: 'showing_completed', description: 'Показ завершён' },
+    })
+  }
   return mapShowing(showing)
 }
 
