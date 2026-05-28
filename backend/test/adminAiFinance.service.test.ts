@@ -93,6 +93,9 @@ const sampleRow: AiFinanceUsageRow = {
   id: 'ledger-1',
   createdAt: new Date('2026-05-28T10:00:00Z'),
   userId: 'user-1',
+  userEmail: 'ivan@example.com',
+  userName: 'Иван Петров',
+  userCompany: null,
   actionType: 'lead_parsing',
   provider: 'anthropic',
   model: 'claude-sonnet-4-6',
@@ -122,6 +125,12 @@ test('buildCsvRow — contains expected values', () => {
   assert.ok(row.includes('success'))
 })
 
+test('buildCsvRow — contains user email and name', () => {
+  const row = buildCsvRow(sampleRow)
+  assert.ok(row.includes('ivan@example.com'))
+  assert.ok(row.includes('Иван Петров'))
+})
+
 test('buildCsvRow — null cachedInputTokens becomes empty field', () => {
   const row = buildCsvRow(sampleRow)
   // cachedInputTokens is null → csvEscape(null) = ''
@@ -129,11 +138,38 @@ test('buildCsvRow — null cachedInputTokens becomes empty field', () => {
   assert.ok(row.includes('99,,'))
 })
 
+test('buildCsvRow — null user fields produce empty CSV columns', () => {
+  const legacyRow: AiFinanceUsageRow = {
+    ...sampleRow,
+    userEmail: null,
+    userName: null,
+    userCompany: null,
+    providerCostUsd: null,
+    providerCostRub: null,
+    durationMs: null,
+    callStatus: null,
+  }
+  const row = buildCsvRow(legacyRow)
+  // userId present, then two empty fields for userEmail and userName
+  assert.ok(row.includes('user-1,,'))
+})
+
+test('buildCsvRow — user email with comma is quoted', () => {
+  const rowWithCommaEmail: AiFinanceUsageRow = { ...sampleRow, userEmail: 'test,user@example.com' }
+  const row = buildCsvRow(rowWithCommaEmail)
+  assert.ok(row.includes('"test,user@example.com"'))
+})
+
 test('CSV_HEADERS — contains required financial fields', () => {
   const required = ['providerCostUsd', 'providerCostRub', 'durationMs', 'callStatus', 'creditsDelta']
   for (const field of required) {
     assert.ok(CSV_HEADERS.includes(field as typeof CSV_HEADERS[number]), `missing header: ${field}`)
   }
+})
+
+test('CSV_HEADERS — contains user identity fields', () => {
+  assert.ok(CSV_HEADERS.includes('userEmail'), 'missing userEmail header')
+  assert.ok(CSV_HEADERS.includes('userName'), 'missing userName header')
 })
 
 test('CSV_HEADERS — does not contain prompt or secret fields', () => {
@@ -208,6 +244,29 @@ test('adminAiFinance.service.ts filters on type=usage only — not grants or ref
     'utf8',
   )
   assert.ok(src.includes("type: 'usage'"), "buildWhere must include type: 'usage'")
+})
+
+test('adminAiFinance.service.ts fetches user info via fetchUserMap to enrich rows', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/adminAiFinance.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('fetchUserMap'), 'must call fetchUserMap')
+  assert.ok(src.includes('prisma.user.findMany'), 'must query User table')
+  assert.ok(src.includes('userEmail'), 'must include userEmail in result')
+  assert.ok(src.includes('userName'), 'must include userName in result')
+})
+
+test('adminAiFinance.service.ts coinSellPriceRub is included in summary response', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/adminAiFinance.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('coinSellPriceRub'), 'summary must return coinSellPriceRub')
 })
 
 test('admin.routes.ts registers ai-finance routes under isAdminMiddleware', async () => {

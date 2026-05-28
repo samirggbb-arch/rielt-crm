@@ -28,12 +28,16 @@ export interface AiFinanceSummary {
   estimatedRevenueRubFromCoins: number
   grossMarginRub: number
   grossMarginPercent: number
+  coinSellPriceRub: number
 }
 
 export interface AiFinanceUsageRow {
   id: string
   createdAt: Date
   userId: string
+  userEmail: string | null
+  userName: string | null
+  userCompany: string | null
   actionType: string | null
   provider: string | null
   model: string | null
@@ -83,37 +87,65 @@ export function buildCsvRow(row: AiFinanceUsageRow): string {
 }
 
 export const CSV_HEADERS = [
-  'id', 'createdAt', 'userId', 'actionType', 'provider', 'model',
+  'id', 'createdAt', 'userId', 'userEmail', 'userName',
+  'actionType', 'provider', 'model',
   'inputTokens', 'outputTokens', 'cachedInputTokens',
   'providerCostUsd', 'providerCostRub', 'durationMs', 'callStatus',
   'creditsDelta', 'creditsBalanceAfter',
 ] as const
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Row serializer — converts Prisma Decimal to plain number
+// User enrichment — second query by unique userId set, no Prisma relation
 // ─────────────────────────────────────────────────────────────────────────────
 
-function serializeRow(row: {
+interface UserInfo {
   id: string
-  createdAt: Date
-  userId: string
-  actionType: string | null
-  provider: string | null
-  model: string | null
-  inputTokens: number | null
-  outputTokens: number | null
-  cachedInputTokens: number | null
-  providerCostUsd: Prisma.Decimal | null
-  providerCostRub: Prisma.Decimal | null
-  durationMs: number | null
-  callStatus: string | null
-  creditsDelta: number
-  creditsBalanceAfter: number | null
-}): AiFinanceUsageRow {
+  email: string
+  fullName: string
+  companyName: string | null
+}
+
+async function fetchUserMap(userIds: string[]): Promise<Map<string, UserInfo>> {
+  if (userIds.length === 0) return new Map()
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, email: true, fullName: true, companyName: true },
+  })
+  return new Map(users.map((u) => [u.id, u]))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Row serializer — converts Prisma Decimal to plain number, merges user info
+// ─────────────────────────────────────────────────────────────────────────────
+
+function serializeRow(
+  row: {
+    id: string
+    createdAt: Date
+    userId: string
+    actionType: string | null
+    provider: string | null
+    model: string | null
+    inputTokens: number | null
+    outputTokens: number | null
+    cachedInputTokens: number | null
+    providerCostUsd: Prisma.Decimal | null
+    providerCostRub: Prisma.Decimal | null
+    durationMs: number | null
+    callStatus: string | null
+    creditsDelta: number
+    creditsBalanceAfter: number | null
+  },
+  userMap: Map<string, UserInfo>,
+): AiFinanceUsageRow {
+  const userInfo = userMap.get(row.userId)
   return {
     ...row,
     providerCostUsd: row.providerCostUsd != null ? Number(row.providerCostUsd) : null,
     providerCostRub: row.providerCostRub != null ? Number(row.providerCostRub) : null,
+    userEmail: userInfo?.email ?? null,
+    userName: userInfo?.fullName ?? null,
+    userCompany: userInfo?.companyName ?? null,
   }
 }
 
@@ -192,6 +224,7 @@ export async function getAiFinanceSummary(filters: AiFinanceFilters): Promise<Ai
     estimatedRevenueRubFromCoins,
     grossMarginRub,
     grossMarginPercent,
+    coinSellPriceRub,
   }
 }
 
@@ -217,8 +250,11 @@ export async function getAiFinanceUsage(
     }),
   ])
 
+  const userIds = [...new Set(rows.map((r) => r.userId))]
+  const userMap = await fetchUserMap(userIds)
+
   return {
-    items: rows.map(serializeRow),
+    items: rows.map((r) => serializeRow(r, userMap)),
     total,
     page,
     pageSize,
@@ -240,7 +276,10 @@ export async function getAiFinanceCsvRows(filters: AiFinanceFilters): Promise<Ai
     select: ROW_SELECT,
   })
 
-  return rows.map(serializeRow)
+  const userIds = [...new Set(rows.map((r) => r.userId))]
+  const userMap = await fetchUserMap(userIds)
+
+  return rows.map((r) => serializeRow(r, userMap))
 }
 
 export function buildCsvContent(rows: AiFinanceUsageRow[]): string {

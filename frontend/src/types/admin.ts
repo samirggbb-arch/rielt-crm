@@ -137,12 +137,16 @@ export type AiFinanceSummary = {
   estimatedRevenueRubFromCoins: number
   grossMarginRub: number
   grossMarginPercent: number
+  coinSellPriceRub: number
 }
 
 export type AiFinanceUsageRow = {
   id: string
   createdAt: string
   userId: string
+  userEmail: string | null
+  userName: string | null
+  userCompany: string | null
   actionType: string | null
   provider: string | null
   model: string | null
@@ -160,6 +164,7 @@ export type AiFinanceUsageRow = {
 export type AiFinanceFilters = {
   from?: string
   to?: string
+  userId?: string
   model?: string
   status?: string
 }

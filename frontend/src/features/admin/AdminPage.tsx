@@ -565,7 +565,7 @@ export default function AdminPage() {
           ) : null}
 
           {/* ── AI Finance ──────────────────────────────────────────────────── */}
-          {section === 'ai-finance' ? <AdminAiFinanceSection /> : null}
+          {section === 'ai-finance' ? <AdminAiFinanceSection onOpenUser={(id) => setSelectedUserId(id)} /> : null}
 
           {/* ── Support ─────────────────────────────────────────────────────── */}
           {section === 'support' ? (

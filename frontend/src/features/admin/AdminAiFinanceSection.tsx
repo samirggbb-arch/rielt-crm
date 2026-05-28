@@ -19,7 +19,7 @@ function fmtPercent(v: number) {
   return v.toFixed(1) + '%'
 }
 function fmtMs(v: number) {
-  return v >= 1000 ? (v / 1000).toFixed(1) + ' s' : v + ' ms'
+  return v >= 1000 ? (v / 1000).toFixed(1) + ' с' : v + ' мс'
 }
 function fmtDate(v: string) {
   return new Intl.DateTimeFormat('ru-RU', {
@@ -33,27 +33,36 @@ function fmtDate(v: string) {
 
 function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th className="border-b border-slate-100 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-slate-400">
+    <th className="border-b border-slate-100 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-slate-400 whitespace-nowrap">
       {children}
     </th>
   )
 }
 
-function Td({ children, mono }: { children?: React.ReactNode; mono?: boolean }) {
+function Td({ children, mono, className }: { children?: React.ReactNode; mono?: boolean; className?: string }) {
   return (
-    <td className={`border-b border-slate-100 px-3 py-2.5 text-[12.5px] ${mono ? 'font-mono' : ''} text-slate-700`}>
+    <td className={`border-b border-slate-100 px-3 py-2.5 text-[12.5px] ${mono ? 'font-mono' : ''} text-slate-700 ${className ?? ''}`}>
       {children ?? <span className="text-slate-300">—</span>}
     </td>
   )
 }
 
+function LegacyCell() {
+  return (
+    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+      нет данных
+    </span>
+  )
+}
+
 function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-slate-300 text-xs">—</span>
+  if (!status) return <LegacyCell />
   const cls =
     status === 'success' ? 'bg-emerald-100 text-emerald-700' :
     status === 'fallback' ? 'bg-amber-100 text-amber-700' :
     'bg-rose-100 text-rose-700'
-  return <span className={`rounded-md px-2 py-0.5 text-[10.5px] font-bold ${cls}`}>{status}</span>
+  const labels: Record<string, string> = { success: 'успех', fallback: 'fallback', error: 'ошибка' }
+  return <span className={`rounded-md px-2 py-0.5 text-[10.5px] font-bold ${cls}`}>{labels[status] ?? status}</span>
 }
 
 interface KpiCardProps {
@@ -75,10 +84,10 @@ function KpiCard({ label, value, sub, tone, icon }: KpiCardProps) {
   return (
     <div className="rounded-[14px] border border-slate-100 bg-white p-4">
       <div className="mb-3 flex items-center justify-between">
-        <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-400">{label}</div>
-        <div className={`grid h-7 w-7 place-items-center rounded-lg ${tones[tone]}`}>{icon}</div>
+        <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-400 leading-tight">{label}</div>
+        <div className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${tones[tone]}`}>{icon}</div>
       </div>
-      <div className="font-display text-[20px] font-extrabold leading-none tracking-normal text-[#0B1020]">{value}</div>
+      <div className="font-display text-[19px] font-extrabold leading-none tracking-normal text-[#0B1020]">{value}</div>
       {sub ? <div className="mt-1.5 text-[11px] font-medium text-slate-400">{sub}</div> : null}
     </div>
   )
@@ -94,10 +103,66 @@ function Svg({ d, className = 'h-3.5 w-3.5' }: { d: string; className?: string }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// User cell — shows name/email with click-to-open billing drawer
+// ─────────────────────────────────────────────────────────────────────────────
+
+function UserCell({
+  row,
+  onOpenUser,
+}: {
+  row: AiFinanceUsageRow
+  onOpenUser?: (userId: string) => void
+}) {
+  const display = row.userName ?? row.userEmail ?? null
+  const sub = row.userName && row.userEmail ? row.userEmail : null
+  const shortId = row.userId.slice(0, 8) + '…'
+
+  const inner = (
+    <div className="min-w-0">
+      {display ? (
+        <>
+          <div className="truncate text-[12px] font-semibold text-slate-800 max-w-[150px]">{display}</div>
+          {sub ? <div className="truncate text-[10.5px] text-slate-400 max-w-[150px]">{sub}</div> : null}
+        </>
+      ) : (
+        <div className="font-mono text-[11px] text-slate-400">{shortId}</div>
+      )}
+    </div>
+  )
+
+  if (onOpenUser) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenUser(row.userId)}
+        className="flex items-center gap-1 text-left hover:underline focus:outline-none"
+        title="Открыть карточку пользователя"
+      >
+        {inner}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          className="h-3 w-3 shrink-0 text-slate-300" aria-hidden>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3" />
+        </svg>
+      </button>
+    )
+  }
+
+  return inner
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Props
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface Props {
+  onOpenUser?: (userId: string) => void
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main section
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function AdminAiFinanceSection() {
+export default function AdminAiFinanceSection({ onOpenUser }: Props) {
   const [filters, setFilters] = useState<AiFinanceFilters>({})
   const [summary, setSummary] = useState<AiFinanceSummary | null>(null)
   const [rows, setRows] = useState<AiFinanceUsageRow[]>([])
@@ -141,6 +206,14 @@ export default function AdminAiFinanceSection() {
     setPage(1)
   }
 
+  function resetFilters() {
+    const empty: AiFinanceFilters = {}
+    setFilters(empty)
+    loadSummary(empty)
+    loadTable(empty, 1)
+    setPage(1)
+  }
+
   function handlePageChange(next: number) {
     setPage(next)
     loadTable(filters, next)
@@ -159,23 +232,30 @@ export default function AdminAiFinanceSection() {
 
   return (
     <div className="space-y-6">
+
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-extrabold">AI Финансы</h1>
           <p className="mt-1 max-w-xl text-[12.5px] font-medium leading-5 text-slate-400">
-            Расход считается по provider tokens из AiUsageLedger. Выручка оценочная через AI_COIN_SELL_PRICE_RUB.
+            Расход рассчитывается по токенам провайдера из AiUsageLedger.
+            {summary
+              ? ` Выручка оценочная: Coin × ${summary.coinSellPriceRub} ₽ / Coin (цена Coin для расчёта маржи).`
+              : ' Выручка оценочная (цена Coin задаётся в AI_COIN_SELL_PRICE_RUB).'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={exportLoading}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900 disabled:opacity-50"
-        >
-          <Svg d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-          {exportLoading ? 'Экспорт...' : 'CSV'}
-        </button>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exportLoading}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900 disabled:opacity-50"
+          >
+            <Svg d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+            {exportLoading ? 'Экспорт...' : 'Скачать CSV'}
+          </button>
+          <p className="text-[10.5px] text-slate-400">CSV не содержит тексты запросов и API-ключи.</p>
+        </div>
       </div>
 
       {error ? (
@@ -210,9 +290,9 @@ export default function AdminAiFinanceSection() {
             className="h-8 rounded-lg border border-slate-200 px-2.5 text-[12.5px] text-slate-700 focus:border-rose-300 focus:outline-none"
           >
             <option value="">Все</option>
-            <option value="success">success</option>
-            <option value="fallback">fallback</option>
-            <option value="error">error</option>
+            <option value="success">Успешные</option>
+            <option value="fallback">Fallback</option>
+            <option value="error">Ошибки</option>
           </select>
         </div>
         <div className="flex flex-col gap-1">
@@ -223,37 +303,51 @@ export default function AdminAiFinanceSection() {
             className="h-8 rounded-lg border border-slate-200 px-2.5 text-[12.5px] text-slate-700 focus:border-rose-300 focus:outline-none"
           >
             <option value="">Все</option>
-            <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
-            <option value="claude-haiku-4-5-20251001">claude-haiku-4-5-20251001</option>
-            <option value="claude-opus-4-7">claude-opus-4-7</option>
+            <option value="claude-sonnet-4-6">Sonnet 4.6</option>
+            <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
+            <option value="claude-opus-4-7">Opus 4.7</option>
             <option value="local-fallback">local-fallback</option>
           </select>
         </div>
-        <button
-          type="button"
-          onClick={applyFilters}
-          className="h-8 rounded-lg bg-rose-500 px-4 text-[12.5px] font-semibold text-white hover:bg-rose-600"
-        >
-          Применить
-        </button>
-        <button
-          type="button"
-          onClick={() => { setFilters({}); loadSummary({}); loadTable({}, 1); setPage(1) }}
-          className="h-8 rounded-lg border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-500 hover:border-slate-300"
-        >
-          Сброс
-        </button>
+        <div className="flex flex-col gap-1">
+          <label className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-slate-400">
+            Пользователь (ID)
+          </label>
+          <input
+            type="text"
+            placeholder="user ID…"
+            value={filters.userId ?? ''}
+            onChange={(e) => setFilters((f) => ({ ...f, userId: e.target.value || undefined }))}
+            className="h-8 w-44 rounded-lg border border-slate-200 px-2.5 text-[12px] font-mono text-slate-700 focus:border-rose-300 focus:outline-none"
+          />
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={applyFilters}
+            className="h-8 rounded-lg bg-rose-500 px-4 text-[12.5px] font-semibold text-white hover:bg-rose-600"
+          >
+            Применить
+          </button>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="h-8 rounded-lg border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-500 hover:border-slate-300"
+          >
+            Сброс
+          </button>
+        </div>
       </div>
 
-      {/* KPI cards */}
+      {/* KPI cards — 7 cards */}
       {summaryLoading ? (
-        <div className="grid grid-cols-3 gap-3 lg:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+          {Array.from({ length: 7 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-[14px] bg-slate-100" />
           ))}
         </div>
       ) : summary ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
           <KpiCard
             label="Запросов"
             value={fmtNum(summary.totalRequests)}
@@ -264,32 +358,39 @@ export default function AdminAiFinanceSection() {
           <KpiCard
             label="Расход ₽"
             value={fmtRub(summary.totalProviderCostRub)}
-            sub={`avg ${fmtRub(summary.avgCostRubPerSuccess)} / req`}
+            sub={`${fmtNum(summary.totalInputTokens + summary.totalOutputTokens)} токенов`}
             tone="rose"
             icon={<Svg d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />}
           />
           <KpiCard
             label="Расход $"
             value={fmtUsd(summary.totalProviderCostUsd)}
-            sub={`${fmtNum(summary.totalInputTokens + summary.totalOutputTokens)} tokens`}
+            sub={`вх. ${fmtNum(summary.totalInputTokens)} / исх. ${fmtNum(summary.totalOutputTokens)}`}
             tone="amber"
             icon={<Svg d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />}
           />
           <KpiCard
-            label="Монет списано"
+            label="Списано Coins"
             value={fmtNum(summary.totalCoinsCharged)}
             sub={`≈ ${fmtRub(summary.estimatedRevenueRubFromCoins)} выручка`}
             tone="violet"
             icon={<Svg d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm0-14v4l3 3" />}
           />
           <KpiCard
-            label="Avg latency"
+            label="Средн. цена AI-лида"
+            value={fmtRub(summary.avgCostRubPerSuccess)}
+            sub="на успешный запрос"
+            tone="rose"
+            icon={<Svg d="M22 12h-4l-3 9L9 3l-3 9H2" />}
+          />
+          <KpiCard
+            label="Средняя задержка"
             value={fmtMs(summary.avgDurationMs)}
             tone="blue"
             icon={<Svg d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm0-14v4l3 3" />}
           />
           <KpiCard
-            label="Gross margin"
+            label="Валовая маржа"
             value={fmtPercent(summary.grossMarginPercent)}
             sub={fmtRub(summary.grossMarginRub)}
             tone={summary.grossMarginPercent >= 0 ? 'green' : 'rose'}
@@ -298,14 +399,15 @@ export default function AdminAiFinanceSection() {
         </div>
       ) : null}
 
+      {/* Stats row */}
       {summary ? (
         <div className="rounded-[10px] border border-slate-100 bg-white px-4 py-2.5">
           <div className="flex flex-wrap gap-6 text-[12px] font-medium text-slate-500">
-            <span>Input tokens: <b className="font-bold text-slate-800">{fmtNum(summary.totalInputTokens)}</b></span>
-            <span>Output tokens: <b className="font-bold text-slate-800">{fmtNum(summary.totalOutputTokens)}</b></span>
+            <span>Вх. токены: <b className="font-bold text-slate-800">{fmtNum(summary.totalInputTokens)}</b></span>
+            <span>Исх. токены: <b className="font-bold text-slate-800">{fmtNum(summary.totalOutputTokens)}</b></span>
             <span>Fallback: <b className="font-bold text-slate-800">{summary.fallbackCount}</b></span>
-            <span>Error: <b className="font-bold text-amber-700">{summary.errorCount}</b></span>
-            <span>Gross margin ₽: <b className={`font-bold ${marginColor}`}>{fmtRub(summary.grossMarginRub)}</b></span>
+            <span>Ошибки: <b className="font-bold text-amber-700">{summary.errorCount}</b></span>
+            <span>Валовая маржа ₽: <b className={`font-bold ${marginColor}`}>{fmtRub(summary.grossMarginRub)}</b></span>
           </div>
         </div>
       ) : null}
@@ -328,46 +430,63 @@ export default function AdminAiFinanceSection() {
               <thead>
                 <tr>
                   <Th>Дата</Th>
-                  <Th>Action</Th>
+                  <Th>Пользователь</Th>
+                  <Th>Действие</Th>
                   <Th>Модель</Th>
-                  <Th>In tok.</Th>
-                  <Th>Out tok.</Th>
-                  <Th>Cost $</Th>
-                  <Th>Cost ₽</Th>
+                  <Th>Вх. токены</Th>
+                  <Th>Исх. токены</Th>
+                  <Th>Стоим. $</Th>
+                  <Th>Стоим. ₽</Th>
                   <Th>Coins</Th>
-                  <Th>ms</Th>
+                  <Th>Задержка</Th>
                   <Th>Статус</Th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-10 text-center text-sm text-slate-400">
+                    <td colSpan={11} className="py-10 text-center text-sm text-slate-400">
                       Нет данных за выбранный период
                     </td>
                   </tr>
-                ) : rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50">
-                    <Td>{fmtDate(row.createdAt)}</Td>
-                    <Td>{row.actionType ?? null}</Td>
-                    <Td>
-                      {row.model ? (
-                        <span className="max-w-[140px] truncate block text-[11.5px] font-mono">
-                          {row.model.replace('claude-', '')}
-                        </span>
-                      ) : null}
-                    </Td>
-                    <Td mono>{row.inputTokens != null ? fmtNum(row.inputTokens) : null}</Td>
-                    <Td mono>{row.outputTokens != null ? fmtNum(row.outputTokens) : null}</Td>
-                    <Td mono>{row.providerCostUsd != null ? fmtUsd(row.providerCostUsd) : null}</Td>
-                    <Td mono>{row.providerCostRub != null ? fmtRub(row.providerCostRub) : null}</Td>
-                    <Td mono>{Math.abs(row.creditsDelta)}</Td>
-                    <Td mono>{row.durationMs != null ? fmtMs(row.durationMs) : null}</Td>
-                    <td className="border-b border-slate-100 px-3 py-2.5">
-                      <StatusBadge status={row.callStatus} />
-                    </td>
-                  </tr>
-                ))}
+                ) : rows.map((row) => {
+                  const isLegacy = row.callStatus == null
+                  return (
+                    <tr key={row.id} className="hover:bg-slate-50">
+                      <Td>{fmtDate(row.createdAt)}</Td>
+                      <td className="border-b border-slate-100 px-3 py-2.5">
+                        <UserCell row={row} onOpenUser={onOpenUser} />
+                      </td>
+                      <Td>{row.actionType ?? null}</Td>
+                      <Td>
+                        {row.model ? (
+                          <span className="block max-w-[130px] truncate text-[11.5px] font-mono">
+                            {row.model.replace('claude-', '')}
+                          </span>
+                        ) : null}
+                      </Td>
+                      <Td mono>
+                        {isLegacy ? <LegacyCell /> : row.inputTokens != null ? fmtNum(row.inputTokens) : null}
+                      </Td>
+                      <Td mono>
+                        {isLegacy ? <LegacyCell /> : row.outputTokens != null ? fmtNum(row.outputTokens) : null}
+                      </Td>
+                      <Td mono>
+                        {isLegacy ? <LegacyCell /> : row.providerCostUsd != null ? fmtUsd(row.providerCostUsd) : null}
+                      </Td>
+                      <Td mono>
+                        {isLegacy ? <LegacyCell /> : row.providerCostRub != null ? fmtRub(row.providerCostRub) : null}
+                      </Td>
+                      <Td mono>{Math.abs(row.creditsDelta)}</Td>
+                      <Td mono>
+                        {isLegacy ? <LegacyCell /> : row.durationMs != null ? fmtMs(row.durationMs) : null}
+                      </Td>
+                      <td className="border-b border-slate-100 px-3 py-2.5">
+                        <StatusBadge status={row.callStatus} />
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           )}
