@@ -2,7 +2,7 @@
 
 **Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
 **Язык:** русский.  
-**Обновлён:** 2026-05-27  
+**Обновлён:** 2026-05-28  
 
 > Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
 > Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
@@ -105,11 +105,11 @@
 | BL-054 | BILLING-CREDITS-1: Top-up пакеты + YooKassa webhook | implementation | P2 | 📋 planned |
 | BL-055 | REF-ARCH-1: Реферальные монеты — архитектура | architecture | P2 | 📋 planned |
 | BL-057 | AI-FINANCE-1: AI cost & margin reporting — архитектура | architecture | P1 | ✔️ done |
-| BL-058 | AI-FINANCE-2: Миграция durationMs + callStatus + logAiCall | implementation | P1 | 📋 planned |
-| BL-059 | AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист | implementation | P1 | 📋 planned |
-| BL-060 | AI-FINANCE-4: aiFinanceReport.service.ts + admin endpoints | implementation | P1 | 📋 planned |
-| BL-061 | AI-FINANCE-5: Admin UI — «AI Финансы» вкладка | implementation | P2 | 📋 planned |
-| BL-062 | AI-FINANCE-6: CSV export endpoint | implementation | P2 | 📋 planned |
+| BL-058 | AI-FINANCE-2: Миграция durationMs + callStatus + оба spend-path | implementation | P1 | ✔️ done |
+| BL-059 | AI-FINANCE-3: aiProviderCost.service.ts — статический прайс-лист | implementation | P1 | ✔️ done |
+| BL-060 | AI-FINANCE-4: adminAiFinance.service.ts + admin endpoints | implementation | P1 | ✔️ done |
+| BL-061 | AI-FINANCE-5: Admin UI — «AI Финансы» вкладка AdminAiFinanceSection.tsx | implementation | P2 | ✔️ done |
+| BL-062 | AI-FINANCE-6: CSV export endpoint + blob download | implementation | P2 | ✔️ done |
 | BL-063 | ADMIN-INTEGRATIONS-ARCH-1: Platform integrations — архитектура | architecture | P1 | ✔️ done |
 | BL-064 | ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint | implementation | P1 | 📋 planned |
 | BL-065 | ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage | implementation | P2 | 📋 planned |
@@ -126,8 +126,10 @@
 | BL-076 | SEC-SECRETS-1: Secret rotation runbook + separated staging/prod key docs | security | P1 | 📋 planned |
 | BL-077 | SEC-OBS-1: Monitoring + uptime alerts + provider spend anomaly detection | infra | P1 | 📋 planned |
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
-| BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | 📋 planned |
-| BL-080 | PROD-ROLLOUT-1: Production rollout checklist (зависит от AI-FINANCE-2) | deployment | P1 | 📋 planned |
+| BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
+| BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | 🔄 in progress |
+| BL-081 | CRM-UX-1: CRM UX polish — клиенты/сделки/задачи/показы | implementation | P2 | 📋 planned |
+| BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
 
 ---
 

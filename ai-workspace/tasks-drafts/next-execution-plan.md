@@ -26,6 +26,8 @@
 |---|---|---|
 | SEC-GATEWAY-1 | HMAC timestamp anti-replay + toBodyString fix + 31 тест (BL-072) | ✅ done |
 | AI-PROVIDER-E2E | EU gateway deployed, E2E staging pass: `🤖 Распознано AI` → `/ai_balance` -1 | ✅ done |
+| AI-FINANCE-2 | Prisma migration `durationMs`+`callStatus` + `aiProviderCost.service.ts` + `spendAiCredits` финансовые поля + оба spend-path исправлены (BL-058..062) | ✅ done |
+| ADMIN-AI-FINANCE-1 | Admin AI Finance: 3 endpoints + `adminAiFinance.service.ts` + `AdminAiFinanceSection.tsx` + AdminPage + 29 тестов; builds clean (BL-079) | ✅ done |
 
 **Факты по AI-PROVIDER-E2E:**
 - `https://ai-gateway.evometr.ru/health` → `{"status":"ok"}` ✅
@@ -89,142 +91,44 @@
 
 ## Следующие задачи
 
-### #1 — AI-FINANCE-2: Provider usage + cost persistence (BL-058) 🔴 P0
+### #1 — PROD-ROLLOUT-1: Production rollout (BL-080) 🔴 P0
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo |
-| **Тип** | implementation |
-| **Приоритет** | **P0** — required before production rollout |
-| **BL** | BL-058 |
-| **Зависимости** | MODEL-ROUTER-1 ✅, AI-FINANCE-1 ✅, AI-GATEWAY-1 ✅, AI-GATEWAY-2 ✅, SEC-GATEWAY-1 ✅ |
-
-**Контекст:** Gateway работает E2E, токены от Anthropic возвращаются в response, но `AiUsageLedger` не заполняет финансовые поля (`inputTokens`, `outputTokens`, `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`). Деплой в production без финансовой видимости = blind AI spend.
-
-**Текущее состояние AiUsageLedger (Prisma):**
-
-| Поле | Есть в схеме | Заполняется сейчас |
-|---|---|---|
-| `inputTokens Int?` | ✅ | ❌ NULL |
-| `outputTokens Int?` | ✅ | ❌ NULL |
-| `cachedInputTokens Int?` | ✅ | ❌ NULL |
-| `model String?` | ✅ | ❌ NULL |
-| `provider String?` | ✅ | ❌ NULL |
-| `providerCostUsd Decimal?` | ✅ | ❌ NULL |
-| `providerCostRub Decimal?` | ✅ | ❌ NULL |
-| `durationMs Int?` | ❌ отсутствует | — нужна миграция |
-| `callStatus String?` | ❌ отсутствует | — нужна миграция |
-
-**Что сделать:**
-
-1. **Аддитивная Prisma-миграция** — добавить к `AiUsageLedger`:
-   ```prisma
-   durationMs  Int?
-   callStatus  String?   // 'success' | 'fallback' | 'error'
-   ```
-   Только additive. Не трогать существующие поля. Существующие строки → NULL (нормально).
-
-2. **Новый сервис `aiProviderCost.service.ts`** — централизованный прайс-лист:
-   ```
-   claude-sonnet-4-6:       input $3/1M,    output $15/1M
-   claude-haiku-4-5-20251001: input $0.80/1M, output $4/1M
-   claude-opus-4-7:          input $15/1M,   output $75/1M
-   неизвестная модель →      fallback на sonnet цены + isEstimated: true
-   ```
-   Env: `AI_USD_RUB_RATE` (default 90).  
-   Экспортировать: `computeProviderCost(model, inputTokens, outputTokens): { costUsd, costRub, isEstimated }`
-
-3. **Обновить `logAiCall` в `ai-limits.service.ts`** — принимать и писать:
-   `inputTokens`, `outputTokens`, `cachedInputTokens`, `model`, `provider`, `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`
-
-4. **Обновить `parseLeadText` в `claude.service.ts`**:
-   - `started = Date.now()` в начале
-   - При **success** (`aiUsed: true`): читать `response.usage.input_tokens`, `output_tokens`; вычислить cost; передать всё в `logAiCall` с `callStatus: 'success'`
-   - При **fallback** (нет API): передать `callStatus: 'fallback'`, `durationMs`, остальные 0
-   - При **catch** (provider error): передать `callStatus: 'error'`, `durationMs`, остальные null
-
-5. **Coin spend инварианты (не менять):**
-   - `callStatus: 'success'` → `aiUsed: true` → 1 Coin
-   - `callStatus: 'fallback'` → `aiUsed: false` → 0 Coins
-   - `callStatus: 'error'` → catch → fallback parse → 0 Coins
-
-6. **Тесты** в `aiProviderCost.service.test.ts`:
-   - sonnet: 1000 input + 500 output → корректный USD
-   - haiku: аналогично
-   - неизвестная модель → isEstimated: true + sonnet цены
-   - нулевые токены → costUsd: 0, costRub: 0
-
-**Scope:** `backend/prisma/schema.prisma` + migration + `aiProviderCost.service.ts` (новый) + `ai-limits.service.ts` + `claude.service.ts` + тесты  
-**Запрещено:** не трогать Supabase; не менять существующие поля ledger; не делать breaking changes; не коммитить
-
----
-
-### #2 — ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (BL-079)
-
-| Поле | Значение |
-|---|---|
-| **Статус** | ⏸️ blocked |
-| **Тип** | implementation |
-| **Приоритет** | P1 |
-| **BL** | BL-079 |
-| **Зависимости** | AI-FINANCE-2 (#1) |
-
-**Что сделать:**
-
-Backend:
-1. `backend/src/services/aiFinanceReport.service.ts` (новый):
-   - `getFinanceKpi(from, to)` → `{ totalRequests, totalCostUsd, totalCostRub, totalCoinsCharged, grossMarginPct }`
-   - `getFinanceLedger(params)` → пагинированная таблица с фильтрами: dateRange, userId, model, actionType, callStatus
-   - `exportFinanceCsv(from, to)` → CSV stream
-   - Revenue: `creditsSpent × process.env.COIN_INTERNAL_PRICE_RUB (default 5.0)`
-   - Gross margin: `(revenue − costRub) / revenue × 100`
-2. Endpoints в `admin.routes.ts`:
-   - `GET /api/admin/ai/finance/kpi?from=&to=`
-   - `GET /api/admin/ai/finance/ledger?page=&limit=&from=&to=&userId=&model=&actionType=&callStatus=`
-   - `GET /api/admin/ai/finance/export?from=&to=` → `text/csv; charset=utf-8`
-
-Frontend:
-3. Добавить `'ai_finance'` в `Section` type в `AdminPage.tsx`
-4. `AiFinanceSection.tsx` (новый):
-   - 4 KPI cards: AI-запросы · провайдер $ · провайдер ₽ · монеты · маржа %
-   - Период: кнопки 7д / 30д / 90д + custom DatePicker
-   - Таблица: `createdAt | user | actionType | model | inputTokens | outputTokens | costUsd | costRub | coins | callStatus`
-   - Фильтры: model, actionType, callStatus (dropdowns)
-   - Кнопка «⬇ CSV» → `GET /api/admin/ai/finance/export`
-
-**CSV колонки:** `createdAt, userId, actionType, model, callStatus, inputTokens, outputTokens, cachedInputTokens, durationMs, creditsSpent, costUsd, costRub`
-
----
-
-### #3 — PROD-ROLLOUT-1: Production rollout (BL-080)
-
-| Поле | Значение |
-|---|---|
-| **Статус** | ⏸️ blocked |
+| **Статус** | 🔄 in progress |
 | **Тип** | deployment |
-| **Приоритет** | P1 |
+| **Приоритет** | **P0** |
 | **BL** | BL-080 |
-| **Зависимости** | AI-FINANCE-2 (#1) ← обязательно; ADMIN-AI-FINANCE-1 (#2) ← желательно |
+| **Зависимости** | AI-FINANCE-2 ✅, ADMIN-AI-FINANCE-1 ✅ |
 
-**Принцип:** не деплоить в production пока нет финансовой видимости (`durationMs`, `callStatus`, `providerCostUsd` заполняются в staging).
+**Принцип:** блокер снят — AiUsageLedger заполняет финансовые поля, Admin AI Finance dashboard работает. Теперь можно деплоить.
+
+**Предварительно:** применить pending migration на staging/prod:
+```bash
+cd backend && npx prisma migrate deploy
+```
+(Миграция `20260528170030_add_ai_usage_duration_status` создана с `--create-only` — ещё не применена к БД.)
 
 **Чеклист выполнения:**
-1. Все тесты pass: `npm test --workspace backend` → 152+ pass; `eu-gateway npm run test` → 31+ pass
-2. `npm run build --workspace backend` → 0 ошибок
-3. Staging E2E: AiUsageLedger строка имеет непустые `inputTokens`, `outputTokens`, `providerCostUsd`, `durationMs`, `callStatus`
-4. `git checkout main && git merge dev` — только с явного подтверждения
-5. Coolify auto-deploy production запускается
-6. EU gateway: `curl https://ai-gateway.evometr.ru/health` → 200
-7. Coolify production env: `AI_GATEWAY_URL=https://ai-gateway.evometr.ru` ✅
-8. `ANTHROPIC_API_KEY` удалён из RU production env
-9. E2E production: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1
-10. Admin: `/api/admin/ai/finance/kpi` → данные за текущий день
+1. `npx prisma migrate deploy` на staging → проверить что миграция прошла без ошибок
+2. Все тесты pass: `npm test --workspace backend` → 187+ pass
+3. `npm run build --workspace backend` → 0 ошибок; `npm run build --workspace frontend` → 0 ошибок
+4. Staging E2E: AiUsageLedger строка имеет непустые `inputTokens`, `outputTokens`, `providerCostUsd`, `durationMs`, `callStatus`
+5. Staging Admin: `GET /api/admin/ai-finance/summary` → данные за текущий день
+6. `git checkout main && git merge dev` — **только с явного подтверждения product owner**
+7. Coolify auto-deploy production запускается
+8. `npx prisma migrate deploy` на production
+9. EU gateway: `curl https://ai-gateway.evometr.ru/health` → 200
+10. Coolify production env: `AI_GATEWAY_URL=https://ai-gateway.evometr.ru` ✅
+11. `ANTHROPIC_API_KEY` **удалён** из RU production env (только на EU gateway)
+12. E2E production: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 → AiUsageLedger row non-null
+13. Admin production: `GET /api/admin/ai-finance/summary` → данные за текущий день
 
-**Запрещено:** не делать `git push --force main`; не пушить секреты; не деплоить без явного `git merge main` апрува
+**Запрещено:** не делать `git push --force main`; не пушить секреты; не деплоить без явного `git merge main` апрува от product owner
 
 ---
 
-### #4 — AI-REDACTION-1: PII redaction перед EU gateway (BL-071)
+### #2 — AI-REDACTION-1: PII redaction перед EU gateway (BL-071)
 
 | Поле | Значение |
 |---|---|
@@ -245,7 +149,7 @@ Frontend:
 
 ---
 
-### #5 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening (BL-074)
+### #3 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening (BL-074)
 
 | Поле | Значение |
 |---|---|
@@ -259,6 +163,29 @@ Frontend:
 - EU VPS: `PasswordAuthentication no`, `PermitRootLogin no` в `/etc/ssh/sshd_config`
 - UFW: allow port 80/443 + allow port 22 от admin IPs only
 - Gateway: `ALLOWED_BACKEND_IPS` env var (comma-separated) → если задан, проверять `x-forwarded-for`; иначе → 403
+
+---
+
+### #4 — CRM-UX-1: CRM UX polish (BL-081)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | implementation |
+| **Приоритет** | P2 — после PROD-ROLLOUT-1 |
+| **BL** | BL-081 |
+| **Зависимости** | PROD-ROLLOUT-1 (#1) — после стабилизации production |
+
+**Цель:** улучшить UX ключевых CRM-экранов: клиенты, сделки, задачи.
+
+**Что сделать:**
+- Клиенты: улучшить фильтрацию, сортировку, bulk-действия
+- Сделки: kanban-вид или улучшенный list-вид с drag-and-drop стадий
+- Задачи: улучшить группировку по дате (просроченные / сегодня / будущие)
+- Показы: календарный вид + быстрое создание
+- Общее: улучшить мобильную адаптацию ключевых экранов
+
+**Scope:** только frontend, не менять схему, не добавлять новые backend endpoints без необходимости
 
 ---
 
@@ -285,11 +212,12 @@ Frontend:
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **AI-FINANCE-2** | **Provider usage/cost persistence: migration + price list + logAiCall (BL-058)** | **implementation** | **P0** | **⬜ todo** |
-| 2 | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (BL-079) | implementation | P1 | ⏸️ blocked |
-| 3 | PROD-ROLLOUT-1 | Production rollout checklist (BL-080) | deployment | P1 | ⏸️ blocked |
-| 4 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
-| 5 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
+| **P0** | **PROD-ROLLOUT-1** | **Production rollout checklist (BL-080)** | **deployment** | **P0** | **🔄 in progress** |
+| 2 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
+| 3 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
+| 4 | CRM-UX-1 | CRM UX polish (BL-081) | implementation | P2 | ⬜ todo |
+| — | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (BL-079) | implementation | P1 | ✅ done |
+| — | AI-FINANCE-2 | Provider cost persistence: migration + `aiProviderCost` + both spend paths (BL-058..062) | implementation | P0 | ✅ done |
 | — | SEC-GATEWAY-1 | HMAC timestamp anti-replay + toBodyString fix (BL-072) | security | P0 | ✅ done |
 | — | AI-PROVIDER-E2E | EU gateway deployed, staging E2E: 🤖 AI → /ai_balance -1 | test/deploy | P0 | ✅ done |
 | — | AI-GATEWAY-1 | EU gateway сервис: Fastify + HMAC + TLS + Dockerfile (BL-069) | implementation | P0 | ✅ done |

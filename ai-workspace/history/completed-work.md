@@ -597,3 +597,68 @@ Gateway не логирует token usage/cost — `inputTokens`, `outputTokens`
 - BL-076 / SEC-SECRETS-1 — secret rotation runbook (P1)
 - BL-077 / SEC-OBS-1 — monitoring + spend alerts (P1)
 - BL-078 / SEC-LEGAL-1 — cross-border AI/ПД legal review (P1)
+
+---
+
+## AI-FINANCE-2 — Provider cost persistence (выполнено 2026-05-28, BL-058..062)
+
+Устранён gap: `AiUsageLedger` теперь заполняет все финансовые поля при каждом AI-вызове. Оба spend-path покрыты.
+
+### Что сделано
+
+| Файл | Изменение |
+|---|---|
+| `backend/prisma/schema.prisma` | Аддитивная миграция: `durationMs Int?` + `callStatus String?` + `@@index([callStatus, createdAt])` |
+| `backend/prisma/migrations/20260528170030_add_ai_usage_duration_status/migration.sql` | `ALTER TABLE ADD COLUMN` только — без DROP |
+| `backend/src/services/aiProviderCost.service.ts` | Новый файл: `computeProviderCost(model, inputTokens, outputTokens)` → `{ costUsd, costRub, isEstimated }`; статический прайс-лист (sonnet $3/$15, haiku $0.80/$4, opus $15/$75 per MTok); env `AI_USD_RUB_RATE` (default 90) |
+| `backend/src/services/ai-credits.service.ts` | Расширен `SpendOptions`: `providerCostRub?`, `durationMs?`, `callStatus?: 'success' \| 'fallback' \| 'error'`; `aiUsageLedger.create` пишет все поля в транзакции |
+| `backend/src/services/claude.service.ts` | `ParseLeadResult` расширен: `durationMs`, `providerCostUsd`, `providerCostRub`; `computeProviderCost` вызывается на success-path; все 3 return-site заполняют финансовые поля |
+| `backend/src/services/telegram.service.ts` | `spendAiCredits` в `parseLeadTextFromTelegram` передаёт `providerCostUsd/Rub`, `durationMs`, `callStatus:'success'` |
+| `backend/src/services/ai-intake.service.ts` | Fix: `spendAiCredits` в `parseIntakeMessage` передаёт те же финансовые поля (был второй spend-path без финансовых данных — root cause AI-FINANCE-2 verification failure) |
+| `backend/test/aiProviderCost.service.test.ts` | 5 тестов: sonnet/haiku/opus pricing, unknown model fallback, env `AI_USD_RUB_RATE` |
+| `backend/test/ai-intake.test.ts` | Source-scan тест: оба spend-path включают `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus` |
+
+**Coin spend инварианты (не нарушены):**
+- `callStatus: 'success'` → `aiUsed: true` → 1 Coin; ledger row non-null
+- `callStatus: 'fallback'` → `aiUsed: false` → 0 Coins; durationMs, остальные 0
+- `callStatus: 'error'` → catch → fallback parse → 0 Coins; callStatus: 'error'
+
+**Тесты:** 187/187 pass; `npm run build --workspace backend` — 0 ошибок; `npm run build --workspace frontend` — 0 ошибок
+
+**Важно:** миграция создана с `--create-only`, к БД ещё не применялась. Требуется `npx prisma migrate deploy` на staging/prod перед PROD-ROLLOUT-1.
+
+---
+
+## ADMIN-AI-FINANCE-1 — Admin AI Finance dashboard (выполнено 2026-05-28, BL-079)
+
+Полный цикл от backend service до frontend компонента. Admin может видеть AI spending, margin, usage table и экспортировать CSV.
+
+### Backend
+
+| Файл | Что сделано |
+|---|---|
+| `backend/src/services/adminAiFinance.service.ts` | Новый файл: `getAiFinanceSummary`, `getAiFinanceUsage`, `getAiFinanceCsvRows`, `buildCsvContent`, `csvEscape`, `buildWhere`; Decimal сериализация через `Number()` |
+| `backend/src/controllers/admin.controller.ts` | 3 новых handler: `getAiFinanceSummary`, `getAiFinanceUsage`, `exportAiFinanceCsv` (Content-Type: text/csv, Content-Disposition с датой) |
+| `backend/src/routes/admin.routes.ts` | 3 новых route под `isAdminMiddleware`: `GET /ai-finance/summary`, `GET /ai-finance/usage`, `GET /ai-finance/export.csv` |
+
+**Summary метрики:** `totalRequests`, `successCount`, `fallbackCount`, `errorCount`, `totalInputTokens`, `totalOutputTokens`, `totalProviderCostUsd/Rub`, `totalCoinsCharged`, `avgCostRubPerSuccess`, `avgDurationMs`, `estimatedRevenueRubFromCoins` (`totalCoinsCharged × AI_COIN_SELL_PRICE_RUB` default 1), `grossMarginRub`, `grossMarginPercent`.
+
+**Фильтры:** `from`, `to` (ISO date), `model`, `status` (→ `callStatus` в Prisma).
+
+**CSV:** 15 колонок, RFC-4180 (запятая-разделитель, кавычки, escape двойных кавычек), max 10,000 строк, нет prompt/секретов в выводе.
+
+### Frontend
+
+| Файл | Что сделано |
+|---|---|
+| `frontend/src/types/admin.ts` | Добавлены типы `AiFinanceSummary`, `AiFinanceUsageRow`, `AiFinanceFilters` |
+| `frontend/src/api/admin.ts` | Добавлены 3 метода: `getAiFinanceSummary`, `getAiFinanceUsage`, `exportAiFinanceCsv` (blob download через `responseType:'blob'` + `URL.createObjectURL`) |
+| `frontend/src/features/admin/AdminAiFinanceSection.tsx` | Новый компонент: 6 KPI cards, date range фильтры + status/model dropdown, usage table (10 колонок), пагинация, CSV export button; loading/error/empty states |
+| `frontend/src/features/admin/AdminPage.tsx` | `'ai-finance'` добавлен в `Section` type; nav item «AI Финансы»; render branch |
+
+### Тесты
+
+| Файл | Тестов | Покрытие |
+|---|---|---|
+| `backend/test/adminAiFinance.service.test.ts` | 29 | `buildWhere` (7), `csvEscape` (8), CSV headers/rows (5), `buildCsvContent` (3), Decimal serialization (2), source-scan (4) |
+| Итого backend | 187 | ✅ все pass |
