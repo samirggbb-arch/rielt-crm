@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-27  
+**Обновлён:** 2026-05-28  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -469,6 +469,65 @@ Backend: `ai-intake.service.ts` (новый), изменения в `claude.serv
 - Revenue equivalent = `creditsSpent × COIN_INTERNAL_PRICE_RUB` (default 5.0); gross margin = revenue − cost
 - Прайс-лист (2026-05): opus-4-7 $15/$75/MTok; sonnet-4-6 $3/$15/MTok; haiku $0.80/$4/MTok
 - Roadmap: AI-FINANCE-2 → AI-FINANCE-3 → AI-FINANCE-4 → AI-FINANCE-5/6 (BL-058..BL-062)
+
+---
+
+## SEC-GATEWAY-1 — HMAC security hardening (выполнено 2026-05-28, BL-072)
+
+Scope: `eu-gateway/src/hmac.ts`, `eu-gateway/src/index.ts`, `eu-gateway/test/hmac.test.ts`, `backend/src/services/claude.service.ts`, `backend/test/gateway-signing.test.ts`.
+
+### HMAC format fix
+
+| Файл | Изменение |
+|---|---|
+| `eu-gateway/src/hmac.ts` | Новый signing format: `HMAC-SHA256(secret, timestamp + "." + rawBody)`; добавлен `isTimestampFresh()` (Math.abs для clock skew protection); добавлен `signMessage()` helper; добавлен `toBodyString()` |
+| `eu-gateway/src/index.ts` | `x-gateway-timestamp` verification через `isTimestampFresh`; `toBodyString(req.body)` вместо `req.body as string` (исправлен HMAC mismatch при Fastify parsed object); Fastify `parseAs:'string'` content type parser |
+| `backend/src/services/claude.service.ts` | `x-gateway-timestamp` header в gateway request; `computeGatewaySignature(timestamp, body, secret)` — экспортируется для тестов; HMAC format совпадает с gateway |
+
+### toBodyString bug fix
+
+**Корневая причина:** `req.body as string` — только TypeScript cast; runtime `req.body` мог быть JS object (Fastify default JSON parser). Template literal `` `${timestamp}.${obj}` `` → `"timestamp.[object Object]"`, HMAC mismatch.
+
+**Fix:** `toBodyString(body: unknown): string` — string passthrough или `JSON.stringify(body)`. Используется для `verifySignature` и `forwardToAnthropic`.
+
+**Тест подтверждает fix:**
+```typescript
+test('toBodyString — verifySignature works when req.body arrives as parsed object', () => {
+  const recovered = toBodyString(JSON.parse(originalBodyStr))
+  assert.equal(verifySignature(timestamp, recovered, sig, SECRET), true)
+})
+```
+
+### Тесты
+
+| Файл | Тестов | Результат |
+|---|---|---|
+| `eu-gateway/test/hmac.test.ts` | 31 | ✅ все pass |
+| `backend/test/gateway-signing.test.ts` | 8 | ✅ все pass |
+| Итого backend | 152 | ✅ все pass |
+
+---
+
+## AI-PROVIDER-E2E — EU Gateway E2E staging (выполнено 2026-05-28)
+
+EU AI Gateway задеплоен на Amsterdam VPS. RU backend маршрутизирует через него. Staging E2E подтверждён.
+
+### Факты деплоя
+
+| Проверка | Результат |
+|---|---|
+| `curl https://ai-gateway.evometr.ru/health` | `{"status":"ok","ts":"..."}` ✅ |
+| Gateway log `POST /v1/messages status=200 latencyMs=265` | ✅ (реальный провайдер) |
+| Gateway log `POST /v1/messages status=200 latencyMs=2034` | ✅ (второй запрос) |
+| `ip=217.18.60.125` (RU Timeweb → EU Amsterdam) | ✅ маршрут работает |
+| Unsigned request → 401 | ✅ |
+| Telegram лид → `🤖 Распознано AI` | ✅ |
+| `/ai_balance` после AI-parse → −1 Coin | ✅ |
+| Gateway logs содержат тело запроса/ответа | ❌ не логируется (требование выполнено) |
+
+### Текущий gap
+
+Gateway не логирует token usage/cost — `inputTokens`, `outputTokens`, `providerCostUsd` в `AiUsageLedger` остаются NULL. Устраняется в AI-FINANCE-2 (BL-058).
 
 ---
 

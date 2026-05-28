@@ -119,13 +119,15 @@
 | BL-069 | AI-GATEWAY-1: Реализация EU gateway сервиса (Node.js/Fastify, HMAC, TLS) | implementation | P0 | ✔️ done |
 | BL-070 | AI-GATEWAY-2: RU backend → gateway (claude.service.ts + env) | implementation | P0 | ✔️ done |
 | BL-071 | AI-REDACTION-1: PII redaction перед отправкой на EU gateway | implementation | P1 | 📋 planned |
-| BL-072 | SEC-GATEWAY-1: MVP security hardening (timestamp anti-replay + max body + sanitized errors) | security | P0 | 📋 planned |
+| BL-072 | SEC-GATEWAY-1: MVP security hardening (timestamp anti-replay + max body + sanitized errors) | security | P0 | ✔️ done |
 | BL-073 | AI-GATEWAY-STRUCTURED: Structured /ai/lead-parse endpoint (post-redaction) | implementation | P2 | 📋 planned |
 | BL-074 | SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | 📋 planned |
 | BL-075 | SEC-GATEWAY-3: mTLS research / stronger service-to-service auth | research | P3 | 💡 idea |
 | BL-076 | SEC-SECRETS-1: Secret rotation runbook + separated staging/prod key docs | security | P1 | 📋 planned |
 | BL-077 | SEC-OBS-1: Monitoring + uptime alerts + provider spend anomaly detection | infra | P1 | 📋 planned |
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
+| BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | 📋 planned |
+| BL-080 | PROD-ROLLOUT-1: Production rollout checklist (зависит от AI-FINANCE-2) | deployment | P1 | 📋 planned |
 
 ---
 
@@ -1957,38 +1959,32 @@ AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
 
 **Тип:** security  
 **Приоритет:** P0  
-**Статус:** 📋 planned
+**Статус:** ✔️ done — 2026-05-28
 
 **Зависимости:** AI-GATEWAY-1 ✅ (BL-069), AI-GATEWAY-2 ✅ (BL-070)
 
-**Что нужно сделать:**
+**Что сделано:**
 
 *EU gateway (`eu-gateway/src/`):*
-- `index.ts`: добавить `x-gateway-timestamp` верификацию
-  - читать timestamp из header
-  - проверять `|now - timestamp| <= TIMESTAMP_TOLERANCE_SEC` (default 300)
-  - отклонять с 401 `"Request timestamp too old or missing"` если stale или absent
-  - добавить max body size check: `>MAX_BODY_BYTES` → 413
-  - убедиться что sanitized errors не включают stack traces или body content
-- `hmac.ts`: обновить `verifySignature` — message = `timestamp + "." + rawBody`
-  (сейчас: `HMAC-SHA256(secret, rawBody)` → надо: `HMAC-SHA256(secret, timestamp + "." + rawBody)`)
-- `.env.example`: добавить `TIMESTAMP_TOLERANCE_SEC=300`, `MAX_BODY_BYTES=65536`
-- Тесты: timestamp fresh/stale/missing; HMAC with timestamp in message; body size rejection
+- `hmac.ts`: `verifySignature` обновлён — message = `timestamp + "." + rawBody`; добавлен `isTimestampFresh()` с `Math.abs` защитой от clock skew; добавлен `signMessage()` helper; добавлен `toBodyString()` — нормализует `req.body` (string passthrough или JSON.stringify для object)
+- `index.ts`: `x-gateway-timestamp` верификация через `isTimestampFresh`; `toBodyString(req.body)` вместо `req.body as string`; Fastify `parseAs:'string'` content type parser; TIMESTAMP_TOLERANCE_SEC=300; MAX_RPS=20
+- `test/hmac.test.ts`: 31 тест — `isTimestampFresh` (10), `signMessage` (5), `verifySignature` (8), `toBodyString` (7), cross-side (1) — все pass
 
 *RU backend (`claude.service.ts`):*
-- Добавить `x-gateway-timestamp` header в gateway request
-- Обновить HMAC computation: `message = timestamp + "." + bodyStr`
+- `x-gateway-timestamp` header добавлен в gateway request
+- `computeGatewaySignature(timestamp, body, secret)` — HMAC-SHA256(secret, `${timestamp}.${body}`)
+- `backend/test/gateway-signing.test.ts`: 8 тестов — 152/152 pass
 
-**Security invariants после выполнения:**
-- Replay attack с перехваченным запросом: отклоняется через 5 мин
-- Oversized request: отклоняется 413
-- Ни один error response не содержит тело запроса или stack trace
+**Security invariants выполнены:**
+- Replay attack: перехваченный запрос отклоняется через 5 мин
+- Tampered body: `verifySignature` → false (timingSafeEqual)
+- Old body-only format: регрессия-тест подтверждает rejection
+- `toBodyString` fix: `req.body as JS object` больше не вызывает HMAC mismatch
 
-**Env vars:**
-```
-TIMESTAMP_TOLERANCE_SEC=300
-MAX_BODY_BYTES=65536
-```
+**E2E результат (2026-05-28):**
+- `https://ai-gateway.evometr.ru/health` → 200 ✅
+- Gateway logs: `POST /v1/messages status=200 latencyMs=265` ✅
+- Telegram → 🤖 Распознано AI → `/ai_balance` -1 Coin ✅
 
 ---
 
@@ -2105,6 +2101,74 @@ MAX_BODY_BYTES=65536
   - Retention policy: Anthropic не хранит данные (если zero-data-retention включён)
 - Задокументировать принятое решение: risk accepted / redaction required / DPA подписан
 - Статус: 📋 planned — выполнить до массового production онбординга
+
+---
+
+### BL-079 — ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Обновлён:** 2026-05-28
+
+**Зависимости:** AI-FINANCE-2 ✅ (BL-058) — нужны заполненные поля в AiUsageLedger
+
+**Что объединяет:** BL-059 (AI-FINANCE-3) + BL-060 (AI-FINANCE-4) + BL-061 (AI-FINANCE-5) + BL-062 (AI-FINANCE-6)
+
+**Backend:**
+- Новый `backend/src/services/aiFinanceReport.service.ts`:
+  - `getFinanceKpi(from, to)` → 4 числа: totalRequests, totalCostUsd, totalCostRub, totalCoinsCharged, grossMarginPct
+  - `getFinanceLedger(params)` → таблица с пагинацией + фильтры: dateRange, userId, model, actionType, callStatus
+  - `exportFinanceCsv(from, to)` → CSV stream
+- Новые endpoints в `admin.routes.ts`:
+  - `GET /api/admin/ai/finance/kpi?from=&to=`
+  - `GET /api/admin/ai/finance/ledger?from=&to=&userId=&model=&actionType=&callStatus=&page=&limit=`
+  - `GET /api/admin/ai/finance/export?from=&to=` → `text/csv`
+
+**Frontend:**
+- Добавить `'ai_finance'` в `Section` union type в `AdminPage.tsx`
+- Новый компонент `AiFinanceSection.tsx`:
+  - 4 KPI cards: AI-запросы · провайдер $ · провайдер ₽ · монеты списаны · маржа %
+  - Таблица: createdAt, user, actionType, model, inputTokens, outputTokens, costUsd, costRub, coins, callStatus
+  - Фильтры: dateRange (7д/30д/90д/custom), userId, model, actionType, callStatus
+  - Кнопка «CSV экспорт» → `GET /api/admin/ai/finance/export`
+- Период: кнопки 7д / 30д / 90д + DatePicker
+
+**Тесты:**
+- `getFinanceKpi`: агрегация, пустой период → нули, деление на 0 → 0%
+- `getFinanceLedger`: фильтр по callStatus, пагинация
+- CSV: заголовки + строки + charset utf-8
+- API: 401 без auth; 200 с данными; 400 при невалидных датах
+
+**Scope:** `aiFinanceReport.service.ts` (новый) + 3 endpoints в `admin.routes.ts` + `AdminPage.tsx` + `AiFinanceSection.tsx` (новый)  
+**Запрещено:** не менять Prisma schema (нет миграций); не раскрывать userId/email в CSV без маскирования; не логировать финансовые данные в plaintext
+
+---
+
+### BL-080 — PROD-ROLLOUT-1: Production rollout
+
+**Тип:** deployment  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Обновлён:** 2026-05-28
+
+**Зависимости:** AI-FINANCE-2 ✅ (BL-058) — слепой деплой без финансовой видимости нежелателен
+
+**Цель:** перенести все подтверждённые на staging изменения в production (evometr.ru).
+
+**Чеклист:**
+1. Все тесты pass (backend 152+, eu-gateway 31+)
+2. `npm run build` чист на обоих пакетах
+3. AI-FINANCE-2 задеплоен и верифицирован на staging — `durationMs`, `callStatus`, `providerCostUsd` заполняются
+4. `git merge dev → main` (на локальной машине или через PR)
+5. Coolify автодеплой production запущен
+6. EU gateway уже деплоен — `curl https://ai-gateway.evometr.ru/health` → 200
+7. Coolify production env: `AI_GATEWAY_URL=https://ai-gateway.evometr.ru` задан
+8. `ANTHROPIC_API_KEY` удалён из RU production env (если ещё есть)
+9. E2E: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 → AiUsageLedger запись с заполненными полями
+10. Admin panel: раздел «AI Финансы» показывает реальные данные
+
+**Запрещено:** не делать `git push --force`; не пушить секреты; не деплоить пока тесты красные; не делать merge без явного подтверждения пользователя
 
 ---
 

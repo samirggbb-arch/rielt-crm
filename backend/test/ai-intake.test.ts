@@ -207,3 +207,16 @@ test('ai-intake.service.ts low_data warning guarded by countMeaningfulFields < 2
   assert.ok(src.includes('countMeaningfulFields'), 'must call countMeaningfulFields')
   assert.ok(src.includes('< 2'), 'must compare against threshold of 2')
 })
+
+test('ai-intake.service.ts spendAiCredits call includes providerCostUsd, providerCostRub, durationMs, callStatus', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/services/ai-intake.service.ts'),
+    'utf8',
+  )
+  assert.ok(src.includes('providerCostUsd: parseResult.providerCostUsd'), 'must pass providerCostUsd to spendAiCredits')
+  assert.ok(src.includes('providerCostRub: parseResult.providerCostRub'), 'must pass providerCostRub to spendAiCredits')
+  assert.ok(src.includes('durationMs: parseResult.durationMs'), 'must pass durationMs to spendAiCredits')
+  assert.ok(src.includes("callStatus: 'success'"), "must pass callStatus: 'success' to spendAiCredits")
+})

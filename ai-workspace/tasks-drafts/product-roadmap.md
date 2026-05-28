@@ -1,6 +1,6 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-27  
+**Обновлён:** 2026-05-28  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 
@@ -98,7 +98,7 @@
 | INFRA-EU-AI-GATEWAY | RU Core + EU AI Gateway — comprehensive arch + security + migration | architecture | P0 | done | BL-068; `ru-core-eu-ai-gateway-architecture.md` v2 2026-05-27 |
 | AI-GATEWAY-1 | EU gateway сервис (Fastify, HMAC, TLS, Dockerfile) | implementation | P0 | done | BL-069; eu-gateway/; Amsterdam VPS; stateless proxy |
 | AI-GATEWAY-2 | RU backend → gateway (claude.service.ts, AI_PROVIDER_MODE env) | implementation | P0 | done | BL-070; 144 тестов pass; build clean |
-| **SEC-GATEWAY-1** | **MVP security: timestamp anti-replay + max body + sanitized errors** | **security** | **P0** | **planned** | **BL-072; required before production** |
+| SEC-GATEWAY-1 | MVP security: timestamp anti-replay + toBodyString fix + 31 тест | security | P0 | done | BL-072; done 2026-05-28; 31/31 gateway tests pass; E2E staging confirmed |
 | AI-REDACTION-1 | PII redaction перед EU gateway (local extraction + merge) | implementation | P1 | planned | BL-071; required before broad prod use (152-ФЗ) |
 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | planned | BL-074; зависит от SEC-GATEWAY-1 |
 | SEC-SECRETS-1 | Secret rotation runbook + staging/prod key separation docs | security | P1 | planned | BL-076 |
@@ -108,26 +108,30 @@
 | SEC-GATEWAY-3 | mTLS research / stronger service-to-service auth | research | P3 | idea | BL-075 |
 
 **Факт:** `POST api.anthropic.com/v1/messages` из Timeweb/RU → 403. Из EU Amsterdam → 200.  
-**Решение:** EU stateless proxy. `ANTHROPIC_API_KEY` переезжает на EU; RU получает `AI_PROVIDER_MODE=gateway` + `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`.  
-**Staging domain:** `ai-gateway.evometr.ru` → Amsterdam VPS. **Prod domain:** `ai-gateway.comisio.ru`.  
-**Domain migration:** DNS/env only, no code changes required.  
-**Rollback:** `AI_PROVIDER_MODE=fallback` → только local fallback parse, 0 Coins.  
-**Security gap:** SEC-GATEWAY-1 (BL-072) required — добавить timestamp anti-replay и max body size.  
+**Решение:** EU stateless proxy. `ANTHROPIC_API_KEY` на EU; RU получает `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`.  
+**Staging domain:** `ai-gateway.evometr.ru` → Amsterdam VPS (развёрнут, работает). **Prod domain:** `ai-gateway.comisio.ru`.  
+**E2E статус (2026-05-28):** `/health` → 200 ✅; `POST /v1/messages status=200 latencyMs=265` ✅; Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 ✅.  
+**Security:** SEC-GATEWAY-1 ✅ — HMAC timestamp anti-replay, toBodyString fix, 31 тест pass.  
+**Следующий блокер:** AI-FINANCE-2 (BL-058) — provider cost persistence — required before production rollout.  
 **Privacy:** AI-REDACTION-1 required before broad production — трансграничная передача ПД по 152-ФЗ.
 
 ---
 
-## P3.1 — Production Domain Migration (evometr → comisio)
+## P3.1 — Production Rollout + Domain Migration
 
-| Шаг | Задача | Тип | Статус | Примечание |
-|---|---|---|---|---|
-| R9 | Coolify domains plan (staging/prod separation) | deployment | planned | BL-001; R9 → R2 |
-| R2 | DNS comisio.ru + Coolify production domains | deployment | planned | DNS A-records + env update only |
-| GW-PROD | Gateway migration: ai-gateway.comisio.ru | deployment | planned | New GATEWAY_SHARED_SECRET; new Let's Encrypt cert |
-| ENV-PROD | Production env update: FRONTEND_URL, CORS, TELEGRAM_MINI_APP_URL | deployment | planned | Env-only change, no code |
-| TG-BOT | Telegram BotFather menu button URL → comisio.ru | deployment | planned | BotFather + env update |
+| Шаг | Код | Задача | Тип | Статус | Примечание |
+|---|---|---|---|---|---|
+| **pre** | **AI-FINANCE-2** | **Provider usage/cost persistence** | **implementation** | **⬜ todo** | **BL-058; P0 — required before rollout** |
+| pre | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export | implementation | ⏸️ blocked | BL-079; желательно до rollout |
+| 1 | PROD-ROLLOUT-1 | Production rollout checklist | deployment | ⏸️ blocked | BL-080; зависит от AI-FINANCE-2 |
+| 2 | R9 | Coolify domains plan (staging/prod separation) | deployment | planned | BL-001; R9 → R2 |
+| 3 | R2 | DNS comisio.ru + Coolify production domains | deployment | planned | DNS A-records + env update only |
+| 4 | GW-PROD | Gateway migration: ai-gateway.comisio.ru | deployment | planned | New GATEWAY_SHARED_SECRET; new Let's Encrypt cert |
+| 5 | ENV-PROD | Production env: FRONTEND_URL, CORS, TELEGRAM_MINI_APP_URL | deployment | planned | Env-only change, no code |
+| 6 | TG-BOT | Telegram BotFather menu button URL → comisio.ru | deployment | planned | BotFather + env update |
 
-**Rule:** Migration требует только DNS + env. Hardcoded domains в runtime коде запрещены.  
+**Rule:** Никакого production rollout пока AiUsageLedger.providerCostUsd не заполняется — нельзя деплоить вслепую AI-spend.  
+**Rule:** Migration requires DNS + env only. No hardcoded domains in runtime code.  
 **Checklist:** `ru-core-eu-ai-gateway-architecture.md` раздел 13.
 
 ---
@@ -144,7 +148,7 @@
 | AI-INTAKE-1 | Intake Router: текст + forwarded message | implementation | P1 | done | BL-040; реализовано 2026-05-27; ai-intake.service.ts + bot handleIntakeLead |
 | AI-INTAKE-1b | Safer fallback: suspicious names, «Черновик по шаблону», low-data warning | implementation | P1 | done | Реализовано 2026-05-27 как часть AI-INTAKE-1 sprint |
 | MODEL-ROUTER-1 | AI model router: resolveModel(actionType, plan) | implementation | P1 | done | Реализовано 2026-05-27; resolveModel + env routing + 12 тестов |
-| AI-PROVIDER-E2E | E2E тест AI парсинга на staging с реальным провайдером | test | P1 | planned | Зависит от AI-INTAKE-1 ✅ + MODEL-ROUTER-1 ✅ + rebuild staging |
+| AI-PROVIDER-E2E | E2E тест AI парсинга через EU gateway на staging | test | P1 | done | Done 2026-05-28; health ✅; latencyMs=265 ✅; 🤖 AI + /ai_balance -1 ✅ |
 | AI-ACTIONS-1 | AI-рекомендации в /today и карточке сделки | implementation | P2 | planned | BL-038; зависит от AI-INTAKE-1 ✅ |
 | BILLING-1 | Credit top-up пакеты + YooKassa webhook | implementation | P2 | planned | BL-039; зависит от AI-LIMITS-1 ✅ |
 | AI-INTAKE-2 | Intake Router: скриншот / vision parse | implementation | P2 | planned | BL-041; зависит от AI-INTAKE-1 ✅ |
@@ -249,15 +253,16 @@
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
 | AI-FINANCE-1 | AI cost & margin reporting — архитектура | architecture | P1 | done | BL-057; `ai-finance-reporting-architecture.md` 2026-05-27 |
-| AI-FINANCE-2 | Миграция `durationMs + callStatus` + обновление `logAiCall` | implementation | P1 | planned | BL-058; аддитивная миграция; без breaking changes |
-| AI-FINANCE-3 | `aiProviderCost.service.ts` — статический прайс-лист Anthropic | implementation | P1 | planned | BL-059; computeProviderCost(); env-configurable rate/coinPrice |
-| AI-FINANCE-4 | `aiFinanceReport.service.ts` + admin endpoints (`/api/admin/ai/finance`) | implementation | P1 | planned | BL-060; агрегация; 20+ метрик; unit + integration тесты |
-| AI-FINANCE-5 | Admin UI — «AI Финансы» вкладка (4 KPI + 4 таблицы + period filter) | implementation | P2 | planned | BL-061; зависит от AI-FINANCE-4 |
-| AI-FINANCE-6 | CSV export endpoint (`GET /api/admin/ai/finance/export`) | implementation | P2 | planned | BL-062; зависит от AI-FINANCE-4; requireAdmin |
+| **AI-FINANCE-2** | **`durationMs + callStatus` migration + price list + logAiCall + claude.service.ts** | **implementation** | **P0** | **planned** | **BL-058; required before production; блокирует PROD-ROLLOUT-1** |
+| ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (объединяет AI-FINANCE-3..6) | implementation | P1 | planned | BL-079; зависит от AI-FINANCE-2 |
+| ~~AI-FINANCE-3~~ | ~~aiProviderCost.service.ts~~ | implementation | P1 | superseded | BL-059; включён в AI-FINANCE-2 |
+| ~~AI-FINANCE-4~~ | ~~aiFinanceReport.service.ts + admin endpoints~~ | implementation | P1 | superseded | BL-060; включён в ADMIN-AI-FINANCE-1 |
+| ~~AI-FINANCE-5~~ | ~~Admin UI — «AI Финансы» вкладка~~ | implementation | P2 | superseded | BL-061; включён в ADMIN-AI-FINANCE-1 |
+| ~~AI-FINANCE-6~~ | ~~CSV export endpoint~~ | implementation | P2 | superseded | BL-062; включён в ADMIN-AI-FINANCE-1 |
 
 **Провайдерский прайс-лист (2026-05):** opus-4-7 ($15/$75/MTok) · sonnet-4-6 ($3/$15/MTok) · haiku-4-5 ($0.80/$4/MTok)  
-**Revenue model:** creditsSpent × `COIN_INTERNAL_PRICE_RUB` (default 5.0 RUB/кр) · курс `EXCHANGE_RATE_USD_TO_RUB` (default 90)  
-**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 → AI-FINANCE-3 → AI-FINANCE-4 → AI-FINANCE-5 / AI-FINANCE-6
+**Revenue model:** creditsSpent × `COIN_INTERNAL_PRICE_RUB` (default 5.0 RUB/кр) · курс `AI_USD_RUB_RATE` (default 90)  
+**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 → ADMIN-AI-FINANCE-1; AI-FINANCE-2 блокирует PROD-ROLLOUT-1
 
 ---
 

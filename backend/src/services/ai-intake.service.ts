@@ -121,6 +121,10 @@ export async function parseIntakeMessage(input: ParseIntakeInput): Promise<Parse
         model: parseResult.model,
         inputTokens: parseResult.inputTokens,
         outputTokens: parseResult.outputTokens,
+        providerCostUsd: parseResult.providerCostUsd,
+        providerCostRub: parseResult.providerCostRub,
+        durationMs: parseResult.durationMs,
+        callStatus: 'success',
       })
       coinsSpent = 1
     } catch {
