@@ -28,3 +28,12 @@ export function isTimestampFresh(timestamp, toleranceSec) {
 export function signMessage(timestamp, body, secret) {
     return createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
 }
+// Derive a stable string from whatever Fastify puts in req.body.
+// With addContentTypeParser({ parseAs: 'string' }), Fastify keeps the raw wire bytes
+// as a string. If that parser is absent or bypassed, req.body is a parsed object.
+// Either way we need the same JSON string the backend signed.
+// JSON.stringify preserves insertion order (JS object literals maintain key order in V8),
+// so this is deterministic for the objects we send.
+export function toBodyString(body) {
+    return typeof body === 'string' ? body : JSON.stringify(body);
+}

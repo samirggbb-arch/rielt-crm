@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { verifySignature, isTimestampFresh } from './hmac.js';
+import { verifySignature, isTimestampFresh, toBodyString } from './hmac.js';
 import { forwardToAnthropic } from './upstream.js';
 import { logger } from './logger.js';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -42,12 +42,17 @@ app.post('/anthropic/*', async (req, reply) => {
         logger.warn({ msg: 'missing or stale timestamp', ip: String(ip) });
         return reply.status(401).send({ error: 'Request timestamp missing or expired' });
     }
-    if (!verifySignature(timestamp, req.body, sig, GATEWAY_SHARED_SECRET)) {
+    // Derive the canonical body string regardless of whether Fastify gave us a raw
+    // string (parseAs:'string' parser) or a parsed object (default JSON parser).
+    // The backend signs the exact JSON string it serializes, so we must verify
+    // against that same string — never against a JS object or re-serialized form.
+    const bodyStr = toBodyString(req.body);
+    if (!verifySignature(timestamp, bodyStr, sig, GATEWAY_SHARED_SECRET)) {
         logger.warn({ msg: 'invalid gateway signature', ip: String(ip) });
         return reply.status(401).send({ error: 'Invalid gateway signature' });
     }
     try {
-        const { status, body, latencyMs } = await forwardToAnthropic(path, req.body, req.headers, ANTHROPIC_API_KEY);
+        const { status, body, latencyMs } = await forwardToAnthropic(path, bodyStr, req.headers, ANTHROPIC_API_KEY);
         logger.info({
             method: 'POST',
             path,

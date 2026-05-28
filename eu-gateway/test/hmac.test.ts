@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHmac } from 'node:crypto'
-import { verifySignature, isTimestampFresh, signMessage } from '../src/hmac.js'
+import { verifySignature, isTimestampFresh, signMessage, toBodyString } from '../src/hmac.js'
 
 const SECRET = 'test-secret-32-bytes-minimum-len'
 
@@ -146,6 +146,68 @@ test('verifySignature — truncated sig (length mismatch) — returns false', ()
   const body = '{"model":"claude-sonnet-4-6"}'
   const sig = signMessage(timestamp, body, SECRET)
   assert.equal(verifySignature(timestamp, body, sig.slice(0, 32), SECRET), false)
+})
+
+// ── toBodyString — req.body normalization ─────────────────────────────────────
+//
+// Fastify with parseAs:'string' gives us the raw JSON wire bytes as a string.
+// Without that parser, Fastify parses the JSON into a JS object. toBodyString
+// handles both cases so the HMAC message is always the canonical JSON string.
+
+test('toBodyString — string passthrough — returns the same string unchanged', () => {
+  const raw = '{"model":"claude-sonnet-4-6","max_tokens":300}'
+  assert.equal(toBodyString(raw), raw)
+})
+
+test('toBodyString — empty string — returns empty string', () => {
+  assert.equal(toBodyString(''), '')
+})
+
+test('toBodyString — object — returns JSON.stringify of the object', () => {
+  const obj = { model: 'claude-sonnet-4-6', max_tokens: 300 }
+  assert.equal(toBodyString(obj), JSON.stringify(obj))
+})
+
+test('toBodyString — nested object — serializes correctly', () => {
+  const obj = {
+    model: 'claude-sonnet-4-6',
+    messages: [{ role: 'user', content: 'test' }],
+  }
+  assert.equal(toBodyString(obj), JSON.stringify(obj))
+})
+
+test('toBodyString — number — returns JSON.stringify result', () => {
+  assert.equal(toBodyString(42), '42')
+})
+
+test('toBodyString — null — returns "null"', () => {
+  assert.equal(toBodyString(null), 'null')
+})
+
+test('toBodyString — verifySignature works when req.body arrives as parsed object', () => {
+  // Simulates: backend serializes bodyStr, signs it; Fastify parses it to an object;
+  // gateway calls toBodyString(req.body) → gets back the canonical JSON string → HMAC matches.
+  const timestamp = freshTimestamp()
+  const originalBodyStr = JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 300,
+    messages: [{ role: 'user', content: 'Иван ищет 2к' }],
+  })
+  // Backend signs the original serialized string
+  const sig = signMessage(timestamp, originalBodyStr, SECRET)
+
+  // Fastify parses the body to a JS object (without parseAs:'string')
+  const parsedObject = JSON.parse(originalBodyStr)
+
+  // Gateway calls toBodyString on the parsed object — must recover the original string
+  const recovered = toBodyString(parsedObject)
+
+  // The recovered string must verify against the backend's signature
+  assert.equal(
+    verifySignature(timestamp, recovered, sig, SECRET),
+    true,
+    'toBodyString(parsedObject) must produce a string that verifies against the backend signature',
+  )
 })
 
 // ── Cross-side verification: backend format matches gateway format ─────────────
