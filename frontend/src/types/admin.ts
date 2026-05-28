@@ -119,3 +119,47 @@ export type AdminAuditRow = {
   metadata: Record<string, unknown>
   createdAt: string
 }
+
+// ── AI Finance (ADMIN-AI-FINANCE-1) ───────────────────────────────────────────
+
+export type AiFinanceSummary = {
+  totalRequests: number
+  successCount: number
+  fallbackCount: number
+  errorCount: number
+  totalInputTokens: number
+  totalOutputTokens: number
+  totalProviderCostUsd: number
+  totalProviderCostRub: number
+  totalCoinsCharged: number
+  avgCostRubPerSuccess: number
+  avgDurationMs: number
+  estimatedRevenueRubFromCoins: number
+  grossMarginRub: number
+  grossMarginPercent: number
+}
+
+export type AiFinanceUsageRow = {
+  id: string
+  createdAt: string
+  userId: string
+  actionType: string | null
+  provider: string | null
+  model: string | null
+  inputTokens: number | null
+  outputTokens: number | null
+  cachedInputTokens: number | null
+  providerCostUsd: number | null
+  providerCostRub: number | null
+  durationMs: number | null
+  callStatus: string | null
+  creditsDelta: number
+  creditsBalanceAfter: number | null
+}
+
+export type AiFinanceFilters = {
+  from?: string
+  to?: string
+  model?: string
+  status?: string
+}

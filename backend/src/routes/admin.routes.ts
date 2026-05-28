@@ -28,4 +28,9 @@ router.post('/users/:id/unblock-ai', isAdminMiddleware, adminController.unblockA
 router.get('/users/:id/ledger', isAdminMiddleware, adminController.getUserLedger)
 router.get('/users/:id/audit-log', isAdminMiddleware, adminController.getUserAuditLog)
 
+// ── AI Finance dashboard ──────────────────────────────────────────────────────
+router.get('/ai-finance/summary', isAdminMiddleware, adminController.getAiFinanceSummary)
+router.get('/ai-finance/usage', isAdminMiddleware, adminController.getAiFinanceUsage)
+router.get('/ai-finance/export.csv', isAdminMiddleware, adminController.exportAiFinanceCsv)
+
 export default router

@@ -2,6 +2,7 @@ import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as adminService from '../services/admin.service'
 import * as adminBillingService from '../services/adminBilling.service'
+import * as adminAiFinanceService from '../services/adminAiFinance.service'
 import {
   GrantPlanSchema,
   RevokePlanSchema,
@@ -230,6 +231,50 @@ export async function getUserAuditLog(req: AuthRequest, res: Response) {
     res.json(result)
   } catch (err) {
     handleServiceError(res, err, 'Не удалось загрузить журнал действий')
+  }
+}
+
+// ── AI Finance dashboard ──────────────────────────────────────────────────────
+
+export async function getAiFinanceSummary(req: AuthRequest, res: Response) {
+  try {
+    const { from, to, userId, model, status } = req.query as Record<string, string | undefined>
+    const result = await adminAiFinanceService.getAiFinanceSummary({ from, to, userId, model, status })
+    res.json(result)
+  } catch {
+    res.status(500).json({ error: 'Не удалось загрузить финансовую сводку AI' })
+  }
+}
+
+export async function getAiFinanceUsage(req: AuthRequest, res: Response) {
+  try {
+    const { from, to, userId, model, status, page, pageSize } = req.query as Record<string, string | undefined>
+    const result = await adminAiFinanceService.getAiFinanceUsage({
+      from,
+      to,
+      userId,
+      model,
+      status,
+      page: page ? parseInt(page, 10) : 1,
+      pageSize: pageSize ? parseInt(pageSize, 10) : 50,
+    })
+    res.json(result)
+  } catch {
+    res.status(500).json({ error: 'Не удалось загрузить таблицу использования AI' })
+  }
+}
+
+export async function exportAiFinanceCsv(req: AuthRequest, res: Response) {
+  try {
+    const { from, to, userId, model, status } = req.query as Record<string, string | undefined>
+    const rows = await adminAiFinanceService.getAiFinanceCsvRows({ from, to, userId, model, status })
+    const csv = adminAiFinanceService.buildCsvContent(rows)
+    const date = new Date().toISOString().slice(0, 10)
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="ai-finance-${date}.csv"`)
+    res.send(csv)
+  } catch {
+    res.status(500).json({ error: 'Не удалось сформировать CSV' })
   }
 }
 

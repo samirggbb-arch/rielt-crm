@@ -9,8 +9,9 @@ import type {
   AdminUserWithBilling,
 } from '@/types/admin'
 import AdminUserBillingDrawer from './AdminUserBillingDrawer'
+import AdminAiFinanceSection from './AdminAiFinanceSection'
 
-type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'support'
+type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-finance' | 'support'
 
 const sectionLabels: Record<Section, string> = {
   overview: 'Обзор',
@@ -18,6 +19,7 @@ const sectionLabels: Record<Section, string> = {
   users: 'Пользователи',
   access: 'Доступ к панели',
   billing: 'Биллинг',
+  'ai-finance': 'AI Финансы',
   support: 'Тикеты поддержки',
 }
 
@@ -359,6 +361,9 @@ export default function AdminPage() {
         <AdminNavItem active={section === 'billing'} label="Биллинг" onClick={() => setSection('billing')}>
           <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></Icon>
         </AdminNavItem>
+        <AdminNavItem active={section === 'ai-finance'} label="AI Финансы" onClick={() => setSection('ai-finance')}>
+          <Icon><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></Icon>
+        </AdminNavItem>
 
         <div className="px-2 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">Поддержка</div>
         <AdminNavItem active={section === 'support'} label="Тикеты поддержки" count="0" warn onClick={() => setSection('support')}>
@@ -558,6 +563,9 @@ export default function AdminPage() {
               </p>
             </div>
           ) : null}
+
+          {/* ── AI Finance ──────────────────────────────────────────────────── */}
+          {section === 'ai-finance' ? <AdminAiFinanceSection /> : null}
 
           {/* ── Support ─────────────────────────────────────────────────────── */}
           {section === 'support' ? (

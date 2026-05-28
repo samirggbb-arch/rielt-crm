@@ -8,6 +8,9 @@ import type {
   AdminUserBillingResponse,
   AdminLedgerRow,
   AdminAuditRow,
+  AiFinanceSummary,
+  AiFinanceUsageRow,
+  AiFinanceFilters,
 } from '@/types/admin'
 
 export const adminApi = {
@@ -66,4 +69,28 @@ export const adminApi = {
 
   unblockAi: (userId: string, reason: string) =>
     api.post<{ ok: true }>(`/admin/users/${userId}/unblock-ai`, { reason }),
+
+  // ── AI Finance dashboard ───────────────────────────────────────────────────
+  getAiFinanceSummary: (filters?: AiFinanceFilters) =>
+    api.get<AiFinanceSummary>('/admin/ai-finance/summary', { params: filters }),
+
+  getAiFinanceUsage: (filters?: AiFinanceFilters & { page?: number; pageSize?: number }) =>
+    api.get<{ items: AiFinanceUsageRow[]; total: number; page: number; pageSize: number; totalPages: number }>(
+      '/admin/ai-finance/usage',
+      { params: filters },
+    ),
+
+  exportAiFinanceCsv: async (filters?: AiFinanceFilters) => {
+    const res = await api.get('/admin/ai-finance/export.csv', {
+      params: filters,
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(new Blob([res.data as BlobPart], { type: 'text/csv' }))
+    const date = new Date().toISOString().slice(0, 10)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `ai-finance-${date}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }
