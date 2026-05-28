@@ -1,5 +1,12 @@
+import { createHmac } from 'node:crypto'
 import { logAiCall } from './ai-limits.service'
 import { resolveModel } from './aiModelRouter.service'
+
+// Exported for unit tests — must match eu-gateway/src/hmac.ts verifySignature format exactly.
+// message = timestamp + "." + rawBody  (timestamp = Unix seconds as decimal string)
+export function computeGatewaySignature(timestamp: string, body: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')
+}
 
 export interface ParsedLead {
   name: string | null
@@ -100,8 +107,12 @@ export async function parseLeadText(
   text: string,
   options?: { plan?: string },
 ): Promise<ParseLeadResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
+  const gatewayUrl = process.env.AI_GATEWAY_URL
+  const gatewaySecret = process.env.AI_GATEWAY_SHARED_SECRET
+  // Transitional: direct Anthropic key kept until gateway is verified in production
+  const directApiKey = process.env.ANTHROPIC_API_KEY
+
+  if (!gatewayUrl && !directApiKey) {
     return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
   }
 
@@ -110,31 +121,55 @@ export async function parseLeadText(
   const started = Date.now()
 
   try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
+    const bodyStr = JSON.stringify({
+      model: resolution.model,
+      max_tokens: resolution.maxTokens,
+      system: [
+        {
+          type: 'text',
+          text: 'Извлеки из текста данные клиента для аренды недвижимости. Верни только JSON без markdown.',
+          cache_control: { type: 'ephemeral' },
+        },
+      ],
+      messages: [
+        {
+          role: 'user',
+          content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","phone":"телефон +7XXXXXXXXXX или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
+        },
+      ],
+    })
+
+    let fetchUrl: string
+    let fetchHeaders: Record<string, string>
+
+    if (gatewayUrl && gatewaySecret) {
+      // EU gateway path (primary)
+      const timestamp = Math.floor(Date.now() / 1000).toString()
+      const sig = computeGatewaySignature(timestamp, bodyStr, gatewaySecret)
+      fetchUrl = `${gatewayUrl}/anthropic/v1/messages`
+      fetchHeaders = {
         'Content-Type': 'application/json',
-        'x-api-key': apiKey,
+        'x-gateway-timestamp': timestamp,
+        'x-gateway-signature': sig,
         'anthropic-version': '2023-06-01',
         'anthropic-beta': 'prompt-caching-2024-07-31',
-      },
-      body: JSON.stringify({
-        model: resolution.model,
-        max_tokens: resolution.maxTokens,
-        system: [
-          {
-            type: 'text',
-            text: 'Извлеки из текста данные клиента для аренды недвижимости. Верни только JSON без markdown.',
-            cache_control: { type: 'ephemeral' },
-          },
-        ],
-        messages: [
-          {
-            role: 'user',
-            content: `Текст: ${text}\n\nJSON schema:\n{"name":"имя или null","phone":"телефон +7XXXXXXXXXX или null","budget_max":число или null,"district":"район или null","rooms":число или null,"move_date":"YYYY-MM-DD или null","pets":true/false,"notes":"остальные детали"}`,
-          },
-        ],
-      }),
+      }
+    } else {
+      // Direct Anthropic path (transitional — while gateway is being set up)
+      fetchUrl = 'https://api.anthropic.com/v1/messages'
+      fetchHeaders = {
+        'Content-Type': 'application/json',
+        'x-api-key': directApiKey!,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'prompt-caching-2024-07-31',
+      }
+    }
+
+    const response = await fetch(fetchUrl, {
+      method: 'POST',
+      headers: fetchHeaders,
+      body: bodyStr,
+      signal: AbortSignal.timeout(25_000),
     })
 
     const data = await response.json() as ClaudeResponse

@@ -114,8 +114,18 @@
 | BL-064 | ADMIN-INTEGRATIONS-1: Read-only integration status page + test endpoint | implementation | P1 | 📋 planned |
 | BL-065 | ADMIN-INTEGRATIONS-2: Encrypted IntegrationSecret storage | implementation | P2 | 📋 planned |
 | BL-066 | ADMIN-RBAC-1: Role-based access control (owner/admin/support) | implementation | P1 | 📋 planned |
-| BL-067 | INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic через EU SSH туннель | infra-diagnostics | P0 | 📋 planned |
-| BL-068 | INFRA-EU-AI-GATEWAY: EU AI gateway (если RU IP подтверждён) | infra | P0 | 💡 idea |
+| BL-067 | INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic через EU SSH туннель | infra-diagnostics | P0 | ✔️ done |
+| BL-068 | INFRA-EU-AI-GATEWAY: EU AI Gateway архитектура (RU Core + EU proxy) | architecture | P0 | ✔️ done |
+| BL-069 | AI-GATEWAY-1: Реализация EU gateway сервиса (Node.js/Fastify, HMAC, TLS) | implementation | P0 | ✔️ done |
+| BL-070 | AI-GATEWAY-2: RU backend → gateway (claude.service.ts + env) | implementation | P0 | ✔️ done |
+| BL-071 | AI-REDACTION-1: PII redaction перед отправкой на EU gateway | implementation | P1 | 📋 planned |
+| BL-072 | SEC-GATEWAY-1: MVP security hardening (timestamp anti-replay + max body + sanitized errors) | security | P0 | 📋 planned |
+| BL-073 | AI-GATEWAY-STRUCTURED: Structured /ai/lead-parse endpoint (post-redaction) | implementation | P2 | 📋 planned |
+| BL-074 | SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | 📋 planned |
+| BL-075 | SEC-GATEWAY-3: mTLS research / stronger service-to-service auth | research | P3 | 💡 idea |
+| BL-076 | SEC-SECRETS-1: Secret rotation runbook + separated staging/prod key docs | security | P1 | 📋 planned |
+| BL-077 | SEC-OBS-1: Monitoring + uptime alerts + provider spend anomaly detection | infra | P1 | 📋 planned |
+| BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
 
 ---
 
@@ -1825,6 +1835,276 @@ Tests:
 - PlatformAuditLog на role grant/revoke
 
 **Примечание:** ADMIN-RBAC-1 блокирует ADMIN-INTEGRATIONS-2 — без него секреты нельзя редактировать из UI.
+
+---
+
+---
+
+### BL-067 — INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic
+
+**Тип:** infra-diagnostics  
+**Приоритет:** P0  
+**Статус:** ✔️ done — выполнено 2026-05-27
+
+**Результат:**  
+- RU/Timeweb → Anthropic: **403 Request not allowed**  
+- EU/Amsterdam → Anthropic: **200 OK** (claude-sonnet-4-6, usage returned)  
+- **Вывод:** outbound RU IP заблокирован Anthropic geo-filter. Ключ и workspace валидны.
+
+---
+
+### BL-068 — INFRA-EU-AI-GATEWAY: RU Core + EU AI Gateway — архитектура
+
+**Тип:** architecture  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Документ:** `ai-workspace/decisions/ru-core-eu-ai-gateway-architecture.md`
+
+**Ключевые решения:**
+- RU Core (Timeweb) — источник правды: PostgreSQL, пользователи, coins, ledger, audit
+- EU Gateway (Amsterdam VPS) — stateless proxy: no DB, no raw logs, no coin logic
+- MVP: Anthropic-compatible proxy (`/anthropic/v1/messages`), HMAC-SHA256 auth
+- HMAC: `x-gateway-signature = HMAC-SHA256(GATEWAY_SHARED_SECRET, requestBody)`
+- `ANTHROPIC_API_KEY` переезжает на EU gateway; RU backend получает `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`
+- Rollback: если gateway недоступен → fallback parse, 0 Coins (без изменений UX)
+
+---
+
+### BL-069 — AI-GATEWAY-1: Реализация EU gateway сервиса
+
+**Тип:** implementation  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Зависимости:** BL-068 ✅
+
+**Что нужно сделать:**
+- Создать `eu-gateway/` директорию в репозитории (или отдельный репозиторий)
+- `src/index.ts`: Fastify app, `POST /anthropic/*` (HMAC verify → forward), `GET /health`
+- `src/hmac.ts`: `verifySignature(body, sig, secret)` с `timingSafeEqual`
+- `Dockerfile`: Node 22 alpine, multi-stage build
+- `Caddyfile`: TLS termination для домена gateway
+- `.env.example`: `ANTHROPIC_API_KEY`, `GATEWAY_SHARED_SECRET`, `PORT`
+- Деплой на Amsterdam VPS: `docker build + docker run`
+- Smoke test: `curl https://eu-gateway/health` → `{"status":"ok"}`
+- Full test: `curl POST /anthropic/v1/messages` с правильной HMAC → 200 от Anthropic
+
+**Env на EU VPS:**
+```
+ANTHROPIC_API_KEY=<переносится с Coolify>
+GATEWAY_SHARED_SECRET=<random 32+ байт hex>
+PORT=3100
+```
+
+---
+
+### BL-070 — AI-GATEWAY-2: RU backend → EU gateway wiring
+
+**Тип:** implementation  
+**Приоритет:** P0  
+**Статус:** ✔️ done — 2026-05-27
+
+**Зависимости:** AI-GATEWAY-1 ✅ (BL-069)
+
+**Что нужно сделать:**
+- `backend/src/services/claude.service.ts`: заменить прямой вызов `api.anthropic.com` на вызов через `AI_GATEWAY_URL`
+- Добавить `createHmac` из `node:crypto` для подписи тела
+- Приоритет: если `AI_GATEWAY_URL` задан → gateway; иначе → fallback parse (0 coins)
+- `AbortSignal.timeout(25_000)` на запрос к gateway
+- В Coolify (RU): добавить `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`
+- Staging test: `🤖 Распознано AI` + `/ai_balance` падает на 1
+- После успешного теста: убрать `ANTHROPIC_API_KEY` из Coolify RU env
+
+**Env на RU backend (Coolify):**
+```
+AI_GATEWAY_URL=https://eu-ai.comisio.internal
+AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
+# ANTHROPIC_API_KEY — удалить после верификации
+```
+
+**Тесты:**
+- Unit: `computeGatewaySignature(body, secret)` — корректная HMAC
+- Unit: `parseLeadText` без `AI_GATEWAY_URL` → fallback (0 coins)
+- Integration: mock gateway 200 → `aiUsed: true`
+- Integration: mock gateway 5xx → fallback, 0 coins
+
+---
+
+### BL-071 — AI-REDACTION-1: PII redaction перед EU gateway
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-GATEWAY-2 ✅ (BL-070), SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+- Запустить local phone/name extractor на тексте лида: `phone_regex`, `name_heuristic`
+- Заменить найденные данные в тексте: `"+79001234567"` → `"PHONE_1"`, `"Иван"` → `"NAME_1"`
+- Отправить redacted text на EU gateway → Anthropic
+- Получить parsed JSON с плейсхолдерами: `{phone: "PHONE_1", name: "NAME_1", ...}`
+- Подставить реальные значения обратно из step 1 результата
+- Не хранить mapping на gateway — gateway stateless, mapping живёт только в RU backend request context
+- Написать тесты: `redactLeadText(text)` → заменяет, `mergeRedactedResult(parsed, map)` → восстанавливает
+
+**Цель:** предотвратить трансграничную передачу ПД (152-ФЗ) и снизить legal риск.  
+**Блокирует:** широкое production использование при отсутствии DPA с Anthropic (SEC-LEGAL-1)
+
+---
+
+### BL-072 — SEC-GATEWAY-1: MVP security hardening
+
+**Тип:** security  
+**Приоритет:** P0  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-GATEWAY-1 ✅ (BL-069), AI-GATEWAY-2 ✅ (BL-070)
+
+**Что нужно сделать:**
+
+*EU gateway (`eu-gateway/src/`):*
+- `index.ts`: добавить `x-gateway-timestamp` верификацию
+  - читать timestamp из header
+  - проверять `|now - timestamp| <= TIMESTAMP_TOLERANCE_SEC` (default 300)
+  - отклонять с 401 `"Request timestamp too old or missing"` если stale или absent
+  - добавить max body size check: `>MAX_BODY_BYTES` → 413
+  - убедиться что sanitized errors не включают stack traces или body content
+- `hmac.ts`: обновить `verifySignature` — message = `timestamp + "." + rawBody`
+  (сейчас: `HMAC-SHA256(secret, rawBody)` → надо: `HMAC-SHA256(secret, timestamp + "." + rawBody)`)
+- `.env.example`: добавить `TIMESTAMP_TOLERANCE_SEC=300`, `MAX_BODY_BYTES=65536`
+- Тесты: timestamp fresh/stale/missing; HMAC with timestamp in message; body size rejection
+
+*RU backend (`claude.service.ts`):*
+- Добавить `x-gateway-timestamp` header в gateway request
+- Обновить HMAC computation: `message = timestamp + "." + bodyStr`
+
+**Security invariants после выполнения:**
+- Replay attack с перехваченным запросом: отклоняется через 5 мин
+- Oversized request: отклоняется 413
+- Ни один error response не содержит тело запроса или stack trace
+
+**Env vars:**
+```
+TIMESTAMP_TOLERANCE_SEC=300
+MAX_BODY_BYTES=65536
+```
+
+---
+
+### BL-073 — AI-GATEWAY-STRUCTURED: Structured /ai/lead-parse endpoint
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072), AI-REDACTION-1 ✅ (BL-071)
+
+**Что нужно сделать:**
+- EU gateway: добавить `POST /ai/lead-parse` endpoint
+  - Input: `{requestId, model, maxTokens, systemPrompt, text}`
+  - Output: `{requestId, content, model, inputTokens, outputTokens, durationMs, provider}`
+  - Внутри: вызов Anthropic с перелаженными параметрами
+- RU backend: добавить путь `callStructuredGateway()` в provider client
+- Переключение: `AI_GATEWAY_ENDPOINT_MODE=proxy|structured` env var (default: proxy)
+- После перехода на structured: RU backend не зависит от Anthropic wire format
+
+---
+
+### BL-074 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening
+
+**Тип:** security  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+
+*EU VPS:*
+- SSH: `PasswordAuthentication no`, `PermitRootLogin no`; SSH key-only
+- Создать non-root service user для gateway process
+- UFW: `ufw allow from <admin_IPs> to any port 22`, `ufw allow 80`, `ufw allow 443`, `ufw deny default`
+- Настроить `unattended-upgrades` для автообновлений безопасности
+
+*Gateway code:*
+- Реализовать `ALLOWED_BACKEND_IPS` env var (comma-separated): если задан — проверять `x-forwarded-for` / `req.socket.remoteAddress`; если IP не в списке → 403
+
+*Docs:*
+- Создать `ai-workspace/decisions/eu-gateway-server-hardening.md` с полным чеклистом
+- Включить Docker hardening: `--restart unless-stopped`, pinned base images
+
+---
+
+### BL-075 — SEC-GATEWAY-3: mTLS research
+
+**Тип:** research  
+**Приоритет:** P3  
+**Статус:** 💡 idea
+
+**Зависимости:** SEC-GATEWAY-2 ✅ (BL-074)
+
+**Что нужно сделать:**
+- Исследовать возможность mTLS между RU backend и EU gateway
+- Оценить сложность: cert generation, Coolify support, rotation
+- Сравнить с текущим HMAC+timestamp: аналогичная защита, но разная реализация
+- Вынести recommendation: нужно ли mTLS или HMAC достаточно
+
+---
+
+### BL-076 — SEC-SECRETS-1: Secret rotation runbook
+
+**Тип:** security  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-2 ✅ (BL-074)
+
+**Что нужно сделать:**
+- Создать `ai-workspace/security/secret-rotation-runbook.md`
+- Сценарии ротации:
+  - `GATEWAY_SHARED_SECRET` утечка → шаги с zero-downtime swap
+  - `ANTHROPIC_API_KEY` утечка → revoke в Anthropic Console + новый ключ + deploy EU gateway
+  - Staging vs production secrets — явно разделённые, никогда не пересекаются
+- Задокументировать: где хранятся секреты (Coolify env), кто имеет доступ, как audit access
+- Incident response checklist: leaked key → revoke → new secret → deploy → verify → audit
+
+---
+
+### BL-077 — SEC-OBS-1: Monitoring + spend anomaly alerts
+
+**Тип:** infra  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** SEC-GATEWAY-1 ✅ (BL-072)
+
+**Что нужно сделать:**
+- Gateway healthcheck мониторинг: Coolify healthcheck + внешний uptime monitor (UptimeRobot бесплатный tier)
+- Alert если `/health` не отвечает > 2 минуты
+- Provider spend anomaly: мониторинг Anthropic Console spend — alert при >N USD/day (задать threshold)
+- AiUsageLedger spend rate: запрос к PostgreSQL — если creditsSpent > X за час → alert в Telegram/email
+- Логи gateway: centralized log collection (Loki + Grafana или Coolify built-in logs достаточно для MVP)
+
+---
+
+### BL-078 — SEC-LEGAL-1: Cross-border AI/privacy legal review
+
+**Тип:** legal  
+**Приоритет:** P1  
+**Статус:** 📋 planned
+
+**Зависимости:** AI-REDACTION-1 (BL-071) или explicit risk acceptance
+
+**Что нужно сделать:**
+- Составить чеклист для правовой оценки:
+  - Соответствие 152-ФЗ при трансграничной передаче ПД через EU gateway → Anthropic
+  - GDPR implications (если есть EU клиенты)
+  - DPA (Data Processing Agreement) с Anthropic — получить и подписать Enterprise DPA
+  - Consent basis для AI обработки текстов клиентов-риэлторов
+  - Retention policy: Anthropic не хранит данные (если zero-data-retention включён)
+- Задокументировать принятое решение: risk accepted / redaction required / DPA подписан
+- Статус: 📋 planned — выполнить до массового production онбординга
 
 ---
 

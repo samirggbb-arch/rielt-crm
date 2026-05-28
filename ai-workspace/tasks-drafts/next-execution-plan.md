@@ -217,32 +217,90 @@
 
 ---
 
-### 🔴 P0 — INFRA-AI-TUNNEL-PROOF: Диагностика 403 Anthropic (BL-067)
+### ~~INFRA-AI-TUNNEL-PROOF~~ ✅ DONE 2026-05-27 — RU IP блок подтверждён (BL-067)
+
+- RU/Timeweb → `POST api.anthropic.com/v1/messages` → **403 Request not allowed**
+- EU/Amsterdam VPS → `POST api.anthropic.com/v1/messages` → **200 OK** (claude-sonnet-4-6, usage returned)
+- **Вывод:** причина — geo/IP блокировка Anthropic. Ключ и workspace валидны.
+- **Следующий шаг:** AI-GATEWAY-1 (BL-069) — реализовать EU gateway
+
+---
+
+### ~~INFRA-EU-AI-GATEWAY (arch)~~ ✅ DONE 2026-05-27 — EU AI Gateway архитектура (BL-068)
+
+- `ru-core-eu-ai-gateway-architecture.md` создан
+- RU Core: PostgreSQL + business logic + coins. EU Gateway: stateless Anthropic proxy
+- MVP: `/anthropic/v1/messages` proxy + HMAC-SHA256 auth
+- `ANTHROPIC_API_KEY` → EU gateway; RU backend получает `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`
+- Rollback: `AI_GATEWAY_URL` не задан → fallback parse, 0 Coins
+- AI-FINANCE-2 зависит от рабочего gateway → выполнять после BL-070
+
+---
+
+### ~~AI-GATEWAY-1~~ ✅ DONE 2026-05-27 — EU gateway сервис реализован (BL-069)
+
+- `eu-gateway/src/index.ts` — Fastify, `POST /anthropic/*` (HMAC → forward), `GET /health`, rate limiter
+- `eu-gateway/src/hmac.ts` — `verifySignature` с `timingSafeEqual`; `signBody` для RU backend тестов
+- `eu-gateway/src/upstream.ts` — `forwardToAnthropic` с `AbortSignal.timeout(20_000)`
+- `eu-gateway/src/logger.ts` — структурированный JSON лог (без тела запроса/ответа)
+- `eu-gateway/Dockerfile` — Node 22 alpine multi-stage; HEALTHCHECK встроен
+- `eu-gateway/Caddyfile` — TLS + `reverse_proxy localhost:3100`
+- `eu-gateway/.env.example` — `ANTHROPIC_API_KEY`, `GATEWAY_SHARED_SECRET`, `PORT=3100`
+- Локальный smoke test: `/health` → 200; без подписи → 401; с неверной подписью → 401; с верной → проходит до Anthropic
+- **Следующий шаг:** деплой на Amsterdam VPS (`docker build && docker run`)
+
+---
+
+### ~~AI-GATEWAY-2~~ ✅ DONE 2026-05-27 — RU backend wiring (BL-070)
+
+- `claude.service.ts`: `createHmac` из `node:crypto`; приоритет `AI_GATEWAY_URL` > `ANTHROPIC_API_KEY` > fallback
+- `bodyStr = JSON.stringify(...)` собирается один раз — используется и для HMAC, и как тело fetch
+- `x-gateway-signature` header; `AbortSignal.timeout(25_000)` на gateway
+- Transitional: если `AI_GATEWAY_URL` не задан, но `ANTHROPIC_API_KEY` есть — прямой вызов (пока gateway не верифицирован)
+- 144/144 тестов pass; `tsc --noEmit` чист
+- **Следующий шаг:** деплой EU gateway → добавить `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET` в Coolify RU → staging test → удалить `ANTHROPIC_API_KEY` с RU
+
+**Env на RU backend:** `AI_PROVIDER_MODE=gateway`, `AI_GATEWAY_URL=https://ai-gateway.evometr.ru`, `AI_GATEWAY_SHARED_SECRET`, `AI_GATEWAY_TIMEOUT_MS=15000`
+
+---
+
+### 🔴 P0 — SEC-GATEWAY-1: MVP security hardening (BL-072)
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — manual ops, no code |
-| **Тип** | infra-diagnostics |
-| **Приоритет** | **P0** — блокирует production AI |
-| **Документ** | `ai-workspace/decisions/infra-ai-tunnel-proof.md` |
+| **Статус** | ⬜ todo |
+| **Тип** | security implementation |
+| **Приоритет** | **P0** — required before production |
+| **BL** | BL-072 |
+| **Зависимости** | AI-GATEWAY-1 ✅ BL-069, AI-GATEWAY-2 ✅ BL-070 |
+| **Документ** | `ru-core-eu-ai-gateway-architecture.md` разделы 8, 14, 18 |
 
-**Суть:** Anthropic `/v1/messages` возвращает `403 Request not allowed` с Timeweb/RU IP. Ключ валиден, кредиты есть, модель видна в Workbench. Нужно подтвердить, что причина — geo/IP блок.
+**Gap analysis — что не покрыто текущим BL-069:**
 
-**Шаги (manual, без кода):**
-1. Получить SSH-доступ к EU серверу (Hetzner/OVH/DO EU)
-2. `ssh -N -D 127.0.0.1:1080 user@EU_SERVER_IP` — открыть SOCKS5 туннель
-3. `curl --socks5 127.0.0.1:1080 https://ifconfig.me` — подтвердить EU IP
-4. `read -rs ANTHROPIC_API_KEY` — задать ключ безопасно (без echo в терминале)
-5. Тест БЕЗ туннеля → записать HTTP status
-6. Тест С туннелем (`--socks5 127.0.0.1:1080`) → записать HTTP status
-7. Тест `/v1/models` через туннель → дополнительная проверка ключа
-8. `unset ANTHROPIC_API_KEY` → закрыть туннель (`Ctrl+C`)
+| Требование | Текущее состояние |
+|---|---|
+| HMAC-SHA256 подпись | ✅ реализовано |
+| x-gateway-timestamp anti-replay | ❌ **отсутствует** |
+| Reject stale timestamp >5 min | ❌ **отсутствует** |
+| Max body size (64KB) | ❌ **отсутствует** |
+| Sanitized errors (без stack traces) | ⚠️ частично |
+| HMAC включает timestamp в message | ❌ **другой формат** |
 
-**Интерпретация:**
-- `403` без туннеля + `200` с туннелем → ✅ RU IP блок подтверждён → идти в INFRA-EU-AI-GATEWAY (BL-068)
-- `403` с обеих сторон → ключ/workspace проблема → Anthropic Support
+**Что сделать в eu-gateway/src/:**
+1. `hmac.ts`: обновить `verifySignature` — `message = timestamp + "." + rawBody` вместо `rawBody`
+2. `index.ts`: добавить `x-gateway-timestamp` verification (read → age check → reject if stale/missing)
+3. `index.ts`: добавить max body bytes check → 413
+4. `index.ts`: все error responses проверить — нет stack traces, нет body content
+5. `.env.example`: добавить `TIMESTAMP_TOLERANCE_SEC=300`, `MAX_BODY_BYTES=65536`
+6. Тесты: fresh timestamp → pass; stale → 401; missing → 401; oversized body → 413
 
-**Точные команды:** в `infra-ai-tunnel-proof.md` разделы 3–6.
+**Что сделать в backend/src/services/claude.service.ts:**
+1. Добавить `x-gateway-timestamp` header в gateway request
+2. Обновить HMAC: `message = timestamp + "." + bodyStr`
+
+**После выполнения SEC-GATEWAY-1:**
+- Replay attack через перехват запроса отклоняется через 5 мин
+- 144+ тестов pass; build clean; production readiness gate items 2–9 выполнены
 
 ---
 
@@ -410,11 +468,19 @@ Tests:
 | — | MODEL-ROUTER-1 | Static AI model router: resolveModel(actionType, plan); 12 тестов | implementation | P1 | ✅ done |
 | — | AI-FINANCE-1 | AI cost & margin reporting architecture (BL-057) | architecture | P1 | ✅ done |
 | — | ADMIN-INTEGRATIONS-ARCH-1 | Platform integrations architecture (BL-063) | architecture | P1 | ✅ done |
-| P0 | INFRA-AI-TUNNEL-PROOF | 403 Anthropic диагностика через EU SSH туннель (BL-067) | infra-diagnostics | P0 | ⬜ todo |
-| P0→ | INFRA-EU-AI-GATEWAY | EU gateway если RU IP подтверждён (BL-068) | infra | P0 | 💡 conditional |
-| 1 | AI-FINANCE-2 | Миграция durationMs + callStatus + logAiCall update (BL-058) | implementation | P1 | ⬜ todo |
-| 2 | ADMIN-INTEGRATIONS-1 | Read-only integration status page + test endpoint (BL-064) | implementation | P1 | ⬜ todo |
-| 3 | AI-PROVIDER-E2E | E2E тест AI парсинга на staging | test | P1 | ⬜ todo |
+| — | INFRA-AI-TUNNEL-PROOF | 403 Anthropic диагностика (BL-067): RU=403, EU=200 | infra-diagnostics | P0 | ✅ done |
+| — | INFRA-EU-AI-GATEWAY | EU AI Gateway архитектура (BL-068) | architecture | P0 | ✅ done |
+| — | AI-GATEWAY-1 | EU gateway сервис: Fastify + HMAC + TLS + Dockerfile (BL-069) | implementation | P0 | ✅ done |
+| — | AI-GATEWAY-2 | RU backend → gateway: claude.service.ts + Coolify env (BL-070) | implementation | P0 | ✅ done |
+| **P0** | **SEC-GATEWAY-1** | **Timestamp anti-replay + max body + sanitized errors (BL-072)** | **security** | **P0** | **⬜ todo** |
+| 1 | AI-PROVIDER-E2E | Deploy EU gateway → Coolify env → E2E staging Telegram test | test/deploy | P0 | ⬜ todo |
+| 2 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
+| 3 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening на EU VPS (BL-074) | security | P1 | ⬜ todo |
+| 4 | SEC-SECRETS-1 | Secret rotation runbook + staging/prod key separation (BL-076) | security | P1 | ⬜ todo |
+| 5 | SEC-OBS-1 | Monitoring + uptime alerts + spend anomaly (BL-077) | infra | P1 | ⬜ todo |
+| 6 | SEC-LEGAL-1 | Cross-border AI/privacy legal review (BL-078) | legal | P1 | ⬜ todo |
+| 7 | AI-FINANCE-2 | Миграция durationMs + callStatus + logAiCall (BL-058) | implementation | P1 | ⬜ todo |
+| 8 | ADMIN-INTEGRATIONS-1 | Read-only integration status page + test endpoint (BL-064) | implementation | P1 | ⬜ todo |
 | 4 | F-06/07/08 | P2 cleanup в bot.js | code-quality | P2 | ⬜ todo |
 | Later | SEC-FLAGS-1 | Feature flags + kill switches (BL-050) | implementation | P1 | ⬜ todo |
 | Later | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |

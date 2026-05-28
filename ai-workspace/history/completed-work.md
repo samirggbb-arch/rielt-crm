@@ -469,3 +469,72 @@ Backend: `ai-intake.service.ts` (новый), изменения в `claude.serv
 - Revenue equivalent = `creditsSpent × COIN_INTERNAL_PRICE_RUB` (default 5.0); gross margin = revenue − cost
 - Прайс-лист (2026-05): opus-4-7 $15/$75/MTok; sonnet-4-6 $3/$15/MTok; haiku $0.80/$4/MTok
 - Roadmap: AI-FINANCE-2 → AI-FINANCE-3 → AI-FINANCE-4 → AI-FINANCE-5/6 (BL-058..BL-062)
+
+---
+
+## AI-GATEWAY-1 — EU AI Gateway сервис (выполнено 2026-05-27, BL-069)
+
+| Артефакт | Что создано |
+|---|---|
+| `eu-gateway/src/index.ts` | Fastify app: `POST /anthropic/*` (HMAC verify → upstream) + `GET /health` + rate limiter |
+| `eu-gateway/src/hmac.ts` | `verifySignature` с `timingSafeEqual`; `signBody` helper |
+| `eu-gateway/src/upstream.ts` | `forwardToAnthropic` с `AbortSignal.timeout(20_000)` |
+| `eu-gateway/src/logger.ts` | JSON structured logger (без body content) |
+| `eu-gateway/Dockerfile` | Node 22 alpine multi-stage; встроенный HEALTHCHECK |
+| `eu-gateway/Caddyfile` | TLS + `reverse_proxy localhost:3100` |
+| `eu-gateway/.env.example` | Документация env vars без значений |
+| `eu-gateway/package.json` + `tsconfig.json` | Проект конфиг; `tsc` build clean |
+
+**Ключевые решения:**
+- Raw body parser (`parseAs: 'string'`) для корректной HMAC верификации
+- `timingSafeEqual` против timing attacks
+- Rate limiter: токен-бакет 20 RPS per 1-секундное окно
+- Логируется только: timestamp, method, path, status, latencyMs, ip, errorCategory — тело НИКОГДА
+- Локальный smoke test пройден: `/health` 200; без подписи 401; неверная подпись 401; верная подпись → проходит до Anthropic
+
+---
+
+## AI-GATEWAY-2 — RU backend → EU gateway wiring (выполнено 2026-05-27, BL-070)
+
+| Артефакт | Что изменено |
+|---|---|
+| `backend/src/services/claude.service.ts` | Заменён прямой вызов `api.anthropic.com` на EU gateway + HMAC |
+
+**Ключевые изменения:**
+- `import { createHmac } from 'node:crypto'`
+- `bodyStr` собирается один раз → используется для HMAC подписи и как тело fetch
+- Приоритет: `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET` → gateway; `ANTHROPIC_API_KEY` → прямой вызов (transitional); ни того ни другого → fallback
+- `AbortSignal.timeout(25_000)` на gateway запрос; все ошибки → catch → fallback, 0 Coins
+- Все rollback сценарии не изменились (gateway недоступен/timeout/5xx → fallback parse)
+- `tsc --noEmit` чист; 144/144 тестов pass
+- **Следующий шаг:** SEC-GATEWAY-1 (BL-072) → timestamp anti-replay → деплой EU gateway → Coolify env → staging test → удалить `ANTHROPIC_API_KEY` с RU
+
+---
+
+## INFRA-EU-AI-GATEWAY-v2 — Comprehensive architecture + security + migration plan (2026-05-27, BL-068 update)
+
+| Артефакт | Что создано/обновлено |
+|---|---|
+| `ai-workspace/decisions/ru-core-eu-ai-gateway-architecture.md` | Полный rewrite: v2 с 19 разделами |
+| `ai-workspace/decisions/infra-ai-tunnel-proof.md` | Forward reference на BL-072 + done BL-069/BL-070 |
+
+**Новые разделы относительно v1:**
+- `AI_PROVIDER_MODE=gateway|direct|fallback` — главный switch с kill switch режимом
+- x-gateway-timestamp anti-replay: `HMAC-SHA256(secret, timestamp + "." + body)` — до SEC-GATEWAY-1
+- DNS/domain plan: `ai-gateway.evometr.ru` (staging) → `ai-gateway.comisio.ru` (production)
+- Production migration checklist (evometr → comisio): 25 шагов, env/DNS only
+- Security levels 1/2/3: MVP required / первые клиенты / mature production
+- Production Readiness Gate: 20 checkbox items
+- Risk register: R01–R10 с mitigation
+- Deployment checklist на Amsterdam VPS: 37 шагов включая E2E Telegram test
+- Rollback plan: 7 сценариев с таймингами и UX impact
+- Privacy/redaction roadmap с legal note о 152-ФЗ
+
+**Новые BL задачи добавлены:**
+- BL-072 / SEC-GATEWAY-1 — MVP security hardening (P0, next)
+- BL-073 / AI-GATEWAY-STRUCTURED — structured /ai/lead-parse (P2)
+- BL-074 / SEC-GATEWAY-2 — IP allowlist + firewall + SSH (P1)
+- BL-075 / SEC-GATEWAY-3 — mTLS research (P3)
+- BL-076 / SEC-SECRETS-1 — secret rotation runbook (P1)
+- BL-077 / SEC-OBS-1 — monitoring + spend alerts (P1)
+- BL-078 / SEC-LEGAL-1 — cross-border AI/ПД legal review (P1)

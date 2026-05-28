@@ -90,6 +90,48 @@
 
 ---
 
+## P3.0 — Infrastructure: EU AI Gateway + Security Hardening 🔴 P0
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| INFRA-AI-TUNNEL-PROOF | Доказательство: RU IP блокирован Anthropic | infra-diagnostics | P0 | done | BL-067; 2026-05-27; RU=403, EU Amsterdam=200 |
+| INFRA-EU-AI-GATEWAY | RU Core + EU AI Gateway — comprehensive arch + security + migration | architecture | P0 | done | BL-068; `ru-core-eu-ai-gateway-architecture.md` v2 2026-05-27 |
+| AI-GATEWAY-1 | EU gateway сервис (Fastify, HMAC, TLS, Dockerfile) | implementation | P0 | done | BL-069; eu-gateway/; Amsterdam VPS; stateless proxy |
+| AI-GATEWAY-2 | RU backend → gateway (claude.service.ts, AI_PROVIDER_MODE env) | implementation | P0 | done | BL-070; 144 тестов pass; build clean |
+| **SEC-GATEWAY-1** | **MVP security: timestamp anti-replay + max body + sanitized errors** | **security** | **P0** | **planned** | **BL-072; required before production** |
+| AI-REDACTION-1 | PII redaction перед EU gateway (local extraction + merge) | implementation | P1 | planned | BL-071; required before broad prod use (152-ФЗ) |
+| SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening на EU VPS | security | P1 | planned | BL-074; зависит от SEC-GATEWAY-1 |
+| SEC-SECRETS-1 | Secret rotation runbook + staging/prod key separation docs | security | P1 | planned | BL-076 |
+| SEC-OBS-1 | Monitoring + uptime alerts + spend anomaly detection | infra | P1 | planned | BL-077 |
+| SEC-LEGAL-1 | Cross-border AI/ПД legal review + DPA с Anthropic | legal | P1 | planned | BL-078 |
+| AI-GATEWAY-STRUCTURED | Structured /ai/lead-parse endpoint (post-redaction) | implementation | P2 | planned | BL-073; зависит от BL-071 + BL-072 |
+| SEC-GATEWAY-3 | mTLS research / stronger service-to-service auth | research | P3 | idea | BL-075 |
+
+**Факт:** `POST api.anthropic.com/v1/messages` из Timeweb/RU → 403. Из EU Amsterdam → 200.  
+**Решение:** EU stateless proxy. `ANTHROPIC_API_KEY` переезжает на EU; RU получает `AI_PROVIDER_MODE=gateway` + `AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`.  
+**Staging domain:** `ai-gateway.evometr.ru` → Amsterdam VPS. **Prod domain:** `ai-gateway.comisio.ru`.  
+**Domain migration:** DNS/env only, no code changes required.  
+**Rollback:** `AI_PROVIDER_MODE=fallback` → только local fallback parse, 0 Coins.  
+**Security gap:** SEC-GATEWAY-1 (BL-072) required — добавить timestamp anti-replay и max body size.  
+**Privacy:** AI-REDACTION-1 required before broad production — трансграничная передача ПД по 152-ФЗ.
+
+---
+
+## P3.1 — Production Domain Migration (evometr → comisio)
+
+| Шаг | Задача | Тип | Статус | Примечание |
+|---|---|---|---|---|
+| R9 | Coolify domains plan (staging/prod separation) | deployment | planned | BL-001; R9 → R2 |
+| R2 | DNS comisio.ru + Coolify production domains | deployment | planned | DNS A-records + env update only |
+| GW-PROD | Gateway migration: ai-gateway.comisio.ru | deployment | planned | New GATEWAY_SHARED_SECRET; new Let's Encrypt cert |
+| ENV-PROD | Production env update: FRONTEND_URL, CORS, TELEGRAM_MINI_APP_URL | deployment | planned | Env-only change, no code |
+| TG-BOT | Telegram BotFather menu button URL → comisio.ru | deployment | planned | BotFather + env update |
+
+**Rule:** Migration требует только DNS + env. Hardcoded domains в runtime коде запрещены.  
+**Checklist:** `ru-core-eu-ai-gateway-architecture.md` раздел 13.
+
+---
+
 ## P4.2 — AI Features & Credits
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |

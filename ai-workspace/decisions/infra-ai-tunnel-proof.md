@@ -1,28 +1,47 @@
 # INFRA-AI-TUNNEL-PROOF — Диагностика 403 от Anthropic
 
 **Документ:** INFRA-AI-TUNNEL-PROOF  
-**Статус:** 📋 plan — 2026-05-27  
-**Тип:** infrastructure diagnostics — no code changes  
-**Связанные BL:** BL-067 (эта диагностика) → BL-068 (EU AI Gateway, если подтвердится RU IP блок)
+**Статус:** ✅ **ДОКАЗАНО** — 2026-05-27  
+**Тип:** infrastructure diagnostics — completed  
+**Связанные BL:** BL-067 ✅ → BL-068 ✅ → BL-069 ✅ → BL-070 ✅ → **BL-072 SEC-GATEWAY-1 (следующий)**
 
 ---
 
-## 1. Симптом
+## 0. РЕЗУЛЬТАТ ДИАГНОСТИКИ ✅
+
+| Тест | Источник запроса | HTTP-статус | Результат |
+|---|---|---|---|
+| Прямой запрос | RU/Timeweb backend | **403 Forbidden** | `"Request not allowed"` |
+| Прямой запрос | EU Amsterdam VPS | **200 OK** | модель ответила, токены возвращены |
+
+**Модель в тесте:** `claude-sonnet-4-6`  
+**Вывод: причина 403 — geo/IP блокировка Anthropic для российских outbound IP.**
+
+Ключ валиден. Кредиты есть. Модель работает. Проблема исключительно в outbound IP.  
+**Выполнено:** BL-069 EU gateway сервис (Fastify + HMAC + TLS + Dockerfile). BL-070 RU backend wiring (claude.service.ts).  
+**Следующий шаг: BL-072 SEC-GATEWAY-1** — timestamp anti-replay + max body size + sanitized errors audit. Документ: `ru-core-eu-ai-gateway-architecture.md` раздел 8.
+
+---
+
+## 1. Симптом (исходный)
 
 ```
-POST https://api.anthropic.com/v1/messages
+POST https://api.anthropic.com/v1/messages   ← с RU/Timeweb IP
 ← HTTP 403  {"error": {"type": "forbidden", "message": "Request not allowed"}}
+
+POST https://api.anthropic.com/v1/messages   ← с EU Amsterdam VPS
+← HTTP 200  {"content":[...],"model":"claude-sonnet-4-6","usage":{...}}
 ```
 
 | Факт | Значение |
 |---|---|
 | Ключ присутствует | ✅ `ANTHROPIC_API_KEY` задан в Coolify env |
 | Кредиты есть | ✅ видны в Anthropic Console |
-| Модель доступна | ✅ `claude-sonnet-4-6` видна в Workbench |
-| Работает из Workbench | ✅ запросы из браузера проходят |
-| Outbound IP backend | ❌ Timeweb/RU — потенциально заблокирован |
+| Модель доступна | ✅ `claude-sonnet-4-6` отвечает с EU IP |
+| Работает из Workbench | ✅ запросы из браузера проходят (браузер не на RU IP) |
+| Outbound IP backend | ❌ Timeweb/RU — подтверждено заблокирован |
 
-**Рабочая гипотеза:** Anthropic применяет geo/IP ограничения на API-запросы из российских IP-адресов. Workbench работает через браузер пользователя (EU/другой IP), поэтому разницы в доступе не видно.
+**Подтверждённый факт:** Anthropic применяет geo/IP ограничения. Российские IP заблокированы на уровне API.
 
 ---
 
