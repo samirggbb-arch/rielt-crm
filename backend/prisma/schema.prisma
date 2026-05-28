@@ -307,6 +307,8 @@ model AiUsageLedger {
   cachedInputTokens   Int?
   providerCostUsd     Decimal? @db.Decimal(10, 6)
   providerCostRub     Decimal? @db.Decimal(10, 4)
+  durationMs          Int?
+  callStatus          String?
   metadata            Json?
   relatedEntityType   String?
   relatedEntityId     String?
@@ -315,6 +317,7 @@ model AiUsageLedger {
   @@index([userId, createdAt])
   @@index([actionType, createdAt])
   @@index([type, createdAt])
+  @@index([callStatus, createdAt])
   @@map("ai_usage_ledger")
 }
 

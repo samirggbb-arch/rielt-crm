@@ -237,6 +237,10 @@ export async function parseLeadTextFromTelegram(chatId: string, rawText: string)
       model: parseResult.model,
       inputTokens: parseResult.inputTokens,
       outputTokens: parseResult.outputTokens,
+      providerCostUsd: parseResult.providerCostUsd,
+      providerCostRub: parseResult.providerCostRub,
+      durationMs: parseResult.durationMs,
+      callStatus: 'success',
     })
   }
 

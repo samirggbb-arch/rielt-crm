@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { logAiCall } from './ai-limits.service'
 import { resolveModel } from './aiModelRouter.service'
+import { computeProviderCost } from './aiProviderCost.service'
 
 // Exported for unit tests — must match eu-gateway/src/hmac.ts verifySignature format exactly.
 // message = timestamp + "." + rawBody  (timestamp = Unix seconds as decimal string)
@@ -100,6 +101,9 @@ export interface ParseLeadResult {
   inputTokens: number
   outputTokens: number
   aiUsed: boolean
+  durationMs: number
+  providerCostUsd: number
+  providerCostRub: number
 }
 
 export async function parseLeadText(
@@ -113,7 +117,7 @@ export async function parseLeadText(
   const directApiKey = process.env.ANTHROPIC_API_KEY
 
   if (!gatewayUrl && !directApiKey) {
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: 0, providerCostUsd: 0, providerCostRub: 0 }
   }
 
   // TODO MODEL-ROUTER-2: pass plan resolved from AiCreditAccount so per-plan routing works end-to-end.
@@ -179,6 +183,8 @@ export async function parseLeadText(
     const parsed = normalizeParsedLead(JSON.parse(extractJson(content?.text || '')), text)
     const inputTokens = Number(data.usage?.input_tokens ?? 0)
     const outputTokens = Number(data.usage?.output_tokens ?? 0)
+    const durationMs = Date.now() - started
+    const { costUsd, costRub } = computeProviderCost(resolution.model, inputTokens, outputTokens)
 
     // Fire-and-forget: Supabase may not be configured; must not affect aiUsed return value
     logAiCall({
@@ -186,11 +192,11 @@ export async function parseLeadText(
       feature: 'telegram_lead_parsing',
       model: resolution.model,
       tokensUsed: inputTokens + outputTokens,
-      durationMs: Date.now() - started,
+      durationMs,
       success: true,
     }).catch(() => undefined)
 
-    return { parsed, model: resolution.model, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true }
+    return { parsed, model: resolution.model, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
   } catch (err) {
     // Fire-and-forget: same rationale
     logAiCall({
@@ -201,6 +207,6 @@ export async function parseLeadText(
       success: false,
       error: err instanceof Error ? err.message : 'Unknown Claude error',
     }).catch(() => undefined)
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false }
+    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: Date.now() - started, providerCostUsd: 0, providerCostRub: 0 }
   }
 }

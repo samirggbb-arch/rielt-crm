@@ -253,6 +253,9 @@ export interface SpendOptions {
   outputTokens?: number
   cachedInputTokens?: number
   providerCostUsd?: number
+  providerCostRub?: number
+  durationMs?: number
+  callStatus?: 'success' | 'fallback' | 'error'
   relatedEntityType?: string
   relatedEntityId?: string
 }
@@ -325,6 +328,11 @@ export async function spendAiCredits(
         providerCostUsd: options.providerCostUsd != null
           ? new Prisma.Decimal(options.providerCostUsd)
           : null,
+        providerCostRub: options.providerCostRub != null
+          ? new Prisma.Decimal(options.providerCostRub)
+          : null,
+        durationMs: options.durationMs ?? null,
+        callStatus: options.callStatus ?? null,
         relatedEntityType: options.relatedEntityType ?? null,
         relatedEntityId: options.relatedEntityId ?? null,
         metadata: { actionType, fromMonthly, fromPurchased } as unknown as Prisma.InputJsonValue,
