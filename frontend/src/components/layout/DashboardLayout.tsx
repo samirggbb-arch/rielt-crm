@@ -449,9 +449,9 @@ export default function DashboardLayout() {
         </aside>
 
         <main className="min-w-0">
-          <header className="mobile-app-header sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
+          <header className="sticky top-0 z-10">
             {/* ── Mobile header ───────────────────────────────────── */}
-            <div className="relative flex h-14 items-center justify-between px-4 md:hidden">
+            <div className="mobile-app-header relative flex h-14 items-center justify-between border-b border-slate-100 bg-white/90 px-4 backdrop-blur-xl md:hidden">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
@@ -497,73 +497,75 @@ export default function DashboardLayout() {
               </div>
             </div>
 
-            {/* ── Desktop header ──────────────────────────────────── */}
-            <div className="hidden items-center gap-2 px-7 py-3.5 md:flex md:gap-4">
-              <div className="flex items-center gap-1.5 text-sm text-slate-500">
-                <span>Главная</span>
-                <span className="text-slate-300">/</span>
-                <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/app/dashboard/clients')}
-                className="flex h-9 flex-1 items-center gap-2.5 rounded-lg border border-slate-100 bg-[#F4F6FB] px-3 text-sm text-slate-500 md:ml-6 md:max-w-[420px]"
-              >
-                <Icon>
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M21 21l-4.3-4.3" />
-                </Icon>
-                <span className="truncate">{t('common.searchPlaceholder')}</span>
-                <span className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
-                  Ctrl K
-                </span>
-              </button>
-              <div className="ml-auto flex items-center gap-2">
+            {/* ── Desktop floating glass pill nav ─────────────────── */}
+            <div className="hidden px-4 pb-2 pt-2.5 md:flex">
+              <div className="desktop-nav-pill">
+                <div className="flex items-center gap-1.5 text-sm text-slate-500 shrink-0">
+                  <span className="text-slate-400">Главная</span>
+                  <span className="text-slate-300">/</span>
+                  <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/app/notifications')}
-                  className="relative grid h-9 w-9 place-items-center rounded-lg border border-slate-100 bg-white text-slate-700 hover:border-slate-200"
-                  aria-label="Уведомления"
+                  onClick={() => navigate('/app/dashboard/clients')}
+                  className="ml-4 flex h-8 flex-1 items-center gap-2.5 rounded-lg border border-black/[0.06] bg-black/[0.03] px-3 text-sm text-slate-400 hover:border-black/10 hover:text-slate-500 max-w-[400px]"
                 >
                   <Icon>
-                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.3-4.3" />
                   </Icon>
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+                  <span className="truncate">{t('common.searchPlaceholder')}</span>
+                  <span className="ml-auto hidden rounded border border-black/[0.08] bg-white/60 px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
+                    Ctrl K
+                  </span>
                 </button>
-                <ThemeSwitcher compact />
-                <div className="user-menu">
-                  <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
-                    {user?.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
-                    ) : (
-                      <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
-                        {initials}
-                      </span>
-                    )}
-                    <Icon><path d="m6 9 6 6 6-6" /></Icon>
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/notifications')}
+                    className="relative grid h-8 w-8 place-items-center rounded-full border border-black/[0.06] bg-black/[0.03] text-slate-600 hover:border-black/10"
+                    aria-label="Уведомления"
+                  >
+                    <Icon>
+                      <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+                    </Icon>
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full border border-white/80 bg-rose-500" />
                   </button>
-                  {userMenuOpen ? (
-                    <div className="user-dropdown">
-                      <div className="user-dropdown-header">
-                        <strong>{displayName}</strong>
-                        <span>{user?.email || 'email не указан'}</span>
-                        <span className="plan-badge">{planName} план</span>
+                  <ThemeSwitcher compact />
+                  <div className="user-menu">
+                    <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
+                      {user?.avatarUrl ? (
+                        <img src={user.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+                          {initials}
+                        </span>
+                      )}
+                      <Icon><path d="m6 9 6 6 6-6" /></Icon>
+                    </button>
+                    {userMenuOpen ? (
+                      <div className="user-dropdown">
+                        <div className="user-dropdown-header">
+                          <strong>{displayName}</strong>
+                          <span>{user?.email || 'email не указан'}</span>
+                          <span className="plan-badge">{planName} план</span>
+                        </div>
+                        {coinsBlock}
+                        <div className="user-dropdown-divider" />
+                        <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
+                        <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
+                        <div className="user-dropdown-divider" />
+                        <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
                       </div>
-                      {coinsBlock}
-                      <div className="user-dropdown-divider" />
-                      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
-                      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
-                      <div className="user-dropdown-divider" />
-                      <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Shared user dropdown for mobile (rendered outside header row) */}
             {userMenuOpen ? (
-              <div className="user-dropdown md:hidden" style={{ position: 'absolute', top: '56px', right: '16px', zIndex: 100 }}>
+              <div className="user-dropdown md:hidden" style={{ position: 'fixed', top: '60px', right: '16px', zIndex: 100 }}>
                 <div className="user-dropdown-header">
                   <strong>{displayName}</strong>
                   <span>{user?.email || 'email не указан'}</span>

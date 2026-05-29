@@ -125,9 +125,9 @@ function timeAgo(dateStr: string) {
 
 function EmptyState({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
-      <div className="text-sm font-bold text-slate-700">{title}</div>
-      <p className="mt-1 text-sm text-slate-400">{text}</p>
+    <div className="rounded-xl border border-dashed px-4 py-10 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
+      <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</div>
+      <p className="mt-1 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{text}</p>
     </div>
   )
 }
@@ -154,12 +154,12 @@ function KpiCard({
       onClick={onClick}
       className={`kpi-card kpi-card-${tone} rounded-2xl p-3.5 transition-all duration-150 active:scale-[0.97] md:rounded-[14px] md:p-4 ${onClick ? 'cursor-pointer' : ''} ${cardClassName ?? ''}`}
     >
-      <div className="mb-2 flex items-center justify-between md:mb-3">
-        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 md:text-[11.5px] md:tracking-[0.04em]">{label}</span>
-        <span className={`grid h-7 w-7 place-items-center rounded-lg ${toneClasses[tone].icon}`}>{icon}</span>
+      <div className="mb-2.5 flex items-center justify-between">
+        <span className="font-mono-ui text-[10px] uppercase tracking-[0.07em] text-slate-400 md:text-[10.5px]">{label}</span>
+        <span className={`grid h-6 w-6 place-items-center rounded-[7px] border border-black/[0.05] ${toneClasses[tone].icon}`}>{icon}</span>
       </div>
-      <div className="font-display text-[28px] font-extrabold leading-none tracking-tight md:text-2xl">{value}</div>
-      <div className="mt-1.5 text-[11px] font-medium text-slate-400 md:mt-2 md:text-[12px]">{helper}</div>
+      <div className="num font-display text-[26px] font-bold leading-none md:text-[24px]">{value}</div>
+      <div className="mt-2 font-mono-ui text-[10px] text-slate-400 md:text-[10.5px]">{helper}</div>
     </article>
   )
 }
@@ -176,11 +176,11 @@ function Panel({
   children: ReactNode
 }) {
   return (
-    <section className="w-full overflow-hidden rounded-2xl border border-slate-100 bg-white px-4 py-4 md:rounded-[14px] md:py-5 md:px-5">
+    <section className="comisio-card w-full overflow-hidden">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="font-display text-base font-bold">{title}</h3>
-          <p className="mt-0.5 text-[12.5px] text-slate-500">{subtitle}</p>
+          <h3 className="text-[14.5px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+          <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>{subtitle}</p>
         </div>
         {action ? <div className="shrink-0 pl-2">{action}</div> : null}
       </div>
@@ -276,7 +276,7 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
   }
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-slate-100 bg-white">
+    <div className="w-full overflow-hidden rounded-xl border" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface)' }}>
       {/* ── Mobile card list (< md) ───────────────────────────── */}
       <div className="w-full divide-y divide-slate-100 md:hidden">
         {deals.map((deal) => (
@@ -314,11 +314,11 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-100 bg-[#FAFBFE]">
+              <tr className="border-b" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}>
                 {['Объект', 'Клиент', 'Статус', 'Сумма', 'Обновлено'].map((head) => (
                   <th
                     key={head}
-                    className={`px-3.5 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500 ${
+                    className={`px-3.5 py-2.5 text-left font-mono-ui text-[10px] uppercase tracking-[0.07em] text-slate-400 ${
                       head === 'Сумма' ? 'text-right' : ''
                     }`}
                   >
@@ -363,7 +363,7 @@ function RecentDealsTable({ deals }: { deals: Deal[] }) {
         </div>
       </div>
 
-      <div className="flex w-full items-center justify-between border-t border-slate-100 bg-[#FAFBFE] px-3.5 py-3 text-[12.5px] text-slate-500">
+      <div className="flex w-full items-center justify-between border-t px-3.5 py-3 text-[12px]" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)', color: 'var(--text-secondary)' }}>
         <span className="shrink-0">Показано {deals.length}</span>
         <Link to="/app/deals" className="shrink-0 font-semibold text-[#2D5BFF]">
           Открыть все сделки
@@ -447,9 +447,9 @@ function TasksList({
 }) {
   if (tasks.length === 0) {
     return (
-      <div className="tasks-empty rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
-        <p className="text-sm font-bold text-slate-700">Нет задач на сегодня</p>
-        <Link to="/app/tasks" className="mt-2 inline-flex text-sm font-bold text-[#2D5BFF]">+ Создать задачу</Link>
+      <div className="tasks-empty rounded-xl border border-dashed px-4 py-10 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
+        <p className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Нет задач на сегодня</p>
+        <Link to="/app/tasks" className="mt-2 inline-flex text-[12.5px] font-semibold text-[#2D5BFF]">+ Создать задачу</Link>
       </div>
     )
   }
@@ -625,19 +625,20 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="overflow-x-hidden px-4 py-5 md:px-7 md:py-7">
+    <div className="overflow-x-hidden px-4 py-5 md:px-6 md:py-5">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-[24px] font-extrabold tracking-normal sm:text-[28px]">{t('dashboard.title')}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {displayName} · {today}
-          </p>
+          <p className="font-mono-ui text-[10.5px] uppercase tracking-[0.07em] text-slate-400">{today}</p>
+          <h1 className="mt-1 font-display text-[24px] font-bold leading-tight tracking-[-0.025em] sm:text-[28px]">
+            Привет, {displayName.split(' ')[0]}
+          </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={loadDashboard}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-[12.5px] font-medium text-slate-700"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors"
+            style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface)', color: 'var(--text-secondary)' }}
           >
             <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
             {t('common.refresh')}
@@ -645,7 +646,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45)]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.55)]"
           >
             <Icon><path d="M12 5v14M5 12h14" /></Icon>
             {t('deals.add')}
@@ -661,7 +662,7 @@ export default function DashboardPage() {
       )}
 
       {loading ? (
-        <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">
+        <div className="rounded-2xl border py-20 text-center text-sm font-semibold" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface)', color: 'var(--text-tertiary)' }}>
           {t('dashboard.loadingData')}
         </div>
       ) : (
