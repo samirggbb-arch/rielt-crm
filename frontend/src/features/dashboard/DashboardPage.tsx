@@ -156,6 +156,26 @@ function CEmpty({ title, text }: { title: string; text: string }) {
   )
 }
 
+type ChipTone = 'neutral' | 'rose' | 'amber' | 'blue'
+function HeroChip({ children, tone = 'neutral', dot }: { children: ReactNode; tone?: ChipTone; dot?: boolean }) {
+  const styles: Record<ChipTone, { color: string; bg: string; border: string }> = {
+    neutral: { color: 'var(--c-ink-2)',  bg: 'var(--c-surface-2)',  border: 'var(--c-line)' },
+    rose:    { color: 'var(--c-rose)',   bg: 'var(--c-rose-soft)',  border: 'rgba(239,68,68,0.22)' },
+    amber:   { color: 'var(--c-amber)',  bg: 'var(--c-amber-soft)', border: 'rgba(245,158,11,0.22)' },
+    blue:    { color: 'var(--c-accent)', bg: 'var(--c-accent-soft)', border: 'rgba(99,102,241,0.22)' },
+  }
+  const s = styles[tone]
+  return (
+    <span
+      className="inline-flex items-center gap-[5px] rounded-full border px-2.5 py-[3px] text-[11px] font-semibold leading-none"
+      style={{ color: s.color, background: s.bg, borderColor: s.border }}
+    >
+      {dot && <span className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: s.color }} />}
+      {children}
+    </span>
+  )
+}
+
 // ── AI Summary Card ────────────────────────────────────────────────────────
 function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[]; showings: ExtendedShowing[] }) {
   const overdue = tasks.filter(isTaskOverdue)
@@ -764,6 +784,9 @@ export default function DashboardPage() {
   const overdueTasks = tasks.filter(isTaskOverdue)
   const activeTasks = tasks.filter(t => t.status === 'open' || t.status === 'in_progress')
   const todayShowings = upcomingShowings.filter(s => isToday(s.scheduledAt))
+  const staleDealsCount = deals.filter(d => !['closed', 'cancelled'].includes(d.status) && daysSinceDate(d.updatedAt) >= 5).length
+  const activeDealsCount = deals.filter(d => !['closed', 'cancelled'].includes(d.status)).length
+  const pipelineAmount = deals.filter(d => !['closed', 'cancelled'].includes(d.status)).reduce((sum, d) => sum + d.amount, 0)
 
   // ── Greeting: Russian convention — fullName is "Фамилия Имя", use index 1
   const nameParts = user?.fullName?.trim().split(/\s+/).filter(Boolean) ?? []
@@ -771,6 +794,21 @@ export default function DashboardPage() {
     ? nameParts[1]
     : (nameParts[0] || user?.email?.split('@')[0] || 'Пользователь')
   const todayDate = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  // ── Hero subtitle ────────────────────────────────────────────────────────
+  const summaryParts: string[] = []
+  if (activeTasks.length > 0) {
+    const n = activeTasks.length
+    summaryParts.push(`${n} ${n === 1 ? 'задача' : n < 5 ? 'задачи' : 'задач'}`)
+  }
+  if (todayShowings.length > 0) {
+    const n = todayShowings.length
+    summaryParts.push(`${n} ${n === 1 ? 'показ' : n < 5 ? 'показа' : 'показов'} сегодня`)
+  }
+  if (staleDealsCount > 0) summaryParts.push(`${staleDealsCount} сделок без движения`)
+  const summaryText = summaryParts.length > 0
+    ? 'Сегодня: ' + summaryParts.join(' · ')
+    : 'Нет срочных задач'
 
   // ── Task toggle ────────────────────────────────────────────────────────
   async function toggleTask(task: Task) {
@@ -811,47 +849,67 @@ export default function DashboardPage() {
 
       <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-6">
         {/* ── Page head ───────────────────────────────────────────── */}
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
-              {todayDate}
-            </p>
-            <h1 className="mt-1 font-display text-[26px] font-bold leading-tight tracking-[-0.035em] sm:text-[30px]"
-              style={{ color: 'var(--c-ink)' }}>
-              Привет, {firstName}
-            </h1>
-            <p className="mt-0.5 text-[13px]" style={{ color: 'var(--c-muted)' }}>
-              {activeTasks.length > 0 ? (
-                <>у вас <b style={{ color: 'var(--c-ink-2)', fontWeight: 600 }}>
-                  {activeTasks.length} {activeTasks.length === 1 ? 'задача' : activeTasks.length < 5 ? 'задачи' : 'задач'}
-                </b></>
-              ) : 'Задач нет'}
-              {todayShowings.length > 0 ? (
-                <> и <b style={{ color: 'var(--c-ink-2)', fontWeight: 600 }}>
-                  {todayShowings.length} {todayShowings.length === 1 ? 'показ' : 'показа'} сегодня
-                </b></>
-              ) : null}
-            </p>
+        <div className="mb-4">
+          {/* Top row: greeting + actions */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
+                {todayDate}
+              </p>
+              <h1 className="mt-0.5 font-display text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[26px]"
+                style={{ color: 'var(--c-ink)' }}>
+                Привет, {firstName}
+              </h1>
+              <p className="mt-1 text-[12.5px]" style={{ color: 'var(--c-muted)' }}>
+                {summaryText}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={loadDashboard}
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
+                style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
+              >
+                <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+                {t('common.refresh')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
+                style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
+              >
+                <Icon><path d="M12 5v14M5 12h14" /></Icon>
+                {t('deals.add')}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadDashboard}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
-              style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
-            >
-              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-              {t('common.refresh')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
-              style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
-            >
-              <Icon><path d="M12 5v14M5 12h14" /></Icon>
-              {t('deals.add')}
-            </button>
+
+          {/* Summary chips — real data only, hidden when empty */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {overdueTasks.length > 0 && (
+              <HeroChip tone="rose" dot>Просрочено: {overdueTasks.length}</HeroChip>
+            )}
+            {activeTasks.length > 0 && (
+              <HeroChip tone="neutral">
+                {activeTasks.length} {activeTasks.length === 1 ? 'задача' : activeTasks.length < 5 ? 'задачи' : 'задач'}
+              </HeroChip>
+            )}
+            {todayShowings.length > 0 && (
+              <HeroChip tone="blue" dot>
+                {todayShowings.length} {todayShowings.length === 1 ? 'показ' : todayShowings.length < 5 ? 'показа' : 'показов'} сегодня
+              </HeroChip>
+            )}
+            {activeDealsCount > 0 && (
+              <HeroChip tone="neutral">Сделки: {activeDealsCount}</HeroChip>
+            )}
+            {staleDealsCount > 0 && (
+              <HeroChip tone="amber" dot>Без движения: {staleDealsCount}</HeroChip>
+            )}
+            {pipelineAmount > 0 && (
+              <HeroChip tone="neutral">Потенциал: {formatMoney(pipelineAmount)}</HeroChip>
+            )}
           </div>
         </div>
 
