@@ -296,6 +296,47 @@
 
 ---
 
+## P4.7 — ARCH-REFACTOR-1: Global Architecture Checkpoint 🔴 Required before final main rollout
+
+**Статус: 📋 planned — после CRM-UX-1 core, обязательно до крупного `dev → main` rollout**
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| ARCH-REFACTOR-1 | Global architecture cleanup + maintainability checkpoint | architecture | P1 | planned | BL-085; после CRM-UX-1 core (модалки, страницы, мобайл) |
+
+**Миссия:** перед финальным крупным `dev → main` production rollout — выполнить полный архитектурный обзор и очистку **всего проекта**. Цель: реальный разработчик должен уметь добавить кнопку, модал, API route, или Telegram bot behavior без переписывания половины приложения.
+
+**Это не косметическая уборка. Это инженерный safety checkpoint.**
+
+**Покрываемые области:**
+
+| Область | Ключевые action items |
+|---|---|
+| **Frontend** | Shared UI primitives → `components/ui/` (ComisioButton, ComisioCard, ComisioBadge, ComisioModal, ComisioInput, EmptyState, SectionHeader). Feature components → `features/<feature>/components/`. Форматтеры → `utils/`. `index.css` только для токенов и app-level primitives. Нет файлов >500 строк mixed concerns. |
+| **Backend** | Thin routes. Focused services. Admin endpoints защищены isAdminMiddleware. Нет дублированных helpers. Нет секретов в логах. |
+| **Prisma/DB** | Обзор схемы и истории миграций. Только additive изменения. Нет деструктивных операций без одобрения. |
+| **Telegram bot** | Env gotchas задокументированы: CRM_API_URL включает /api; CRM_APP_URL указывает на frontend; NODE_OPTIONS=--dns-result-order=ipv4first; TOKEN не логируется. |
+| **EU AI Gateway** | ANTHROPIC_API_KEY только на EU VPS. AI finance поля сохранены во всех spend paths. RU backend использует gateway mode. |
+| **Deployment/env** | dev→staging; main→prod. Нет hardcoded доменов. Нет force-push main. |
+| **Tests** | Backend tests pass. Frontend build clean. Нет broken scripts. Явно задокументировать gap-тесты (frontend unit, e2e, gateway integration). |
+| **Docs** | AGENTS.md актуален. Planning docs отражают текущую реальность. Production gotchas задокументированы. |
+| **Security** | Нет секретов в логах. Admin protected. Ownership checks. Нет technical emails в user-facing UI. |
+
+**Acceptance criteria:**
+- Разработчик понимает структуру репо за 30 минут
+- Новый модал использует shared ModalShell, не copy-paste
+- Новый API route следует route/controller/service паттерну
+- Новое Prisma поле создаётся через safe additive migration
+- Новый Telegram bot behavior имеет чёткие env/API границы
+- Docs отражают текущую реальность
+- Все тесты/builds pass
+
+**Предупреждение:** Fast AI-assisted development на `dev` допустимо и нужно. Но `main/prod` не должен получать крупный UI/product rollout, пока architecture debt не проверен. Не позволяй agent-созданному коду накапливаться в unmaintainable spaghetti.
+
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы завершены → ARCH-REFACTOR-1 → финальный dev→main rollout
+
+---
+
 ## P6 — Admin panel
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |

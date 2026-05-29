@@ -175,6 +175,7 @@ p.aiUsageLedger.findFirst({
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
 | **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — модалки, страницы, мобильный пас** | **до June 1** |
+| **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti** | **после CRM-UX-1 core, до крупного main rollout** |
 | P1 | BETA-ONBOARDING-1 | Empty states, demo data, onboarding flow | после CRM-UX-1 |
 | P1 | CRM-AI-1 | AI summaries / next actions внутри карточек CRM | после CRM-UX-1 |
 | P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ) | до high-volume prod |
@@ -195,12 +196,17 @@ p.aiUsageLedger.findFirst({
 
 ### CRM-UX-1 следующие фазы (ещё не начаты)
 
-- Модал «Новая сделка» — редизайн из Comisio Modals.html
+- Phase 4C: Модал «Новая сделка» — редизайн из Comisio Modals.html ✅ done (2026-05-30)
+- Phase 4D: Motion, depth, premium visual polish ✅ done (2026-05-30)
 - Deal quick view modal (просмотр сделки без перехода на страницу)
 - Schedule Showing modal
 - Полировка страниц: Сделки, Клиенты, Задачи, Показы
 - Финальный мобильный пас
 - Финальный staging-тест → merge в main только после explicit approval владельца продукта
+
+### После CRM-UX-1 core — обязательно перед крупным main rollout
+
+**ARCH-REFACTOR-1** — глобальный архитектурный чекпоинт. Цель: проект должен оставаться понятным и поддерживаемым. Это не косметический рефакторинг — это инженерный safety checkpoint. Покрывает: frontend (модульная структура, shared primitives), backend (routes/controllers/services), Prisma, Telegram bot, EU Gateway, deployment/env, docs, tests, security. Без него нельзя выполнять крупный `dev → main` rollout. Детали в backlog BL-085 и product-roadmap ARCH-REFACTOR-1.
 
 ---
 

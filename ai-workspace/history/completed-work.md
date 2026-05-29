@@ -744,3 +744,53 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 | После Phase 4A-2 | `npm run build --workspace frontend` ✅ 256 modules, 0 TS errors |
 | После Phase 4B-1 | ✅ clean build |
 | После privacy fix | запущен после коммита |
+| После Phase 4C + 4D | `npm run build --workspace frontend` ✅ 256 modules, 0 TS errors |
+
+---
+
+## CRM-UX-1 Phase 4C — New Deal modal redesign (BL-081) ✅ 2026-05-30
+
+Полный редизайн модала «+Новая сделка». Только `frontend/`. Backend/Prisma/schema не тронуты.
+
+| Артефакт | Что сделано |
+|---|---|
+| `frontend/src/index.css` | Новый блок: `.deal-modal-overlay` (z-index 200), `.deal-modal` (glass, spring animation), `.dm-header`, `.dm-body`, `.dm-section`, `.dm-grid`, `.dm-input`, `.dm-stage-pill`, `.dm-rent-box`, `.dm-error`, `.dm-footer`, `.dm-btn`, `.dm-btn-primary`, `.dm-btn-ghost`; `@keyframes dealModalIn` (scale+translateY spring); мобильный bottom-sheet при ≤479px |
+| `frontend/src/features/deals/pages/DealsKanbanPage.tsx` | Только JSX `return (...)` компонента `CreateDealModal` переписан — все state/useEffect/handlers/submit сохранены без изменений |
+
+**Ключевые решения:**
+- Z-index bug fix: старый модал использовал `z-50` (Tailwind=50), что ниже `bottom-nav` (100) на мобильном. Исправлено → `.deal-modal-overlay { z-index: 200 }`
+- Comisio glass: `backdrop-filter: blur(28px) saturate(180%)`, `inset 0 1px 0 var(--c-glass-hi)`, full dark box-shadow
+- Spring animation: `cubic-bezier(0.34, 1.36, 0.64, 1)`; мобайл — `translateY` вместо `scale`
+- Поля сгруппированы в секции: Этап воронки (pills), Основное, Клиент и объект, Финансы и сроки, Детали аренды (conditional), Заметка
+
+---
+
+## CRM-UX-1 Phase 4D — Motion, depth, premium visual polish (BL-081) ✅ 2026-05-30
+
+Улучшены CSS токены, card system, micro-interactions, prefers-reduced-motion guard. Только `frontend/`. Backend не тронут.
+
+| Артефакт | Что сделано |
+|---|---|
+| `frontend/src/index.css` | Новые токены: `--c-bg` (light: `#F5F4EF`, dark: `#0D0D11`), `--c-shadow-lg`, тёплые поверхности в light theme (`--c-surface: #FAFAF7`), более глубокий dark (`--c-surface: #16161A`), обновлён `--c-glass`. Body: `background: var(--c-bg, var(--bg-secondary))`. Расширен `.comisio-card` (hover + transition). Новые классы: `.comisio-card.glass`, `.comisio-card-hero`, `.comisio-card-interactive`, `.comisio-soft-border`, `.comisio-glow`, `@keyframes cardDrop`. Micro-interactions: `.mk-card` spring hover, `.c-task` shadow hover, `.showing-row` shadow hover. AI hero card: улучшен градиент и glow-линия. Dash-stage blobs: в light mode показываются очень subtle (opacity 0.2-0.3). `@media (prefers-reduced-motion: reduce)` — отключает все анимации/transitions. |
+| `frontend/src/features/dashboard/DashboardPage.tsx` | `CommissionCard` теперь использует `comisio-card com-hero-card` классы вместо inline styles — получает hover depth системно |
+
+**Ключевые токены (итог):**
+- Light: `--c-bg: #F5F4EF`, `--c-surface: #FAFAF7`, `--c-surface-2: #F2F1EC`, `--c-glass: rgba(252,252,248,0.82)`
+- Dark: `--c-bg: #0D0D11`, `--c-surface: #16161A`, `--c-surface-2: #1C1C21`, `--c-glass: rgba(16,16,20,0.75)`
+
+---
+
+## ARCH-REFACTOR-1 — Architecture checkpoint planning (BL-085) ✅ 2026-05-30 (documentation task)
+
+Добавлен глобальный архитектурный чекпоинт в проектную документацию.
+
+| Файл | Что добавлено |
+|---|---|
+| `AGENTS.md` | Новая секция «ARCH-REFACTOR-1 — Architecture discipline checkpoint»: миссия, timing, предупреждение для агентов, scope 9 областей. Расширена секция «Frontend rules» с правилами модульной структуры. |
+| `ai-workspace/current-status.md` | ARCH-REFACTOR-1 добавлен в таблицу следующих задач (P1). Обновлён список фаз CRM-UX-1. |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-085 добавлен в summary table и как полная карточка задачи с 9 областями, action items и критериями приёмки. |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | ARCH-REFACTOR-1 добавлен как #2 в исполнительный план (после CRM-UX-1, до main rollout). Обновлена сводная таблица. |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Новая секция P4.7 с полным описанием scope, action items по областям и acceptance criteria. |
+| `ai-workspace/history/completed-work.md` | Добавлены Phase 4C, Phase 4D и ARCH-REFACTOR-1 planning entries. |
+
+**Статус реализации ARCH-REFACTOR-1:** 📋 planned. Не реализован. Требует выполнения после завершения CRM-UX-1 core фаз и перед крупным dev→main rollout.

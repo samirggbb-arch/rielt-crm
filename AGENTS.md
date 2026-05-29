@@ -126,6 +126,42 @@ Main product scenarios:
 
 ---
 
+## ARCH-REFACTOR-1 — Architecture discipline checkpoint
+
+**Status: planned. Required before final large `dev → main` production rollout.**
+
+Fast AI-assisted development on `dev` is intentional. But before a major `dev → main` rollout, a global architecture review is required. The goal: a real developer must be able to open this repo, understand the structure, add a button, add a modal, add one API route, or change one Telegram bot behavior — without rewriting half the app.
+
+**This is not cosmetic cleanup. It is a product engineering safety checkpoint.**
+
+### Timing
+
+After CRM-UX-1 core phases (modals, pages, mobile pass) are mostly complete, and before the final large `dev → main` production rollout. It must not be skipped because it's inconvenient.
+
+### Warning for all agents
+
+Do not let agent-generated code accumulate into unmaintainable spaghetti. Specific rules:
+- If you are about to add a 5th copy of a repeated UI pattern → extract a shared component instead.
+- If you are about to create a file over 500 lines with mixed concerns → split it first.
+- If you are about to dump feature-specific CSS into `index.css` → scope it to a feature module.
+- If you are about to copy-paste a modal from another page → the modal system needs a shared primitive, not a third copy.
+- If you are about to hardcode a domain or env assumption in runtime code → stop.
+- Buried architectural decisions that live only in chat history and not in docs create unmaintainable projects. Document them.
+
+### Scope (full details in backlog BL-085 / product-roadmap ARCH-REFACTOR-1)
+
+1. **Frontend:** shared UI primitives in `frontend/src/components/ui/`; feature components in `frontend/src/features/<feature>/components/`; `index.css` is for tokens and app-level primitives only; no giant mixed-responsibility page files.
+2. **Backend:** thin routes; focused services; no duplicated helpers; admin routes always protected; no secrets in logs.
+3. **Prisma/DB:** schema review; migration history review; additive-only changes; no destructive statements without written approval.
+4. **Telegram bot:** env gotchas documented and enforced; CRM_API_URL includes /api; CRM_APP_URL set; bot token never exposed.
+5. **EU AI Gateway:** RU backend uses gateway mode; ANTHROPIC_API_KEY not in RU env; AI finance fields preserved in all spend paths.
+6. **Deployment/env:** dev → staging; main → production; no hardcoded domains; no force-push main.
+7. **Tests:** backend tests pass; frontend build clean; no broken scripts.
+8. **Docs:** AGENTS.md and planning docs reflect current reality.
+9. **Security:** no secrets in logs; admin protected; ownership checks in place; no technical emails in user-facing UI.
+
+---
+
 ## Hard rules — migrations
 
 These are mandatory. No exceptions without explicit written product owner approval.
@@ -234,6 +270,21 @@ Preserve existing UX style. Use React + TypeScript + Tailwind + existing API lay
 Do not create duplicate API clients.
 
 For every UI feature, include: loading state, empty state, error state, mobile-safe layout, clear CTA.
+
+### Frontend module structure (ARCH-REFACTOR-1 target)
+
+- `frontend/src/components/ui/` — shared primitives used across features: buttons, cards, badges, modals, inputs, selects, empty states, section headers. These must be truly shared — not feature-specific wrappers.
+- `frontend/src/features/<feature>/components/` — feature-specific components (e.g., `deals/components/DealCard.tsx`, `clients/components/ClientRow.tsx`)
+- `frontend/src/features/<feature>/pages/` — page-level components only
+- `frontend/src/utils/` — shared formatting, calculation, and parsing helpers (formatMoney, formatPhone, timeAgo, etc.) — not inline in page files
+- `frontend/src/index.css` — design tokens, global reset utilities, app-level CSS primitives (nav pill, spotlight, bottom-nav, comisio-card). **Not a dumping ground for feature-specific styles.** Feature-specific CSS belongs in co-located `.module.css` or scoped CSS blocks.
+
+File size discipline:
+- A page file with 10+ internal components should be split — move components to `features/<feature>/components/`.
+- Files over 400-500 lines with mixed concerns are a warning sign. Split before adding more.
+- New modals must reuse a shared `ModalShell` / `ComisioModal` primitive — not copy-paste from another page.
+
+Acceptable exception: small helper types and utilities co-located in the same file as the component that exclusively uses them. But once a helper is used in 2+ places, extract it.
 
 ---
 

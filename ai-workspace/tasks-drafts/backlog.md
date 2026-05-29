@@ -128,10 +128,111 @@
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
 | BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
 | BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | ✔️ done |
-| BL-081 | CRM-UX-1: CRM UX polish — клиенты/сделки/задачи/показы (Phase 1-4B-1 ✅; модалки/страницы/мобильный пас — следующие) | implementation | P0 | 🔄 in progress |
+| BL-081 | CRM-UX-1: CRM UX polish — Phase 1-4D ✅; Deal quick-view, Showing modal, страницы, мобильный пас — следующие | implementation | P0 | 🔄 in progress |
 | BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
 | BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
+| BL-085 | ARCH-REFACTOR-1: Global architecture cleanup + maintainability checkpoint (all layers) | architecture | P1 | 📋 planned |
+
+---
+
+### BL-085 — ARCH-REFACTOR-1: Global architecture cleanup and maintainability checkpoint
+
+**Тип:** architecture  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+
+**Миссия:**  
+До финального крупного `dev → main` production rollout бета-версии — выполнить полный архитектурный обзор и очистку. Цель: реальный разработчик должен уметь открыть репозиторий, понять структуру, добавить кнопку, создать модал, добавить API-route, изменить поведение Telegram-бота — **не переписывая половину приложения**.
+
+Это не косметическая уборка. Это инженерный safety checkpoint перед масштабированием.
+
+**Когда выполнять:**  
+После завершения основных фаз CRM-UX-1 (модалки, страницы, мобильный пас). Обязательно до следующего крупного `dev → main` rollout. Нельзя пропустить ради удобства.
+
+**Предупреждение для агентов:**  
+AI-assisted разработка на `dev` допустима и полезна для скорости. Но `main/prod` не должен получать крупный UI/product rollout, пока architecture debt не проверен. Не позволяй agent-созданному коду накапливаться в неподдерживаемое spaghetti.
+
+**Область #1 — Frontend:**
+- [ ] Аудит: AppShell, DashboardLayout, dashboard components, deals, clients, tasks/showings, SpotlightSearch, modal system
+- [ ] Извлечь shared UI primitives в `frontend/src/components/ui/`: ComisioButton, ComisioCard, ComisioBadge, ComisioModal / ModalShell, ComisioInput, ComisioSelect, EmptyState, SectionHeader
+- [ ] Feature components → `frontend/src/features/<feature>/components/`
+- [ ] Formatting helpers → `frontend/src/utils/` (formatMoney, formatPhone, timeAgo — не inline в page файлах)
+- [ ] `index.css` — только токены, global utilities, app-level primitives. Убрать feature-specific стили в scoped modules
+- [ ] Нет файлов >400-500 строк с mixed concerns. Разбить где нужно
+- [ ] Новые модалы используют shared ModalShell/ComisioModal — не copy-paste
+
+**Область #2 — Backend:**
+- [ ] Routes: thin — только чтение req + вызов сервиса + mapping ошибок
+- [ ] Controllers: не содержат тяжёлую бизнес-логику
+- [ ] Services: focused, testable, без дублирования
+- [ ] Admin endpoints: все защищены `isAdminMiddleware`
+- [ ] Ownership checks: явные и безопасные во всех data service методах
+- [ ] Нет секретов в логах
+
+**Область #3 — Prisma/DB:**
+- [ ] Обзор организации схемы
+- [ ] История миграций: нет деструктивных операций без одобрения
+- [ ] Nullable/additive field patterns соблюдены
+- [ ] Индексы достаточны
+- [ ] Запрещено: migrate reset, DROP без одобрения, TRUNCATE без одобрения
+
+**Область #4 — Telegram bot:**
+- [ ] Env gotchas задокументированы и соблюдаются: `CRM_API_URL` включает `/api`, `CRM_APP_URL` указывает на frontend
+- [ ] `NODE_OPTIONS=--dns-result-order=ipv4first` — documented and set
+- [ ] `TELEGRAM_BOT_TOKEN` и `TELEGRAM_BOT_SECRET` — никогда не логируются
+- [ ] Если бот молчит после редеплоя → drainPendingUpdates() by design + check logs
+
+**Область #5 — EU AI Gateway:**
+- [ ] RU backend использует gateway mode в production (`AI_PROVIDER_MODE=gateway`)
+- [ ] `ANTHROPIC_API_KEY` — только на EU VPS, никогда в RU production env
+- [ ] AI finance поля сохраняются во всех spend paths: provider, model, inputTokens, outputTokens, providerCostUsd/Rub, durationMs, callStatus
+- [ ] Тесты AI cost accounting покрыты
+
+**Область #6 — Deployment/env:**
+- [ ] `dev` → staging; `main` → production — правила соблюдаются
+- [ ] Домены: comisio.ru (primary), api.comisio.ru (backend), ai-gateway.evometr.ru (EU AI gateway)
+- [ ] `app.comisio.ru` — не primary; primary = `https://comisio.ru`
+- [ ] Нет hardcoded доменов в runtime коде — только env vars
+- [ ] Push в `main` — только с explicit approval от product owner
+
+**Область #7 — Tests и builds:**
+- [ ] Все backend тесты pass (baseline 193)
+- [ ] Frontend build clean (no errors; chunk-size warning pre-existing — acceptable)
+- [ ] Нет скрытых broken scripts
+- [ ] Явно задокументировать gap: отсутствующие тесты (frontend, e2e, gateway integration)
+
+**Область #8 — Документация / agent context:**
+- [ ] AGENTS.md отражает текущую архитектуру
+- [ ] current-status.md актуален
+- [ ] planning docs отражают что выполнено, что следующее, что нельзя трогать
+- [ ] Все production gotchas задокументированы
+
+**Область #9 — Security / maintainability review:**
+- [ ] Нет секретов в логах
+- [ ] Нет hardcoded production secrets
+- [ ] Admin endpoints защищены
+- [ ] Ownership checks сохранены
+- [ ] Нет `telegram-...@rieltcrm.local` и аналогичных technical emails в user-facing UI
+- [ ] `SpotlightSearch.tsx` и все client-facing отображения используют `formatClientSubtitle`
+
+**Критерии приёмки:**
+После ARCH-REFACTOR-1:
+- Разработчик понимает структуру репо за 30 минут
+- Добавление одной кнопки не требует переписывания страницы
+- Добавление одного модала использует shared ModalShell primitive
+- Добавление одного API route следует паттерну route/controller/service
+- Добавление одного Prisma поля использует safe additive migration workflow
+- Добавление одного Telegram bot behavior имеет чёткие env/API границы
+- Добавление одного AI feature имеет чёткие gateway/cost/security границы
+- Крупные файлы не являются mixed-responsibility гигантами
+- Дублированная логика извлечена в helpers
+- Docs отражают текущую реальность
+- Тесты/builds pass
+
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы выполнены
+
+**Связанные:** AGENTS.md секция ARCH-REFACTOR-1; product-roadmap ARCH-REFACTOR-1
 
 ---
 

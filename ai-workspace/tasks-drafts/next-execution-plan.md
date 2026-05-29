@@ -130,20 +130,51 @@
 - ✅ Phase 4A-2: Spotlight Apple redesign
 - ✅ Phase 4B-1: Hero command-center header + chips
 - ✅ Spotlight privacy fix (isTechnicalEmail / formatPhoneForDisplay / formatClientSubtitle)
+- ✅ Phase 4C: New Deal modal redesign (Comisio glass, spring animation, z-index 200)
+- ✅ Phase 4D: Motion, depth, premium visual polish (tokens, card system, micro-interactions, motion guard)
 
 **Следующие фазы (в порядке приоритета):**
-- Модал «Новая сделка» — редизайн из Comisio Modals.html
 - Deal quick view modal (просмотр сделки без перехода на страницу)
 - Schedule Showing modal
 - Полировка страниц: Сделки, Клиенты, Задачи, Показы (фильтры, пустые состояния, карточки)
 - Финальный мобильный пас (все ключевые экраны)
 - Финальный staging-тест → merge в main только после explicit approval
 
+**После CRM-UX-1 core → обязательно ARCH-REFACTOR-1 перед крупным main rollout** (BL-085)
+
 **Ограничения:** не менять схему БД, не создавать новые backend endpoints без необходимости, не ломать Telegram.
 
 ---
 
-### #2 — AI-REDACTION-1: PII redaction перед EU gateway (BL-071)
+### #2 — ARCH-REFACTOR-1: Global architecture checkpoint (BL-085)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — после CRM-UX-1 core |
+| **Тип** | architecture |
+| **Приоритет** | P1 — обязательно до крупного main rollout |
+| **BL** | BL-085 |
+| **Зависимости** | CRM-UX-1 основные фазы (модалки, страницы, мобильный пас) |
+
+**Миссия:** до финального крупного `dev → main` rollout — выполнить полный архитектурный обзор всего проекта: frontend, backend, Prisma, Telegram bot, EU AI Gateway, deployment/env, docs, tests, security.
+
+**Предупреждение:** Fast AI-assisted development on `dev` — допустимо. Но `main/prod` не должен получать крупный rollout, пока architecture debt не проверен. Не позволяй agent-созданному коду накапливаться в unmaintainable spaghetti.
+
+**Ключевые action items:**
+- Frontend: shared UI primitives в `components/ui/`; feature components в `features/<feature>/components/`; нет файлов >500 строк mixed concerns; новые модалы — через shared ModalShell
+- Backend: thin routes; focused services; admin routes protected; нет секретов в логах
+- Prisma: additive-only; review migration history; нет деструктивных операций без одобрения
+- Telegram: env gotchas documented; CRM_API_URL с /api; TOKEN не в логах
+- EU Gateway: ANTHROPIC_API_KEY только на EU; AI finance поля сохранены во всех spend paths
+- Deployment: dev→staging, main→prod; нет hardcoded доменов
+- Docs: AGENTS.md и planning docs актуальны
+- Security: ownership checks, admin protected, нет technical emails в UI
+
+**Полный scope:** backlog BL-085 и product-roadmap ARCH-REFACTOR-1
+
+---
+
+### #3 — AI-REDACTION-1: PII redaction перед EU gateway (BL-071)
 
 | Поле | Значение |
 |---|---|
@@ -164,7 +195,7 @@
 
 ---
 
-### #3 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening (BL-074)
+### #4 — SEC-GATEWAY-2: IP allowlist + firewall + SSH hardening (BL-074)
 
 | Поле | Значение |
 |---|---|
@@ -227,10 +258,10 @@
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI до June 1 (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
-| 2 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
-| 3 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
-| 4 | CRM-UX-1 | CRM UX polish (BL-081) | implementation | P2 | ⬜ todo |
+| **P0** | **CRM-UX-1** | **Beta-ready UI — модалки, страницы, мобильный пас (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
+| **2** | **ARCH-REFACTOR-1** | **Global architecture checkpoint — после CRM-UX-1 core, до main rollout (BL-085)** | **architecture** | **P1** | **⬜ todo** |
+| 3 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
+| 4 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
 | — | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (BL-079) | implementation | P1 | ✅ done |
 | — | AI-FINANCE-2 | Provider cost persistence: migration + `aiProviderCost` + both spend paths (BL-058..062) | implementation | P0 | ✅ done |
 | — | SEC-GATEWAY-1 | HMAC timestamp anti-replay + toBodyString fix (BL-072) | security | P0 | ✅ done |
