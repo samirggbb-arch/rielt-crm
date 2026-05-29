@@ -1,0 +1,331 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { clientsApi } from '@/api/clients'
+import { dealsApi } from '@/api/deals'
+import { propertiesApi } from '@/api/properties'
+import { tasksApi } from '@/api/tasks'
+import type { Client } from '@/types/client'
+import type { Deal } from '@/types/deal'
+import type { Property } from '@/types/property'
+import type { Task } from '@/types/task'
+import type { ReactNode } from 'react'
+
+interface Props {
+  isOpen: boolean
+  onClose: () => void
+}
+
+type ItemType = 'nav' | 'client' | 'deal' | 'property' | 'task'
+
+interface ResultItem {
+  id: string
+  title: string
+  subtitle?: string
+  type: ItemType
+  route: string
+  icon: ReactNode
+}
+
+const TYPE_LABELS: Record<ItemType, string> = {
+  nav: 'Раздел',
+  client: 'Клиент',
+  deal: 'Сделка',
+  property: 'Объект',
+  task: 'Задача',
+}
+
+function SpotIc({ d }: { d: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" style={{ width: 13, height: 13 }} aria-hidden="true">
+      {d}
+    </svg>
+  )
+}
+
+const NAV_ITEMS: ResultItem[] = [
+  {
+    id: 'nav-dashboard', title: 'Дашборд', subtitle: 'Главная страница', type: 'nav', route: '/app/dashboard',
+    icon: <SpotIc d={<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>} />,
+  },
+  {
+    id: 'nav-deals', title: 'Сделки', subtitle: 'Воронка и карточки сделок', type: 'nav', route: '/app/deals',
+    icon: <SpotIc d={<><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></>} />,
+  },
+  {
+    id: 'nav-clients', title: 'Клиенты', subtitle: 'База клиентов', type: 'nav', route: '/app/dashboard/clients',
+    icon: <SpotIc d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></>} />,
+  },
+  {
+    id: 'nav-properties', title: 'Объекты', subtitle: 'Каталог недвижимости', type: 'nav', route: '/app/properties',
+    icon: <SpotIc d={<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z" />} />,
+  },
+  {
+    id: 'nav-calendar', title: 'Календарь', subtitle: 'Показы и события', type: 'nav', route: '/app/calendar',
+    icon: <SpotIc d={<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></>} />,
+  },
+  {
+    id: 'nav-tasks', title: 'Задачи', subtitle: 'Мои задачи', type: 'nav', route: '/app/tasks',
+    icon: <SpotIc d={<><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></>} />,
+  },
+  {
+    id: 'nav-settings', title: 'Настройки', subtitle: 'Профиль, тариф, интеграции', type: 'nav', route: '/app/settings',
+    icon: <SpotIc d={<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>} />,
+  },
+  {
+    id: 'nav-reports', title: 'Отчёты', subtitle: 'Аналитика и статистика', type: 'nav', route: '/app/reports',
+    icon: <SpotIc d={<><path d="M3 17l6-6 4 4 8-9" /><path d="M14 6h7v7" /></>} />,
+  },
+  {
+    id: 'nav-integrations', title: 'Интеграции', subtitle: 'Telegram, сторонние сервисы', type: 'nav', route: '/app/integrations',
+    icon: <SpotIc d={<path d="M21 4L3 11l7 3 3 7 8-17z" />} />,
+  },
+]
+
+const CLIENT_IC = <SpotIc d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></>} />
+const DEAL_IC = <SpotIc d={<><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></>} />
+const PROP_IC = <SpotIc d={<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z" />} />
+const TASK_IC = <SpotIc d={<><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></>} />
+
+export function SpotlightSearch({ isOpen, onClose }: Props) {
+  const navigate = useNavigate()
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const [query, setQuery] = useState('')
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [clients, setClients] = useState<Client[]>([])
+  const [deals, setDeals] = useState<Deal[]>([])
+  const [properties, setProperties] = useState<Property[]>([])
+  const [tasks, setTasks] = useState<Task[]>([])
+
+  // Fetch all searchable data once when overlay opens
+  useEffect(() => {
+    if (!isOpen) return
+    setQuery('')
+    setSelectedIndex(0)
+    // Tiny delay so the overlay is mounted before focusing
+    const t = setTimeout(() => inputRef.current?.focus(), 30)
+
+    void Promise.allSettled([
+      clientsApi.options(),
+      dealsApi.getAll(),
+      propertiesApi.getAll({ limit: 100 }),
+      tasksApi.getAll(),
+    ]).then(([c, d, p, t]) => {
+      if (c.status === 'fulfilled') setClients(c.value.data.data)
+      if (d.status === 'fulfilled') setDeals(d.value.data)
+      if (p.status === 'fulfilled') setProperties(p.value.data.data)
+      if (t.status === 'fulfilled') setTasks(t.value)
+    })
+
+    return () => clearTimeout(t)
+  }, [isOpen])
+
+  // Body scroll lock while open
+  useEffect(() => {
+    if (!isOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [isOpen])
+
+  if (!isOpen) return null
+
+  const q = query.toLowerCase().trim()
+  const hasQuery = q.length > 0
+
+  const navResults = hasQuery
+    ? NAV_ITEMS.filter(item =>
+        item.title.toLowerCase().includes(q) ||
+        (item.subtitle?.toLowerCase().includes(q) ?? false)
+      )
+    : NAV_ITEMS.slice(0, 6)
+
+  const clientResults: ResultItem[] = hasQuery
+    ? clients
+        .filter(c =>
+          c.fullName.toLowerCase().includes(q) ||
+          c.phone.includes(q) ||
+          c.email.toLowerCase().includes(q)
+        )
+        .slice(0, 5)
+        .map(c => ({
+          id: `client-${c.id}`,
+          title: c.fullName,
+          subtitle: [c.phone, c.email].filter(Boolean).join(' · '),
+          type: 'client' as const,
+          route: `/app/clients/${c.id}`,
+          icon: CLIENT_IC,
+        }))
+    : []
+
+  const dealResults: ResultItem[] = hasQuery
+    ? deals
+        .filter(d =>
+          d.title.toLowerCase().includes(q) ||
+          (d.client?.fullName.toLowerCase().includes(q) ?? false)
+        )
+        .slice(0, 4)
+        .map(d => ({
+          id: `deal-${d.id}`,
+          title: d.title,
+          subtitle: d.client?.fullName
+            ? `${d.client.fullName} · ${d.amount.toLocaleString('ru-RU')} ₽`
+            : `${d.amount.toLocaleString('ru-RU')} ₽`,
+          type: 'deal' as const,
+          route: `/app/deals/${d.id}`,
+          icon: DEAL_IC,
+        }))
+    : []
+
+  const propertyResults: ResultItem[] = hasQuery
+    ? properties
+        .filter(p => p.address.toLowerCase().includes(q))
+        .slice(0, 4)
+        .map(p => ({
+          id: `prop-${p.id}`,
+          title: p.address,
+          subtitle: `${p.price.toLocaleString('ru-RU')} ₽${p.area ? ` · ${p.area} м²` : ''}`,
+          type: 'property' as const,
+          route: `/app/properties/${p.id}`,
+          icon: PROP_IC,
+        }))
+    : []
+
+  const taskResults: ResultItem[] = hasQuery
+    ? tasks
+        .filter(t => t.title.toLowerCase().includes(q))
+        .slice(0, 4)
+        .map(t => ({
+          id: `task-${t.id}`,
+          title: t.title,
+          subtitle: t.client?.fullName ?? undefined,
+          type: 'task' as const,
+          route: '/app/tasks',
+          icon: TASK_IC,
+        }))
+    : []
+
+  const sections: Array<{ label: string; items: ResultItem[] }> = [
+    ...(navResults.length > 0
+      ? [{ label: hasQuery ? 'Разделы' : 'Быстрые переходы', items: navResults }]
+      : []),
+    ...(clientResults.length > 0 ? [{ label: 'Клиенты', items: clientResults }] : []),
+    ...(dealResults.length > 0 ? [{ label: 'Сделки', items: dealResults }] : []),
+    ...(propertyResults.length > 0 ? [{ label: 'Объекты', items: propertyResults }] : []),
+    ...(taskResults.length > 0 ? [{ label: 'Задачи', items: taskResults }] : []),
+  ]
+
+  const allItems = sections.flatMap(s => s.items)
+
+  function goTo(item: ResultItem) {
+    navigate(item.route)
+    onClose()
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape') {
+      onClose()
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSelectedIndex(i => (i + 1) % Math.max(allItems.length, 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSelectedIndex(i => (i - 1 + Math.max(allItems.length, 1)) % Math.max(allItems.length, 1))
+    } else if (e.key === 'Enter') {
+      const item = allItems[selectedIndex]
+      if (item) goTo(item)
+    }
+  }
+
+  let idx = 0
+
+  return (
+    <div
+      className="spotlight-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Поиск"
+      onClick={onClose}
+    >
+      <div className="spotlight-modal" onClick={e => e.stopPropagation()}>
+        {/* Search input */}
+        <div className="spotlight-input-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            strokeLinecap="round" strokeLinejoin="round"
+            style={{ width: 17, height: 17, flexShrink: 0, color: 'var(--c-accent)' }} aria-hidden="true">
+            <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
+          </svg>
+          <input
+            ref={inputRef}
+            type="text"
+            className="spotlight-input"
+            placeholder="Поиск клиентов, сделок, объектов, задач…"
+            value={query}
+            onChange={e => { setQuery(e.target.value); setSelectedIndex(0) }}
+            onKeyDown={handleKeyDown}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <span className="spotlight-kbd" style={{ marginLeft: 'auto', flexShrink: 0 }}>esc</span>
+        </div>
+
+        {/* Results list */}
+        <div className="spotlight-results">
+          {allItems.length === 0 ? (
+            <div className="spotlight-empty">
+              {hasQuery
+                ? `Ничего не найдено по запросу «${query}»`
+                : 'Начните вводить запрос…'}
+            </div>
+          ) : (
+            sections.map(section => (
+              <div key={section.label}>
+                <div className="spotlight-group">{section.label}</div>
+                {section.items.map(item => {
+                  const itemIdx = idx++
+                  const isSelected = itemIdx === selectedIndex
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`spotlight-item${isSelected ? ' selected' : ''}`}
+                      onClick={() => goTo(item)}
+                      onMouseEnter={() => setSelectedIndex(itemIdx)}
+                    >
+                      <span className={`spot-ic${isSelected ? ' selected' : ''}`}>{item.icon}</span>
+                      <span className="spot-label">
+                        <span>{item.title}</span>
+                        {item.subtitle && <div className="spot-sub">{item.subtitle}</div>}
+                      </span>
+                      <span className="spot-type-badge">{TYPE_LABELS[item.type]}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Keyboard hints */}
+        <div className="spotlight-foot">
+          <span className="spotlight-hint">
+            <span className="spotlight-kbd">↵</span>
+            выбрать
+          </span>
+          <span className="spotlight-hint">
+            <span className="spotlight-kbd">↑</span>
+            <span className="spotlight-kbd">↓</span>
+            навигация
+          </span>
+          <span className="spotlight-hint">
+            <span className="spotlight-kbd">esc</span>
+            закрыть
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

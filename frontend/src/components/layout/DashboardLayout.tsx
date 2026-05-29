@@ -6,6 +6,7 @@ import { authApi } from '@/api/auth'
 import { settingsApi } from '@/api/settings'
 import { aiApi, type CoinsBalance } from '@/api/ai'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
+import { SpotlightSearch } from '@/components/SpotlightSearch'
 import { BottomNav } from '@/components/BottomNav'
 import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { useAuthStore } from '@/store/authStore'
@@ -248,6 +249,7 @@ export default function DashboardLayout() {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [spotlightOpen, setSpotlightOpen] = useState(false)
   const moreMenuRef = useRef<HTMLDivElement>(null)
 
   // Close all overlay menus on route change
@@ -256,6 +258,18 @@ export default function DashboardLayout() {
     setMoreMenuOpen(false)
     setUserMenuOpen(false)
   }, [location.pathname])
+
+  // ⌘K / Ctrl+K global shortcut to open spotlight
+  useEffect(() => {
+    function handler(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        setSpotlightOpen(true)
+      }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [])
 
   // Outside-click to dismiss the "Ещё" dropdown
   useEffect(() => {
@@ -566,8 +580,8 @@ export default function DashboardLayout() {
           <button
             type="button"
             className="nav-cmdk"
-            onClick={() => navigate('/app/dashboard/clients')}
-            title="Поиск, AI, действия"
+            onClick={() => setSpotlightOpen(true)}
+            title="Поиск (⌘K)"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
               strokeLinecap="round" strokeLinejoin="round"
@@ -740,6 +754,9 @@ export default function DashboardLayout() {
           </div>
         </div>
       </header>
+
+      {/* Spotlight search overlay */}
+      <SpotlightSearch isOpen={spotlightOpen} onClose={() => setSpotlightOpen(false)} />
 
       {/* Mobile user dropdown */}
       {userMenuOpen ? (
