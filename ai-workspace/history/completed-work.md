@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-28  
+**Обновлён:** 2026-05-29  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -662,3 +662,50 @@ Gateway не логирует token usage/cost — `inputTokens`, `outputTokens`
 |---|---|---|
 | `backend/test/adminAiFinance.service.test.ts` | 29 | `buildWhere` (7), `csvEscape` (8), CSV headers/rows (5), `buildCsvContent` (3), Decimal serialization (2), source-scan (4) |
 | Итого backend | 187 | ✅ все pass |
+
+---
+
+## PROD-ROLLOUT-1 — Production rollout (BL-080) ✅ 2026-05-29
+
+### Что сделано
+
+Production deployment завершён. Comisio работает на `comisio.ru`.
+
+**Merge:** `git merge dev --no-ff -m "feat: EU AI gateway and AI finance rollout"` → коммит `73a12f9` на `main`.
+
+**Конфликт при merge:** один конфликт в `backend/src/app.ts` — CSP `fontSrc`. `dev` добавил `"https://fonts.gstatic.com"` (нужен для Google Fonts); `main` не имел. Взята версия `dev`.
+
+### Production smoke — верифицировано 2026-05-29
+
+| URL | HTTP | Примечание |
+|---|---|---|
+| `https://api.comisio.ru/api/health` | 200 | `{"status":"ok","uptime":2470...}` |
+| `https://comisio.ru` | 200 | Frontend SPA |
+| `https://www.comisio.ru` | 200 | |
+| `https://comisio.ru/tg/auth` | 200 | Mini App shell |
+| `https://ai-gateway.evometr.ru/health` | 200 | `{"status":"ok","ts":"..."}` via Caddy |
+
+### Тесты при релизе
+
+| Набор | Результат |
+|---|---|
+| `npm test --workspace backend` | 193/193 ✅ |
+| `npm run build --workspace backend` | ✅ 0 ошибок |
+| `npm run build --workspace frontend` | ✅ 0 ошибок |
+| telegram-bot | нет test/build скриптов (только `node src/bot.js`) |
+
+### Production gotchas (задокументированы)
+
+1. **`CRM_API_URL` должен включать `/api`:** `https://api.comisio.ru/api` — без суффикса бот вызывает неверные пути → 404.
+2. **`CRM_APP_URL=https://comisio.ru`** — отдельная переменная для Mini App ссылок.
+3. **Docker network + node:22-alpine:** `UND_ERR_CONNECT_TIMEOUT` к Telegram API. Причина: Alpine/musl возвращает A+AAAA; undici Happy Eyeballs пробует оба; Docker-сеть production-окружения изолирована. Решение: подключить контейнер к сети `coolify` + `NODE_OPTIONS=--dns-result-order=ipv4first`.
+4. **`drainPendingUpdates()`:** сообщения, отправленные во время редеплоя, молча дренируются. После редеплоя нужен новый `/start RIELT-XXXXX`.
+5. **CSP `connectSrc` hardcodes `https://*.evometr.ru`** — осталось из staging, не блокирует работу, убрать в CRM-UX-1.
+
+### Финальный production env telegram-bot
+
+```
+CRM_API_URL=https://api.comisio.ru/api
+CRM_APP_URL=https://comisio.ru
+NODE_OPTIONS=--dns-result-order=ipv4first
+```

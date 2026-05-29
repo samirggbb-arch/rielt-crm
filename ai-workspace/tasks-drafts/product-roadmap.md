@@ -1,6 +1,6 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-28  
+**Обновлён:** 2026-05-29  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 
@@ -123,14 +123,14 @@
 |---|---|---|---|---|---|
 | pre | AI-FINANCE-2 | Provider usage/cost persistence | implementation | done | BL-058..062; done 2026-05-28; 187 тестов pass |
 | pre | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export | implementation | done | BL-079; done 2026-05-28; 29 тестов pass |
-| **1** | **PROD-ROLLOUT-1** | **Production rollout checklist** | **deployment** | **🔄 in progress** | **BL-080; pending: prisma migrate deploy + git merge main approval** |
+| **1** | **PROD-ROLLOUT-1** | **Production rollout checklist** | **deployment** | **✅ done** | **BL-080; comisio.ru LIVE 2026-05-29** |
 | 2 | R9 | Coolify domains plan (staging/prod separation) | deployment | planned | BL-001; R9 → R2 |
 | 3 | R2 | DNS comisio.ru + Coolify production domains | deployment | planned | DNS A-records + env update only |
 | 4 | GW-PROD | Gateway migration: ai-gateway.comisio.ru | deployment | planned | New GATEWAY_SHARED_SECRET; new Let's Encrypt cert |
 | 5 | ENV-PROD | Production env: FRONTEND_URL, CORS, TELEGRAM_MINI_APP_URL | deployment | planned | Env-only change, no code |
 | 6 | TG-BOT | Telegram BotFather menu button URL → comisio.ru | deployment | planned | BotFather + env update |
 
-**Блокер снят (2026-05-28):** AI-FINANCE-2 и ADMIN-AI-FINANCE-1 завершены. AiUsageLedger заполняет все финансовые поля. Admin AI Finance dashboard работает.  
+**PROD-ROLLOUT-1 завершён (2026-05-29):** comisio.ru LIVE. API, Telegram bot, Mini App, AI Finance — все на production.  
 **Следующий шаг:** `npx prisma migrate deploy` на staging → проверить → explicit product owner approval → `git merge dev → main`.  
 **Rule:** Migration requires DNS + env only. No hardcoded domains in runtime code.  
 **Checklist:** `ru-core-eu-ai-gateway-architecture.md` раздел 13.
@@ -158,7 +158,7 @@
 | AI-FINANCE-2 | Provider cost persistence: migration + aiProviderCost + both spend paths | implementation | P0 | done | BL-058..062; done 2026-05-28; 187 тестов pass; pending prisma migrate deploy |
 | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export | implementation | P1 | done | BL-079; done 2026-05-28; 3 endpoints + AdminAiFinanceSection.tsx + 29 тестов |
 
-**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 🔄 → AI-INTAKE-2 → AI-INTAKE-3.
+**Зависимости:** AI-ARCH-1 → AI-PARSE-1 ✅ → AI-LIMITS-1 ✅ → AI-LIMITS-2 ✅ → AI-PARSE-2 ✅ → AI-INTAKE-1 ✅ → MODEL-ROUTER-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 ✅ → CRM-UX-1 🔄 → AI-INTAKE-2 → AI-INTAKE-3.
 
 ---
 
@@ -266,7 +266,7 @@
 
 **Провайдерский прайс-лист (2026-05):** opus-4-7 ($15/$75/MTok) · sonnet-4-6 ($3/$15/MTok) · haiku-4-5 ($0.80/$4/MTok)  
 **Revenue model:** creditsSpent × `AI_COIN_SELL_PRICE_RUB` (default 1 RUB/кр) · курс `AI_USD_RUB_RATE` (default 90)  
-**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 🔄
+**Зависимости:** MODEL-ROUTER-1 ✅ → AI-FINANCE-1 ✅ → AI-FINANCE-2 ✅ → ADMIN-AI-FINANCE-1 ✅ → PROD-ROLLOUT-1 ✅ → CRM-UX-1 🔄
 
 ---
 

@@ -1,130 +1,185 @@
 # Текущий статус — Comisio (RieltCRM)
 
-**Снимок:** 2026-05-28  
+**Снимок:** 2026-05-29  
 **Назначение:** быстрый старт для нового агента — всё важное в одном месте.
 
 ---
 
 ## Где мы сейчас
 
-**Staging (`dev` → `staging.evometr.ru`):** работает, всё зелено.  
-**Production:** не задеплоено (ожидает explicit product owner approval, см. PROD-ROLLOUT-1).  
-**Тесты:** 187/187 pass. Builds: backend ✅, frontend ✅.
+**Production (`main` → `comisio.ru`):** LIVE ✅  
+**Staging (`dev` → `test.evometr.ru`):** работает параллельно.  
+**Тесты:** 193/193 pass. Builds: backend ✅, frontend ✅.  
+**Текущая ветка разработки:** `dev`
 
 ---
 
-## Завершено в этой сессии (2026-05-28)
+## Production — верифицировано 2026-05-29
 
-### AI-FINANCE-2 — Provider cost persistence (BL-058..062) ✅
-
-- Prisma migration: `durationMs Int?` + `callStatus String?` добавлены к `AiUsageLedger` (`ALTER TABLE ADD COLUMN`, аддитивно)
-- **Migration создана с `--create-only` — к БД НЕ применена. Нужно `prisma migrate deploy` перед PROD-ROLLOUT-1**
-- `aiProviderCost.service.ts`: прайс-лист sonnet/haiku/opus, env `AI_USD_RUB_RATE`
-- Оба spend-path обновлены: `telegram.service.ts → parseLeadTextFromTelegram` и `ai-intake.service.ts → parseIntakeMessage`
-- `spendAiCredits` теперь пишет `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus` в каждую ledger-строку
-
-### ADMIN-AI-FINANCE-1 — Admin AI Finance dashboard (BL-079) ✅
-
-- Backend: `adminAiFinance.service.ts` + 3 endpoints (`/api/admin/ai-finance/summary|usage|export.csv`)
-- Frontend: `AdminAiFinanceSection.tsx` + типы + API methods + AdminPage wiring
-- 29 новых тестов; 187 всего
-
-### AGENTS.md — полное обновление ✅
-
-AGENTS.md переписан: service topology, EU AI Gateway HMAC, Comisio Coins/AiUsageLedger, AI Finance dashboard, Admin panel, deploy model, hard rules (migrations, secrets, deploy/production).
+| Проверка | Результат |
+|---|---|
+| `https://api.comisio.ru/api/health` | ✅ 200 `{"status":"ok","uptime":...}` |
+| `https://comisio.ru` | ✅ 200 frontend SPA |
+| `https://www.comisio.ru` | ✅ 200 |
+| `https://comisio.ru/tg/auth` | ✅ 200 Mini App shell |
+| `https://ai-gateway.evometr.ru/health` | ✅ 200 `{"status":"ok","ts":"..."}` |
+| Telegram `/start RIELT-XXXXX` | ✅ аккаунт линкуется |
+| Mini App открывается из Telegram | ✅ данные/сделки видны |
+| Telegram bot кнопки работают | ✅ |
+| AI Finance (Admin) | ✅ реализован, на staging проверен |
 
 ---
 
-## Следующий P0: PROD-ROLLOUT-1
+## Рабочие домены и роутинг
 
-**Блокер снят.** Можно начинать rollout.
+| URL | Что открывается |
+|---|---|
+| `https://comisio.ru` | Frontend SPA (CRM) |
+| `https://www.comisio.ru` | Frontend SPA (CRM) |
+| `https://api.comisio.ru` | Backend API (Express, порт 5001) |
+| `https://api.comisio.ru/api/health` | Health check |
+| `https://comisio.ru/tg/auth` | Telegram Mini App |
+| `https://ai-gateway.evometr.ru` | EU AI Gateway (Fastify + Caddy) |
 
-### Чеклист (в порядке)
-
-1. `cd backend && npx prisma migrate deploy` на **staging** — применить pending migration
-2. `npm test --workspace backend` → ≥187 pass
-3. Staging E2E: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 → AiUsageLedger row с непустыми финансовыми полями
-4. Staging Admin: `GET /api/admin/ai-finance/summary` → данные
-5. **Явное подтверждение product owner** → `git checkout main && git merge dev`
-6. Coolify auto-deploy production (branch `main`)
-7. `npx prisma migrate deploy` на **production**
-8. Проверить: `AI_GATEWAY_URL` задан в production env ✅
-9. Проверить: `ANTHROPIC_API_KEY` **отсутствует** в RU production env
-10. Production E2E: Telegram лид → `🤖 Распознано AI` → AiUsageLedger row non-null
-11. Production Admin: AI Finance summary → данные за текущий день
-
-**Нельзя:** `git push --force main`; пушить без явного approval; деплоить без пункта 5.
+**Не используется:** `app.comisio.ru` — DNS запись существует но не является primary.  
+**Первичный app URL:** `https://comisio.ru` (не `app.comisio.ru`).
 
 ---
 
-## Архитектура (ключевые точки)
-
-### Два spend-path (оба обновлены в AI-FINANCE-2)
+## Архитектура
 
 ```
-Telegram Bot сообщение
+User (Browser)
     │
-    ├─ быстрый /lead flow ──► telegram.service.ts → parseLeadTextFromTelegram
-    │                                                     └─ spendAiCredits(... callStatus:'success' ...)
+    ├─ https://comisio.ru      ──► Traefik → backend:5001 (serves frontend SPA)
     │
-    └─ свободный текст/forwarded ──► ai-intake.service.ts → parseIntakeMessage
-                                              └─ spendAiCredits(... callStatus:'success' ...)
+    ├─ https://api.comisio.ru  ──► Traefik → backend:5001 (/api/* routes)
+    │
+    └─ Telegram bot             ──► api.comisio.ru/api (CRM_API_URL)
+                                         └─ AI route → EU gateway → Anthropic
+
+EU AI Gateway (ai-gateway.evometr.ru)
+    ├─ HMAC-SHA256(secret, timestamp + "." + rawBody)
+    ├─ Header: x-gateway-timestamp
+    ├─ Anti-replay: 5-минутное окно
+    └─ Caddy: TLS termination + reverse proxy → Fastify :3001
+
+Production server: 217.18.60.125 (Timeweb, Coolify)
+EU AI Gateway: evometr.ru VPS (отдельный)
 ```
 
-Оба пути передают `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`. Source-scan тесты гарантируют не-регрессию.
+### Два AI spend-path (оба работают)
+
+```
+Telegram сообщение
+    ├─ /lead flow ──► telegram.service.ts → parseLeadTextFromTelegram → spendAiCredits
+    └─ свободный текст ──► ai-intake.service.ts → parseIntakeMessage → spendAiCredits
+```
+
+Каждый spend записывает: `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`.
 
 ### Coin spend инварианты
 
 | Ситуация | aiUsed | Coins | callStatus |
 |---|---|---|---|
 | Provider success | true | -1 | 'success' |
-| No API key / local fallback | false | 0 | 'fallback' |
+| No API key / fallback | false | 0 | 'fallback' |
 | Provider exception | false | 0 | 'error' |
 
-### EU AI Gateway
+---
 
-- URL: `https://ai-gateway.evometr.ru` (staging); `https://ai-gateway.comisio.ru` (prod, не готов)
-- Auth: `HMAC-SHA256(secret, timestamp + "." + rawBody)`; header `x-gateway-timestamp`; anti-replay 5 min
-- `ANTHROPIC_API_KEY` — только на EU gateway, **никогда в RU backend**
+## Критические gotchas из production rollout
 
-### Admin AI Finance
+### 1. Telegram-bot CRM_API_URL обязательно включает `/api`
 
-- Endpoints: `GET /api/admin/ai-finance/summary|usage|export.csv` (все под `isAdminMiddleware`)
-- Env: `AI_COIN_SELL_PRICE_RUB` (default 1), `AI_USD_RUB_RATE` (default 90)
-- CSV: 15 колонок, RFC-4180, max 10,000 строк
+```
+ПРАВИЛЬНО:  CRM_API_URL=https://api.comisio.ru/api
+НЕПРАВИЛЬНО: CRM_API_URL=https://api.comisio.ru
+```
+
+Без `/api` суффикса бот вызывает `/telegram/bot/link` вместо `/api/telegram/bot/link` → 404 → silent fail.
+
+### 2. Telegram-bot CRM_APP_URL — отдельная переменная для Mini App
+
+```
+CRM_APP_URL=https://comisio.ru
+```
+
+`getAppUrl()` в bot.js проверяет `CRM_APP_URL` первым. Без неё Mini App ссылки генерируются как `https://api.comisio.ru/tg/auth` (работает, но неправильный домен).
+
+### 3. Telegram-bot → Telegram API timeout (node:22-alpine + Docker network)
+
+**Симптом:** `UND_ERR_CONNECT_TIMEOUT attempted addresses: 149.154.166.110:443, 2001:67c:4e8:f004::9:443`
+
+**Причина:** Alpine/musl возвращает оба A+AAAA record для `api.telegram.org`; undici 6.x (Node 22) пробует оба через Happy Eyeballs; если Docker-сеть production-окружения изолирована — оба timeout.
+
+**Решение:**
+- Добавить telegram-bot в сеть `coolify` в Coolify UI (основной fix)
+- И/или добавить env: `NODE_OPTIONS=--dns-result-order=ipv4first` (protection in depth)
+
+### 4. drainPendingUpdates() на старте — сообщения во время редеплоя теряются
+
+По дизайну (см. bot.js). После редеплоя нужно отправить `/start RIELT-XXXXX` **заново** — старое сообщение уже дренировано.
+
+### 5. CSP connectSrc содержит hardcoded `https://*.evometr.ru`
+
+В `backend/src/app.ts` строка 38 — staging wildcard живёт в production CSP. Не блокирует работу, но стоит убрать в рамках CRM-UX-1 или отдельным PR.
+
+### 6. Pending migration была применена через Coolify
+
+Migration `20260528170030_add_ai_usage_duration_status` (durationMs + callStatus) применена на production через `prisma migrate deploy`. Coolify подтвердил: "No pending migrations to apply."
 
 ---
 
-## Следующие задачи после PROD-ROLLOUT-1
+## Telegram-bot production env (без секретов)
 
-| Приоритет | Код | Задача |
-|---|---|---|
-| P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ compliance) |
-| P1 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS |
-| P2 | CRM-UX-1 | CRM UX polish — клиенты/сделки/задачи/показы |
-| P2 | CRM-AI-1 | AI inside CRM — smart recommendations |
+```
+NODE_ENV=production
+CRM_API_URL=https://api.comisio.ru/api
+CRM_APP_URL=https://comisio.ru
+TELEGRAM_BOT_TOKEN=<present>
+TELEGRAM_BOT_SECRET=<present, matches backend>
+NODE_OPTIONS=--dns-result-order=ipv4first  ← добавлено для стабильности
+```
 
 ---
 
-## Ключевые файлы и их состояние
+## Команда для ручной верификации AI ledger на production
 
-| Файл | Статус | Примечание |
-|---|---|---|
-| `backend/prisma/schema.prisma` | ✅ актуален | `durationMs` + `callStatus` добавлены |
-| `backend/prisma/migrations/20260528170030_*/migration.sql` | ✅ создана | НЕ применена к БД — нужен `migrate deploy` |
-| `backend/src/services/aiProviderCost.service.ts` | ✅ новый | Прайс-лист + `computeProviderCost` |
-| `backend/src/services/ai-credits.service.ts` | ✅ обновлён | `SpendOptions` + финансовые поля в ledger |
-| `backend/src/services/claude.service.ts` | ✅ обновлён | `ParseLeadResult` + cost computation |
-| `backend/src/services/telegram.service.ts` | ✅ обновлён | Spend-path #1 с финансовыми полями |
-| `backend/src/services/ai-intake.service.ts` | ✅ обновлён | Spend-path #2 с финансовыми полями |
-| `backend/src/services/adminAiFinance.service.ts` | ✅ новый | Summary + usage + CSV |
-| `backend/src/controllers/admin.controller.ts` | ✅ обновлён | 3 новых handler |
-| `backend/src/routes/admin.routes.ts` | ✅ обновлён | 3 новых route |
-| `frontend/src/types/admin.ts` | ✅ обновлён | `AiFinanceSummary`, `AiFinanceUsageRow`, `AiFinanceFilters` |
-| `frontend/src/api/admin.ts` | ✅ обновлён | 3 новых метода |
-| `frontend/src/features/admin/AdminAiFinanceSection.tsx` | ✅ новый | KPI + table + filters + CSV export |
-| `frontend/src/features/admin/AdminPage.tsx` | ✅ обновлён | 'ai-finance' section |
-| `AGENTS.md` | ✅ полностью переписан | 2026-05-28 |
+Запустить внутри backend-контейнера (не печатает секреты):
+
+```bash
+docker exec <backend-container> node -e "
+const { PrismaClient } = require('/app/backend/node_modules/@prisma/client')
+const p = new PrismaClient()
+p.aiUsageLedger.findFirst({
+  where: { type: 'usage', callStatus: 'success' },
+  orderBy: { createdAt: 'desc' },
+  select: {
+    id: true, createdAt: true, callStatus: true,
+    provider: true, model: true,
+    inputTokens: true, outputTokens: true,
+    providerCostUsd: true, providerCostRub: true,
+    durationMs: true, creditsDelta: true
+  }
+}).then(r => console.log(JSON.stringify(r, null, 2))).finally(() => p.\$disconnect())
+"
+```
+
+Ожидаемый результат: строка с `callStatus:'success'`, `provider:'anthropic'`, непустыми токенами и стоимостью.
+
+---
+
+## Следующие задачи
+
+| Приоритет | Код | Задача | Срок |
+|---|---|---|---|
+| **P0** | **CRM-UX-1** | **Beta-ready UI: клиенты/сделки/задачи/показы** | **до June 1** |
+| P1 | BETA-ONBOARDING-1 | Empty states, demo data, onboarding flow | после CRM-UX-1 |
+| P1 | CRM-AI-1 | AI summaries / next actions внутри карточек CRM | после CRM-UX-1 |
+| P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ) | до high-volume prod |
+| P1 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS | до high-volume prod |
+| P2 | CHANNELS-1 | Avito/Cian source architecture | после UI готова |
 
 ---
 
@@ -134,5 +189,8 @@ Telegram Bot сообщение
 - Не коммитить без запроса пользователя
 - Не пушить в `main` без explicit product owner approval
 - Не логировать `ANTHROPIC_API_KEY`, `AI_GATEWAY_SHARED_SECRET`, тела AI-запросов
-- Не хардкодировать домены (`evometr.ru`, `comisio.ru`) в runtime-коде
-- Не менять `spendAiCredits` транзакционную логику без понимания coin инвариантов
+- Не хардкодировать домены (`evometr.ru`, `comisio.ru`) в runtime-коде — env-driven
+- Не ставить `CRM_API_URL=https://api.comisio.ru` (без `/api`) — ломает все bot→backend вызовы
+- Не считать `app.comisio.ru` primary URL — primary это `https://comisio.ru`
+- Не деплоить на production без явного approval от product owner
+- Не менять production env без доказанной причины
