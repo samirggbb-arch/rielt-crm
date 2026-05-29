@@ -308,10 +308,8 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
   const commissionUnit = commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
 
   return (
-    <div className="com-hero-card h-full overflow-hidden" style={{
-      background: 'var(--c-surface)', border: '1px solid var(--c-line)',
-      borderRadius: '16px', boxShadow: 'var(--c-shadow-sm)',
-      position: 'relative', display: 'flex', flexDirection: 'column',
+    <div className="comisio-card com-hero-card h-full overflow-hidden !p-0" style={{
+      display: 'flex', flexDirection: 'column',
     }}>
       <div className="flex-1 p-[22px] relative z-10">
         <div className="mb-2 font-mono-ui text-[10px] uppercase tracking-[0.07em]" style={{ color: 'var(--c-muted-2)' }}>

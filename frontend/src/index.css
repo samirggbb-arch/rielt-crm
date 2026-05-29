@@ -42,18 +42,20 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   /* ── Comisio visual layer tokens ─────────────────────────────────────── */
-  --c-surface: #FFFFFF;
-  --c-surface-2: #F8F7F3;
+  --c-bg: #F5F4EF;
+  --c-surface: #FAFAF7;
+  --c-surface-2: #F2F1EC;
   --c-line: rgba(15, 15, 15, 0.06);
   --c-line-2: rgba(15, 15, 15, 0.10);
   --c-line-strong: rgba(15, 15, 15, 0.18);
-  --c-glass: rgba(255, 255, 255, 0.76);
+  --c-glass: rgba(252, 252, 248, 0.82);
   --c-glass-hi: rgba(255, 255, 255, 0.90);
   --c-shadow-sm: 0 1px 2px rgba(15, 15, 15, 0.04), 0 1px 6px rgba(15, 15, 15, 0.04);
   --c-shadow-md: 0 8px 24px -6px rgba(15, 15, 15, 0.10), 0 2px 6px rgba(15, 15, 15, 0.06);
+  --c-shadow-lg: 0 24px 60px -16px rgba(15, 15, 15, 0.16), 0 8px 24px -6px rgba(15, 15, 15, 0.10);
   --c-accent: #5B5DD8;
-  --c-accent-soft: rgba(91, 93, 216, 0.10);
-  --c-accent-glow: rgba(91, 93, 216, 0.35);
+  --c-accent-soft: rgba(91, 93, 216, 0.09);
+  --c-accent-glow: rgba(91, 93, 216, 0.30);
   --c-green: #16A34A;
   --c-green-soft: rgba(22, 163, 74, 0.10);
   --c-amber: #D97706;
@@ -101,18 +103,20 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
   /* ── Comisio visual layer tokens (dark) ───────────────────────────────── */
-  --c-surface: #18181B;
-  --c-surface-2: #1F1F23;
+  --c-bg: #0D0D11;
+  --c-surface: #16161A;
+  --c-surface-2: #1C1C21;
   --c-line: rgba(255, 255, 255, 0.06);
   --c-line-2: rgba(255, 255, 255, 0.10);
   --c-line-strong: rgba(255, 255, 255, 0.18);
-  --c-glass: rgba(20, 20, 24, 0.65);
-  --c-glass-hi: rgba(255, 255, 255, 0.08);
+  --c-glass: rgba(16, 16, 20, 0.75);
+  --c-glass-hi: rgba(255, 255, 255, 0.09);
   --c-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 4px rgba(0, 0, 0, 0.25);
   --c-shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --c-shadow-lg: 0 24px 60px -16px rgba(0, 0, 0, 0.55), 0 8px 24px -6px rgba(0, 0, 0, 0.35);
   --c-accent: #7C7CFF;
   --c-accent-soft: rgba(124, 124, 255, 0.14);
-  --c-accent-glow: rgba(124, 124, 255, 0.45);
+  --c-accent-glow: rgba(124, 124, 255, 0.38);
   --c-green: #4ADE80;
   --c-green-soft: rgba(74, 222, 128, 0.12);
   --c-amber: #FBBF24;
@@ -132,7 +136,7 @@
 body {
   margin: 0;
   font-family: 'Inter', sans-serif;
-  background: var(--bg-secondary);
+  background: var(--c-bg, var(--bg-secondary));
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -715,7 +719,7 @@ body {
   box-shadow: var(--c-shadow-sm) !important;
 }
 
-/* ── Comisio card surface ────────────────────────────────────────────────── */
+/* ── Comisio card system ─────────────────────────────────────────────────── */
 .comisio-card {
   background: var(--c-surface);
   border: 1px solid var(--c-line);
@@ -724,7 +728,63 @@ body {
   box-shadow: var(--c-shadow-sm);
   position: relative;
   overflow: hidden;
-  transition: border-color 0.15s;
+  transition: border-color 0.2s, box-shadow 0.22s, transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.comisio-card:hover {
+  border-color: var(--c-line-2);
+  box-shadow: var(--c-shadow-md);
+}
+
+/* Glass variant */
+.comisio-card.glass {
+  background: var(--c-glass);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-color: var(--c-line-2);
+  box-shadow: inset 0 1px 0 var(--c-glass-hi), var(--c-shadow-md);
+}
+
+/* Hero gradient variant */
+.comisio-card-hero {
+  background: linear-gradient(135deg, var(--c-accent-soft) 0%, rgba(99, 102, 241, 0.03) 50%, var(--c-surface) 100%);
+  border-color: color-mix(in srgb, var(--c-accent) 20%, transparent);
+}
+.comisio-card-hero::after {
+  content: "";
+  position: absolute;
+  right: -60px; top: -60px;
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  opacity: 0.06;
+  filter: blur(55px);
+  pointer-events: none;
+}
+
+/* Interactive (clickable) — lift on hover */
+.comisio-card-interactive {
+  cursor: pointer;
+}
+.comisio-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--c-line-strong);
+  box-shadow: var(--c-shadow-md);
+}
+.comisio-card-interactive:active {
+  transform: scale(0.99) translateY(0) !important;
+  box-shadow: var(--c-shadow-sm) !important;
+  transition-duration: 0.08s;
+}
+
+/* Utilities */
+.comisio-soft-border { border-color: var(--c-line); }
+.comisio-glow { box-shadow: 0 0 0 1px var(--c-accent-soft), 0 4px 20px -4px var(--c-accent-glow); }
+
+/* Card drop entry animation */
+@keyframes cardDrop {
+  0%   { transform: scale(0.94); opacity: 0.6; }
+  60%  { transform: scale(1.01); }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* ── Desktop floating glass nav pill ────────────────────────────────────── */
@@ -1140,15 +1200,15 @@ body {
 
 /* ── AI hero card ────────────────────────────────────────────────────────── */
 .ai-hero-card {
-  background: linear-gradient(135deg, var(--c-accent-soft) 0%, var(--c-surface) 60%) !important;
-  border-color: color-mix(in srgb, var(--c-accent) 25%, transparent) !important;
+  background: linear-gradient(135deg, var(--c-accent-soft) 0%, rgba(99, 102, 241, 0.03) 55%, var(--c-surface) 100%) !important;
+  border-color: color-mix(in srgb, var(--c-accent) 22%, transparent) !important;
 }
 .ai-hero-card::before {
   content: "";
   position: absolute;
-  top: -1px; left: 28px; right: 28px; height: 1px;
-  background: linear-gradient(90deg, transparent, var(--c-accent), transparent);
-  opacity: 0.5;
+  top: -1px; left: 20px; right: 20px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--c-accent), color-mix(in srgb, var(--c-accent) 65%, #a78bfa), transparent);
+  opacity: 0.65;
   pointer-events: none;
 }
 /* AI action pill hover */
@@ -1190,11 +1250,11 @@ body {
   border: 1px solid var(--c-line);
   border-radius: 7px;
   padding: 7px 9px;
-  transition: transform 0.15s, border-color 0.15s;
+  transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1), border-color 0.18s, box-shadow 0.2s;
   text-decoration: none;
   display: block;
 }
-.mk-card:hover { border-color: var(--c-line-2); transform: translateY(-1px); }
+.mk-card:hover { border-color: var(--c-line-strong); transform: translateY(-2px); box-shadow: var(--c-shadow-sm); }
 
 /* ── Comisio task item ───────────────────────────────────────────────────── */
 .c-task {
@@ -1206,13 +1266,14 @@ body {
   border-radius: 9px;
   border: 1px solid var(--c-line);
   background: rgba(0, 0, 0, 0.02);
-  transition: border-color 0.15s;
+  transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
 }
 [data-theme="dark"] .c-task { background: rgba(255, 255, 255, 0.02); }
-.c-task:hover { border-color: var(--c-line-2); }
+.c-task:hover { border-color: var(--c-line-2); box-shadow: var(--c-shadow-sm); }
+[data-theme="dark"] .c-task:hover { background: rgba(255, 255, 255, 0.03); }
 .c-task.overdue {
-  border-color: color-mix(in srgb, var(--c-rose) 30%, transparent) !important;
-  background: color-mix(in srgb, var(--c-rose-soft) 50%, transparent) !important;
+  border-color: color-mix(in srgb, var(--c-rose) 28%, transparent) !important;
+  background: color-mix(in srgb, var(--c-rose-soft) 45%, transparent) !important;
 }
 
 /* ── Showing row ─────────────────────────────────────────────────────────── */
@@ -1225,11 +1286,11 @@ body {
   border: 1px solid var(--c-line);
   border-radius: 9px;
   background: rgba(0, 0, 0, 0.02);
-  transition: border-color 0.15s;
+  transition: border-color 0.18s, box-shadow 0.2s;
   text-decoration: none;
 }
 [data-theme="dark"] .showing-row { background: rgba(255, 255, 255, 0.02); }
-.showing-row:hover { border-color: var(--c-line-2); }
+.showing-row:hover { border-color: var(--c-line-2); box-shadow: var(--c-shadow-sm); }
 
 /* ── Dashboard background stage blobs ───────────────────────────────────── */
 .dash-stage {
@@ -1254,8 +1315,15 @@ body {
   background: var(--c-green-soft);
   top: 40%; right: -150px; opacity: 0.4;
 }
-/* Only show blobs on dark theme for atmosphere */
-[data-theme="light"] .dash-stage { display: none; }
+/* Light theme: very subtle warm ambient blobs */
+[data-theme="light"] .dash-stage > span:nth-child(1) {
+  background: rgba(91, 93, 216, 0.07);
+  opacity: 0.3;
+}
+[data-theme="light"] .dash-stage > span:nth-child(2) {
+  background: rgba(22, 163, 74, 0.06);
+  opacity: 0.2;
+}
 
 /* ── Mobile app header ──────────────────────────────────────────────────── */
 [data-theme="dark"] .mobile-app-header {
@@ -1419,7 +1487,7 @@ body {
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-[data-theme="light"] .dm-input { background: #ffffff; }
+[data-theme="light"] .dm-input { background: var(--c-surface); }
 .dm-input::placeholder { color: var(--c-muted-2); font-weight: 400; }
 .dm-input:focus { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--c-accent-soft); }
 .dm-input:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -1543,4 +1611,29 @@ textarea.dm-input {
     to   { transform: translateY(0); opacity: 1; }
   }
   .dm-body { max-height: 72svh; }
+}
+
+/* ── Respect prefers-reduced-motion ─────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .comisio-card,
+  .comisio-card-interactive,
+  .mk-card,
+  .c-task,
+  .showing-row,
+  .dm-btn,
+  .kpi-card,
+  .spotlight-action-circle,
+  .nav-ic-btn,
+  .nav-cmdk {
+    transition: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .deal-modal {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .spotlight-overlay { animation: none !important; opacity: 1; }
+  .spotlight-panel   { animation: none !important; transform: none; opacity: 1; }
 }
