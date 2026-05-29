@@ -429,7 +429,7 @@ export default function DashboardLayout() {
       <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
         {/* Sidebar — fixed overlay on mobile, sticky column on desktop */}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-100 bg-white px-3.5 py-4 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-100 bg-slate-50 px-3.5 py-4 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
@@ -449,7 +449,7 @@ export default function DashboardLayout() {
         </aside>
 
         <main className="min-w-0">
-          <header className="sticky top-0 z-10">
+          <header className="sticky top-0 z-30">
             {/* ── Mobile header ───────────────────────────────────── */}
             <div className="mobile-app-header relative flex h-14 items-center justify-between border-b border-slate-100 bg-white/90 px-4 backdrop-blur-xl md:hidden">
               <button
@@ -498,38 +498,77 @@ export default function DashboardLayout() {
             </div>
 
             {/* ── Desktop floating glass pill nav ─────────────────── */}
-            <div className="hidden px-4 pb-2 pt-2.5 md:flex">
+            <div className="hidden px-4 pb-2.5 pt-2.5 md:flex">
               <div className="desktop-nav-pill">
-                <div className="flex items-center gap-1.5 text-sm text-slate-500 shrink-0">
-                  <span className="text-slate-400">Главная</span>
-                  <span className="text-slate-300">/</span>
-                  <span className="font-semibold text-[#0B1020]">{currentTitle}</span>
+                {/* Nav links — visible on xl+ only to avoid overflow */}
+                <div className="hidden xl:flex items-center gap-0.5 mr-3 border-r pr-3" style={{ borderColor: 'var(--c-line-2)' }}>
+                  {[
+                    { to: '/app/dashboard', label: 'Главный', end: true },
+                    { to: '/app/deals', label: 'Сделки', badge: activeDealCount != null && activeDealCount > 0 ? String(activeDealCount) : undefined, badgeRose: false },
+                    { to: '/app/dashboard/clients', label: 'Клиенты' },
+                    { to: '/app/calendar', label: 'Календарь' },
+                    { to: '/app/tasks', label: 'Задачи', badge: activeTaskCount != null && activeTaskCount > 0 ? String(activeTaskCount) : undefined, badgeRose: true },
+                  ].filter(item => modules[item.to === '/app/dashboard' ? 'dashboard' : item.to === '/app/deals' ? 'deals' : item.to === '/app/dashboard/clients' ? 'clients' : item.to === '/app/calendar' ? 'calendar' : 'tasks']).map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) =>
+                        `flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12.5px] font-[500] transition-colors ${
+                          isActive
+                            ? 'text-[var(--c-ink)] bg-black/[0.06]'
+                            : 'text-[var(--c-muted)] hover:text-[var(--c-ink)] hover:bg-black/[0.04]'
+                        }`
+                      }
+                    >
+                      <span style={{ letterSpacing: '-0.005em' }}>{item.label}</span>
+                      {item.badge ? (
+                        <span className={`ml-0.5 rounded-[4px] px-[5px] py-[1px] font-mono-ui text-[9.5px] font-bold ${
+                          item.badgeRose
+                            ? 'text-rose-500 bg-rose-500/10'
+                            : 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
+                        }`}>{item.badge}</span>
+                      ) : null}
+                    </NavLink>
+                  ))}
                 </div>
+
+                {/* Breadcrumb on smaller desktop (< xl) */}
+                <div className="flex xl:hidden items-center gap-1.5 text-[12.5px] shrink-0 mr-3">
+                  <span style={{ color: 'var(--c-muted-2)' }}>Главная</span>
+                  <span style={{ color: 'var(--c-line-strong)' }}>/</span>
+                  <span className="font-[500]" style={{ color: 'var(--c-ink)' }}>{currentTitle}</span>
+                </div>
+
+                {/* Search */}
                 <button
                   type="button"
                   onClick={() => navigate('/app/dashboard/clients')}
-                  className="ml-4 flex h-8 flex-1 items-center gap-2.5 rounded-lg border border-black/[0.06] bg-black/[0.03] px-3 text-sm text-slate-400 hover:border-black/10 hover:text-slate-500 max-w-[400px]"
+                  className="flex h-8 flex-1 items-center gap-2 rounded-[9px] border px-3 text-[12.5px] transition-colors max-w-[360px]"
+                  style={{ border: '1px solid var(--c-line-2)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted-2)' }}
                 >
-                  <Icon>
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="M21 21l-4.3-4.3" />
-                  </Icon>
-                  <span className="truncate">{t('common.searchPlaceholder')}</span>
-                  <span className="ml-auto hidden rounded border border-black/[0.08] bg-white/60 px-1.5 py-0.5 font-mono-ui text-[11px] text-slate-400 sm:inline">
-                    Ctrl K
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
+                    <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
+                  </svg>
+                  <span className="truncate">Спросить или найти…</span>
+                  <span className="ml-auto hidden rounded-[4px] border px-1 py-0.5 font-mono-ui text-[10px] sm:inline" style={{ borderColor: 'var(--c-line)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted-2)' }}>
+                    ⌘K
                   </span>
                 </button>
-                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+
+                {/* Right controls */}
+                <div className="ml-auto flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     onClick={() => navigate('/app/notifications')}
-                    className="relative grid h-8 w-8 place-items-center rounded-full border border-black/[0.06] bg-black/[0.03] text-slate-600 hover:border-black/10"
+                    className="relative grid h-8 w-8 place-items-center rounded-full border transition-colors"
+                    style={{ border: '1px solid var(--c-line)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted)' }}
                     aria-label="Уведомления"
                   >
-                    <Icon>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
                       <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-                    </Icon>
-                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full border border-white/80 bg-rose-500" />
+                    </svg>
+                    <span className="absolute right-1 top-1 h-[7px] w-[7px] rounded-full border-2 border-white bg-rose-500" style={{ borderColor: 'var(--c-surface)' }} />
                   </button>
                   <ThemeSwitcher compact />
                   <div className="user-menu">
