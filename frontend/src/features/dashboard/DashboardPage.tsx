@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
@@ -8,13 +8,15 @@ import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
-import type { Deal, DealStatus } from '@/types/deal'
-import type { Task, TaskPriority, TaskStatus } from '@/types/task'
+import type { Deal, DealShowing, DealStatus } from '@/types/deal'
+import type { Task } from '@/types/task'
 
-type KpiTone = 'blue' | 'green' | 'amber' | 'rose'
+// ── Types ──────────────────────────────────────────────────────────────────
+type ExtendedShowing = DealShowing & { deal: Deal }
 
+// ── Constants ──────────────────────────────────────────────────────────────
 const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
-  inquiry: 'Запрос',
+  inquiry: 'Лид',
   viewing: 'Показ',
   offer: 'Оффер',
   closed: 'Закрыто',
@@ -28,85 +30,19 @@ const DEAL_TYPE_LABELS: Record<Deal['dealType'], string> = {
   commercial: 'Коммерция',
 }
 
-const statusClasses: Record<DealStatus, string> = {
-  inquiry: 'bg-slate-100 text-slate-600',
-  viewing: 'bg-[#E6ECFF] text-[#2D5BFF]',
-  offer: 'bg-amber-100 text-amber-700',
-  closed: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-rose-100 text-rose-700',
-}
+const FUNNEL_COLS: { key: DealStatus; label: string; dotColor: string }[] = [
+  { key: 'inquiry',  label: 'Лид',   dotColor: 'var(--c-muted)' },
+  { key: 'viewing',  label: 'Показ', dotColor: '#38BDF8' },
+  { key: 'offer',    label: 'Оффер', dotColor: 'var(--c-amber)' },
+]
 
-const toneClasses: Record<KpiTone, { icon: string; gradient: string }> = {
-  blue: { icon: 'bg-[#E6ECFF] text-[#2D5BFF]', gradient: 'from-[#EEF3FF] to-[#E5EBFF]' },
-  green: { icon: 'bg-emerald-100 text-emerald-700', gradient: 'from-emerald-50 to-teal-50' },
-  amber: { icon: 'bg-amber-100 text-amber-700', gradient: 'from-amber-50 to-yellow-50' },
-  rose: { icon: 'bg-rose-100 text-rose-700', gradient: 'from-rose-50 to-pink-50' },
-}
-
-const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  open: 'Открыта',
-  in_progress: 'В работе',
-  done: 'Готово',
-  cancelled: 'Отменена',
-}
-
-const taskStatusClasses: Record<TaskStatus, string> = {
-  open: 'bg-[#E6ECFF] text-[#2D5BFF]',
-  in_progress: 'bg-amber-100 text-amber-700',
-  done: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-slate-100 text-slate-500',
-}
-
-const taskPriorityClasses: Record<TaskPriority, string> = {
-  low: 'bg-slate-100 text-slate-600',
-  medium: 'bg-amber-100 text-amber-700',
-  high: 'bg-rose-100 text-rose-700',
-}
-
-function emptyAnalytics(): AnalyticsData {
-  const now = new Date()
-  return {
-    kpi: {
-      totalDeals: 0,
-      revenue: 0,
-      closed: 0,
-      avgDeal: 0,
-      conversion: 0,
-      avgDays: 0,
-      commissionMonth: 0,
-      viewingsWeek: 0,
-      activeDeals: 0,
-      dealsInThinking: 0,
-      coldDeals: 0,
-    },
-    revenueChart: Array.from({ length: 6 }).map((_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-      return { date: d.toLocaleDateString('ru-RU', { month: 'short' }), revenue: 0, deals: 0 }
-    }),
-    funnel: { inquiry: 0, viewing: 0, offer: 0, closed: 0 },
-  }
-}
-
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-4 w-4"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  )
-}
-
+// ── Helpers ────────────────────────────────────────────────────────────────
 function formatMoney(value: number) {
   if (value >= 1_000_000) {
     return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000)} млн ₽`
+  }
+  if (value >= 1_000) {
+    return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000)} тыс ₽`
   }
   return `${new Intl.NumberFormat('ru-RU').format(value)} ₽`
 }
@@ -123,262 +59,21 @@ function timeAgo(dateStr: string) {
   return `${Math.floor(diff / 86400)} дн назад`
 }
 
-function EmptyState({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="rounded-xl border border-dashed px-4 py-10 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
-      <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</div>
-      <p className="mt-1 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{text}</p>
-    </div>
-  )
-}
-
-function KpiCard({
-  label,
-  value,
-  helper,
-  tone,
-  icon,
-  onClick,
-  cardClassName,
-}: {
-  label: string
-  value: string
-  helper: string
-  tone: KpiTone
-  icon: ReactNode
-  onClick?: () => void
-  cardClassName?: string
-}) {
-  return (
-    <article
-      onClick={onClick}
-      className={`kpi-card kpi-card-${tone} rounded-2xl p-3.5 transition-all duration-150 active:scale-[0.97] md:rounded-[14px] md:p-4 ${onClick ? 'cursor-pointer' : ''} ${cardClassName ?? ''}`}
-    >
-      <div className="mb-2.5 flex items-center justify-between">
-        <span className="font-mono-ui text-[10px] uppercase tracking-[0.07em] text-slate-400 md:text-[10.5px]">{label}</span>
-        <span className={`grid h-6 w-6 place-items-center rounded-[7px] border border-black/[0.05] ${toneClasses[tone].icon}`}>{icon}</span>
-      </div>
-      <div className="num font-display text-[26px] font-bold leading-none md:text-[24px]">{value}</div>
-      <div className="mt-2 font-mono-ui text-[10px] text-slate-400 md:text-[10.5px]">{helper}</div>
-    </article>
-  )
-}
-
-function Panel({
-  title,
-  subtitle,
-  action,
-  children,
-}: {
-  title: string
-  subtitle: string
-  action?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="comisio-card w-full overflow-hidden">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[14.5px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>{title}</h3>
-          <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>{subtitle}</p>
-        </div>
-        {action ? <div className="shrink-0 pl-2">{action}</div> : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function RevenueChart({ data }: { data: AnalyticsData['revenueChart'] }) {
-  const maxRevenue = Math.max(...data.map((item) => item.revenue), 0)
-  if (maxRevenue === 0) {
-    return <EmptyState title="Выручки пока нет" text="Закрытые сделки появятся на графике автоматически." />
-  }
-
-  return (
-    <div className="mt-2 h-[260px]">
-      <div className="flex h-[220px] items-end gap-3 border-b border-slate-100 px-2">
-        {data.map((point, i) => {
-          const height = Math.max(8, Math.round((point.revenue / maxRevenue) * 190))
-          return (
-            <div key={point.date} className={`flex flex-1 flex-col items-center justify-end gap-2 ${i < data.length - 3 ? 'hidden md:flex' : ''}`}>
-              <div className="text-[11px] font-semibold text-slate-500">{formatMoney(point.revenue)}</div>
-              <div
-                className="w-full max-w-[54px] rounded-t-lg bg-[#2D5BFF]"
-                style={{ height }}
-                title={`${point.date}: ${formatMoney(point.revenue)} · сделок ${point.deals}`}
-              />
-            </div>
-          )
-        })}
-      </div>
-      <div className="mt-3 flex justify-between px-2 text-[11px] font-medium text-slate-400">
-        {data.map((point, i) => (
-          <span key={point.date} className={i < data.length - 3 ? 'hidden md:block' : ''}>{point.date}</span>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Funnel({ data }: { data: AnalyticsData['funnel'] }) {
-  const steps = [
-    { key: 'inquiry', label: 'Запрос', value: data.inquiry, color: 'from-slate-500 to-slate-400' },
-    { key: 'viewing', label: 'Показ', value: data.viewing, color: 'from-amber-500 to-amber-400' },
-    { key: 'offer', label: 'Оффер', value: data.offer, color: 'from-[#1f43c7] to-[#2D5BFF]' },
-    { key: 'closed', label: 'Закрыто', value: data.closed, color: 'from-emerald-700 to-emerald-500' },
-  ]
-  const max = Math.max(...steps.map((step) => step.value), 0)
-
-  if (max === 0) {
-    return <EmptyState title="Воронка пустая" text="Создай первую сделку, и этапы появятся здесь." />
-  }
-
-  return (
-    <div className="space-y-1 md:space-y-3.5">
-      {steps.map((step, i) => {
-        const percent = Math.max(4, Math.round((step.value / max) * 100))
-        const nextStep = steps[i + 1]
-        const conversion = nextStep && step.value > 0
-          ? Math.round((nextStep.value / step.value) * 100)
-          : null
-
-        return (
-          <div key={step.key}>
-            <div className="grid grid-cols-[84px_1fr_56px] items-center gap-3 py-1 md:py-0">
-              <div className="text-[13px] font-semibold text-slate-700">{step.label}</div>
-              <div className="h-7 overflow-hidden rounded-lg bg-[#F4F6FB]">
-                <div
-                  className={`flex h-full items-center rounded-lg bg-gradient-to-r px-2.5 text-xs font-bold text-white ${step.color}`}
-                  style={{ width: `${percent}%` }}
-                >
-                  {step.value}
-                </div>
-              </div>
-              <div className="text-right font-display text-base font-extrabold">{step.value}</div>
-            </div>
-            {conversion !== null ? (
-              <div className="flex items-center gap-1.5 pl-[84px] pb-1 md:hidden">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 text-slate-400" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg>
-                <span className="text-[11px] font-semibold text-slate-400">{conversion}% перешли</span>
-              </div>
-            ) : null}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-function RecentDealsTable({ deals }: { deals: Deal[] }) {
-  if (deals.length === 0) {
-    return <EmptyState title="Сделок пока нет" text="Новые сделки появятся в этом списке после создания." />
-  }
-
-  return (
-    <div className="w-full overflow-hidden rounded-xl border" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface)' }}>
-      {/* ── Mobile card list (< md) ───────────────────────────── */}
-      <div className="w-full divide-y divide-slate-100 md:hidden">
-        {deals.map((deal) => (
-          <Link
-            key={deal.id}
-            to={`/app/deals/${deal.id}`}
-            className="flex w-full min-h-[56px] items-center gap-3 px-4 py-3 active:bg-slate-50"
-          >
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
-              <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-semibold text-[#0B1020]">
-                {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
-              </div>
-              <div className="mt-0.5 truncate text-[12px] text-slate-400">
-                {deal.client?.fullName ?? 'Без клиента'}
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClasses[deal.status]}`}>
-                <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                {DEAL_STATUS_LABELS[deal.status]}
-              </span>
-              <span className="font-display text-[13px] font-bold text-[#0B1020]">
-                {formatMoney(deal.amount)}
-              </span>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {/* ── Desktop table (≥ md) ──────────────────────────────── */}
-      <div className="hidden md:block">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}>
-                {['Объект', 'Клиент', 'Статус', 'Сумма', 'Обновлено'].map((head) => (
-                  <th
-                    key={head}
-                    className={`px-3.5 py-2.5 text-left font-mono-ui text-[10px] uppercase tracking-[0.07em] text-slate-400 ${
-                      head === 'Сумма' ? 'text-right' : ''
-                    }`}
-                  >
-                    {head}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {deals.map((deal) => (
-                <tr key={deal.id} className="border-b border-slate-100 last:border-0 hover:bg-[#FAFBFE]">
-                  <td className="px-3.5 py-3">
-                    <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#E6ECFF] text-[#2D5BFF]">
-                        <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
-                      </div>
-                      <div>
-                        <div className="text-[13px] font-semibold text-[#0B1020]">
-                          {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
-                        </div>
-                        <div className="mt-0.5 text-[11.5px] text-slate-400">
-                          {deal.property?.address ?? 'Объект не указан'}
-                        </div>
-                      </div>
-                    </Link>
-                  </td>
-                  <td className="px-3.5 py-3 text-slate-700">{deal.client?.fullName ?? 'Без клиента'}</td>
-                  <td className="px-3.5 py-3">
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${statusClasses[deal.status]}`}>
-                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                      {DEAL_STATUS_LABELS[deal.status]}
-                    </span>
-                  </td>
-                  <td className="px-3.5 py-3 text-right font-display text-[13.5px] font-bold text-[#0B1020]">
-                    {formatMoney(deal.amount)}
-                  </td>
-                  <td className="px-3.5 py-3 text-slate-500">{timeAgo(deal.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="flex w-full items-center justify-between border-t px-3.5 py-3 text-[12px]" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)', color: 'var(--text-secondary)' }}>
-        <span className="shrink-0">Показано {deals.length}</span>
-        <Link to="/app/deals" className="shrink-0 font-semibold text-[#2D5BFF]">
-          Открыть все сделки
-        </Link>
-      </div>
-    </div>
-  )
-}
-
 function isToday(dateStr: string) {
-  const date = new Date(dateStr)
-  const today = new Date()
-  return date.getFullYear() === today.getFullYear()
-    && date.getMonth() === today.getMonth()
-    && date.getDate() === today.getDate()
+  const d = new Date(dateStr)
+  const now = new Date()
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+}
+
+function isTomorrow(dateStr: string) {
+  const d = new Date(dateStr)
+  const tom = new Date()
+  tom.setDate(tom.getDate() + 1)
+  return d.getFullYear() === tom.getFullYear() && d.getMonth() === tom.getMonth() && d.getDate() === tom.getDate()
+}
+
+function daysSinceDate(dateStr: string) {
+  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86_400_000)
 }
 
 function isTaskOverdue(task: Task) {
@@ -390,117 +85,621 @@ function formatTaskDue(dueAt: string | null) {
   const date = new Date(dueAt)
   const hasTime = !dueAt.includes('T00:00:00')
   const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
-  if (!hasTime) return day
-  return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+  return hasTime ? `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : day
 }
 
-function SwipeableRow({ onSwipeRight, children }: { onSwipeRight: () => void; children: ReactNode }) {
-  const [offsetX, setOffsetX] = useState(0)
-  const startX = useRef(0)
-  const active = useRef(false)
-
-  function onTouchStart(e: React.TouchEvent) {
-    startX.current = e.touches[0].clientX
-    active.current = true
+function emptyAnalytics(): AnalyticsData {
+  const now = new Date()
+  return {
+    kpi: { totalDeals: 0, revenue: 0, closed: 0, avgDeal: 0, conversion: 0, avgDays: 0, commissionMonth: 0, viewingsWeek: 0, activeDeals: 0, dealsInThinking: 0, coldDeals: 0 },
+    revenueChart: Array.from({ length: 6 }).map((_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
+      return { date: d.toLocaleDateString('ru-RU', { month: 'short' }), revenue: 0, deals: 0 }
+    }),
+    funnel: { inquiry: 0, viewing: 0, offer: 0, closed: 0 },
   }
+}
 
-  function onTouchMove(e: React.TouchEvent) {
-    if (!active.current) return
-    const diff = e.touches[0].clientX - startX.current
-    if (diff > 0) setOffsetX(Math.min(diff, 88))
+// ── Primitive components ───────────────────────────────────────────────────
+function Icon({ children, className = 'h-3.5 w-3.5' }: { children: ReactNode; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+type BadgeVariant = 'neutral' | 'hot' | 'warm' | 'active' | 'won' | 'muted'
+
+function CBadge({ children, variant = 'neutral' }: { children: ReactNode; variant?: BadgeVariant }) {
+  const extra = variant !== 'neutral' ? ` c-badge-${variant}` : ''
+  return <span className={`c-badge${extra}`}>{children}</span>
+}
+
+function statusToBadge(status: DealStatus): BadgeVariant {
+  const map: Record<DealStatus, BadgeVariant> = {
+    inquiry: 'active', viewing: 'warm', offer: 'hot', closed: 'won', cancelled: 'muted',
   }
+  return map[status]
+}
 
-  function onTouchEnd() {
-    active.current = false
-    if (offsetX > 64) onSwipeRight()
-    setOffsetX(0)
-  }
+function CHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+  return (
+    <div className="mb-4 flex items-start justify-between gap-2">
+      <div>
+        <h3 className="text-[14px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--c-ink)' }}>{title}</h3>
+        {sub ? <span className="text-[11.5px]" style={{ color: 'var(--c-muted-2)' }}>{sub}</span> : null}
+      </div>
+      {action}
+    </div>
+  )
+}
 
-  const revealed = offsetX > 32
+function CEmpty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="rounded-xl border border-dashed py-8 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
+      <p className="text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>{title}</p>
+      <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--c-muted)' }}>{text}</p>
+    </div>
+  )
+}
+
+// ── AI Summary Card ────────────────────────────────────────────────────────
+function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[]; showings: ExtendedShowing[] }) {
+  const overdue = tasks.filter(isTaskOverdue)
+  const todayActive = tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled' && t.dueAt && isToday(t.dueAt))
+  const stale = deals.filter(d => !['closed', 'cancelled'].includes(d.status) && daysSinceDate(d.updatedAt) >= 5)
+  const todayShowings = showings.filter(s => s.result === 'planned' && isToday(s.scheduledAt))
+  const hasData = overdue.length > 0 || stale.length > 0 || todayShowings.length > 0 || todayActive.length > 0
 
   return (
-    <div className="relative overflow-hidden rounded-xl">
-      <div
-        className={`absolute inset-0 flex items-center bg-emerald-50 pl-5 transition-opacity duration-150 ${revealed ? 'opacity-100' : 'opacity-0'}`}
-        aria-hidden="true"
-      >
-        <span className="text-[13px] font-bold text-emerald-600">✓ Выполнено</span>
+    <div className="comisio-card ai-hero-card flex flex-col h-full">
+      {/* Head */}
+      <div className="mb-4 flex items-center gap-2.5">
+        <span
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+          style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', position: 'relative' }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+            <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
+          </svg>
+        </span>
+        <span className="font-mono-ui text-[10px] font-medium uppercase tracking-[0.09em]" style={{ color: 'var(--c-accent)' }}>
+          AI · что важно сегодня
+        </span>
+        <span className="ml-auto font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
+          из ваших данных
+        </span>
       </div>
-      <div
-        style={{ transform: `translateX(${offsetX}px)`, transition: offsetX === 0 ? 'transform 0.2s ease' : undefined }}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-      >
-        {children}
+
+      {/* Body */}
+      <div className="flex-1 space-y-2.5 text-[13.5px] leading-[1.55]" style={{ color: 'var(--c-ink-2)' }}>
+        {!hasData ? (
+          <p style={{ color: 'var(--c-muted)' }}>
+            Пока нет срочных действий — новые лиды и задачи появятся здесь автоматически.
+          </p>
+        ) : (
+          <>
+            {overdue.length > 0 && (
+              <p>
+                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
+                  {overdue.length} {overdue.length === 1 ? 'задача просрочена' : overdue.length < 5 ? 'задачи просрочены' : 'задач просрочено'}
+                </span>
+                {' — '}<span style={{ color: 'var(--c-muted)' }}>нужно разобраться.</span>
+              </p>
+            )}
+            {stale.length > 0 && (
+              <p>
+                <span style={{ color: 'var(--c-muted)' }}>Сделок без движения 5+ дней: </span>
+                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>{stale.length}</span>
+                <span style={{ color: 'var(--c-muted)' }}> — стоит позвонить клиентам.</span>
+              </p>
+            )}
+            {todayShowings.length > 0 && (
+              <p>
+                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
+                  {todayShowings.length} {todayShowings.length === 1 ? 'показ' : todayShowings.length < 5 ? 'показа' : 'показов'} сегодня
+                </span>
+                {todayShowings[0]?.deal?.client?.fullName
+                  ? <span style={{ color: 'var(--c-muted)' }}> · {todayShowings[0].deal.client.fullName}</span>
+                  : null}
+              </p>
+            )}
+            {todayActive.length > 0 && overdue.length === 0 && (
+              <p>
+                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
+                  {todayActive.length} {todayActive.length === 1 ? 'задача' : todayActive.length < 5 ? 'задачи' : 'задач'} на сегодня
+                </span>
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Action pills */}
+      <div className="mt-4 flex flex-wrap gap-2 border-t pt-4" style={{ borderColor: 'var(--c-line-2)' }}>
+        <Link
+          to="/app/tasks"
+          className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
+        >
+          <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></Icon>
+          Задачи
+          {overdue.length > 0
+            ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-rose)' }}>{overdue.length}</span>
+            : null}
+        </Link>
+        <Link
+          to="/app/deals"
+          className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
+        >
+          <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>
+          Сделки
+          {stale.length > 0
+            ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-amber)' }}>{stale.length}</span>
+            : null}
+        </Link>
+        {todayShowings.length > 0 && (
+          <Link
+            to="/app/calendar"
+            className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+            style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
+          >
+            <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
+            Показы · {todayShowings.length}
+          </Link>
+        )}
       </div>
     </div>
   )
 }
 
-function TasksList({
-  tasks,
-  onToggle,
-}: {
-  tasks: Task[]
-  onToggle: (task: Task) => void
-}) {
-  if (tasks.length === 0) {
-    return (
-      <div className="tasks-empty rounded-xl border border-dashed px-4 py-10 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
-        <p className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Нет задач на сегодня</p>
-        <Link to="/app/tasks" className="mt-2 inline-flex text-[12.5px] font-semibold text-[#2D5BFF]">+ Создать задачу</Link>
+// ── Sparkline SVG ──────────────────────────────────────────────────────────
+function Sparkline({ data }: { data: AnalyticsData['revenueChart'] }) {
+  const max = Math.max(...data.map(d => d.revenue), 1)
+  const W = 200
+  const H = 56
+  const pts: [number, number][] = data.map((d, i) => [
+    Math.round((i / Math.max(data.length - 1, 1)) * W),
+    H - Math.max(4, Math.round((d.revenue / max) * (H - 6))),
+  ])
+  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x},${y}`).join(' ')
+  const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`
+  const last = pts[pts.length - 1]
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-14 w-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="spkG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--c-accent)" stopOpacity="0.35" />
+          <stop offset="1" stopColor="var(--c-accent)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill="url(#spkG)" />
+      <path d={linePath} fill="none" stroke="var(--c-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      {last && <circle cx={last[0]} cy={last[1]} r="3.5" fill="var(--c-accent)" stroke="var(--c-surface)" strokeWidth="2" />}
+    </svg>
+  )
+}
+
+// ── Commission Card ────────────────────────────────────────────────────────
+function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | undefined; revenueChart: AnalyticsData['revenueChart'] }) {
+  const commission = kpi?.commissionMonth ?? 0
+  const activeDeals = kpi?.activeDeals ?? 0
+  const conversion = kpi?.conversion ?? 0
+  const avgDays = kpi?.avgDays ?? 0
+  const month = new Date().toLocaleDateString('ru-RU', { month: 'long' })
+  const commissionK = commission >= 1_000_000
+    ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(commission / 1_000_000)}`
+    : `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(commission / 1_000)}`
+  const commissionUnit = commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
+
+  return (
+    <div
+      className="com-hero-card h-full overflow-hidden"
+      style={{ background: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '16px', boxShadow: 'var(--c-shadow-sm)', position: 'relative', display: 'flex', flexDirection: 'column' }}
+    >
+      <div className="flex-1 p-[22px] relative z-10">
+        <div className="mb-2 font-mono-ui text-[10px] uppercase tracking-[0.07em]" style={{ color: 'var(--c-muted-2)' }}>
+          Комиссия · {month}
+        </div>
+        <div className="num font-display text-[40px] font-bold leading-none tracking-[-0.05em]" style={{ color: 'var(--c-ink)' }}>
+          {commissionK}
+          <span className="ml-1.5 text-[16px] font-medium" style={{ color: 'var(--c-muted)', fontFamily: 'Inter, sans-serif', letterSpacing: '-0.02em' }}>
+            {commissionUnit}
+          </span>
+        </div>
+        <div className="mt-4">
+          <Sparkline data={revenueChart} />
+        </div>
       </div>
-    )
+
+      {/* Mini KPI row */}
+      <div className="grid grid-cols-3 border-t" style={{ borderColor: 'var(--c-line)' }}>
+        {[
+          { label: 'Активные', value: formatNumber(activeDeals) },
+          { label: 'Конверсия', value: `${formatNumber(conversion, 1)}%` },
+          { label: 'Срок', value: avgDays > 0 ? `${formatNumber(avgDays)} д` : '—' },
+        ].map((item, i) => (
+          <div
+            key={item.label}
+            className={`px-4 pb-3 pt-3 ${i < 2 ? 'border-r' : ''}`}
+            style={{ borderColor: 'var(--c-line)' }}
+          >
+            <div className="font-mono-ui text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-muted-2)' }}>
+              {item.label}
+            </div>
+            <div className="num mt-1.5 text-[20px] font-bold leading-none tracking-[-0.04em]" style={{ color: 'var(--c-ink)' }}>
+              {item.value}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Funnel Mini Kanban ─────────────────────────────────────────────────────
+function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
+  const activeDeals = deals.filter(d => !['closed', 'cancelled'].includes(d.status))
+  const totalAmount = activeDeals.reduce((sum, d) => sum + d.amount, 0)
+
+  return (
+    <div className="comisio-card">
+      <CHead
+        title="Активная воронка"
+        sub={`${activeDeals.length} сделок · ${formatMoney(totalAmount)}`}
+        action={
+          <Link to="/app/deals" className="text-[12px] font-medium whitespace-nowrap" style={{ color: 'var(--c-accent)' }}>
+            К сделкам →
+          </Link>
+        }
+      />
+      {activeDeals.length === 0 ? (
+        <CEmpty title="Нет активных сделок" text="Создай первую сделку — она появится здесь." />
+      ) : (
+        <div
+          className="flex gap-2 overflow-x-auto pb-1"
+          style={{ marginLeft: '-22px', marginRight: '-22px', paddingLeft: '22px', paddingRight: '22px', scrollSnapType: 'x mandatory' }}
+        >
+          {FUNNEL_COLS.map(col => {
+            const colDeals = activeDeals.filter(d => d.status === col.key).slice(0, 5)
+            return (
+              <div key={col.key} className="mk-col shrink-0">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--c-ink-2)' }}>
+                    <span className="h-[5px] w-[5px] rounded-full shrink-0" style={{ background: col.dotColor }} />
+                    {col.label}
+                  </span>
+                  <span className="font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>{colDeals.length}</span>
+                </div>
+                {colDeals.length === 0 ? (
+                  <div className="rounded-[7px] border border-dashed py-5 text-center" style={{ borderColor: 'var(--c-line)', color: 'var(--c-muted-2)', fontSize: '10.5px' }}>
+                    Пусто
+                  </div>
+                ) : (
+                  colDeals.map(deal => (
+                    <Link key={deal.id} to={`/app/deals/${deal.id}`} className="mk-card">
+                      <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
+                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ')[0] ?? 'клиент'}`}
+                      </div>
+                      {deal.property?.address ? (
+                        <div className="mt-0.5 text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
+                          {deal.property.address}
+                        </div>
+                      ) : null}
+                      <div className="mt-1.5 flex items-center justify-between">
+                        <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+                          {formatMoney(deal.amount)}
+                        </span>
+                        {deal.updatedAt && daysSinceDate(deal.updatedAt) >= 5 ? (
+                          <span className="font-mono-ui text-[9.5px]" style={{ color: 'var(--c-amber)' }}>
+                            {daysSinceDate(deal.updatedAt)} д
+                          </span>
+                        ) : null}
+                      </div>
+                    </Link>
+                  ))
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Comisio Tasks List ─────────────────────────────────────────────────────
+function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task) => void }) {
+  if (tasks.length === 0) {
+    return <CEmpty title="Нет задач на сегодня" text="Задачи с дедлайном появятся здесь." />
   }
 
   return (
-    <div className="w-full overflow-hidden space-y-2">
-      {tasks.map((task) => {
+    <div className="space-y-2">
+      {tasks.map(task => {
         const overdue = isTaskOverdue(task)
+        const done = task.status === 'done'
         return (
-          <SwipeableRow key={task.id} onSwipeRight={() => onToggle(task)}>
-            <div className="w-full min-h-[56px] overflow-hidden rounded-xl border border-slate-100 bg-[#FAFBFE] px-3 py-2.5">
-              <div className="flex w-full items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onToggle(task)}
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
-                    task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
-                  }`}
-                  aria-label={task.status === 'done' ? 'Вернуть задачу' : 'Закрыть задачу'}
-                >
-                  <Icon><path d="M5 12l4 4 10-10" /></Icon>
-                </button>
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Link to="/app/tasks" className={`min-w-0 flex-1 truncate text-[13px] font-bold hover:text-[#2D5BFF] ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
-                      {task.title}
-                    </Link>
-                    {overdue ? <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-600">Просрочено</span> : null}
-                  </div>
-                  <div className="mt-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskStatusClasses[task.status]}`}>{TASK_STATUS_LABELS[task.status]}</span>
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskPriorityClasses[task.priority]}`}>{formatTaskDue(task.dueAt)}</span>
-                  </div>
-                  {task.client ? (
-                    <Link to={`/app/clients/${task.client.id}`} className="mt-1 inline-flex text-[12px] font-semibold text-[#2D5BFF] hover:underline">
-                      {task.client.fullName}
-                    </Link>
-                  ) : null}
-                </div>
+          <div key={task.id} className={`c-task${overdue ? ' overdue' : ''}`}>
+            <button
+              type="button"
+              onClick={() => onToggle(task)}
+              className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] transition-colors"
+              style={{
+                border: done ? '1.5px solid var(--c-accent)' : '1.5px solid var(--c-line-strong)',
+                background: done ? 'var(--c-accent)' : 'transparent',
+              }}
+              aria-label={done ? 'Вернуть задачу' : 'Выполнить задачу'}
+            >
+              {done ? (
+                <svg viewBox="0 0 12 12" className="h-full w-full" aria-hidden="true">
+                  <path d="M2.5 6L5 8.5L9.5 3.5" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : null}
+            </button>
+            <div className="min-w-0">
+              <Link
+                to="/app/tasks"
+                className={`block text-[12.5px] font-medium leading-snug ${done ? 'line-through' : ''}`}
+                style={{ color: done ? 'var(--c-muted-2)' : 'var(--c-ink)' }}
+              >
+                {task.title}
+              </Link>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {overdue ? (
+                  <CBadge variant="hot"><span className="h-[5px] w-[5px] rounded-full bg-current" />Просрочено</CBadge>
+                ) : null}
+                <span className="font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
+                  {formatTaskDue(task.dueAt)}
+                </span>
+                {task.client ? (
+                  <Link to={`/app/clients/${task.client.id}`} className="text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
+                    {task.client.fullName}
+                  </Link>
+                ) : null}
               </div>
             </div>
-          </SwipeableRow>
+          </div>
         )
       })}
     </div>
   )
 }
 
+// ── Showings Card ──────────────────────────────────────────────────────────
+function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
+  const todayS = showings.filter(s => isToday(s.scheduledAt))
+  const tomS = showings.filter(s => isTomorrow(s.scheduledAt))
+  const all = [...todayS, ...tomS].slice(0, 5)
+  const subParts: string[] = []
+  if (todayS.length > 0) subParts.push(`${todayS.length} сегодня`)
+  if (tomS.length > 0) subParts.push(`${tomS.length} завтра`)
+
+  return (
+    <div className="comisio-card">
+      <CHead
+        title="Показы · скоро"
+        sub={subParts.length > 0 ? subParts.join(' · ') : 'нет ближайших'}
+        action={
+          <Link to="/app/deals" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+            Все →
+          </Link>
+        }
+      />
+      {all.length === 0 ? (
+        <CEmpty title="Нет ближайших показов" text="Показы из сделок появятся здесь." />
+      ) : (
+        <div className="space-y-2">
+          {all.map(showing => {
+            const isTodays = isToday(showing.scheduledAt)
+            const timeStr = new Date(showing.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+            return (
+              <Link key={showing.id} to={`/app/deals/${showing.deal.id}`} className="showing-row">
+                <div className="rounded-[7px] py-1.5 px-2 text-center" style={{ background: 'var(--c-accent-soft)' }}>
+                  <div className="num text-[13.5px] font-bold leading-none" style={{ color: 'var(--c-accent)' }}>{timeStr}</div>
+                  <div className="mt-0.5 font-mono-ui text-[9px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-accent)' }}>
+                    {isTodays ? 'Сег' : 'Завт'}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
+                    {showing.deal.title || `${DEAL_TYPE_LABELS[showing.deal.dealType]} · ${showing.deal.client?.fullName?.split(' ')[0] ?? 'клиент'}`}
+                  </div>
+                  {showing.deal.client?.fullName ? (
+                    <div className="mt-0.5 truncate font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
+                      {showing.deal.client.fullName}
+                    </div>
+                  ) : null}
+                </div>
+                <CBadge variant={statusToBadge(showing.deal.status)}>
+                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />
+                  {DEAL_STATUS_LABELS[showing.deal.status]}
+                </CBadge>
+              </Link>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Onboarding Card ────────────────────────────────────────────────────────
+function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
+  const steps: { label: string; sub: string; href?: string; action?: () => void }[] = [
+    { label: 'Добавьте клиента', sub: 'Создайте первую карточку контакта', href: '/app/dashboard/clients/new' },
+    { label: 'Добавьте объект', sub: 'Недвижимость для аренды или продажи', href: '/app/properties/new' },
+    { label: 'Откройте сделку', sub: 'Свяжите клиента, объект и этап', action: onCreateDeal },
+    { label: 'Подключите Telegram', sub: 'Получайте уведомления в мессенджере', href: '/app/integrations' },
+  ]
+
+  return (
+    <div
+      className="comisio-card mb-0.5"
+      style={{ background: 'linear-gradient(135deg, var(--c-accent-soft) 0%, var(--c-surface) 60%)' }}
+    >
+      {/* top accent line */}
+      <div className="h-[3px] rounded-t-[14px]" style={{ background: 'linear-gradient(90deg, var(--c-accent), #818CF8)' }} />
+      <div className="px-[22px] pb-5 pt-4">
+        <div className="mb-4 flex items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--c-accent-soft)' }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="text-[14px] font-bold leading-tight" style={{ color: 'var(--c-ink)' }}>Добро пожаловать в Comisio</h3>
+            <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>Начните с 4 простых шагов</p>
+          </div>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {steps.map((step, i) => {
+            const content = (
+              <div
+                key={step.label}
+                className="flex items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
+                style={{ border: '1px solid var(--c-line-strong)', background: 'var(--c-surface)' }}
+              >
+                <span
+                  className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
+                  style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}
+                >
+                  {i + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>{step.label}</div>
+                  <div className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--c-muted)' }}>{step.sub}</div>
+                </div>
+              </div>
+            )
+            if (step.href) return <Link key={step.label} to={step.href}>{content}</Link>
+            return (
+              <button key={step.label} type="button" onClick={step.action} className="text-left">
+                {content}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Recent Deals Card ──────────────────────────────────────────────────────
+function RecentDealsCard({ deals }: { deals: Deal[] }) {
+  const tableStyle = { background: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '16px', overflow: 'hidden', boxShadow: 'var(--c-shadow-sm)' }
+  const headAction = (
+    <Link to="/app/deals" className="text-[12px] font-medium whitespace-nowrap" style={{ color: 'var(--c-accent)' }}>
+      Все →
+    </Link>
+  )
+
+  if (deals.length === 0) {
+    return (
+      <div style={tableStyle} className="p-[22px]">
+        <CHead title="Последние сделки" sub="нет обновлений" action={headAction} />
+        <CEmpty title="Сделок пока нет" text="Создай первую сделку — она появится здесь." />
+      </div>
+    )
+  }
+
+  return (
+    <div style={tableStyle}>
+      <div style={{ padding: '20px 22px 0' }}>
+        <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
+      </div>
+
+      {/* Mobile card list */}
+      <div className="md:hidden divide-y" style={{ borderColor: 'var(--c-line)' }}>
+        {deals.map(deal => (
+          <Link key={deal.id} to={`/app/deals/${deal.id}`} className="flex items-center gap-3 px-[22px] py-3">
+            <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
+                {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+              </div>
+              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--c-muted-2)' }}>{deal.client?.fullName ?? '—'}</div>
+            </div>
+            <div className="shrink-0 text-right">
+              <CBadge variant={statusToBadge(deal.status)}>
+                <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />{DEAL_STATUS_LABELS[deal.status]}
+              </CBadge>
+              <div className="mt-1 font-mono-ui text-[12px] font-semibold" style={{ color: 'var(--c-ink)' }}>{formatMoney(deal.amount)}</div>
+            </div>
+          </Link>
+        ))}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse">
+          <thead>
+            <tr style={{ borderBottom: '1px solid var(--c-line)', background: 'var(--c-surface-2)' }}>
+              {['Объект', 'Клиент', 'Статус', 'Сумма'].map((h, i) => (
+                <th
+                  key={h}
+                  className="px-3 py-[9px] font-mono-ui text-left text-[10px] uppercase tracking-[0.07em]"
+                  style={{ color: 'var(--c-muted-2)', textAlign: i === 3 ? 'right' : 'left' }}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {deals.map((deal, idx) => (
+              <tr key={deal.id} style={{ borderBottom: idx < deals.length - 1 ? '1px solid var(--c-line)' : 'none' }}>
+                <td className="px-3 py-[11px]">
+                  <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
+                    <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
+                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+                      </div>
+                      {deal.property?.address ? (
+                        <div className="text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>{deal.property.address}</div>
+                      ) : null}
+                    </div>
+                  </Link>
+                </td>
+                <td className="px-3 py-[11px] text-[12.5px]" style={{ color: 'var(--c-ink-2)' }}>
+                  {deal.client?.fullName ?? '—'}
+                </td>
+                <td className="px-3 py-[11px]">
+                  <CBadge variant={statusToBadge(deal.status)}>
+                    <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />
+                    {DEAL_STATUS_LABELS[deal.status]}
+                  </CBadge>
+                </td>
+                <td className="px-3 py-[11px] text-right font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+                  {formatMoney(deal.amount)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex items-center justify-between border-t px-[22px] py-3" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}>
+        <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
+          Показано {deals.length}
+        </span>
+        <Link to="/app/deals" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
+          Открыть все →
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+// ── Main Dashboard Page ────────────────────────────────────────────────────
 export default function DashboardPage() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
@@ -509,9 +708,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
 
-  useEffect(() => {
-    void loadDashboard()
-  }, [])
+  useEffect(() => { void loadDashboard() }, [])
 
   async function loadDashboard() {
     setLoading(true)
@@ -522,11 +719,9 @@ export default function DashboardPage() {
         dealsApi.getAll(),
         tasksApi.getAll(),
       ])
-
       setAnalytics(analyticsRes.status === 'fulfilled' ? analyticsRes.value.data : emptyAnalytics())
       setDeals(dealsRes.status === 'fulfilled' ? dealsRes.value.data : [])
       setTasks(tasksRes.status === 'fulfilled' ? tasksRes.value : [])
-
       if (dealsRes.status === 'rejected' && tasksRes.status === 'rejected') {
         setError('Не удалось загрузить сделки и задачи. Попробуйте обновить страницу.')
       }
@@ -540,183 +735,180 @@ export default function DashboardPage() {
     }
   }
 
+  // ── Derived data ───────────────────────────────────────────────────────
   const recentDeals = useMemo(
-    () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 6),
+    () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 5),
     [deals],
   )
+
   const todayTasks = useMemo(
     () => tasks
-      .filter((task) => task.title && task.title.trim().length > 2)
-      .filter((task) => task.status !== 'cancelled' && task.status !== 'done' && (!task.dueAt || isToday(task.dueAt) || isTaskOverdue(task)))
+      .filter(t => t.title.trim().length > 1)
+      .filter(t => t.status !== 'cancelled' && t.status !== 'done' && (!t.dueAt || isToday(t.dueAt) || isTaskOverdue(t)))
       .sort((a, b) => {
         if (!a.dueAt && !b.dueAt) return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         if (!a.dueAt) return 1
         if (!b.dueAt) return -1
         return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
       })
-      .slice(0, 3),
+      .slice(0, 5),
     [tasks],
   )
-  const activeTasks = tasks.filter((task) => task.status === 'open' || task.status === 'in_progress').length
-  const overdueTasks = tasks.filter(isTaskOverdue).length
-  const displayName = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Пользователь'
-  const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
-  const kpi = analytics?.kpi
 
-  const kpis = [
-    {
-      label: 'Комиссия месяца',
-      value: formatMoney(kpi?.commissionMonth ?? 0),
-      helper: 'по закрытым сделкам',
-      tone: 'blue' as const,
-      icon: <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>,
-      onClick: () => navigate('/app/deals'),
-    },
-    {
-      label: 'Показы недели',
-      value: formatNumber(kpi?.viewingsWeek ?? 0),
-      helper: 'запланировано с понедельника',
-      tone: 'green' as const,
-      icon: <Icon><path d="M12 2v20M16 6H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H8" /></Icon>,
-      onClick: () => navigate('/app/calendar'),
-    },
-    {
-      label: 'Активные сделки',
-      value: formatNumber(kpi?.activeDeals ?? 0),
-      helper: 'без закрытых и отказов',
-      tone: 'green' as const,
-      icon: <Icon><path d="M5 12l5 5 9-10" /></Icon>,
-      onClick: () => navigate('/app/deals'),
-    },
-    {
-      label: 'Думают',
-      value: formatNumber(kpi?.dealsInThinking ?? 0),
-      helper: 'нужен follow-up',
-      tone: 'amber' as const,
-      icon: <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>,
-      onClick: () => navigate('/app/deals'),
-    },
-    {
-      label: 'Застряли',
-      value: formatNumber(kpi?.coldDeals ?? 0),
-      helper: 'без движения 5+ дней',
-      tone: 'blue' as const,
-      icon: <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>,
-      onClick: () => navigate('/app/deals'),
-    },
-    {
-      label: 'Средний чек',
-      value: formatMoney(kpi?.avgDeal ?? 0),
-      helper: 'по закрытым сделкам',
-      tone: 'rose' as const,
-      icon: <Icon><path d="M3 7l9 6 9-6M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7M3 7l9-4 9 4" /></Icon>,
-      onClick: () => navigate('/app/deals'),
-    },
-  ].filter((item) => item.label !== 'Средний чек' || (kpi?.avgDeal ?? 0) > 0)
+  const upcomingShowings = useMemo(() => {
+    const now = new Date()
+    now.setHours(0, 0, 0, 0)
+    return deals
+      .flatMap((d): ExtendedShowing[] => d.showings.map(s => ({ ...s, deal: d })))
+      .filter(s => s.result === 'planned' && new Date(s.scheduledAt) >= now)
+      .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+      .slice(0, 6)
+  }, [deals])
+
+  const overdueTasks = tasks.filter(isTaskOverdue)
+  const activeTasks = tasks.filter(t => t.status === 'open' || t.status === 'in_progress')
+  const todayShowings = upcomingShowings.filter(s => isToday(s.scheduledAt))
+
+  const firstName = user?.fullName?.trim().split(' ')[0] || user?.email?.split('@')[0] || 'Пользователь'
+  const todayDate = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
 
   async function toggleTask(task: Task) {
     try {
       const nextStatus = task.status === 'done' ? 'open' : 'done'
       const updated = await tasksApi.updateStatus(task.id, nextStatus)
-      setTasks((prev) => prev.map((item) => (item.id === task.id ? updated : item)))
+      setTasks(prev => prev.map(item => item.id === task.id ? updated : item))
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось обновить задачу'))
     }
   }
 
   return (
-    <div className="overflow-x-hidden px-4 py-5 md:px-6 md:py-5">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="font-mono-ui text-[10.5px] uppercase tracking-[0.07em] text-slate-400">{today}</p>
-          <h1 className="mt-1 font-display text-[24px] font-bold leading-tight tracking-[-0.025em] sm:text-[28px]">
-            Привет, {displayName.split(' ')[0]}
-          </h1>
+    <div className="relative overflow-x-hidden">
+      {/* Dark mode atmosphere blobs */}
+      <div className="dash-stage" aria-hidden="true"><span /><span /></div>
+
+      <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-5">
+        {/* ── Page head ───────────────────────────────────────────── */}
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
+              {todayDate}
+            </p>
+            <h1
+              className="mt-1 font-display text-[26px] font-bold leading-tight tracking-[-0.035em] sm:text-[30px]"
+              style={{ color: 'var(--c-ink)' }}
+            >
+              Привет, {firstName}
+            </h1>
+            <p className="mt-0.5 text-[13px]" style={{ color: 'var(--c-muted)' }}>
+              {activeTasks.length > 0 ? (
+                <>у вас <b style={{ color: 'var(--c-ink-2)', fontWeight: 600 }}>
+                  {activeTasks.length} {activeTasks.length === 1 ? 'задача' : activeTasks.length < 5 ? 'задачи' : 'задач'}
+                </b></>
+              ) : 'Задач нет'}
+              {todayShowings.length > 0 ? (
+                <> и <b style={{ color: 'var(--c-ink-2)', fontWeight: 600 }}>
+                  {todayShowings.length} {todayShowings.length === 1 ? 'показ' : 'показа'} сегодня
+                </b></>
+              ) : null}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadDashboard}
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
+              style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+              {t('common.refresh')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
+              style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              {t('deals.add')}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={loadDashboard}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors"
-            style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface)', color: 'var(--text-secondary)' }}
+
+        {/* Error */}
+        {error && (
+          <div className="mb-4 rounded-xl border px-4 py-3 text-[13px] font-semibold" style={{ border: '1px solid var(--c-rose-soft)', background: 'var(--c-rose-soft)', color: 'var(--c-rose)' }}>
+            {error}
+            <button type="button" onClick={loadDashboard} className="ml-3 underline font-medium">Повторить</button>
+          </div>
+        )}
+
+        {loading ? (
+          <div
+            className="rounded-2xl border py-28 text-center font-mono-ui text-[12.5px]"
+            style={{ border: '1px solid var(--c-line)', background: 'var(--c-surface)', color: 'var(--c-muted)' }}
           >
-            <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-            {t('common.refresh')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.55)]"
-          >
-            <Icon><path d="M12 5v14M5 12h14" /></Icon>
-            {t('deals.add')}
-          </button>
-        </div>
+            {t('dashboard.loadingData')}
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+
+            {/* ── Onboarding (fresh account: no deals + no tasks) ───── */}
+            {deals.length === 0 && tasks.length === 0 && (
+              <OnboardingCard onCreateDeal={() => setCreateOpen(true)} />
+            )}
+
+            {/* ── Hero row: AI summary + Commission ─────────────────── */}
+            <div className="grid gap-3.5 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <AiSummaryCard tasks={tasks} deals={deals} showings={upcomingShowings} />
+              </div>
+              <div className="xl:col-span-5">
+                <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
+              </div>
+            </div>
+
+            {/* ── Funnel + Tasks row ────────────────────────────────── */}
+            <div className="grid gap-3.5 xl:grid-cols-12">
+              <div className="xl:col-span-8">
+                <FunnelMiniKanban deals={deals} />
+              </div>
+              <div className="xl:col-span-4">
+                <div className="comisio-card">
+                  <CHead
+                    title="Задачи на сегодня"
+                    sub={`${activeTasks.length} активных · ${overdueTasks.length} просрочено`}
+                    action={
+                      <Link to="/app/tasks" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+                        Все →
+                      </Link>
+                    }
+                  />
+                  <CTasksList tasks={todayTasks} onToggle={toggleTask} />
+                </div>
+              </div>
+            </div>
+
+            {/* ── Recent deals + Showings row ───────────────────────── */}
+            <div className="grid gap-3.5 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <RecentDealsCard deals={recentDeals} />
+              </div>
+              <div className="xl:col-span-5">
+                <ShowingsCard showings={upcomingShowings} />
+              </div>
+            </div>
+
+          </div>
+        )}
       </div>
-
-      {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-600">
-          {error}
-          <button type="button" onClick={loadDashboard} className="ml-3 underline">Повторить</button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-2xl border py-20 text-center text-sm font-semibold" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface)', color: 'var(--text-tertiary)' }}>
-          {t('dashboard.loadingData')}
-        </div>
-      ) : (
-        <>
-          <section className="mb-5 grid grid-cols-2 gap-2 md:mb-4 md:gap-3.5 xl:grid-cols-6">
-            {kpis.map((item, i) => (
-              <KpiCard
-                key={item.label}
-                {...item}
-                cardClassName={kpis.length % 2 !== 0 && i === kpis.length - 1 ? 'col-span-2 md:col-span-1' : undefined}
-              />
-            ))}
-          </section>
-
-          <div className="mb-5 grid gap-5 md:mb-4 md:gap-3.5 xl:grid-cols-[1.6fr_1fr]">
-            <Panel title="Комиссия" subtitle="Последние 6 месяцев: сумма и число закрытых сделок">
-              <RevenueChart data={analytics?.revenueChart ?? []} />
-            </Panel>
-
-            <Panel
-              title="Воронка сделок"
-              subtitle="Запрос -> Показ -> Оффер -> Закрыто"
-              action={<Link to="/app/deals" className="text-[12.5px] font-semibold text-[#2D5BFF]">К сделкам</Link>}
-            >
-              <Funnel data={analytics?.funnel ?? { inquiry: 0, viewing: 0, offer: 0, closed: 0 }} />
-            </Panel>
-          </div>
-
-          <div className="dashboard-overflow-guard grid gap-5 md:gap-3.5 xl:grid-cols-[1fr_1.4fr]">
-            <Panel
-              title="Задачи на сегодня"
-              subtitle={`${activeTasks} активных · ${overdueTasks} просрочено`}
-              action={<Link to="/app/tasks" className="text-[12.5px] font-semibold text-[#2D5BFF]">Все задачи</Link>}
-            >
-              <TasksList tasks={todayTasks} onToggle={toggleTask} />
-            </Panel>
-
-            <Panel
-              title="Последние сделки"
-              subtitle={deals.length > 0 ? 'Последние обновления из базы' : 'Данных нет'}
-              action={<Link to="/app/deals" className="text-[12.5px] font-semibold text-[#2D5BFF]">К сделкам</Link>}
-            >
-              <RecentDealsTable deals={recentDeals} />
-            </Panel>
-          </div>
-        </>
-      )}
 
       {createOpen && (
         <CreateDealModal
           onClose={() => setCreateOpen(false)}
           onCreated={(deal) => {
             setCreateOpen(false)
-            setDeals((prev) => [deal, ...prev])
+            setDeals(prev => [deal, ...prev])
             void loadDashboard()
           }}
         />
