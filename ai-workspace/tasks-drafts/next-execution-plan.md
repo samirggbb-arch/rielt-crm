@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-28  
+**Обновлён:** 2026-05-29  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** завершённые работы 2026-05-28 + бизнес-приоритет
+**Источник порядка:** PROD-ROLLOUT-1 завершён 2026-05-29 → CRM-UX-1 P0
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -19,6 +19,13 @@
 | `⏸️ blocked` | Ждёт зависимости |
 
 ---
+
+## Завершено 2026-05-29
+
+| Код | Задача | Статус |
+|---|---|---|
+| PROD-ROLLOUT-1 | Production rollout: `main` merge + Coolify deploy + prisma migrate deploy + E2E verify. comisio.ru LIVE (BL-080) | ✅ done |
+| BOT-PROD-FIX-1 | Telegram-bot production env fix: `CRM_API_URL` + `CRM_APP_URL` + DNS/network gotcha | ✅ done |
 
 ## Завершено 2026-05-28
 
@@ -91,40 +98,26 @@
 
 ## Следующие задачи
 
-### #1 — PROD-ROLLOUT-1: Production rollout (BL-080) 🔴 P0
+### #1 — CRM-UX-1: Beta-ready UI (BL-081) 🔴 P0 — до June 1
 
 | Поле | Значение |
 |---|---|
 | **Статус** | 🔄 in progress |
-| **Тип** | deployment |
+| **Тип** | implementation |
 | **Приоритет** | **P0** |
-| **BL** | BL-080 |
-| **Зависимости** | AI-FINANCE-2 ✅, ADMIN-AI-FINANCE-1 ✅ |
+| **BL** | BL-081 |
+| **Зависимости** | PROD-ROLLOUT-1 ✅ |
 
-**Принцип:** блокер снят — AiUsageLedger заполняет финансовые поля, Admin AI Finance dashboard работает. Теперь можно деплоить.
+**Цель:** довести production CRM до beta-ready состояния до 1 июня.
 
-**Предварительно:** применить pending migration на staging/prod:
-```bash
-cd backend && npx prisma migrate deploy
-```
-(Миграция `20260528170030_add_ai_usage_duration_status` создана с `--create-only` — ещё не применена к БД.)
+**Scope (только frontend, минимум backend):**
+- **Клиенты:** фильтрация (статус/срочность), сортировка, улучшенные карточки, пустые состояния
+- **Сделки:** kanban-колонки стабильны, drag-and-drop этапов, пустые состояния, действия (вызов/показ из карточки)
+- **Задачи:** группировка «просроченные / сегодня / будущее», быстрое создание, кнопка «Выполнено»
+- **Показы:** список с датой/временем/объектом, быстрое создание из сделки
+- **Общее:** мобильная адаптация ключевых экранов, пустые состояния с CTA
 
-**Чеклист выполнения:**
-1. `npx prisma migrate deploy` на staging → проверить что миграция прошла без ошибок
-2. Все тесты pass: `npm test --workspace backend` → 187+ pass
-3. `npm run build --workspace backend` → 0 ошибок; `npm run build --workspace frontend` → 0 ошибок
-4. Staging E2E: AiUsageLedger строка имеет непустые `inputTokens`, `outputTokens`, `providerCostUsd`, `durationMs`, `callStatus`
-5. Staging Admin: `GET /api/admin/ai-finance/summary` → данные за текущий день
-6. `git checkout main && git merge dev` — **только с явного подтверждения product owner**
-7. Coolify auto-deploy production запускается
-8. `npx prisma migrate deploy` на production
-9. EU gateway: `curl https://ai-gateway.evometr.ru/health` → 200
-10. Coolify production env: `AI_GATEWAY_URL=https://ai-gateway.evometr.ru` ✅
-11. `ANTHROPIC_API_KEY` **удалён** из RU production env (только на EU gateway)
-12. E2E production: Telegram лид → `🤖 Распознано AI` → `/ai_balance` -1 → AiUsageLedger row non-null
-13. Admin production: `GET /api/admin/ai-finance/summary` → данные за текущий день
-
-**Запрещено:** не делать `git push --force main`; не пушить секреты; не деплоить без явного `git merge main` апрува от product owner
+**Ограничения:** не менять схему БД, не создавать новые backend endpoints без необходимости, не ломать Telegram.
 
 ---
 
@@ -212,7 +205,7 @@ cd backend && npx prisma migrate deploy
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **PROD-ROLLOUT-1** | **Production rollout checklist (BL-080)** | **deployment** | **P0** | **🔄 in progress** |
+| **P0** | **CRM-UX-1** | **Beta-ready UI до June 1 (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
 | 2 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
 | 3 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
 | 4 | CRM-UX-1 | CRM UX polish (BL-081) | implementation | P2 | ⬜ todo |

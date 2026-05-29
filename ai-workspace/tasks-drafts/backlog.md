@@ -127,9 +127,11 @@
 | BL-077 | SEC-OBS-1: Monitoring + uptime alerts + provider spend anomaly detection | infra | P1 | 📋 planned |
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
 | BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
-| BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | 🔄 in progress |
-| BL-081 | CRM-UX-1: CRM UX polish — клиенты/сделки/задачи/показы | implementation | P2 | 📋 planned |
+| BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | ✔️ done |
+| BL-081 | CRM-UX-1: CRM UX polish — клиенты/сделки/задачи/показы | implementation | P0 | 🔄 in progress |
 | BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
+| BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
+| BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
 
 ---
 
