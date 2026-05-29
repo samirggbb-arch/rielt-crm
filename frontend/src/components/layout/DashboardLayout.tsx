@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '@/api/admin'
@@ -35,6 +35,25 @@ function Icon({ children }: { children: ReactNode }) {
       aria-hidden="true"
     >
       {children}
+    </svg>
+  )
+}
+
+function Rosette() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="rosG-nav" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#7C7CFF" />
+          <stop offset="1" stopColor="#6366F1" />
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="5" r="2.4" fill="url(#rosG-nav)" />
+      <circle cx="18.06" cy="8.5" r="2.4" fill="url(#rosG-nav)" />
+      <circle cx="18.06" cy="15.5" r="2.4" fill="url(#rosG-nav)" />
+      <circle cx="12" cy="19" r="2.4" fill="url(#rosG-nav)" />
+      <circle cx="5.94" cy="15.5" r="2.4" fill="url(#rosG-nav)" />
+      <circle cx="5.94" cy="8.5" r="2.4" fill="url(#rosG-nav)" />
     </svg>
   )
 }
@@ -102,7 +121,6 @@ const mainNav: NavItem[] = [
     to: '/app/tasks',
     label: 'Задачи',
     module: 'tasks',
-    badge: '7',
     icon: (
       <Icon>
         <path d="M9 11l3 3 8-8" />
@@ -134,20 +152,6 @@ const analyticsNav: NavItem[] = [
       </Icon>
     ),
   },
-]
-
-const routeTitles: Array<{ match: (pathname: string) => boolean; title: string }> = [
-  { match: (pathname) => pathname === '/app/dashboard', title: 'Дашборд' },
-  { match: (pathname) => pathname.startsWith('/app/deals'), title: 'Сделки' },
-  { match: (pathname) => pathname.startsWith('/app/dashboard/clients'), title: 'Клиенты' },
-  { match: (pathname) => pathname.startsWith('/app/properties'), title: 'Объекты' },
-  { match: (pathname) => pathname.startsWith('/app/calendar'), title: 'Календарь' },
-  { match: (pathname) => pathname.startsWith('/app/tasks'), title: 'Задачи' },
-  { match: (pathname) => pathname.startsWith('/app/reports'), title: 'Отчёты' },
-  { match: (pathname) => pathname.startsWith('/app/integrations'), title: 'Интеграции' },
-  { match: (pathname) => pathname.startsWith('/app/settings'), title: 'Настройки' },
-  { match: (pathname) => pathname.startsWith('/app/help'), title: 'Помощь' },
-  { match: (pathname) => pathname.startsWith('/app/notifications'), title: 'Уведомления' },
 ]
 
 const defaultModules: AppModules = {
@@ -215,6 +219,21 @@ function NavGroup({
   )
 }
 
+// Primary links shown in desktop pill nav
+const PRIMARY_DESKTOP_NAV: Array<{
+  to: string
+  label: string
+  mod: keyof AppModules
+  end?: boolean
+}> = [
+  { to: '/app/dashboard', label: 'Главный', mod: 'dashboard', end: true },
+  { to: '/app/deals', label: 'Сделки', mod: 'deals' },
+  { to: '/app/dashboard/clients', label: 'Клиенты', mod: 'clients' },
+  { to: '/app/properties', label: 'Объекты', mod: 'properties' },
+  { to: '/app/calendar', label: 'Календарь', mod: 'calendar' },
+  { to: '/app/tasks', label: 'Задачи', mod: 'tasks' },
+]
+
 export default function DashboardLayout() {
   const { t } = useTranslation()
   const { user, logout } = useAuthStore()
@@ -228,11 +247,27 @@ export default function DashboardLayout() {
   const [coinsBalance, setCoinsBalance] = useState<CoinsBalance | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const moreMenuRef = useRef<HTMLDivElement>(null)
 
-  // Close sidebar when route changes (mobile nav tap)
+  // Close all overlay menus on route change
   useEffect(() => {
     setSidebarOpen(false)
+    setMoreMenuOpen(false)
+    setUserMenuOpen(false)
   }, [location.pathname])
+
+  // Outside-click to dismiss the "Ещё" dropdown
+  useEffect(() => {
+    if (!moreMenuOpen) return
+    function handler(e: MouseEvent) {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [moreMenuOpen])
 
   async function refreshBadges() {
     try {
@@ -282,7 +317,6 @@ export default function DashboardLayout() {
     }
   }, [user?.id])
 
-  const currentTitle = routeTitles.find((item) => item.match(location.pathname))?.title ?? 'Раздел'
   const displayName = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Пользователь'
   const initials = displayName
     .split(/\s+/)
@@ -336,12 +370,37 @@ export default function DashboardLayout() {
     </>
   ) : null
 
+  const userDropdownContent = (
+    <>
+      <div className="user-dropdown-header">
+        <strong>{displayName}</strong>
+        <span>{user?.email || 'email не указан'}</span>
+        <span className="plan-badge">{planName} план</span>
+      </div>
+      {coinsBlock}
+      <div className="user-dropdown-divider" />
+      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
+      <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
+      <div className="user-dropdown-divider" />
+      <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
+    </>
+  )
+
+  const avatarEl = user?.avatarUrl ? (
+    <img src={user.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+  ) : (
+    <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+      {initials}
+    </span>
+  )
+
   const sidebarContent = (
     <>
-      <div className="mb-2 flex items-center gap-2.5 border-b border-slate-100 px-2.5 pb-5 font-display text-[17px] font-extrabold tracking-normal">
-        <span className="relative h-7 w-7 rounded-lg bg-[#2D5BFF] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-1.5 before:top-[9px] before:h-0.5 before:w-2.5 before:rounded-sm before:bg-white after:absolute after:left-[13px] after:top-2 after:h-3.5 after:w-0.5 after:rounded-sm after:bg-white" />
-        <span>
-          Rielt<span className="text-[#2D5BFF]">CRM</span>
+      {/* Brand */}
+      <div className="mb-2 flex items-center gap-2.5 border-b border-slate-100 px-2.5 pb-5">
+        <Rosette />
+        <span className="font-display text-[17px] font-extrabold" style={{ color: 'var(--c-ink)', letterSpacing: '-0.04em' }}>
+          comisio
         </span>
       </div>
 
@@ -426,210 +485,281 @@ export default function DashboardLayout() {
         />
       )}
 
-      <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
-        {/* Sidebar — fixed overlay on mobile, sticky column on desktop */}
-        <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-100 bg-slate-50 px-3.5 py-4 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
+      {/* Sidebar — mobile overlay only (fixed, slides in from left) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-100 bg-slate-50 px-3.5 py-4 transition-transform duration-200 ease-in-out ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100"
+          aria-label="Закрыть меню"
         >
-          {/* Mobile close button */}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+        {sidebarContent}
+      </aside>
+
+      {/* ── Desktop floating pill nav (lg+) ─────────────────────────────── */}
+      <div
+        className="fixed inset-x-0 top-0 z-30 hidden lg:flex justify-center px-5 pointer-events-none"
+        style={{ paddingTop: '14px' }}
+      >
+        <nav
+          className="desktop-nav-pill pointer-events-auto"
+          aria-label="Навигация"
+        >
+          {/* Brand */}
+          <NavLink to="/app/dashboard" end className="comisio-brand">
+            <Rosette />
+            <span>comisio</span>
+          </NavLink>
+
+          {/* Primary nav links */}
+          <div className="flex items-center gap-0.5">
+            {PRIMARY_DESKTOP_NAV.filter((item) => modules[item.mod]).map((item) => {
+              const badge =
+                item.mod === 'deals' && activeDealCount != null && activeDealCount > 0
+                  ? String(activeDealCount)
+                  : item.mod === 'tasks' && activeTaskCount != null && activeTaskCount > 0
+                  ? String(activeTaskCount)
+                  : undefined
+              const badgeRose = item.mod === 'tasks'
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12.5px] font-[500] whitespace-nowrap transition-colors ${
+                      isActive
+                        ? 'bg-black/[0.06] text-[var(--c-ink)]'
+                        : 'text-[var(--c-muted)] hover:bg-black/[0.04] hover:text-[var(--c-ink)]'
+                    }`
+                  }
+                >
+                  <span style={{ letterSpacing: '-0.005em' }}>{item.label}</span>
+                  {badge && (
+                    <span
+                      className={`ml-0.5 rounded-[4px] px-[5px] py-[1px] text-[9.5px] font-bold ${
+                        badgeRose
+                          ? 'bg-rose-500/10 text-rose-500'
+                          : 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </NavLink>
+              )
+            })}
+          </div>
+
+          {/* Spacer */}
+          <div className="flex-1 min-w-3" />
+
+          {/* Search / cmdk */}
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 lg:hidden"
-            aria-label="Закрыть меню"
+            className="nav-cmdk"
+            onClick={() => navigate('/app/dashboard/clients')}
+            title="Поиск, AI, действия"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+              strokeLinecap="round" strokeLinejoin="round"
+              className="h-[13px] w-[13px] shrink-0" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
+              <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
+            </svg>
+            <span>Спросить или найти…</span>
+            <span className="nav-cmdk-kbds">
+              <span className="nav-cmdk-kbd">⌘</span>
+              <span className="nav-cmdk-kbd">K</span>
+            </span>
+          </button>
+
+          {/* "Ещё" — secondary nav dropdown */}
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              className="nav-ic-btn"
+              onClick={() => { setMoreMenuOpen((v) => !v); setUserMenuOpen(false) }}
+              title="Ещё"
+              aria-expanded={moreMenuOpen}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="12" cy="12" r="1.5" />
+                <circle cx="19" cy="12" r="1.5" />
+              </svg>
+            </button>
+            {moreMenuOpen && (
+              <div className="nav-more-dropdown">
+                {modules.reports && (
+                  <NavLink
+                    to="/app/reports"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className={({ isActive }) => `nav-more-item${isActive ? ' active' : ''}`}
+                  >
+                    <Icon><path d="M3 17l6-6 4 4 8-9" /><path d="M14 6h7v7" /></Icon>
+                    Отчёты
+                  </NavLink>
+                )}
+                {modules.integrations && (
+                  <NavLink
+                    to="/app/integrations"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className={({ isActive }) => `nav-more-item${isActive ? ' active' : ''}`}
+                  >
+                    <Icon><path d="M21 4L3 11l7 3 3 7 8-17z" /></Icon>
+                    Интеграции
+                  </NavLink>
+                )}
+                <NavLink
+                  to="/app/settings"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className={({ isActive }) => `nav-more-item${isActive ? ' active' : ''}`}
+                >
+                  <Icon>
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                  </Icon>
+                  Настройки
+                </NavLink>
+                {isAdmin && (
+                  <>
+                    <div className="nav-more-divider" />
+                    <button
+                      type="button"
+                      className="nav-more-item"
+                      onClick={() => { window.open('/admin', '_blank', 'noopener,noreferrer'); setMoreMenuOpen(false) }}
+                    >
+                      <Icon>
+                        <path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7l8-4z" />
+                        <path d="M9 12l2 2 4-5" />
+                      </Icon>
+                      Админ-панель
+                      <span className="ml-auto rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">admin</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Notifications */}
+          <button
+            type="button"
+            className="nav-ic-btn relative"
+            onClick={() => navigate('/app/notifications')}
+            aria-label="Уведомления"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+            </svg>
+            <span
+              className="absolute right-[5px] top-[5px] h-[7px] w-[7px] rounded-full bg-rose-500"
+              style={{ border: '2px solid var(--c-surface)' }}
+            />
+          </button>
+
+          {/* Theme switcher */}
+          <ThemeSwitcher compact />
+
+          {/* User menu */}
+          <div className="user-menu">
+            <button
+              type="button"
+              onClick={() => { setUserMenuOpen((v) => !v); setMoreMenuOpen(false) }}
+              className="user-menu-trigger"
+              title="Профиль"
+            >
+              {avatarEl}
+              <Icon><path d="m6 9 6 6 6-6" /></Icon>
+            </button>
+            {userMenuOpen ? (
+              <div className="user-dropdown">{userDropdownContent}</div>
+            ) : null}
+          </div>
+        </nav>
+      </div>
+
+      {/* ── Mobile sticky header (< lg) ─────────────────────────────────── */}
+      <header className="sticky top-0 z-30 lg:hidden">
+        <div className="mobile-app-header relative flex h-14 items-center justify-between border-b border-slate-100 bg-white/90 px-4 backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="relative z-10 grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+            aria-label="Открыть меню"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
+              <path d="M3 6h18M3 12h18M3 18h18" />
             </svg>
           </button>
 
-          {sidebarContent}
-        </aside>
+          {/* Centered Comisio brand */}
+          <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex items-center gap-2 whitespace-nowrap">
+            <Rosette />
+            <span className="font-display text-[16px] font-extrabold" style={{ color: 'var(--c-ink)', letterSpacing: '-0.04em' }}>
+              comisio
+            </span>
+          </span>
 
-        <main className="min-w-0">
-          <header className="sticky top-0 z-30">
-            {/* ── Mobile header ───────────────────────────────────── */}
-            <div className="mobile-app-header relative flex h-14 items-center justify-between border-b border-slate-100 bg-white/90 px-4 backdrop-blur-xl md:hidden">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="relative z-10 grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
-                aria-label="Открыть меню"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-                  <path d="M3 6h18M3 12h18M3 18h18" />
-                </svg>
-              </button>
-
-              {/* Absolutely centered logo — independent of side button widths */}
-              <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-display text-[17px] font-extrabold tracking-normal">
-                Rielt<span className="text-[#2D5BFF]">CRM</span>
-              </span>
-
-              <div className="relative z-10 flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => navigate('/app/notifications')}
-                  className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
-                  aria-label="Уведомления"
-                >
-                  <Icon>
-                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-                  </Icon>
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserMenuOpen((v) => !v)}
-                  className="grid h-10 w-10 place-items-center rounded-xl active:bg-slate-100"
-                  title="Профиль"
-                >
-                  {user?.avatarUrl ? (
-                    <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
-                  ) : (
-                    <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
-                      {initials}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* ── Desktop floating glass pill nav ─────────────────── */}
-            <div className="hidden px-4 pb-2.5 pt-2.5 md:flex">
-              <div className="desktop-nav-pill">
-                {/* Nav links — visible on xl+ only to avoid overflow */}
-                <div className="hidden xl:flex items-center gap-0.5 mr-3 border-r pr-3" style={{ borderColor: 'var(--c-line-2)' }}>
-                  {[
-                    { to: '/app/dashboard', label: 'Главный', end: true },
-                    { to: '/app/deals', label: 'Сделки', badge: activeDealCount != null && activeDealCount > 0 ? String(activeDealCount) : undefined, badgeRose: false },
-                    { to: '/app/dashboard/clients', label: 'Клиенты' },
-                    { to: '/app/calendar', label: 'Календарь' },
-                    { to: '/app/tasks', label: 'Задачи', badge: activeTaskCount != null && activeTaskCount > 0 ? String(activeTaskCount) : undefined, badgeRose: true },
-                  ].filter(item => modules[item.to === '/app/dashboard' ? 'dashboard' : item.to === '/app/deals' ? 'deals' : item.to === '/app/dashboard/clients' ? 'clients' : item.to === '/app/calendar' ? 'calendar' : 'tasks']).map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      end={item.end}
-                      className={({ isActive }) =>
-                        `flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12.5px] font-[500] transition-colors ${
-                          isActive
-                            ? 'text-[var(--c-ink)] bg-black/[0.06]'
-                            : 'text-[var(--c-muted)] hover:text-[var(--c-ink)] hover:bg-black/[0.04]'
-                        }`
-                      }
-                    >
-                      <span style={{ letterSpacing: '-0.005em' }}>{item.label}</span>
-                      {item.badge ? (
-                        <span className={`ml-0.5 rounded-[4px] px-[5px] py-[1px] font-mono-ui text-[9.5px] font-bold ${
-                          item.badgeRose
-                            ? 'text-rose-500 bg-rose-500/10'
-                            : 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
-                        }`}>{item.badge}</span>
-                      ) : null}
-                    </NavLink>
-                  ))}
-                </div>
-
-                {/* Breadcrumb on smaller desktop (< xl) */}
-                <div className="flex xl:hidden items-center gap-1.5 text-[12.5px] shrink-0 mr-3">
-                  <span style={{ color: 'var(--c-muted-2)' }}>Главная</span>
-                  <span style={{ color: 'var(--c-line-strong)' }}>/</span>
-                  <span className="font-[500]" style={{ color: 'var(--c-ink)' }}>{currentTitle}</span>
-                </div>
-
-                {/* Search */}
-                <button
-                  type="button"
-                  onClick={() => navigate('/app/dashboard/clients')}
-                  className="flex h-8 flex-1 items-center gap-2 rounded-[9px] border px-3 text-[12.5px] transition-colors max-w-[360px]"
-                  style={{ border: '1px solid var(--c-line-2)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted-2)' }}
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
-                    <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
-                  </svg>
-                  <span className="truncate">Спросить или найти…</span>
-                  <span className="ml-auto hidden rounded-[4px] border px-1 py-0.5 font-mono-ui text-[10px] sm:inline" style={{ borderColor: 'var(--c-line)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted-2)' }}>
-                    ⌘K
-                  </span>
-                </button>
-
-                {/* Right controls */}
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/app/notifications')}
-                    className="relative grid h-8 w-8 place-items-center rounded-full border transition-colors"
-                    style={{ border: '1px solid var(--c-line)', background: 'rgba(0,0,0,0.03)', color: 'var(--c-muted)' }}
-                    aria-label="Уведомления"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-                      <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-                    </svg>
-                    <span className="absolute right-1 top-1 h-[7px] w-[7px] rounded-full border-2 border-white bg-rose-500" style={{ borderColor: 'var(--c-surface)' }} />
-                  </button>
-                  <ThemeSwitcher compact />
-                  <div className="user-menu">
-                    <button type="button" onClick={() => setUserMenuOpen((value) => !value)} className="user-menu-trigger" title="Профиль">
-                      {user?.avatarUrl ? (
-                        <img src={user.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
-                      ) : (
-                        <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
-                          {initials}
-                        </span>
-                      )}
-                      <Icon><path d="m6 9 6 6 6-6" /></Icon>
-                    </button>
-                    {userMenuOpen ? (
-                      <div className="user-dropdown">
-                        <div className="user-dropdown-header">
-                          <strong>{displayName}</strong>
-                          <span>{user?.email || 'email не указан'}</span>
-                          <span className="plan-badge">{planName} план</span>
-                        </div>
-                        {coinsBlock}
-                        <div className="user-dropdown-divider" />
-                        <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
-                        <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
-                        <div className="user-dropdown-divider" />
-                        <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Shared user dropdown for mobile (rendered outside header row) */}
-            {userMenuOpen ? (
-              <div className="user-dropdown md:hidden" style={{ position: 'fixed', top: '60px', right: '16px', zIndex: 100 }}>
-                <div className="user-dropdown-header">
-                  <strong>{displayName}</strong>
-                  <span>{user?.email || 'email не указан'}</span>
-                  <span className="plan-badge">{planName} план</span>
-                </div>
-                {coinsBlock}
-                <div className="user-dropdown-divider" />
-                <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
-                <div className="user-dropdown-divider" />
-                <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
-              </div>
-            ) : null}
-          </header>
-
-          <div className="mobile-outlet">
-            <Outlet />
+          <div className="relative z-10 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => navigate('/app/notifications')}
+              className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+              aria-label="Уведомления"
+            >
+              <Icon>
+                <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
+              </Icon>
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((v) => !v)}
+              className="grid h-10 w-10 place-items-center rounded-xl active:bg-slate-100"
+              title="Профиль"
+            >
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+              ) : (
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+                  {initials}
+                </span>
+              )}
+            </button>
           </div>
+        </div>
+      </header>
 
-          {/* Bottom navigation — mobile only */}
-          <BottomNav onMoreClick={() => setSidebarOpen(true)} />
+      {/* Mobile user dropdown */}
+      {userMenuOpen ? (
+        <div className="user-dropdown lg:hidden" style={{ position: 'fixed', top: '60px', right: '16px', zIndex: 100 }}>
+          {userDropdownContent}
+        </div>
+      ) : null}
 
-          {/* Floating action button — mobile only */}
-          <FloatingActionButton />
-        </main>
-      </div>
+      {/* ── Content area ─────────────────────────────────────────────────── */}
+      <main className="min-w-0 lg:pt-[72px]">
+        <div className="mobile-outlet">
+          <Outlet />
+        </div>
+
+        {/* Bottom navigation — mobile/tablet only */}
+        <BottomNav onMoreClick={() => setSidebarOpen(true)} />
+
+        {/* Floating action button — mobile/tablet only */}
+        <FloatingActionButton />
+      </main>
     </div>
   )
 }
