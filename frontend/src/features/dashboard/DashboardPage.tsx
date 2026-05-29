@@ -13,44 +13,59 @@ import type { Task } from '@/types/task'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ExtendedShowing = DealShowing & { deal: Deal }
+type BlockId = 'ai' | 'com' | 'funnel' | 'tasks' | 'recent' | 'showings'
+
+// ── Draggable block registry ───────────────────────────────────────────────
+const BLOCK_ORDER_KEY = 'comisio.dashboard.order.v1'
+const DEFAULT_BLOCK_ORDER: BlockId[] = ['ai', 'com', 'funnel', 'tasks', 'recent', 'showings']
+// lg = 1024px — layout shifts to 2-column at lg, not xl
+const BLOCK_SPANS: Record<BlockId, string> = {
+  ai:       'col-span-12 lg:col-span-7',
+  com:      'col-span-12 lg:col-span-5',
+  funnel:   'col-span-12 lg:col-span-8',
+  tasks:    'col-span-12 lg:col-span-4',
+  recent:   'col-span-12 lg:col-span-7',
+  showings: 'col-span-12 lg:col-span-5',
+}
+
+function loadBlockOrder(): BlockId[] {
+  try {
+    const raw = localStorage.getItem(BLOCK_ORDER_KEY)
+    if (!raw) return [...DEFAULT_BLOCK_ORDER]
+    const saved = JSON.parse(raw) as unknown
+    if (
+      Array.isArray(saved) &&
+      saved.length === DEFAULT_BLOCK_ORDER.length &&
+      saved.every((k: unknown) => (DEFAULT_BLOCK_ORDER as unknown[]).includes(k))
+    ) {
+      return saved as BlockId[]
+    }
+  } catch {}
+  return [...DEFAULT_BLOCK_ORDER]
+}
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
-  inquiry: 'Лид',
-  viewing: 'Показ',
-  offer: 'Оффер',
-  closed: 'Закрыто',
-  cancelled: 'Отменено',
+  inquiry: 'Лид', viewing: 'Показ', offer: 'Оффер', closed: 'Закрыто', cancelled: 'Отменено',
 }
-
 const DEAL_TYPE_LABELS: Record<Deal['dealType'], string> = {
-  purchase: 'Покупка',
-  sale: 'Продажа',
-  rent: 'Аренда',
-  commercial: 'Коммерция',
+  purchase: 'Покупка', sale: 'Продажа', rent: 'Аренда', commercial: 'Коммерция',
 }
-
 const FUNNEL_COLS: { key: DealStatus; label: string; dotColor: string }[] = [
-  { key: 'inquiry',  label: 'Лид',   dotColor: 'var(--c-muted)' },
-  { key: 'viewing',  label: 'Показ', dotColor: '#38BDF8' },
-  { key: 'offer',    label: 'Оффер', dotColor: 'var(--c-amber)' },
+  { key: 'inquiry', label: 'Лид',   dotColor: 'var(--c-muted)' },
+  { key: 'viewing', label: 'Показ', dotColor: '#38BDF8' },
+  { key: 'offer',   label: 'Оффер', dotColor: 'var(--c-amber)' },
 ]
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function formatMoney(value: number) {
-  if (value >= 1_000_000) {
-    return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000)} млн ₽`
-  }
-  if (value >= 1_000) {
-    return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000)} тыс ₽`
-  }
+  if (value >= 1_000_000) return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000)} млн ₽`
+  if (value >= 1_000) return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000)} тыс ₽`
   return `${new Intl.NumberFormat('ru-RU').format(value)} ₽`
 }
-
 function formatNumber(value: number, maximumFractionDigits = 0) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits }).format(value)
 }
-
 function timeAgo(dateStr: string) {
   const diff = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000))
   if (diff < 60) return 'только что'
@@ -58,28 +73,20 @@ function timeAgo(dateStr: string) {
   if (diff < 86400) return `${Math.floor(diff / 3600)} ч назад`
   return `${Math.floor(diff / 86400)} дн назад`
 }
-
 function isToday(dateStr: string) {
-  const d = new Date(dateStr)
-  const now = new Date()
+  const d = new Date(dateStr); const now = new Date()
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
 }
-
 function isTomorrow(dateStr: string) {
-  const d = new Date(dateStr)
-  const tom = new Date()
-  tom.setDate(tom.getDate() + 1)
+  const d = new Date(dateStr); const tom = new Date(); tom.setDate(tom.getDate() + 1)
   return d.getFullYear() === tom.getFullYear() && d.getMonth() === tom.getMonth() && d.getDate() === tom.getDate()
 }
-
 function daysSinceDate(dateStr: string) {
   return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86_400_000)
 }
-
 function isTaskOverdue(task: Task) {
   return Boolean(task.dueAt && task.status !== 'done' && task.status !== 'cancelled' && new Date(task.dueAt).getTime() < Date.now())
 }
-
 function formatTaskDue(dueAt: string | null) {
   if (!dueAt) return 'Без срока'
   const date = new Date(dueAt)
@@ -87,7 +94,6 @@ function formatTaskDue(dueAt: string | null) {
   const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
   return hasTime ? `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : day
 }
-
 function emptyAnalytics(): AnalyticsData {
   const now = new Date()
   return {
@@ -109,21 +115,27 @@ function Icon({ children, className = 'h-3.5 w-3.5' }: { children: ReactNode; cl
     </svg>
   )
 }
+function GripHandle() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" className="h-3.5 w-3.5" aria-hidden="true">
+      <circle cx="9" cy="6" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="9" cy="18" r="1" />
+      <circle cx="15" cy="6" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="15" cy="18" r="1" />
+    </svg>
+  )
+}
 
 type BadgeVariant = 'neutral' | 'hot' | 'warm' | 'active' | 'won' | 'muted'
-
 function CBadge({ children, variant = 'neutral' }: { children: ReactNode; variant?: BadgeVariant }) {
   const extra = variant !== 'neutral' ? ` c-badge-${variant}` : ''
   return <span className={`c-badge${extra}`}>{children}</span>
 }
-
 function statusToBadge(status: DealStatus): BadgeVariant {
   const map: Record<DealStatus, BadgeVariant> = {
     inquiry: 'active', viewing: 'warm', offer: 'hot', closed: 'won', cancelled: 'muted',
   }
   return map[status]
 }
-
 function CHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="mb-4 flex items-start justify-between gap-2">
@@ -135,7 +147,6 @@ function CHead({ title, sub, action }: { title: string; sub?: string; action?: R
     </div>
   )
 }
-
 function CEmpty({ title, text }: { title: string; text: string }) {
   return (
     <div className="rounded-xl border border-dashed py-8 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
@@ -155,12 +166,9 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
 
   return (
     <div className="comisio-card ai-hero-card flex flex-col h-full">
-      {/* Head */}
       <div className="mb-4 flex items-center gap-2.5">
-        <span
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-          style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', position: 'relative' }}
-        >
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+          style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
             <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
           </svg>
@@ -173,7 +181,6 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
         </span>
       </div>
 
-      {/* Body */}
       <div className="flex-1 space-y-2.5 text-[13.5px] leading-[1.55]" style={{ color: 'var(--c-ink-2)' }}>
         {!hasData ? (
           <p style={{ color: 'var(--c-muted)' }}>
@@ -217,36 +224,22 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
         )}
       </div>
 
-      {/* Action pills */}
       <div className="mt-4 flex flex-wrap gap-2 border-t pt-4" style={{ borderColor: 'var(--c-line-2)' }}>
-        <Link
-          to="/app/tasks"
-          className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
-        >
+        <Link to="/app/tasks" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
           <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></Icon>
           Задачи
-          {overdue.length > 0
-            ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-rose)' }}>{overdue.length}</span>
-            : null}
+          {overdue.length > 0 ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-rose)' }}>{overdue.length}</span> : null}
         </Link>
-        <Link
-          to="/app/deals"
-          className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
-        >
+        <Link to="/app/deals" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
           <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>
           Сделки
-          {stale.length > 0
-            ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-amber)' }}>{stale.length}</span>
-            : null}
+          {stale.length > 0 ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-amber)' }}>{stale.length}</span> : null}
         </Link>
         {todayShowings.length > 0 && (
-          <Link
-            to="/app/calendar"
-            className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-            style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}
-          >
+          <Link to="/app/calendar" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
+            style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
             <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
             Показы · {todayShowings.length}
           </Link>
@@ -259,8 +252,7 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
 // ── Sparkline SVG ──────────────────────────────────────────────────────────
 function Sparkline({ data }: { data: AnalyticsData['revenueChart'] }) {
   const max = Math.max(...data.map(d => d.revenue), 1)
-  const W = 200
-  const H = 56
+  const W = 200; const H = 56
   const pts: [number, number][] = data.map((d, i) => [
     Math.round((i / Math.max(data.length - 1, 1)) * W),
     H - Math.max(4, Math.round((d.revenue / max) * (H - 6))),
@@ -268,7 +260,6 @@ function Sparkline({ data }: { data: AnalyticsData['revenueChart'] }) {
   const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x},${y}`).join(' ')
   const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`
   const last = pts[pts.length - 1]
-
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-14 w-full" aria-hidden="true">
       <defs>
@@ -297,10 +288,11 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
   const commissionUnit = commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
 
   return (
-    <div
-      className="com-hero-card h-full overflow-hidden"
-      style={{ background: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '16px', boxShadow: 'var(--c-shadow-sm)', position: 'relative', display: 'flex', flexDirection: 'column' }}
-    >
+    <div className="com-hero-card h-full overflow-hidden" style={{
+      background: 'var(--c-surface)', border: '1px solid var(--c-line)',
+      borderRadius: '16px', boxShadow: 'var(--c-shadow-sm)',
+      position: 'relative', display: 'flex', flexDirection: 'column',
+    }}>
       <div className="flex-1 p-[22px] relative z-10">
         <div className="mb-2 font-mono-ui text-[10px] uppercase tracking-[0.07em]" style={{ color: 'var(--c-muted-2)' }}>
           Комиссия · {month}
@@ -315,19 +307,13 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
           <Sparkline data={revenueChart} />
         </div>
       </div>
-
-      {/* Mini KPI row */}
       <div className="grid grid-cols-3 border-t" style={{ borderColor: 'var(--c-line)' }}>
         {[
           { label: 'Активные', value: formatNumber(activeDeals) },
           { label: 'Конверсия', value: `${formatNumber(conversion, 1)}%` },
           { label: 'Срок', value: avgDays > 0 ? `${formatNumber(avgDays)} д` : '—' },
         ].map((item, i) => (
-          <div
-            key={item.label}
-            className={`px-4 pb-3 pt-3 ${i < 2 ? 'border-r' : ''}`}
-            style={{ borderColor: 'var(--c-line)' }}
-          >
+          <div key={item.label} className={`px-4 pb-3 pt-3 ${i < 2 ? 'border-r' : ''}`} style={{ borderColor: 'var(--c-line)' }}>
             <div className="font-mono-ui text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-muted-2)' }}>
               {item.label}
             </div>
@@ -345,6 +331,7 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
 function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
   const activeDeals = deals.filter(d => !['closed', 'cancelled'].includes(d.status))
   const totalAmount = activeDeals.reduce((sum, d) => sum + d.amount, 0)
+  const MAX_CARDS = 4
 
   return (
     <div className="comisio-card">
@@ -360,48 +347,79 @@ function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
       {activeDeals.length === 0 ? (
         <CEmpty title="Нет активных сделок" text="Создай первую сделку — она появится здесь." />
       ) : (
+        /* Desktop: equal 3-col grid. Mobile: horizontal scroll with snap */
         <div
-          className="flex gap-2 overflow-x-auto pb-1"
-          style={{ marginLeft: '-22px', marginRight: '-22px', paddingLeft: '22px', paddingRight: '22px', scrollSnapType: 'x mandatory' }}
+          className="flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible md:pb-0"
+          style={{ scrollSnapType: 'x mandatory' }}
         >
           {FUNNEL_COLS.map(col => {
-            const colDeals = activeDeals.filter(d => d.status === col.key).slice(0, 5)
+            const allColDeals = activeDeals.filter(d => d.status === col.key)
+            const colDeals = allColDeals.slice(0, MAX_CARDS)
+            const moreCount = allColDeals.length - MAX_CARDS
+
             return (
-              <div key={col.key} className="mk-col shrink-0">
+              <div key={col.key} className="mk-col shrink-0 flex flex-col">
+                {/* Column header */}
                 <div className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--c-ink-2)' }}>
                     <span className="h-[5px] w-[5px] rounded-full shrink-0" style={{ background: col.dotColor }} />
                     {col.label}
                   </span>
-                  <span className="font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>{colDeals.length}</span>
+                  <span
+                    className="font-mono-ui text-[10px] rounded-[4px] px-1.5 py-0.5"
+                    style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface-2)' }}
+                  >
+                    {allColDeals.length}
+                  </span>
                 </div>
+
+                {/* Deal cards */}
                 {colDeals.length === 0 ? (
-                  <div className="rounded-[7px] border border-dashed py-5 text-center" style={{ borderColor: 'var(--c-line)', color: 'var(--c-muted-2)', fontSize: '10.5px' }}>
+                  <div
+                    className="flex-1 rounded-[7px] border border-dashed py-5 text-center text-[10.5px]"
+                    style={{ borderColor: 'var(--c-line)', color: 'var(--c-muted-2)' }}
+                  >
                     Пусто
                   </div>
                 ) : (
-                  colDeals.map(deal => (
-                    <Link key={deal.id} to={`/app/deals/${deal.id}`} className="mk-card">
-                      <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
-                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ')[0] ?? 'клиент'}`}
-                      </div>
-                      {deal.property?.address ? (
-                        <div className="mt-0.5 text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
-                          {deal.property.address}
+                  <div className="flex flex-col gap-1.5">
+                    {colDeals.map(deal => (
+                      <Link key={deal.id} to={`/app/deals/${deal.id}`} className="mk-card">
+                        <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
+                          {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
                         </div>
-                      ) : null}
-                      <div className="mt-1.5 flex items-center justify-between">
-                        <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
-                          {formatMoney(deal.amount)}
-                        </span>
-                        {deal.updatedAt && daysSinceDate(deal.updatedAt) >= 5 ? (
-                          <span className="font-mono-ui text-[9.5px]" style={{ color: 'var(--c-amber)' }}>
-                            {daysSinceDate(deal.updatedAt)} д
-                          </span>
+                        {deal.property?.address ? (
+                          <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
+                            {deal.property.address}
+                          </div>
+                        ) : deal.client?.fullName ? (
+                          <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
+                            {deal.client.fullName}
+                          </div>
                         ) : null}
-                      </div>
-                    </Link>
-                  ))
+                        <div className="mt-1.5 flex items-center justify-between">
+                          <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+                            {formatMoney(deal.amount)}
+                          </span>
+                          {deal.updatedAt && daysSinceDate(deal.updatedAt) >= 5 ? (
+                            <span className="font-mono-ui text-[9.5px] font-medium px-1 py-0.5 rounded-[4px]"
+                              style={{ color: 'var(--c-amber)', background: 'var(--c-amber-soft)' }}>
+                              {daysSinceDate(deal.updatedAt)}д
+                            </span>
+                          ) : null}
+                        </div>
+                      </Link>
+                    ))}
+                    {moreCount > 0 && (
+                      <Link
+                        to="/app/deals"
+                        className="text-center text-[10.5px] font-medium py-1.5 rounded-[7px] transition-colors"
+                        style={{ color: 'var(--c-accent)', background: 'var(--c-accent-soft)' }}
+                      >
+                        + {moreCount} ещё
+                      </Link>
+                    )}
+                  </div>
                 )}
               </div>
             )
@@ -417,7 +435,6 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
   if (tasks.length === 0) {
     return <CEmpty title="Нет задач на сегодня" text="Задачи с дедлайном появятся здесь." />
   }
-
   return (
     <div className="space-y-2">
       {tasks.map(task => {
@@ -507,7 +524,7 @@ function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
-                    {showing.deal.title || `${DEAL_TYPE_LABELS[showing.deal.dealType]} · ${showing.deal.client?.fullName?.split(' ')[0] ?? 'клиент'}`}
+                    {showing.deal.title || `${DEAL_TYPE_LABELS[showing.deal.dealType]} · ${showing.deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
                   </div>
                   {showing.deal.client?.fullName ? (
                     <div className="mt-0.5 truncate font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
@@ -536,55 +553,45 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
     { label: 'Откройте сделку', sub: 'Свяжите клиента, объект и этап', action: onCreateDeal },
     { label: 'Подключите Telegram', sub: 'Получайте уведомления в мессенджере', href: '/app/integrations' },
   ]
-
   return (
     <div
-      className="comisio-card mb-0.5"
+      className="comisio-card col-span-12"
       style={{ background: 'linear-gradient(135deg, var(--c-accent-soft) 0%, var(--c-surface) 60%)' }}
     >
-      {/* top accent line */}
-      <div className="h-[3px] rounded-t-[14px]" style={{ background: 'linear-gradient(90deg, var(--c-accent), #818CF8)' }} />
-      <div className="px-[22px] pb-5 pt-4">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--c-accent-soft)' }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" />
-            </svg>
-          </div>
-          <div>
-            <h3 className="text-[14px] font-bold leading-tight" style={{ color: 'var(--c-ink)' }}>Добро пожаловать в Comisio</h3>
-            <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>Начните с 4 простых шагов</p>
-          </div>
+      <div className="h-[3px] rounded-t-[14px] -mt-5 -mx-[22px] mb-4" style={{ background: 'linear-gradient(90deg, var(--c-accent), #818CF8)' }} />
+      <div className="flex items-center gap-3 mb-4">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--c-accent-soft)' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" />
+          </svg>
         </div>
-
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {steps.map((step, i) => {
-            const content = (
-              <div
-                key={step.label}
-                className="flex items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
-                style={{ border: '1px solid var(--c-line-strong)', background: 'var(--c-surface)' }}
+        <div>
+          <h3 className="text-[14px] font-bold leading-tight" style={{ color: 'var(--c-ink)' }}>Добро пожаловать в Comisio</h3>
+          <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>Начните с 4 простых шагов</p>
+        </div>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {steps.map((step, i) => {
+          const inner = (
+            <div
+              className="flex items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
+              style={{ border: '1px solid var(--c-line-strong)', background: 'var(--c-surface)' }}
+            >
+              <span
+                className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
+                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}
               >
-                <span
-                  className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
-                  style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}
-                >
-                  {i + 1}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>{step.label}</div>
-                  <div className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--c-muted)' }}>{step.sub}</div>
-                </div>
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>{step.label}</div>
+                <div className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--c-muted)' }}>{step.sub}</div>
               </div>
-            )
-            if (step.href) return <Link key={step.label} to={step.href}>{content}</Link>
-            return (
-              <button key={step.label} type="button" onClick={step.action} className="text-left">
-                {content}
-              </button>
-            )
-          })}
-        </div>
+            </div>
+          )
+          if (step.href) return <Link key={step.label} to={step.href}>{inner}</Link>
+          return <button key={step.label} type="button" onClick={step.action} className="text-left">{inner}</button>
+        })}
       </div>
     </div>
   )
@@ -592,13 +599,15 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
 
 // ── Recent Deals Card ──────────────────────────────────────────────────────
 function RecentDealsCard({ deals }: { deals: Deal[] }) {
-  const tableStyle = { background: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '16px', overflow: 'hidden', boxShadow: 'var(--c-shadow-sm)' }
+  const tableStyle = {
+    background: 'var(--c-surface)', border: '1px solid var(--c-line)',
+    borderRadius: '16px', overflow: 'hidden', boxShadow: 'var(--c-shadow-sm)',
+  }
   const headAction = (
     <Link to="/app/deals" className="text-[12px] font-medium whitespace-nowrap" style={{ color: 'var(--c-accent)' }}>
       Все →
     </Link>
   )
-
   if (deals.length === 0) {
     return (
       <div style={tableStyle} className="p-[22px]">
@@ -607,14 +616,12 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
       </div>
     )
   }
-
   return (
     <div style={tableStyle}>
       <div style={{ padding: '20px 22px 0' }}>
         <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
       </div>
-
-      {/* Mobile card list */}
+      {/* Mobile */}
       <div className="md:hidden divide-y" style={{ borderColor: 'var(--c-line)' }}>
         {deals.map(deal => (
           <Link key={deal.id} to={`/app/deals/${deal.id}`} className="flex items-center gap-3 px-[22px] py-3">
@@ -634,18 +641,14 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
           </Link>
         ))}
       </div>
-
-      {/* Desktop table */}
+      {/* Desktop */}
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse">
           <thead>
             <tr style={{ borderBottom: '1px solid var(--c-line)', background: 'var(--c-surface-2)' }}>
               {['Объект', 'Клиент', 'Статус', 'Сумма'].map((h, i) => (
-                <th
-                  key={h}
-                  className="px-3 py-[9px] font-mono-ui text-left text-[10px] uppercase tracking-[0.07em]"
-                  style={{ color: 'var(--c-muted-2)', textAlign: i === 3 ? 'right' : 'left' }}
-                >
+                <th key={h} className="px-3 py-[9px] font-mono-ui text-left text-[10px] uppercase tracking-[0.07em]"
+                  style={{ color: 'var(--c-muted-2)', textAlign: i === 3 ? 'right' : 'left' }}>
                   {h}
                 </th>
               ))}
@@ -684,11 +687,8 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
           </tbody>
         </table>
       </div>
-
       <div className="flex items-center justify-between border-t px-[22px] py-3" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}>
-        <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
-          Показано {deals.length}
-        </span>
+        <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>Показано {deals.length}</span>
         <Link to="/app/deals" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
           Открыть все →
         </Link>
@@ -707,12 +707,14 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
+  const [dragId, setDragId] = useState<BlockId | null>(null)
+  const [dragOverId, setDragOverId] = useState<BlockId | null>(null)
 
   useEffect(() => { void loadDashboard() }, [])
 
   async function loadDashboard() {
-    setLoading(true)
-    setError('')
+    setLoading(true); setError('')
     try {
       const [analyticsRes, dealsRes, tasksRes] = await Promise.allSettled([
         analyticsApi.getAll(),
@@ -727,9 +729,7 @@ export default function DashboardPage() {
       }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось загрузить dashboard'))
-      setAnalytics(emptyAnalytics())
-      setDeals([])
-      setTasks([])
+      setAnalytics(emptyAnalytics()); setDeals([]); setTasks([])
     } finally {
       setLoading(false)
     }
@@ -740,24 +740,20 @@ export default function DashboardPage() {
     () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 5),
     [deals],
   )
-
   const todayTasks = useMemo(
     () => tasks
       .filter(t => t.title.trim().length > 1)
       .filter(t => t.status !== 'cancelled' && t.status !== 'done' && (!t.dueAt || isToday(t.dueAt) || isTaskOverdue(t)))
       .sort((a, b) => {
         if (!a.dueAt && !b.dueAt) return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        if (!a.dueAt) return 1
-        if (!b.dueAt) return -1
+        if (!a.dueAt) return 1; if (!b.dueAt) return -1
         return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
       })
       .slice(0, 5),
     [tasks],
   )
-
   const upcomingShowings = useMemo(() => {
-    const now = new Date()
-    now.setHours(0, 0, 0, 0)
+    const now = new Date(); now.setHours(0, 0, 0, 0)
     return deals
       .flatMap((d): ExtendedShowing[] => d.showings.map(s => ({ ...s, deal: d })))
       .filter(s => s.result === 'planned' && new Date(s.scheduledAt) >= now)
@@ -769,9 +765,14 @@ export default function DashboardPage() {
   const activeTasks = tasks.filter(t => t.status === 'open' || t.status === 'in_progress')
   const todayShowings = upcomingShowings.filter(s => isToday(s.scheduledAt))
 
-  const firstName = user?.fullName?.trim().split(' ')[0] || user?.email?.split('@')[0] || 'Пользователь'
+  // ── Greeting: Russian convention — fullName is "Фамилия Имя", use index 1
+  const nameParts = user?.fullName?.trim().split(/\s+/).filter(Boolean) ?? []
+  const firstName = nameParts.length >= 2
+    ? nameParts[1]
+    : (nameParts[0] || user?.email?.split('@')[0] || 'Пользователь')
   const todayDate = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
 
+  // ── Task toggle ────────────────────────────────────────────────────────
   async function toggleTask(task: Task) {
     try {
       const nextStatus = task.status === 'done' ? 'open' : 'done'
@@ -782,22 +783,41 @@ export default function DashboardPage() {
     }
   }
 
+  // ── Drag-drop block handlers ───────────────────────────────────────────
+  function onBlockDragStart(id: BlockId) { setDragId(id) }
+  function onBlockDragOver(e: React.DragEvent, id: BlockId) {
+    e.preventDefault()
+    setDragOverId(id)
+  }
+  function onBlockDrop(id: BlockId) {
+    if (!dragId || dragId === id) return
+    setBlockOrder(prev => {
+      const next = [...prev]
+      const fi = next.indexOf(dragId)
+      const ti = next.indexOf(id)
+      next.splice(fi, 1)
+      next.splice(ti, 0, dragId)
+      try { localStorage.setItem(BLOCK_ORDER_KEY, JSON.stringify(next)) } catch {}
+      return next
+    })
+    setDragId(null); setDragOverId(null)
+  }
+  function onBlockDragEnd() { setDragId(null); setDragOverId(null) }
+
   return (
     <div className="relative overflow-x-hidden">
       {/* Dark mode atmosphere blobs */}
       <div className="dash-stage" aria-hidden="true"><span /><span /></div>
 
-      <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-5">
+      <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-6">
         {/* ── Page head ───────────────────────────────────────────── */}
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
               {todayDate}
             </p>
-            <h1
-              className="mt-1 font-display text-[26px] font-bold leading-tight tracking-[-0.035em] sm:text-[30px]"
-              style={{ color: 'var(--c-ink)' }}
-            >
+            <h1 className="mt-1 font-display text-[26px] font-bold leading-tight tracking-[-0.035em] sm:text-[30px]"
+              style={{ color: 'var(--c-ink)' }}>
               Привет, {firstName}
             </h1>
             <p className="mt-0.5 text-[13px]" style={{ color: 'var(--c-muted)' }}>
@@ -837,68 +857,86 @@ export default function DashboardPage() {
 
         {/* Error */}
         {error && (
-          <div className="mb-4 rounded-xl border px-4 py-3 text-[13px] font-semibold" style={{ border: '1px solid var(--c-rose-soft)', background: 'var(--c-rose-soft)', color: 'var(--c-rose)' }}>
+          <div className="mb-4 rounded-xl border px-4 py-3 text-[13px] font-semibold"
+            style={{ border: '1px solid var(--c-rose-soft)', background: 'var(--c-rose-soft)', color: 'var(--c-rose)' }}>
             {error}
             <button type="button" onClick={loadDashboard} className="ml-3 underline font-medium">Повторить</button>
           </div>
         )}
 
         {loading ? (
-          <div
-            className="rounded-2xl border py-28 text-center font-mono-ui text-[12.5px]"
-            style={{ border: '1px solid var(--c-line)', background: 'var(--c-surface)', color: 'var(--c-muted)' }}
-          >
+          <div className="rounded-2xl border py-28 text-center font-mono-ui text-[12.5px]"
+            style={{ border: '1px solid var(--c-line)', background: 'var(--c-surface)', color: 'var(--c-muted)' }}>
             {t('dashboard.loadingData')}
           </div>
         ) : (
           <div className="space-y-3.5">
-
-            {/* ── Onboarding (fresh account: no deals + no tasks) ───── */}
+            {/* ── Onboarding (fresh account) ─────────────────────── */}
             {deals.length === 0 && tasks.length === 0 && (
-              <OnboardingCard onCreateDeal={() => setCreateOpen(true)} />
+              <div className="grid grid-cols-12">
+                <OnboardingCard onCreateDeal={() => setCreateOpen(true)} />
+              </div>
             )}
 
-            {/* ── Hero row: AI summary + Commission ─────────────────── */}
-            <div className="grid gap-3.5 xl:grid-cols-12">
-              <div className="xl:col-span-7">
-                <AiSummaryCard tasks={tasks} deals={deals} showings={upcomingShowings} />
-              </div>
-              <div className="xl:col-span-5">
-                <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
-              </div>
-            </div>
+            {/* ── Draggable 12-col grid ─────────────────────────── */}
+            <div className="grid grid-cols-12 gap-3.5">
+              {blockOrder.map(id => {
+                const isDragging = dragId === id
+                const isOver = dragOverId === id && dragId !== id
+                return (
+                  <div
+                    key={id}
+                    className={`relative group ${BLOCK_SPANS[id]} transition-all duration-150 ${isDragging ? 'opacity-40 scale-[0.97]' : ''}`}
+                    draggable
+                    onDragStart={() => onBlockDragStart(id)}
+                    onDragOver={e => onBlockDragOver(e, id)}
+                    onDrop={() => onBlockDrop(id)}
+                    onDragEnd={onBlockDragEnd}
+                    style={isOver ? { outline: '2px solid var(--c-accent)', outlineOffset: '4px', borderRadius: '18px' } : undefined}
+                  >
+                    {/* Drag grip — shown on block hover */}
+                    <div
+                      className="absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                      style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface)', border: '1px solid var(--c-line)' }}
+                      title="Перетащить карточку"
+                    >
+                      <GripHandle />
+                    </div>
 
-            {/* ── Funnel + Tasks row ────────────────────────────────── */}
-            <div className="grid gap-3.5 xl:grid-cols-12">
-              <div className="xl:col-span-8">
-                <FunnelMiniKanban deals={deals} />
-              </div>
-              <div className="xl:col-span-4">
-                <div className="comisio-card">
-                  <CHead
-                    title="Задачи на сегодня"
-                    sub={`${activeTasks.length} активных · ${overdueTasks.length} просрочено`}
-                    action={
-                      <Link to="/app/tasks" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
-                        Все →
-                      </Link>
-                    }
-                  />
-                  <CTasksList tasks={todayTasks} onToggle={toggleTask} />
-                </div>
-              </div>
+                    {/* Block content */}
+                    {id === 'ai' && (
+                      <AiSummaryCard tasks={tasks} deals={deals} showings={upcomingShowings} />
+                    )}
+                    {id === 'com' && (
+                      <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
+                    )}
+                    {id === 'funnel' && (
+                      <FunnelMiniKanban deals={deals} />
+                    )}
+                    {id === 'tasks' && (
+                      <div className="comisio-card h-full flex flex-col">
+                        <CHead
+                          title="Задачи на сегодня"
+                          sub={`${activeTasks.length} активных · ${overdueTasks.length} просрочено`}
+                          action={
+                            <Link to="/app/tasks" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+                              Все →
+                            </Link>
+                          }
+                        />
+                        <CTasksList tasks={todayTasks} onToggle={toggleTask} />
+                      </div>
+                    )}
+                    {id === 'recent' && (
+                      <RecentDealsCard deals={recentDeals} />
+                    )}
+                    {id === 'showings' && (
+                      <ShowingsCard showings={upcomingShowings} />
+                    )}
+                  </div>
+                )
+              })}
             </div>
-
-            {/* ── Recent deals + Showings row ───────────────────────── */}
-            <div className="grid gap-3.5 xl:grid-cols-12">
-              <div className="xl:col-span-7">
-                <RecentDealsCard deals={recentDeals} />
-              </div>
-              <div className="xl:col-span-5">
-                <ShowingsCard showings={upcomingShowings} />
-              </div>
-            </div>
-
           </div>
         )}
       </div>
