@@ -6,6 +6,7 @@ import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
+import DealQuickView from '@/features/deals/components/DealQuickView'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Deal, DealShowing, DealStatus } from '@/types/deal'
@@ -346,7 +347,7 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
 }
 
 // ── Funnel Mini Kanban ─────────────────────────────────────────────────────
-function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
+function FunnelMiniKanban({ deals, onOpenDeal }: { deals: Deal[]; onOpenDeal: (deal: Deal) => void }) {
   const activeDeals = deals.filter(d => !['closed', 'cancelled'].includes(d.status))
   const totalAmount = activeDeals.reduce((sum, d) => sum + d.amount, 0)
   const MAX_CARDS = 4
@@ -402,7 +403,12 @@ function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     {colDeals.map(deal => (
-                      <Link key={deal.id} to={`/app/deals/${deal.id}`} className="mk-card">
+                      <button
+                        key={deal.id}
+                        type="button"
+                        onClick={() => onOpenDeal(deal)}
+                        className="mk-card text-left w-full"
+                      >
                         <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
                           {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
                         </div>
@@ -426,7 +432,7 @@ function FunnelMiniKanban({ deals }: { deals: Deal[] }) {
                             </span>
                           ) : null}
                         </div>
-                      </Link>
+                      </button>
                     ))}
                     {moreCount > 0 && (
                       <Link
@@ -725,6 +731,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
   const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
   const [dragId, setDragId] = useState<BlockId | null>(null)
   const [dragOverId, setDragOverId] = useState<BlockId | null>(null)
@@ -967,7 +974,7 @@ export default function DashboardPage() {
                       <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
                     )}
                     {id === 'funnel' && (
-                      <FunnelMiniKanban deals={deals} />
+                      <FunnelMiniKanban deals={deals} onOpenDeal={setQuickViewDeal} />
                     )}
                     {id === 'tasks' && (
                       <div className="comisio-card h-full flex flex-col">
@@ -1005,6 +1012,13 @@ export default function DashboardPage() {
             setDeals(prev => [deal, ...prev])
             void loadDashboard()
           }}
+        />
+      )}
+
+      {quickViewDeal && (
+        <DealQuickView
+          deal={quickViewDeal}
+          onClose={() => setQuickViewDeal(null)}
         />
       )}
     </div>

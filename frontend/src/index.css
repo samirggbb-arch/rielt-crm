@@ -1613,6 +1613,76 @@ textarea.dm-input {
   .dm-body { max-height: 72svh; }
 }
 
+/* ── Deal Quick View — read-only detail modal ────────────────────────────── */
+.dv-modal { max-width: 620px; }
+
+.dv-meta-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px;
+}
+.dv-meta-card {
+  border-radius: 10px; padding: 10px 12px;
+  border: 1px solid var(--c-line); background: var(--c-surface-2);
+}
+.dv-meta-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--c-muted-2); margin-bottom: 4px;
+}
+.dv-meta-value { font-size: 15px; font-weight: 700; color: var(--c-ink); letter-spacing: -0.025em; }
+.dv-meta-hint { font-size: 11px; color: var(--c-muted); margin-top: 2px; }
+
+.dv-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 460px) { .dv-info-grid { grid-template-columns: 1fr; } }
+.dv-info-row {
+  border-radius: 10px; padding: 10px 12px;
+  border: 1px solid var(--c-line); background: var(--c-surface-2);
+}
+.dv-info-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--c-muted-2); margin-bottom: 3px;
+}
+.dv-info-value { font-size: 13.5px; font-weight: 600; color: var(--c-ink); }
+.dv-info-sub { font-size: 11.5px; color: var(--c-muted); margin-top: 2px; }
+
+.dv-task-item {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px;
+  border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-surface);
+}
+.dv-task-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 4px; background: var(--c-accent); }
+.dv-task-title { font-size: 12.5px; font-weight: 500; color: var(--c-ink); line-height: 1.4; }
+.dv-task-meta { font-size: 11px; color: var(--c-muted); margin-top: 2px; }
+
+.dv-showing-item {
+  display: flex; align-items: center; gap: 8px; padding: 7px 0;
+  border-bottom: 1px solid var(--c-line);
+}
+.dv-showing-item:last-child { border-bottom: none; }
+.dv-showing-date { font-size: 12px; font-weight: 600; color: var(--c-ink); flex: none; min-width: 48px; }
+.dv-showing-result {
+  font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px; flex: none;
+}
+.dv-showing-notes {
+  font-size: 11.5px; color: var(--c-muted); flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.dv-notes-text {
+  font-size: 13px; color: var(--c-ink-2); line-height: 1.65;
+  padding: 10px 12px; border-radius: 9px;
+  border: 1px solid var(--c-line); background: var(--c-surface-2);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.dv-open-btn {
+  flex: 1; justify-content: center;
+  height: 36px; padding: 0 16px; border-radius: 9px;
+  border: 1px solid var(--c-accent); background: var(--c-accent-soft); color: var(--c-accent);
+  font-size: 13px; font-weight: 600; font-family: inherit;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  letter-spacing: -0.01em;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.dv-open-btn:hover { background: var(--c-accent); color: #fff; }
+
 /* ── Respect prefers-reduced-motion ─────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .comisio-card,

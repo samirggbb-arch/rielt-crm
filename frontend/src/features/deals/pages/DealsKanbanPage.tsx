@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealType, PropertySelectOption } from '@/types/deal'
+import DealQuickView from '@/features/deals/components/DealQuickView'
 
 interface LocationState { notice?: string }
 
@@ -150,12 +151,14 @@ function matchesSearch(deal: Deal, search: string) {
 function DealCard({
   deal,
   onOpen,
+  onOpenQuickView,
   onDelete,
   onDragStart,
   deleting,
 }: {
   deal: Deal
   onOpen: () => void
+  onOpenQuickView?: () => void
   onDelete: () => void
   onDragStart: () => void
   deleting: boolean
@@ -171,7 +174,8 @@ function DealCard({
     <article
       draggable
       onDragStart={onDragStart}
-      className="cursor-grab rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md active:cursor-grabbing"
+      onClick={onOpenQuickView}
+      className="cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md active:cursor-grabbing"
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
@@ -193,7 +197,7 @@ function DealCard({
         </div>
         <button
           type="button"
-          onClick={onDelete}
+          onClick={(e) => { e.stopPropagation(); onDelete() }}
           disabled={deleting}
           className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
           title="Удалить"
@@ -242,9 +246,9 @@ function DealCard({
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={onOpen}
+            onClick={(e) => { e.stopPropagation(); onOpen() }}
             className="grid h-7 w-7 place-items-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600"
-            title="Открыть сделку"
+            title="Открыть полную карточку"
           >
             <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
           </button>
@@ -668,6 +672,7 @@ export default function DealsKanbanPage() {
   const [createType, setCreateType] = useState<DealType>('rent')
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
   const draggedId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -1058,6 +1063,7 @@ export default function DealsKanbanPage() {
                         deal={deal}
                         deleting={deletingId === deal.id}
                         onOpen={() => navigate(`/app/deals/${deal.id}`)}
+                        onOpenQuickView={() => setQuickViewDeal(deal)}
                         onDelete={() => void handleDelete(deal.id)}
                         onDragStart={() => onDragStart(deal.id)}
                       />
@@ -1110,7 +1116,7 @@ export default function DealsKanbanPage() {
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => navigate(`/app/deals/${deal.id}`)}
+                          onClick={() => setQuickViewDeal(deal)}
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-blue-600 hover:bg-blue-50"
                         >
                           Открыть
@@ -1131,6 +1137,13 @@ export default function DealsKanbanPage() {
           defaultType={createType}
           onClose={() => setCreateOpen(false)}
           onCreated={handleCreated}
+        />
+      )}
+
+      {quickViewDeal && (
+        <DealQuickView
+          deal={quickViewDeal}
+          onClose={() => setQuickViewDeal(null)}
         />
       )}
     </div>
