@@ -10,7 +10,7 @@ import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealTy
 
 interface LocationState { notice?: string }
 
-type ViewMode = 'kanban' | 'list' | 'table'
+type ViewMode = 'kanban' | 'table' | 'showings'
 type PipelineFilter = 'all' | DealType
 
 const SALES_COLUMNS: {
@@ -378,218 +378,276 @@ export function CreateDealModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/45 px-4 py-6 backdrop-blur-[1px]">
-      <div className="mx-auto flex min-h-full max-w-3xl items-start justify-center">
-        <div className="w-full overflow-hidden rounded-2xl bg-white shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-            <h2 className="text-xl font-extrabold tracking-normal text-slate-950">Новая сделка</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-slate-50 hover:text-slate-700"
-              title="Закрыть"
-            >
-              <Icon className="h-5 w-5"><path d="M18 6 6 18M6 6l12 12" /></Icon>
-            </button>
+    <div className="deal-modal-overlay" role="dialog" aria-modal="true" aria-label="Новая сделка">
+      <div className="deal-modal">
+
+        {/* ── Header ── */}
+        <div className="dm-header">
+          <div className="dm-hicon">
+            <Icon className="h-4 w-4">
+              <rect x="3" y="4" width="5" height="16" rx="1.5" />
+              <rect x="10" y="4" width="5" height="11" rx="1.5" />
+              <rect x="17" y="4" width="4" height="7" rx="1.5" />
+            </Icon>
           </div>
+          <div>
+            <div className="dm-htitle">Новая сделка</div>
+            <div className="dm-hsub">
+              {isRentDeal ? 'Аренда · поля со ' : 'Поля со '}
+              <span style={{ color: 'var(--c-accent)' }}>*</span>
+              {' '}обязательны
+            </div>
+          </div>
+          <button type="button" className="dm-hclose" onClick={onClose} aria-label="Закрыть">
+            <Icon className="h-3 w-3"><path d="M18 6 6 18M6 6l12 12" /></Icon>
+          </button>
+        </div>
 
-          <form onSubmit={handleSubmit}>
-            <div className="max-h-[calc(100vh-172px)] overflow-y-auto px-6 py-4">
-              <section>
-                <h3 className="text-base font-extrabold text-slate-950">Этап воронки</h3>
-                <div className={`mt-2.5 grid gap-2 border-t border-slate-100 pt-3 ${dealType === 'rent' ? 'sm:grid-cols-4' : 'sm:grid-cols-5'}`}>
-                  {(dealType === 'rent' ? RENT_COLUMNS : SALES_COLUMNS).map((column) => (
-                    <button
-                      key={column.stage}
-                      type="button"
-                      onClick={() => setPipelineStage(column.stage)}
-                      className={`rounded-lg border px-2.5 py-2.5 text-center transition ${
-                        pipelineStage === column.stage
-                          ? 'border-blue-600 bg-blue-50 text-blue-600 ring-1 ring-blue-600'
-                          : 'border-slate-200 bg-white text-slate-400 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className={`mx-auto mb-1.5 block h-2.5 w-2.5 rounded-full ${column.dot}`} />
-                      <span className="text-xs font-extrabold">{column.label}</span>
-                    </button>
-                  ))}
+        <form onSubmit={handleSubmit}>
+          <div className="dm-body">
+
+            {/* ── Этап воронки ── */}
+            <div className="dm-section">
+              <div className="dm-section-title">Этап воронки</div>
+              <div className="dm-stage-wrap">
+                {(dealType === 'rent' ? RENT_COLUMNS : SALES_COLUMNS).map((col) => (
+                  <button
+                    key={col.stage}
+                    type="button"
+                    onClick={() => setPipelineStage(col.stage)}
+                    className={`dm-stage-pill${pipelineStage === col.stage ? ' active' : ''}`}
+                  >
+                    <span className={`dm-sdot ${col.dot}`} />
+                    {col.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── Основное ── */}
+            <div className="dm-section">
+              <div className="dm-section-title">Основное</div>
+              <div className="dm-grid dm-grid-2">
+                <div className="dm-field">
+                  <label>Тип сделки</label>
+                  <select
+                    className="dm-input"
+                    value={dealType}
+                    onChange={(event) => {
+                      const nextType = event.target.value as DealType
+                      setDealType(nextType)
+                      setPipelineStage(nextType === 'rent' ? 'new_lead' : 'inquiry')
+                    }}
+                  >
+                    <option value="purchase">Покупка</option>
+                    <option value="sale">Продажа</option>
+                    <option value="rent">Аренда</option>
+                    <option value="commercial">Коммерция</option>
+                  </select>
                 </div>
-              </section>
+                <div className="dm-field">
+                  <label>Название сделки</label>
+                  <input
+                    className="dm-input"
+                    value={title}
+                    onChange={(event) => {
+                      setTitleTouched(true)
+                      setTitle(event.target.value)
+                    }}
+                    placeholder={titlePlaceholder}
+                  />
+                </div>
+              </div>
+            </div>
 
-              <section className="mt-5">
-                <h3 className="text-base font-extrabold text-slate-950">Основное</h3>
-                <div className="mt-2.5 grid gap-3.5 border-t border-slate-100 pt-3 md:grid-cols-2">
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">Тип сделки</span>
-                    <select
-                      value={dealType}
-                      onChange={(event) => {
-                        const nextType = event.target.value as DealType
-                        setDealType(nextType)
-                        setPipelineStage(nextType === 'rent' ? 'new_lead' : 'inquiry')
-                      }}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950 outline-none disabled:opacity-100"
-                    >
-                      <option value="purchase">Покупка</option>
-                      <option value="sale">Продажа</option>
-                      <option value="rent">Аренда</option>
-                      <option value="commercial">Коммерция</option>
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">Название сделки</span>
-                    <input
-                      value={title}
-                      onChange={(event) => {
-                        setTitleTouched(true)
-                        setTitle(event.target.value)
-                      }}
-                      placeholder={titlePlaceholder}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">{amountLabel}</span>
-                    <input
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                      inputMode="decimal"
-                      placeholder={amountPlaceholder}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    />
-                  </label>
+            {/* ── Клиент и объект ── */}
+            <div className="dm-section">
+              <div className="dm-section-title">Клиент и объект</div>
+              <div className="dm-grid dm-grid-2">
+                <div className="dm-field">
+                  <label>Клиент<span className="req">*</span></label>
+                  <select
+                    className="dm-input"
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    disabled={loadingOptions}
+                  >
+                    <option value="">{loadingOptions ? 'Загрузка...' : 'Выберите клиента'}</option>
+                    {clients.map((client) => (
+                      <option key={client.id} value={client.id}>{client.fullName}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="dm-field">
+                  <label>Объект</label>
+                  <select
+                    className="dm-input"
+                    value={propertyId}
+                    onChange={(event) => handlePropertyChange(event.target.value)}
+                    disabled={loadingOptions}
+                  >
+                    <option value="">{loadingOptions ? 'Загрузка...' : 'Не выбран'}</option>
+                    {properties.map((property) => (
+                      <option key={property.id} value={property.id}>{property.address}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
 
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">Клиент</span>
-                    <select
-                      value={clientId}
-                      onChange={(event) => setClientId(event.target.value)}
-                      disabled={loadingOptions}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50 disabled:bg-slate-50"
-                    >
-                      <option value="">{loadingOptions ? 'Загрузка...' : 'Выберите клиента'}</option>
-                      {clients.map((client) => (
-                        <option key={client.id} value={client.id}>{client.fullName}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">Объект</span>
-                    <select
-                      value={propertyId}
-                      onChange={(event) => handlePropertyChange(event.target.value)}
-                      disabled={loadingOptions}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50 disabled:bg-slate-50"
-                    >
-                      <option value="">{loadingOptions ? 'Загрузка...' : 'Не выбран'}</option>
-                      {properties.map((property) => (
-                        <option key={property.id} value={property.id}>{property.address}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">Комиссия, %</span>
+            {/* ── Финансы и сроки ── */}
+            <div className="dm-section">
+              <div className="dm-section-title">Финансы и сроки</div>
+              <div className="dm-grid dm-grid-2">
+                <div className="dm-field">
+                  <label>{amountLabel}</label>
+                  <input
+                    className="dm-input"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    inputMode="decimal"
+                    placeholder={amountPlaceholder}
+                  />
+                </div>
+                <div className="dm-field">
+                  <label>Комиссия, %</label>
+                  <input
+                    className="dm-input"
+                    value={commissionPercent}
+                    onChange={(event) => setCommissionPercent(event.target.value)}
+                    inputMode="decimal"
+                    placeholder={isRentDeal ? '50' : '3'}
+                  />
+                </div>
+                {!isRentDeal && (
+                  <div className="dm-field">
+                    <label>Вероятность, %</label>
                     <input
-                      value={commissionPercent}
-                      onChange={(event) => setCommissionPercent(event.target.value)}
-                      inputMode="decimal"
-                      placeholder={isRentDeal ? '50' : '3'}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    />
-                  </label>
-                  <label className={isRentDeal ? 'hidden' : 'block'}>
-                    <span className="text-xs font-extrabold text-slate-900">Вероятность, %</span>
-                    <input
+                      className="dm-input"
                       value={probability}
                       onChange={(event) => setProbability(event.target.value)}
                       inputMode="numeric"
                       placeholder="25"
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
                     />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-extrabold text-slate-900">{closeDateLabel}</span>
-                    <input
-                      type="date"
-                      value={expectedCloseDate}
-                      onChange={(event) => setExpectedCloseDate(event.target.value)}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-950 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    />
-                  </label>
+                  </div>
+                )}
+                <div className="dm-field">
+                  <label>{closeDateLabel}</label>
+                  <input
+                    type="date"
+                    className="dm-input"
+                    value={expectedCloseDate}
+                    onChange={(event) => setExpectedCloseDate(event.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
 
-                  {dealType === 'rent' ? (
-                    <div className="md:col-span-2 rounded-xl border border-teal-100 bg-teal-50/70 p-3">
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <div>
-                          <h4 className="text-sm font-extrabold text-teal-900">Быстрый сценарий аренды</h4>
-                          <p className="mt-0.5 text-xs font-semibold text-teal-700">Поля для частника: заезд, депозит, жильцы и решение арендатора.</p>
-                          <p className="mt-0.5 text-xs font-semibold text-teal-700">Дата заезда теперь задаётся в основном блоке формы.</p>
-                        </div>
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <label className="block">
-                          <span className="text-xs font-extrabold text-teal-900">Срок аренды</span>
-                          <input value={rentDetails.leaseTerm || ''} onChange={(event) => setRentDetails((current) => ({ ...current, leaseTerm: event.target.value }))} placeholder="11 месяцев" className="mt-1.5 h-10 w-full rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold outline-none" />
-                        </label>
-                        <label className="block">
-                          <span className="text-xs font-extrabold text-teal-900">Депозит</span>
-                          <input value={rentDetails.deposit || ''} onChange={(event) => setRentDetails((current) => ({ ...current, deposit: event.target.value }))} placeholder="85 000 ₽" className="mt-1.5 h-10 w-full rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold outline-none" />
-                        </label>
-                        <label className="block">
-                          <span className="text-xs font-extrabold text-teal-900">Жильцы</span>
-                          <input value={rentDetails.residents || ''} onChange={(event) => setRentDetails((current) => ({ ...current, residents: event.target.value }))} placeholder="2 взрослых" className="mt-1.5 h-10 w-full rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold outline-none" />
-                        </label>
-                        <label className="block">
-                          <span className="text-xs font-extrabold text-teal-900">Животные / дети</span>
-                          <input value={[rentDetails.pets, rentDetails.children].filter(Boolean).join(' · ')} onChange={(event) => setRentDetails((current) => ({ ...current, pets: event.target.value }))} placeholder="кот · без детей" className="mt-1.5 h-10 w-full rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold outline-none" />
-                        </label>
-                        <label className="block">
-                          <span className="text-xs font-extrabold text-teal-900">Решение</span>
-                          <select value={rentDetails.tenantDecision || 'new'} onChange={(event) => setRentDetails((current) => ({ ...current, tenantDecision: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold outline-none">
-                            <option value="new">Новый</option>
-                            <option value="thinking">Думает</option>
-                            <option value="ready_deposit">Готов внести депозит</option>
-                            <option value="docs">Собирает документы</option>
-                            <option value="rejected">Отказ</option>
-                          </select>
-                        </label>
-                      </div>
+            {/* ── Детали аренды ── */}
+            {isRentDeal && (
+              <div className="dm-section">
+                <div className="dm-section-title">Детали аренды</div>
+                <div className="dm-rent-box">
+                  <div className="dm-rent-title">Быстрый сценарий аренды</div>
+                  <div className="dm-rent-sub">Заезд — в блоке выше. Здесь: депозит, жильцы, решение.</div>
+                  <div className="dm-grid dm-grid-2">
+                    <div className="dm-field">
+                      <label>Срок аренды</label>
+                      <input
+                        className="dm-input"
+                        value={rentDetails.leaseTerm || ''}
+                        onChange={(event) => setRentDetails((current) => ({ ...current, leaseTerm: event.target.value }))}
+                        placeholder="11 месяцев"
+                      />
                     </div>
-                  ) : null}
-
-                  <label className="block md:col-span-2">
-                    <span className="text-xs font-extrabold text-slate-900">Заметки</span>
-                    <textarea
-                      value={notes}
-                      onChange={(event) => setNotes(event.target.value)}
-                      rows={3}
-                      maxLength={2000}
-                      placeholder="Ключевые договоренности, особенности..."
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    />
-                  </label>
+                    <div className="dm-field">
+                      <label>Депозит</label>
+                      <input
+                        className="dm-input"
+                        value={rentDetails.deposit || ''}
+                        onChange={(event) => setRentDetails((current) => ({ ...current, deposit: event.target.value }))}
+                        placeholder="85 000 ₽"
+                      />
+                    </div>
+                    <div className="dm-field">
+                      <label>Жильцы</label>
+                      <input
+                        className="dm-input"
+                        value={rentDetails.residents || ''}
+                        onChange={(event) => setRentDetails((current) => ({ ...current, residents: event.target.value }))}
+                        placeholder="2 взрослых"
+                      />
+                    </div>
+                    <div className="dm-field">
+                      <label>Животные / дети</label>
+                      <input
+                        className="dm-input"
+                        value={[rentDetails.pets, rentDetails.children].filter(Boolean).join(' · ')}
+                        onChange={(event) => setRentDetails((current) => ({ ...current, pets: event.target.value }))}
+                        placeholder="кот · без детей"
+                      />
+                    </div>
+                    <div className="dm-field dm-full">
+                      <label>Решение арендатора</label>
+                      <select
+                        className="dm-input"
+                        value={rentDetails.tenantDecision || 'new'}
+                        onChange={(event) => setRentDetails((current) => ({ ...current, tenantDecision: event.target.value }))}
+                      >
+                        <option value="new">Новый</option>
+                        <option value="thinking">Думает</option>
+                        <option value="ready_deposit">Готов внести депозит</option>
+                        <option value="docs">Собирает документы</option>
+                        <option value="rejected">Отказ</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
-              </section>
+              </div>
+            )}
 
-              {error && (
-                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">
-                  {error}
-                </div>
-              )}
+            {/* ── Заметка ── */}
+            <div className="dm-section">
+              <div className="dm-section-title">Заметка</div>
+              <div className="dm-field">
+                <textarea
+                  className="dm-input"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  rows={3}
+                  maxLength={2000}
+                  placeholder="Ключевые договорённости, особенности..."
+                />
+              </div>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4">
-              <Button type="button" variant="secondary" className="h-10 rounded-lg px-6 text-sm" onClick={onClose}>
+            {error && <div className="dm-error">{error}</div>}
+
+            <div style={{ height: 4 }} />
+          </div>
+
+          {/* ── Footer ── */}
+          <div className="dm-footer">
+            <div className="dm-footer-right">
+              <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
                 Отмена
-              </Button>
-              <Button type="submit" loading={saving} className="h-10 rounded-lg bg-[#2D5BFF] px-6 text-sm shadow-lg shadow-blue-500/25">
-                <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
-                Создать сделку
-              </Button>
+              </button>
+              <button type="submit" className="dm-btn dm-btn-primary" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Icon className="h-3.5 w-3.5 animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></Icon>
+                    Создание...
+                  </>
+                ) : (
+                  <>
+                    <Icon className="h-3.5 w-3.5"><path d="m5 12 4 4L19 6" /></Icon>
+                    Создать сделку
+                  </>
+                )}
+              </button>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
     </div>
   )
@@ -722,6 +780,51 @@ export default function DealsKanbanPage() {
     commercial: deals.filter((deal) => deal.dealType === 'commercial').length,
   }
 
+  const SHOWING_RESULT_LABELS: Record<string, string> = {
+    planned: 'Запланирован',
+    liked: 'Понравилось',
+    not_liked: 'Не понравилось',
+    thinking: 'Думает',
+    offer: 'Предложение',
+  }
+
+  const SHOWING_RESULT_STYLES: Record<string, string> = {
+    planned: 'bg-slate-100 text-slate-600',
+    liked: 'bg-emerald-100 text-emerald-700',
+    not_liked: 'bg-rose-100 text-rose-600',
+    thinking: 'bg-violet-100 text-violet-700',
+    offer: 'bg-blue-100 text-blue-700',
+  }
+
+  const allShowings = useMemo(() => {
+    const result: Array<{
+      id: string
+      dealId: string
+      dealTitle: string
+      clientName: string
+      address: string
+      scheduledAt: string
+      result: string
+      notes: string | null
+    }> = []
+    for (const deal of deals) {
+      if (pipelineFilter !== 'all' && deal.dealType !== pipelineFilter) continue
+      for (const s of deal.showings) {
+        result.push({
+          id: s.id,
+          dealId: deal.id,
+          dealTitle: deal.title || deal.property?.address || 'Без объекта',
+          clientName: deal.client?.fullName || 'Без клиента',
+          address: deal.property?.address || '—',
+          scheduledAt: s.scheduledAt,
+          result: s.result,
+          notes: s.notes,
+        })
+      }
+    }
+    return result.sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
+  }, [deals, pipelineFilter])
+
   return (
     <div className="min-h-screen bg-white">
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-2.5 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
@@ -800,8 +903,8 @@ export default function DealsKanbanPage() {
             <div className="flex rounded-lg bg-slate-100 p-1">
               {[
                 ['kanban', 'Канбан'],
-                ['list', 'Список'],
                 ['table', 'Таблица'],
+                ['showings', 'Показы'],
               ].map(([value, label]) => (
                 <button
                   key={value}
@@ -876,6 +979,52 @@ export default function DealsKanbanPage() {
               buttonText="+ Новая сделка"
               onButtonClick={() => openCreate()}
             />
+          )
+        ) : viewMode === 'showings' ? (
+          allShowings.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-14 text-center text-sm font-semibold text-slate-400">
+              Показов пока нет — они появятся при добавлении сделок с объектами
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead className="border-b border-slate-100 bg-slate-50">
+                    <tr>
+                      {['Дата', 'Объект / Сделка', 'Клиент', 'Статус', 'Заметки'].map((head) => (
+                        <th key={head} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+                          {head}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {allShowings.map((showing) => (
+                      <tr key={showing.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">
+                          {new Date(showing.scheduledAt).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}
+                          {' '}
+                          <span className="text-slate-400">
+                            {new Date(showing.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-extrabold text-slate-950">{showing.address}</div>
+                          <div className="mt-0.5 text-xs font-medium text-slate-400">{showing.dealTitle}</div>
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-600">{showing.clientName}</td>
+                        <td className="px-4 py-3">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${SHOWING_RESULT_STYLES[showing.result] ?? 'bg-slate-100 text-slate-600'}`}>
+                            {SHOWING_RESULT_LABELS[showing.result] ?? showing.result}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-500">{showing.notes || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )
         ) : viewMode === 'kanban' ? (
           <div className={`${pipelineFilter === 'rent' ? 'flex min-h-[450px] gap-3 overflow-x-auto pb-2' : 'grid min-h-[450px] grid-cols-1 gap-3 xl:grid-cols-5'}`}>
