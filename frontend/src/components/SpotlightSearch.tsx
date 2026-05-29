@@ -126,6 +126,37 @@ const DEAL_IC = <SpotIc d={<><rect x="3" y="4" width="5" height="16" rx="1.5" />
 const PROP_IC = <SpotIc d={<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z" />} />
 const TASK_IC = <SpotIc d={<><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></>} />
 
+function isTechnicalEmail(email: string): boolean {
+  return (
+    email.endsWith('@rieltcrm.local') ||
+    email.startsWith('telegram-') ||
+    email.includes('@comisio.local')
+  )
+}
+
+function formatPhoneForDisplay(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  if (digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))) {
+    const d = digits.startsWith('8') ? '7' + digits.slice(1) : digits
+    return `+${d[0]} ${d.slice(1, 4)} ${d.slice(4, 7)}-${d.slice(7, 9)}-${d.slice(9, 11)}`
+  }
+  return phone
+}
+
+function formatClientSubtitle(client: Pick<Client, 'phone' | 'email'>): string {
+  const parts: string[] = []
+  if (client.phone) parts.push(formatPhoneForDisplay(client.phone))
+  if (client.email) {
+    if (isTechnicalEmail(client.email)) {
+      if (client.email.startsWith('telegram-')) parts.push('Telegram')
+      // other @rieltcrm.local / @comisio.local addresses are silently skipped
+    } else {
+      parts.push(client.email)
+    }
+  }
+  return parts.join(' · ')
+}
+
 export function SpotlightSearch({ isOpen, onClose }: Props) {
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -190,7 +221,7 @@ export function SpotlightSearch({ isOpen, onClose }: Props) {
         .map(c => ({
           id: `client-${c.id}`,
           title: c.fullName,
-          subtitle: [c.phone, c.email].filter(Boolean).join(' · '),
+          subtitle: formatClientSubtitle(c),
           type: 'client' as const,
           route: `/app/clients/${c.id}`,
           icon: CLIENT_IC,

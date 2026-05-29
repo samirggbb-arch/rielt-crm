@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-29  
+**Обновлён:** 2026-05-30  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -709,3 +709,38 @@ CRM_API_URL=https://api.comisio.ru/api
 CRM_APP_URL=https://comisio.ru
 NODE_OPTIONS=--dns-result-order=ipv4first
 ```
+
+---
+
+## CRM-UX-1 — UI redesign Phase 1 (BL-081) ✅ 2026-05-29 – 2026-05-30
+
+### Что сделано
+
+Полный редизайн фронтенда CRM до beta-ready состояния. Только ветка `dev`, только frontend. Backend/Prisma/schema не тронуты.
+
+| Фаза | Компонент | Детали |
+|---|---|---|
+| Phase 1: Layout | `DashboardLayout.tsx` | Sidebar удалён; floating pill nav (`position: fixed`, `pointer-events: none` wrapper + `pointer-events: auto` на nav); top navigation с логотипом, ⌘K, темой, аватаром |
+| Phase 2: Bottom Nav | `BottomNav.tsx` | 4 таба (Главная / Клиенты / Сделки / Задачи) + «Ещё» → дропдаун; `lg:hidden`; активный таб — синий индикатор |
+| Phase 3: Dashboard blocks | `DashboardPage.tsx` | Перетаскиваемые блоки (HTML5 DnD); порядок сохраняется в localStorage ключ `comisio.dashboard.order.v1`; мини-kanban воронка |
+| Phase 4A: Theme selector | `DashboardLayout.tsx`, `index.css` | Light/dark переключатель в Ещё-меню; CSS `data-theme` на `<html>`; полный набор токенов |
+| Phase 4A-2: Spotlight | `SpotlightSearch.tsx`, `index.css` | Apple Spotlight стиль: glass panel 700px, `backdrop-filter: blur(40px) saturate(200%)`; State A — 5 кружков быстрых действий; State B — секционный список; сохранены ⌘K / Esc / стрелки / Enter / click-outside / scroll lock; CSS-классы: `spotlight-panel`, `spotlight-searchbar`, `spotlight-quick-actions`, `spotlight-action-circle`, `spotlight-results`, `spotlight-result-row`; иконка-лупа (не звезда) |
+| Phase 4B-1: Hero | `DashboardPage.tsx` | Компактный command-center header: дата (моноширный) + «Привет, Имя» + `summaryText`; Обновить + «+Новая сделка» справа; чипы `HeroChip` (rose=просрочено, neutral=задачи/сделки/потенциал, blue=показы сегодня, amber=без движения) |
+| Privacy fix | `SpotlightSearch.tsx` | `isTechnicalEmail()` — скрывает `@rieltcrm.local` / `@comisio.local`; `formatPhoneForDisplay()` — форматирует RU номера `+7 XXX XXX-XX-XX`; `formatClientSubtitle()` — telegram-адреса → «Telegram»; stored data не изменяются |
+
+### Ключевые технические решения
+
+- **Z-index лестница:** blobs(0) → page-content(10) → header(30) → backdrop(40) → sidebar(50) → dropdown/bottom-nav(100) → spotlight(400)
+- **Spotlight данные:** `Promise.allSettled()`, fetch при открытии, фильтрация в памяти — 0 запросов на keystroke
+- **`tasksApi.getAll()`** возвращает `Promise<Task[]>` напрямую (не AxiosResponse), в отличие от других API
+- **Spotlight variable shadowing fix:** `const timerId = setTimeout(...)` + `clearTimeout(timerId)` — устранена путаница с деструктурированным `t` из Promise.allSettled
+- **`HeroChip`** использует inline style с CSS-токенами — самодостаточный компонент без новых CSS-классов
+- **`formatPhoneForDisplay`:** только 11-значные номера начинающиеся на 7 или 8 форматируются; остальные возвращаются как есть
+
+### Builds
+
+| Момент | Результат |
+|---|---|
+| После Phase 4A-2 | `npm run build --workspace frontend` ✅ 256 modules, 0 TS errors |
+| После Phase 4B-1 | ✅ clean build |
+| После privacy fix | запущен после коммита |

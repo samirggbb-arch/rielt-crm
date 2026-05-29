@@ -1,6 +1,6 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-29  
+**Обновлён:** 2026-05-30  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 

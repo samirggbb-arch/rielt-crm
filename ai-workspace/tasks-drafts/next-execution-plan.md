@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-29  
+**Обновлён:** 2026-05-30  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** PROD-ROLLOUT-1 завершён 2026-05-29 → CRM-UX-1 P0
+**Источник порядка:** PROD-ROLLOUT-1 ✅ → CRM-UX-1 Phase 1 ✅ → продолжение CRM-UX-1
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -19,6 +19,18 @@
 | `⏸️ blocked` | Ждёт зависимости |
 
 ---
+
+## Завершено 2026-05-30
+
+| Код | Задача | Статус |
+|---|---|---|
+| CRM-UX-1 Phase 1 | Layout: sidebar удалён, floating pill nav, z-index лестница | ✅ done |
+| CRM-UX-1 Phase 2 | Bottom Nav: 4 таба + «Ещё» dropdown, `lg:hidden` | ✅ done |
+| CRM-UX-1 Phase 3 | Dashboard: перетаскиваемые блоки, localStorage `comisio.dashboard.order.v1`, мини-kanban | ✅ done |
+| CRM-UX-1 Phase 4A | Theme selector: light/dark, CSS токены, `data-theme` на html | ✅ done |
+| CRM-UX-1 Phase 4A-2 | Spotlight: Apple Spotlight редизайн; State A кружки; State B список; glass panel 700px; иконка-лупа | ✅ done |
+| CRM-UX-1 Phase 4B-1 | Hero: compact command-center header; HeroChip компонент; summaryText; Обновить/+Новая сделка справа | ✅ done |
+| CRM-UX-1 Spotlight privacy | isTechnicalEmail + formatPhoneForDisplay + formatClientSubtitle; telegram→«Telegram»; @rieltcrm.local скрывается | ✅ done |
 
 ## Завершено 2026-05-29
 
@@ -110,12 +122,22 @@
 
 **Цель:** довести production CRM до beta-ready состояния до 1 июня.
 
-**Scope (только frontend, минимум backend):**
-- **Клиенты:** фильтрация (статус/срочность), сортировка, улучшенные карточки, пустые состояния
-- **Сделки:** kanban-колонки стабильны, drag-and-drop этапов, пустые состояния, действия (вызов/показ из карточки)
-- **Задачи:** группировка «просроченные / сегодня / будущее», быстрое создание, кнопка «Выполнено»
-- **Показы:** список с датой/временем/объектом, быстрое создание из сделки
-- **Общее:** мобильная адаптация ключевых экранов, пустые состояния с CTA
+**Выполненные фазы:**
+- ✅ Phase 1: Layout (sidebar удалён, floating pill nav)
+- ✅ Phase 2: Bottom Nav (4 таба + «Ещё»)
+- ✅ Phase 3: Dashboard blocks (DnD + localStorage)
+- ✅ Phase 4A: Theme selector
+- ✅ Phase 4A-2: Spotlight Apple redesign
+- ✅ Phase 4B-1: Hero command-center header + chips
+- ✅ Spotlight privacy fix (isTechnicalEmail / formatPhoneForDisplay / formatClientSubtitle)
+
+**Следующие фазы (в порядке приоритета):**
+- Модал «Новая сделка» — редизайн из Comisio Modals.html
+- Deal quick view modal (просмотр сделки без перехода на страницу)
+- Schedule Showing modal
+- Полировка страниц: Сделки, Клиенты, Задачи, Показы (фильтры, пустые состояния, карточки)
+- Финальный мобильный пас (все ключевые экраны)
+- Финальный staging-тест → merge в main только после explicit approval
 
 **Ограничения:** не менять схему БД, не создавать новые backend endpoints без необходимости, не ломать Telegram.
 

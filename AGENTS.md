@@ -103,10 +103,12 @@ Main product scenarios:
 
 ## Frontend stack
 
-- React 19 + TypeScript
+- React 18 + TypeScript
 - Vite
 - React Router, Zustand, React Hook Form, Zod
-- Tailwind CSS, Recharts, Axios
+- Tailwind CSS v4 (CSS-first config — no `tailwind.config.js`; uses `@import "tailwindcss"` in index.css)
+- CSS custom properties (design tokens): `--c-surface`, `--c-surface-2`, `--c-line`, `--c-line-2`, `--c-glass`, `--c-glass-hi`, `--c-shadow-sm/md`, `--c-accent`, `--c-accent-soft`, `--c-ink`, `--c-ink-2`, `--c-muted`, `--c-muted-2`, `--c-rose`, `--c-rose-soft`, `--c-amber`, `--c-amber-soft`
+- Recharts, Axios
 
 ## Bot
 

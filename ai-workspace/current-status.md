@@ -1,6 +1,6 @@
 # Текущий статус — Comisio (RieltCRM)
 
-**Снимок:** 2026-05-29  
+**Снимок:** 2026-05-30  
 **Назначение:** быстрый старт для нового агента — всё важное в одном месте.
 
 ---
@@ -174,12 +174,33 @@ p.aiUsageLedger.findFirst({
 
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI: клиенты/сделки/задачи/показы** | **до June 1** |
+| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — модалки, страницы, мобильный пас** | **до June 1** |
 | P1 | BETA-ONBOARDING-1 | Empty states, demo data, onboarding flow | после CRM-UX-1 |
 | P1 | CRM-AI-1 | AI summaries / next actions внутри карточек CRM | после CRM-UX-1 |
 | P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ) | до high-volume prod |
 | P1 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS | до high-volume prod |
 | P2 | CHANNELS-1 | Avito/Cian source architecture | после UI готова |
+
+### CRM-UX-1 выполненные фазы (2026-05-29 — 2026-05-30)
+
+| Фаза | Что сделано | Статус |
+|---|---|---|
+| Phase 1: Layout | Sidebar удалён; floating pill nav (top, `position:fixed`, `pointer-events` wrapper); z-index лестница (blobs→page→header→backdrop→sidebar→dropdown/bottom-nav→spotlight) | ✅ done |
+| Phase 2: Bottom Nav | BottomNav мобильный (4 таба + «Ещё» dropdown); `lg:hidden`; Ещё-меню работает; полная мобильная навигация | ✅ done |
+| Phase 3: Dashboard blocks | Перетаскиваемые блоки (HTML5 drag-drop); порядок сохраняется в localStorage `comisio.dashboard.order.v1`; мини-kanban воронка на дашборде | ✅ done |
+| Phase 4A: Theme selector | Переключатель тёмной/светлой темы в `Ещё`-меню; CSS tokens; анимации | ✅ done |
+| Phase 4A-2: Spotlight | Полный редизайн ⌘K: Apple Spotlight стиль; State A — 5 быстрых действий кружками; State B — вертикальный список результатов; glass/blur панель 700px; новые CSS-классы `spotlight-panel`, `spotlight-searchbar`, `spotlight-quick-actions`, `spotlight-action-circle`, `spotlight-results`, `spotlight-result-row`; сохранены ⌘K/Esc/стрелки/Enter/click-outside | ✅ done |
+| Phase 4B-1: Hero | Компактный header дашборда: дата + приветствие + subtitle + Обновить/+Новая сделка справа; чипы `HeroChip` (overdue=rose, tasks=neutral, showings=blue, deals=neutral, stale=amber, pipeline=neutral); `summaryText` из реальных данных | ✅ done |
+| Spotlight privacy fix | `isTechnicalEmail`, `formatPhoneForDisplay`, `formatClientSubtitle` в SpotlightSearch.tsx; телефон форматируется +7 XXX XXX-XX-XX; `telegram-...@rieltcrm.local` → «Telegram»; @rieltcrm.local без telegram- скрывается | ✅ done |
+
+### CRM-UX-1 следующие фазы (ещё не начаты)
+
+- Модал «Новая сделка» — редизайн из Comisio Modals.html
+- Deal quick view modal (просмотр сделки без перехода на страницу)
+- Schedule Showing modal
+- Полировка страниц: Сделки, Клиенты, Задачи, Показы
+- Финальный мобильный пас
+- Финальный staging-тест → merge в main только после explicit approval владельца продукта
 
 ---
 
