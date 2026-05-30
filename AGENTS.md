@@ -162,6 +162,44 @@ Do not let agent-generated code accumulate into unmaintainable spaghetti. Specif
 
 ---
 
+## FOUNDER-LAB-1 — Founder-only visual sandbox
+
+**Status: planned (future). Do NOT implement during normal UI polish tasks.**
+
+A private visual playground for Samir (me@samirgb.ru) to experiment live with the Comisio look and feel — fonts, colors, accent hue, card radius, surface opacity, glass intensity, shadows, glow, density, spacing, dashboard width, KPI card feel, AI-card glow, and motion.
+
+**This is NOT:**
+- a customer-facing feature
+- an admin feature for all admins
+- a settings page for users
+- a billing/plans feature or theme marketplace
+
+**This IS:**
+- a private founder tool — only for `me@samirgb.ru`
+- local experimentation first (localStorage-only)
+- hidden behind env flag `VITE_ENABLE_FOUNDER_LAB=true`
+- a fast path to finding the final premium Comisio look
+
+**When implemented (future), access requires ALL of:**
+1. `VITE_ENABLE_FOUNDER_LAB=true` env flag
+2. Authenticated user email is exactly `me@samirgb.ru`
+3. User is authenticated
+
+**Future implementation notes (for when this is explicitly requested):**
+- Frontend-only first. No backend. No DB.
+- localStorage key: `comisio.founderVisualSandbox.v1`
+- Hidden shortcut: `Cmd/Ctrl + Shift + D`
+- Optional tiny "Lab" item in user dropdown (founder-only)
+- Copy JSON button to export chosen token values
+- Reset button to restore defaults
+- Easy to remove — must not affect normal users
+
+**Timing:** after CRM-UX-1 dashboard/product visual direction is mostly settled and main UX workflows are stable. Does not block ARCH-REFACTOR-1 or CRM-UX-1.
+
+**Warning for all agents:** Do not accidentally implement FOUNDER-LAB-1 during normal UI polish tasks. It stays planned until explicitly requested by product owner.
+
+---
+
 ## Hard rules — migrations
 
 These are mandatory. No exceptions without explicit written product owner approval.

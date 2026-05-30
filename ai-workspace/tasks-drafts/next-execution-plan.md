@@ -251,6 +251,7 @@
 | ADMIN-AI-2 | Read-only AI admin dashboard (BL-044) | implementation | P1 | ⬜ todo |
 | AI-GATEWAY-STRUCTURED | Structured /ai/lead-parse endpoint (BL-073) | implementation | P2 | ⬜ todo |
 | SEC-GATEWAY-3 | mTLS research (BL-075) | research | P3 | 💡 idea |
+| **FOUNDER-LAB-1** | **Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius (BL-086)** | **implementation** | **Later** | **💡 idea — не реализовывать в рамках обычных задач** |
 
 ---
 
@@ -281,6 +282,7 @@
 | Later | SEC-LEGAL-1 | Cross-border AI/privacy legal review (BL-078) | legal | P1 | ⬜ todo |
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | BILLING-CREDITS-1 | Top-up пакеты + YooKassa webhook (BL-054) | implementation | P2 | ⬜ todo |
+| Later | FOUNDER-LAB-1 | Founder-only visual sandbox me@samirgb.ru — шрифты/цвета/glow/radius (BL-086) | implementation | Later | 💡 idea — после стабилизации CRM-UX-1 |
 
 ---
 

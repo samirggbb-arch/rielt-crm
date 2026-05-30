@@ -133,6 +133,7 @@
 | BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
 | BL-085 | ARCH-REFACTOR-1: Global architecture cleanup + maintainability checkpoint (all layers) | architecture | P1 | 📋 planned |
+| BL-086 | FOUNDER-LAB-1: Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius | implementation | Later | 💡 idea |
 
 ---
 
@@ -2274,6 +2275,76 @@ AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
 10. Admin panel: раздел «AI Финансы» показывает реальные данные
 
 **Запрещено:** не делать `git push --force`; не пушить секреты; не деплоить пока тесты красные; не делать merge без явного подтверждения пользователя
+
+---
+
+---
+
+### BL-086 — FOUNDER-LAB-1: Founder-only visual sandbox
+
+**Тип:** implementation  
+**Приоритет:** Later  
+**Статус:** 💡 idea  
+
+> ⚠️ **Не реализовывать в рамках обычных UI-задач.** Это запланированный инструмент основателя, который должен оставаться «planned» до явного запроса product owner.
+
+**Миссия:**  
+После того как основное визуальное направление CRM-UX-1 определится — создать приватный визуальный sandbox только для Samir (me@samirgb.ru), чтобы он мог экспериментировать вживую с ощущением Comisio: шрифты, цвета, акцентный оттенок, radius карточек, прозрачность поверхностей, интенсивность glass, тени, glow, плотность, отступы, ширина дашборда, ощущение KPI карточек, glow AI-карточки и уровень motion.
+
+**Это НЕ:**
+- фича для пользователей
+- настройки для всех adminов
+- страница настроек пользователя
+- billing/тарифы или маркетплейс тем
+- публичный редактор дизайна
+
+**Это ДА:**
+- приватный инструмент основателя
+- только для `me@samirgb.ru`
+- локальные эксперименты
+- в первую очередь localStorage-only
+- скрыт за env-флагом
+- быстрый путь к финальному премиум-виду Comisio
+
+**Будущие требования доступа (все условия должны выполняться):**
+1. `VITE_ENABLE_FOUNDER_LAB=true` (env-флаг)
+2. Email аутентифицированного пользователя точно `me@samirgb.ru`
+3. Пользователь аутентифицирован
+
+**Будущее направление реализации:**
+- Frontend-only первоначально. Без backend/DB.
+- localStorage ключ: `comisio.founderVisualSandbox.v1`
+- Скрытый shortcut: `Cmd/Ctrl + Shift + D`
+- Опциональный маленький пункт «Lab» в user dropdown (только founder)
+- Кнопка «Copy JSON» — экспорт выбранных значений для последующей вшивки в CSS-токены
+- Кнопка Reset — восстановить дефолты
+- Легко удалить — не влияет на обычных пользователей
+
+**Возможные контролы (в будущем):**
+- Accent color / hue
+- Background darkness/lightness
+- Surface opacity
+- Glass blur / intensity
+- Card radius
+- Border opacity
+- Shadow strength
+- Glow strength
+- AI card glow
+- KPI card padding/density
+- Font scale
+- Dashboard max width
+- Motion level
+
+**Приоритет и порядок:**  
+Добавлять после того как:
+- CRM-UX-1 визуальное направление дашборда в основном определено
+- Основные UX workflows стабильны
+- Не приоритизировать выше текущей beta-стабильности UI
+- Может выполняться до или после ARCH-REFACTOR-1 в зависимости от контекста
+
+**Зависимости:** CRM-UX-1 (BL-081) — основные фазы выполнены
+
+**Связанные:** AGENTS.md секция FOUNDER-LAB-1; product-roadmap FOUNDER-LAB-1 (P4.8)
 
 ---
 
