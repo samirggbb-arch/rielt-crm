@@ -1255,6 +1255,16 @@ body {
   display: block;
 }
 .mk-card:hover { border-color: var(--c-line-strong); transform: translateY(-2px); box-shadow: var(--c-shadow-sm); }
+.mk-card.is-dragging {
+  opacity: 0.32; transform: scale(0.95);
+  box-shadow: none; pointer-events: none; cursor: grabbing;
+}
+.mk-col.is-over {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  transition: border-color 0.12s, background 0.12s;
+}
+.mk-col.is-over .mk-card { pointer-events: none; }
 
 /* ── Comisio task item ───────────────────────────────────────────────────── */
 .c-task {
@@ -1759,4 +1769,6 @@ textarea.dm-input {
   }
   .spotlight-overlay { animation: none !important; opacity: 1; }
   .spotlight-panel   { animation: none !important; transform: none; opacity: 1; }
+  .mk-col.is-over    { transition: none !important; }
+  .mk-card.is-dragging { transform: none !important; }
 }

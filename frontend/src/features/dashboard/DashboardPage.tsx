@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
@@ -347,10 +347,56 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
 }
 
 // ── Funnel Mini Kanban ─────────────────────────────────────────────────────
-function FunnelMiniKanban({ deals, onOpenDeal }: { deals: Deal[]; onOpenDeal: (deal: Deal) => void }) {
+function FunnelMiniKanban({
+  deals,
+  onOpenDeal,
+  onMoveDeal,
+}: {
+  deals: Deal[]
+  onOpenDeal: (deal: Deal) => void
+  onMoveDeal: (dealId: string, targetStatus: DealStatus) => void
+}) {
   const activeDeals = deals.filter(d => !['closed', 'cancelled'].includes(d.status))
   const totalAmount = activeDeals.reduce((sum, d) => sum + d.amount, 0)
   const MAX_CARDS = 4
+
+  // ── Deal-card drag state ─────────────────────────────────────────────────
+  const dealDraggedId = useRef<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [overStatus, setOverStatus] = useState<DealStatus | null>(null)
+
+  function handleDealDragStart(dealId: string, e: React.DragEvent) {
+    e.stopPropagation() // prevent block reorder from triggering
+    dealDraggedId.current = dealId
+    setDraggingId(dealId)
+    e.dataTransfer.effectAllowed = 'move'
+  }
+
+  function handleDealDragEnd() {
+    dealDraggedId.current = null
+    setDraggingId(null)
+    setOverStatus(null)
+  }
+
+  function handleColumnDragOver(status: DealStatus, e: React.DragEvent) {
+    e.preventDefault()
+    e.stopPropagation() // don't let block-level dragOver fire
+    e.dataTransfer.dropEffect = 'move'
+    setOverStatus(status)
+  }
+
+  function handleColumnDragLeave(status: DealStatus) {
+    setOverStatus(prev => (prev === status ? null : prev))
+  }
+
+  function handleColumnDrop(status: DealStatus, e: React.DragEvent) {
+    e.stopPropagation() // prevent block-level drop handler
+    const id = dealDraggedId.current
+    dealDraggedId.current = null
+    setDraggingId(null)
+    setOverStatus(null)
+    if (id) onMoveDeal(id, status)
+  }
 
   return (
     <div className="comisio-card">
@@ -375,9 +421,16 @@ function FunnelMiniKanban({ deals, onOpenDeal }: { deals: Deal[]; onOpenDeal: (d
             const allColDeals = activeDeals.filter(d => d.status === col.key)
             const colDeals = allColDeals.slice(0, MAX_CARDS)
             const moreCount = allColDeals.length - MAX_CARDS
+            const isOver = overStatus === col.key
 
             return (
-              <div key={col.key} className="mk-col shrink-0 flex flex-col">
+              <div
+                key={col.key}
+                className={`mk-col shrink-0 flex flex-col${isOver ? ' is-over' : ''}`}
+                onDragOver={(e) => handleColumnDragOver(col.key, e)}
+                onDragLeave={() => handleColumnDragLeave(col.key)}
+                onDrop={(e) => handleColumnDrop(col.key, e)}
+              >
                 {/* Column header */}
                 <div className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--c-ink-2)' }}>
@@ -392,59 +445,65 @@ function FunnelMiniKanban({ deals, onOpenDeal }: { deals: Deal[]; onOpenDeal: (d
                   </span>
                 </div>
 
-                {/* Deal cards */}
-                {colDeals.length === 0 ? (
-                  <div
-                    className="flex-1 rounded-[7px] border border-dashed py-5 text-center text-[10.5px]"
-                    style={{ borderColor: 'var(--c-line)', color: 'var(--c-muted-2)' }}
-                  >
-                    Пусто
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    {colDeals.map(deal => (
-                      <button
-                        key={deal.id}
-                        type="button"
-                        onClick={() => onOpenDeal(deal)}
-                        className="mk-card text-left w-full"
-                      >
-                        <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
-                          {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
-                        </div>
-                        {deal.property?.address ? (
-                          <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
-                            {deal.property.address}
+                {/* Deal cards — always show drop zone */}
+                <div className="flex flex-col gap-1.5 flex-1">
+                  {colDeals.length === 0 ? (
+                    <div
+                      className="flex-1 rounded-[7px] border border-dashed py-5 text-center text-[10.5px]"
+                      style={{ borderColor: isOver ? 'var(--c-accent)' : 'var(--c-line)', color: 'var(--c-muted-2)' }}
+                    >
+                      {isOver ? '↓ Отпустить здесь' : 'Пусто'}
+                    </div>
+                  ) : (
+                    <>
+                      {colDeals.map(deal => (
+                        <button
+                          key={deal.id}
+                          type="button"
+                          draggable
+                          onDragStart={(e) => handleDealDragStart(deal.id, e)}
+                          onDragEnd={handleDealDragEnd}
+                          onClick={() => onOpenDeal(deal)}
+                          className={`mk-card text-left w-full cursor-grab active:cursor-grabbing${draggingId === deal.id ? ' is-dragging' : ''}`}
+                          style={{ userSelect: 'none' }}
+                        >
+                          <div className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--c-ink)' }}>
+                            {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
                           </div>
-                        ) : deal.client?.fullName ? (
-                          <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
-                            {deal.client.fullName}
-                          </div>
-                        ) : null}
-                        <div className="mt-1.5 flex items-center justify-between">
-                          <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
-                            {formatMoney(deal.amount)}
-                          </span>
-                          {deal.updatedAt && daysSinceDate(deal.updatedAt) >= 5 ? (
-                            <span className="font-mono-ui text-[9.5px] font-medium px-1 py-0.5 rounded-[4px]"
-                              style={{ color: 'var(--c-amber)', background: 'var(--c-amber-soft)' }}>
-                              {daysSinceDate(deal.updatedAt)}д
-                            </span>
+                          {deal.property?.address ? (
+                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
+                              {deal.property.address}
+                            </div>
+                          ) : deal.client?.fullName ? (
+                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
+                              {deal.client.fullName}
+                            </div>
                           ) : null}
-                        </div>
-                      </button>
-                    ))}
-                    {moreCount > 0 && (
-                      <Link
-                        to="/app/deals"
-                        className="text-center text-[10.5px] font-medium py-1.5 rounded-[7px] transition-colors"
-                        style={{ color: 'var(--c-accent)', background: 'var(--c-accent-soft)' }}
-                      >
-                        + {moreCount} ещё
-                      </Link>
-                    )}
-                  </div>
-                )}
+                          <div className="mt-1.5 flex items-center justify-between">
+                            <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+                              {formatMoney(deal.amount)}
+                            </span>
+                            {deal.updatedAt && daysSinceDate(deal.updatedAt) >= 5 ? (
+                              <span className="font-mono-ui text-[9.5px] font-medium px-1 py-0.5 rounded-[4px]"
+                                style={{ color: 'var(--c-amber)', background: 'var(--c-amber-soft)' }}>
+                                {daysSinceDate(deal.updatedAt)}д
+                              </span>
+                            ) : null}
+                          </div>
+                        </button>
+                      ))}
+                      {moreCount > 0 && (
+                        <Link
+                          to="/app/deals"
+                          className="text-center text-[10.5px] font-medium py-1.5 rounded-[7px] transition-colors"
+                          style={{ color: 'var(--c-accent)', background: 'var(--c-accent-soft)' }}
+                        >
+                          + {moreCount} ещё
+                        </Link>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             )
           })}
@@ -826,9 +885,24 @@ export default function DashboardPage() {
     }
   }
 
+  // ── Deal stage move (dashboard funnel) ────────────────────────────────
+  async function moveDeal(dealId: string, targetStatus: DealStatus) {
+    const deal = deals.find(d => d.id === dealId)
+    if (!deal || deal.status === targetStatus) return
+    setDeals(prev => prev.map(d => d.id === dealId ? { ...d, status: targetStatus } : d))
+    try {
+      const res = await dealsApi.patchStatus(dealId, targetStatus)
+      setDeals(prev => prev.map(d => d.id === dealId ? res.data : d))
+    } catch {
+      setDeals(prev => prev.map(d => d.id === dealId ? deal : d))
+      setError('Не удалось обновить этап сделки')
+    }
+  }
+
   // ── Drag-drop block handlers ───────────────────────────────────────────
   function onBlockDragStart(id: BlockId) { setDragId(id) }
   function onBlockDragOver(e: React.DragEvent, id: BlockId) {
+    if (!dragId) return // only handle block-level drags, not deal-card drags
     e.preventDefault()
     setDragOverId(id)
   }
@@ -950,15 +1024,15 @@ export default function DashboardPage() {
                   <div
                     key={id}
                     className={`relative group ${BLOCK_SPANS[id]} transition-all duration-150 ${isDragging ? 'opacity-40 scale-[0.97]' : ''}`}
-                    draggable
-                    onDragStart={() => onBlockDragStart(id)}
                     onDragOver={e => onBlockDragOver(e, id)}
                     onDrop={() => onBlockDrop(id)}
-                    onDragEnd={onBlockDragEnd}
                     style={isOver ? { outline: '2px solid var(--c-accent)', outlineOffset: '4px', borderRadius: '18px' } : undefined}
                   >
-                    {/* Drag grip — shown on block hover */}
+                    {/* Drag grip — the ONLY draggable element for block reorder */}
                     <div
+                      draggable
+                      onDragStart={() => onBlockDragStart(id)}
+                      onDragEnd={onBlockDragEnd}
                       className="absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                       style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface)', border: '1px solid var(--c-line)' }}
                       title="Перетащить карточку"
@@ -974,7 +1048,7 @@ export default function DashboardPage() {
                       <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
                     )}
                     {id === 'funnel' && (
-                      <FunnelMiniKanban deals={deals} onOpenDeal={setQuickViewDeal} />
+                      <FunnelMiniKanban deals={deals} onOpenDeal={setQuickViewDeal} onMoveDeal={moveDeal} />
                     )}
                     {id === 'tasks' && (
                       <div className="comisio-card h-full flex flex-col">
