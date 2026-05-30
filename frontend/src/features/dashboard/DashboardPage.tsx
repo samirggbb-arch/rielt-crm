@@ -566,7 +566,8 @@ function CTasksList({ tasks, onToggle, onOpen }: {
               </span>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {overdue ? (
-                  <CBadge variant="hot"><span className="h-[5px] w-[5px] rounded-full bg-current" />Просрочено</CBadge>
+                  <span className="font-mono-ui text-[9.5px] font-semibold px-1.5 py-px rounded-[4px]"
+                    style={{ color: 'var(--c-rose)', background: 'var(--c-rose-soft)' }}>Просрочено</span>
                 ) : priority === 'high' ? (
                   <span className="font-mono-ui text-[9.5px] font-semibold px-1.5 py-px rounded-[4px]"
                     style={{ color: 'var(--c-rose)', background: 'var(--c-rose-soft)' }}>Срочно</span>
@@ -705,10 +706,6 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
 
 // ── Recent Deals Card ──────────────────────────────────────────────────────
 function RecentDealsCard({ deals }: { deals: Deal[] }) {
-  const tableStyle = {
-    background: 'var(--c-surface)', border: '1px solid var(--c-line)',
-    borderRadius: '16px', overflow: 'hidden', boxShadow: 'var(--c-shadow-sm)',
-  }
   const headAction = (
     <Link to="/app/deals" className="text-[12px] font-medium whitespace-nowrap" style={{ color: 'var(--c-accent)' }}>
       Все →
@@ -716,82 +713,39 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
   )
   if (deals.length === 0) {
     return (
-      <div style={tableStyle} className="p-[22px]">
+      <div className="rdc-card p-[22px]">
         <CHead title="Последние сделки" sub="нет обновлений" action={headAction} />
         <CEmpty title="Сделок пока нет" text="Создай первую сделку — она появится здесь." />
       </div>
     )
   }
   return (
-    <div style={tableStyle}>
-      <div style={{ padding: '20px 22px 0' }}>
+    <div className="rdc-card">
+      <div style={{ padding: '20px 22px 12px' }}>
         <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
       </div>
-      <div className="md:hidden divide-y" style={{ borderColor: 'var(--c-line)' }}>
-        {deals.map(deal => (
-          <Link key={deal.id} to={`/app/deals/${deal.id}`} className="flex items-center gap-3 px-[22px] py-3">
+      {deals.map(deal => (
+        <Link key={deal.id} to={`/app/deals/${deal.id}`} className="rdc-row">
+          <div className="min-w-0 flex items-center gap-2.5">
             <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0">
               <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
                 {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
               </div>
-              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--c-muted-2)' }}>{deal.client?.fullName ?? '—'}</div>
+              <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--c-muted-2)' }}>
+                {deal.property?.address ?? deal.client?.fullName ?? '—'}
+              </div>
             </div>
-            <div className="shrink-0 text-right">
-              <CBadge variant={statusToBadge(deal.status)}>
-                <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />{DEAL_STATUS_LABELS[deal.status]}
-              </CBadge>
-              <div className="mt-1 font-mono-ui text-[12px] font-semibold" style={{ color: 'var(--c-ink)' }}>{formatMoney(deal.amount)}</div>
-            </div>
-          </Link>
-        ))}
-      </div>
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full min-w-[520px] border-collapse">
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--c-line)', background: 'var(--c-surface-2)' }}>
-              {['Объект', 'Клиент', 'Статус', 'Сумма'].map((h, i) => (
-                <th key={h} className="px-3 py-[9px] font-mono-ui text-left text-[10px] uppercase tracking-[0.07em]"
-                  style={{ color: 'var(--c-muted-2)', textAlign: i === 3 ? 'right' : 'left' }}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {deals.map((deal, idx) => (
-              <tr key={deal.id} style={{ borderBottom: idx < deals.length - 1 ? '1px solid var(--c-line)' : 'none' }}>
-                <td className="px-3 py-[11px]">
-                  <Link to={`/app/deals/${deal.id}`} className="flex items-center gap-2.5">
-                    <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
-                        {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
-                      </div>
-                      {deal.property?.address ? (
-                        <div className="text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>{deal.property.address}</div>
-                      ) : null}
-                    </div>
-                  </Link>
-                </td>
-                <td className="px-3 py-[11px] text-[12.5px]" style={{ color: 'var(--c-ink-2)' }}>
-                  {deal.client?.fullName ?? '—'}
-                </td>
-                <td className="px-3 py-[11px]">
-                  <CBadge variant={statusToBadge(deal.status)}>
-                    <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />
-                    {DEAL_STATUS_LABELS[deal.status]}
-                  </CBadge>
-                </td>
-                <td className="px-3 py-[11px] text-right font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
-                  {formatMoney(deal.amount)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex items-center justify-between border-t px-[22px] py-3" style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}>
+          </div>
+          <CBadge variant={statusToBadge(deal.status)}>
+            <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />{DEAL_STATUS_LABELS[deal.status]}
+          </CBadge>
+          <div className="shrink-0 font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+            {formatMoney(deal.amount)}
+          </div>
+        </Link>
+      ))}
+      <div className="rdc-footer">
         <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>Показано {deals.length}</span>
         <Link to="/app/deals" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
           Открыть все →
