@@ -134,11 +134,18 @@
 - ✅ Phase 4D: Motion, depth, premium visual polish (tokens, card system, micro-interactions, motion guard)
 
 **Следующие фазы (в порядке приоритета):**
-- Deal quick view modal (просмотр сделки без перехода на страницу)
+- Deal quick view modal (просмотр сделки без перехода на страницу) — **MODAL-FIRST принцип, первый quickview**
 - Schedule Showing modal
 - Полировка страниц: Сделки, Клиенты, Задачи, Показы (фильтры, пустые состояния, карточки)
 - Финальный мобильный пас (все ключевые экраны)
 - Финальный staging-тест → merge в main только после explicit approval
+
+**После CRM-UX-1 core — MODAL-FIRST quickview задачи (BL-087..090):**
+- CLIENT-QUICKVIEW-1 — Client quick-view модал
+- TASK-QUICKVIEW-1 — Task quick-view/edit модал
+- SHOWING-QUICKVIEW-1 — Showing quick-view/edit модал
+- PROPERTY-QUICKVIEW-1 — Property quick-view модал
+_(По одному, инкрементально. Принцип в AGENTS.md секция «MODAL-FIRST COMMAND CENTER».)_
 
 **После CRM-UX-1 core → обязательно ARCH-REFACTOR-1 перед крупным main rollout** (BL-085)
 
@@ -252,6 +259,10 @@
 | AI-GATEWAY-STRUCTURED | Structured /ai/lead-parse endpoint (BL-073) | implementation | P2 | ⬜ todo |
 | SEC-GATEWAY-3 | mTLS research (BL-075) | research | P3 | 💡 idea |
 | **FOUNDER-LAB-1** | **Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius (BL-086)** | **implementation** | **Later** | **💡 idea — не реализовывать в рамках обычных задач** |
+| CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST принцип (BL-087) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
+| TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST принцип (BL-088) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
+| SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
+| PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 — после CLIENT/TASK quickview | 📋 planned |
 
 ---
 
@@ -283,6 +294,10 @@
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | BILLING-CREDITS-1 | Top-up пакеты + YooKassa webhook (BL-054) | implementation | P2 | ⬜ todo |
 | Later | FOUNDER-LAB-1 | Founder-only visual sandbox me@samirgb.ru — шрифты/цвета/glow/radius (BL-086) | implementation | Later | 💡 idea — после стабилизации CRM-UX-1 |
+| Later | CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST (BL-087) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
+| Later | TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST (BL-088) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
+| Later | SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
+| Later | PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 | 📋 planned — после CLIENT/TASK quickview |
 
 ---
 

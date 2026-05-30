@@ -200,6 +200,60 @@ A private visual playground for Samir (me@samirgb.ru) to experiment live with th
 
 ---
 
+## MODAL-FIRST COMMAND CENTER — Core Product Principle
+
+**Principle:** For daily CRM work, the default interaction should be: click entity → open contextual quick-view/edit modal → perform action → stay in context.
+
+Full pages still exist but are secondary — for deep editing, advanced filtering, bulk management, admin/analytics, and complex workflows.
+
+### Default entity behavior
+
+| Entity | Default interaction |
+|---|---|
+| Deal click | Deal Quick View modal |
+| Client click | Client Quick View modal |
+| Task click | Task Quick View/Edit modal |
+| Showing click | Showing Quick View/Edit modal |
+| Property click | Property Quick View modal |
+
+Each quick-view modal should include:
+- Compact entity summary
+- Key context (status, counterparty, relevant dates)
+- Related quick actions
+- Recent activity if available
+- Button "Открыть полную карточку →" that navigates to the full page
+
+### Why this matters
+
+Comisio's product concept is a **command center**:
+- **Telegram** — capture and notifications
+- **Dashboard** — live overview and quick navigation
+- **Modals** — fast daily actions (most frequent)
+- **Full pages** — deeper work (less frequent)
+
+This reduces navigation friction for daily tasks. A realtor shouldn't need to leave the dashboard to mark a task done, reschedule a showing, or see a client's key info.
+
+### Future planned tasks
+
+| Код | Задача | Приоритет | BL |
+|---|---|---|---|
+| CLIENT-QUICKVIEW-1 | Client quick-view modal | P1 — после CRM-UX-1 core | BL-087 |
+| TASK-QUICKVIEW-1 | Task quick-view/edit modal | P1 — после CRM-UX-1 core | BL-088 |
+| SHOWING-QUICKVIEW-1 | Showing quick-view/edit modal | P1 — после CRM-UX-1 core | BL-089 |
+| PROPERTY-QUICKVIEW-1 | Property quick-view modal | P2 — после CLIENT/TASK | BL-090 |
+
+Deal Quick View is already part of CRM-UX-1 scope. Implement all others incrementally — one entity at a time. Do not ship all four modals at once.
+
+### Warning for all agents
+
+Do **not** replace every full page with a modal. Pages remain essential. The principle is:
+- **Modal-first** for daily quick actions (80% case)
+- **Page-second** for deep workflows (20% case)
+
+Never remove a full page to "simplify." Ensure the quick modal covers the common case and the page covers complex editing, bulk actions, and filtering.
+
+---
+
 ## Hard rules — migrations
 
 These are mandatory. No exceptions without explicit written product owner approval.

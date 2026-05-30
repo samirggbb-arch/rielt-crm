@@ -177,6 +177,10 @@ p.aiUsageLedger.findFirst({
 | **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — модалки, страницы, мобильный пас** | **до June 1** |
 | **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti** | **после CRM-UX-1 core, до крупного main rollout** |
 | Later | FOUNDER-LAB-1 | Приватный визуальный sandbox для Samir (me@samirgb.ru) — шрифты, цвета, радиус, glow, плотность | после стабилизации CRM-UX-1 |
+| **P1** | **CLIENT-QUICKVIEW-1** | **Client quick-view modal — MODAL-FIRST принцип (BL-087)** | **после CRM-UX-1 core** |
+| **P1** | **TASK-QUICKVIEW-1** | **Task quick-view/edit modal — MODAL-FIRST принцип (BL-088)** | **после CRM-UX-1 core** |
+| **P1** | **SHOWING-QUICKVIEW-1** | **Showing quick-view/edit modal (BL-089)** | **после CRM-UX-1 core** |
+| **P2** | **PROPERTY-QUICKVIEW-1** | **Property quick-view modal (BL-090)** | **после CLIENT/TASK quickview** |
 | P1 | BETA-ONBOARDING-1 | Empty states, demo data, onboarding flow | после CRM-UX-1 |
 | P1 | CRM-AI-1 | AI summaries / next actions внутри карточек CRM | после CRM-UX-1 |
 | P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ) | до high-volume prod |
@@ -210,6 +214,8 @@ p.aiUsageLedger.findFirst({
 **ARCH-REFACTOR-1** — глобальный архитектурный чекпоинт. Цель: проект должен оставаться понятным и поддерживаемым. Это не косметический рефакторинг — это инженерный safety checkpoint. Покрывает: frontend (модульная структура, shared primitives), backend (routes/controllers/services), Prisma, Telegram bot, EU Gateway, deployment/env, docs, tests, security. Без него нельзя выполнять крупный `dev → main` rollout. Детали в backlog BL-085 и product-roadmap ARCH-REFACTOR-1.
 
 **FOUNDER-LAB-1** — будущий приватный визуальный sandbox исключительно для me@samirgb.ru. Позволит экспериментировать с визуальным ощущением Comisio (шрифты, цвета, акцент, radius, glow, плотность) без влияния на обычных пользователей. Frontend-only, localStorage, env-флаг `VITE_ENABLE_FOUNDER_LAB=true`. **Не реализовывать в рамках обычных UI-задач.** Планируется после стабилизации CRM-UX-1. BL-086.
+
+**MODAL-FIRST COMMAND CENTER** — основной продуктовый принцип Comisio: клик по сущности → контекстный quick-view/edit модал → действие → остаться в контексте. Полные страницы вторичны: для глубокого редактирования, bulk-управления, аналитики. После CRM-UX-1 core реализовывать инкрементально: CLIENT-QUICKVIEW-1 → TASK-QUICKVIEW-1 → SHOWING-QUICKVIEW-1 → PROPERTY-QUICKVIEW-1. Deal Quick View уже в scope CRM-UX-1. Полный принцип документирован в AGENTS.md секция «MODAL-FIRST COMMAND CENTER».
 
 ---
 

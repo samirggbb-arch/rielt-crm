@@ -134,6 +134,10 @@
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
 | BL-085 | ARCH-REFACTOR-1: Global architecture cleanup + maintainability checkpoint (all layers) | architecture | P1 | 📋 planned |
 | BL-086 | FOUNDER-LAB-1: Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius | implementation | Later | 💡 idea |
+| BL-087 | CLIENT-QUICKVIEW-1: Client quick-view модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
+| BL-088 | TASK-QUICKVIEW-1: Task quick-view/edit модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
+| BL-089 | SHOWING-QUICKVIEW-1: Showing quick-view/edit модал | implementation | P1 | 📋 planned |
+| BL-090 | PROPERTY-QUICKVIEW-1: Property quick-view модал | implementation | P2 | 📋 planned |
 
 ---
 
@@ -2345,6 +2349,111 @@ AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
 **Зависимости:** CRM-UX-1 (BL-081) — основные фазы выполнены
 
 **Связанные:** AGENTS.md секция FOUNDER-LAB-1; product-roadmap FOUNDER-LAB-1 (P4.8)
+
+---
+
+---
+
+### BL-087 — CLIENT-QUICKVIEW-1: Client quick-view модал
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы завершены; ARCH-REFACTOR-1 (BL-085) желательно до
+
+**Миссия:** реализовать MODAL-FIRST принцип для сущности «Клиент». Клик по клиенту в любом месте CRM открывает контекстный quick-view модал — без перехода на полную страницу.
+
+**Содержимое модала:**
+- Компактная карточка клиента: имя, телефон (форматированный), urgency, тип (покупатель/арендатор), источник
+- Активные сделки клиента (компактный список)
+- Последние задачи по клиенту (2-3 штуки)
+- Быстрые действия: позвонить, написать в Telegram, создать задачу, создать показ
+- Кнопка «Открыть полную карточку →» → `/app/dashboard/clients/:id`
+
+**Технические ограничения:**
+- Frontend-only логика; только существующие API endpoints
+- Использовать shared ModalShell / ComisioModal примитив (из ARCH-REFACTOR-1)
+- Не создавать новые backend routes для этой задачи
+- Не менять Prisma схему
+
+**Связанные:** MODAL-FIRST принцип в AGENTS.md; product-roadmap P4.9; BL-088, BL-089, BL-090
+
+---
+
+### BL-088 — TASK-QUICKVIEW-1: Task quick-view/edit модал
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы завершены; CLIENT-QUICKVIEW-1 (BL-087) желательно первым
+
+**Миссия:** реализовать MODAL-FIRST принцип для сущности «Задача». Клик по задаче открывает quick-view/edit модал. Задача — высокочастотное ежедневное действие: статус, детали, дедлайн.
+
+**Содержимое модала:**
+- Заголовок задачи, статус, приоритет, дедлайн
+- Связанная сделка / клиент (если есть) — ссылка
+- Описание (если есть)
+- Быстрые действия: отметить выполненной, изменить дедлайн, изменить приоритет
+- Inline редактирование заголовка и описания
+- Кнопка «Открыть полную карточку →» → `/app/tasks/:id` (или задачи страница)
+
+**Технические ограничения:**
+- Frontend-only; только существующие API endpoints (tasksApi.updateStatus + patch)
+- Использовать shared ModalShell
+- Не создавать новые backend routes
+
+**Связанные:** MODAL-FIRST принцип; BL-087, BL-089, BL-090
+
+---
+
+### BL-089 — SHOWING-QUICKVIEW-1: Showing quick-view/edit модал
+
+**Тип:** implementation  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы завершены; BL-087 желательно первым
+
+**Миссия:** реализовать MODAL-FIRST принцип для сущности «Показ». Клик по показу открывает контекстный модал с деталями и быстрыми действиями.
+
+**Содержимое модала:**
+- Дата/время показа, объект, клиент
+- Статус (planned/done/cancelled/no_show)
+- Связанная сделка
+- Быстрые действия: отметить результат (был/не был/отменён), перенести, комментарий
+- Кнопка «Открыть полную карточку →» → `/app/calendar` или страница показа
+
+**Технические ограничения:**
+- Frontend-only; только существующие API endpoints
+- Использовать shared ModalShell
+
+**Связанные:** MODAL-FIRST принцип; BL-087, BL-088, BL-090
+
+---
+
+### BL-090 — PROPERTY-QUICKVIEW-1: Property quick-view модал
+
+**Тип:** implementation  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+**Зависимости:** CRM-UX-1 (BL-081) завершён; BL-087 и BL-088 реализованы; ARCH-REFACTOR-1 (BL-085)
+
+**Миссия:** реализовать MODAL-FIRST принцип для сущности «Объект недвижимости». Клик по объекту открывает quick-view модал — адрес, характеристики, статус, связанные сделки.
+
+**Содержимое модала:**
+- Адрес, тип объекта, площадь, цена
+- Статус (активный, под договором, продан/сдан)
+- Связанные сделки (компактный список)
+- Фото (первое, если есть)
+- Быстрые действия: создать показ, прикрепить к сделке
+- Кнопка «Открыть полную карточку →» → `/app/properties/:id`
+
+**Технические ограничения:**
+- Frontend-only; только существующие API endpoints
+- Использовать shared ModalShell
+
+**Приоритет P2 (не P1):** объекты кликают реже чем клиентов и задачи ежедневно. Реализовывать после BL-087 и BL-088.
+
+**Связанные:** MODAL-FIRST принцип; BL-087, BL-088, BL-089
 
 ---
 
