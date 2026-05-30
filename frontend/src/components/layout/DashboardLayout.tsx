@@ -251,6 +251,7 @@ export default function DashboardLayout() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [spotlightOpen, setSpotlightOpen] = useState(false)
   const moreMenuRef = useRef<HTMLDivElement>(null)
+  const userMenuRef = useRef<HTMLDivElement>(null)
 
   // Close all overlay menus on route change
   useEffect(() => {
@@ -282,6 +283,18 @@ export default function DashboardLayout() {
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [moreMenuOpen])
+
+  // Outside-click to dismiss the user menu
+  useEffect(() => {
+    if (!userMenuOpen) return
+    function handler(e: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [userMenuOpen])
 
   async function refreshBadges() {
     try {
@@ -686,7 +699,7 @@ export default function DashboardLayout() {
           <ThemeSwitcher compact />
 
           {/* User menu */}
-          <div className="user-menu">
+          <div className="user-menu" ref={userMenuRef}>
             <button
               type="button"
               onClick={() => { setUserMenuOpen((v) => !v); setMoreMenuOpen(false) }}

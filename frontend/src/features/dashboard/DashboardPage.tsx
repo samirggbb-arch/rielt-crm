@@ -303,10 +303,12 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
   const conversion = kpi?.conversion ?? 0
   const avgDays = kpi?.avgDays ?? 0
   const month = new Date().toLocaleDateString('ru-RU', { month: 'long' })
-  const commissionK = commission >= 1_000_000
-    ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(commission / 1_000_000)}`
-    : `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(commission / 1_000)}`
-  const commissionUnit = commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
+  const commissionK = commission === 0
+    ? '—'
+    : commission >= 1_000_000
+      ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(commission / 1_000_000)}`
+      : `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(commission / 1_000)}`
+  const commissionUnit = commission === 0 ? '' : commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
 
   return (
     <div className="comisio-card com-hero-card h-full overflow-hidden !p-0" style={{

@@ -292,6 +292,7 @@ export function SpotlightSearch({ isOpen, onClose }: Props) {
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') {
+      e.stopPropagation()
       onClose()
       return
     }

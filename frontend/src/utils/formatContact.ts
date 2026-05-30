@@ -7,6 +7,7 @@ export function formatPhone(phone?: string | null) {
 export function formatEmail(email?: string | null) {
   if (!email) return null
   if (email.includes('@rieltcrm.local')) return null
+  if (email.includes('@comisio.local')) return null
   if (email.includes('telegram-')) return null
   return email
 }

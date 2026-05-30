@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { Button } from '@/components/ui/Button'
 import { formatLocalDate, formatLocalDateTime, toUTC } from '@/utils/date'
+import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 import type { Deal, DealRentDetails, DealShowingResult, DealStage, DealStatus, DealTaskPriority, DealType, RentAction } from '@/types/deal'
 import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 
@@ -364,7 +365,20 @@ export default function DealEditPage() {
                   <div className="rounded-xl bg-[#F8FAFF] p-3">
                     <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Клиент</div>
                     <div className="mt-1.5 text-[15px] font-extrabold text-slate-950">{deal.client?.fullName || 'Не выбран'}</div>
-                    <div className="mt-0.5 text-xs font-semibold text-slate-500">{deal.client?.phone || deal.client?.email || 'Контакты не указаны'}</div>
+                    <div className="mt-0.5 text-xs font-semibold text-slate-500">{
+                      (() => {
+                        const c = deal.client
+                        if (!c) return 'Контакты не указаны'
+                        const phone = formatPhone(c.phone)
+                        const email = formatEmail(c.email)
+                        const isTg = !!getTelegramId(c.phone, c.email)
+                        const parts: string[] = []
+                        if (phone) parts.push(phone)
+                        if (email) parts.push(email)
+                        else if (isTg) parts.push('Telegram')
+                        return parts.join(' · ') || 'Контакты не указаны'
+                      })()
+                    }</div>
                   </div>
                   <div className="rounded-xl bg-[#F8FAFF] p-3">
                     <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Объект</div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Deal, DealShowingResult, DealStage, DealType } from '@/types/deal'
 import { formatLocalDate } from '@/utils/date'
+import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 
 const DEAL_TYPE_LABELS: Record<DealType, string> = {
@@ -165,8 +166,17 @@ export default function DealQuickView({ deal, onClose }: Props) {
               <div className="dv-info-row">
                 <div className="dv-info-label">Клиент</div>
                 <div className="dv-info-value">{deal.client?.fullName || 'Не выбран'}</div>
-                {deal.client?.phone && <div className="dv-info-sub">{deal.client.phone}</div>}
-                {deal.client?.email && <div className="dv-info-sub">{deal.client.email}</div>}
+                {deal.client && (() => {
+                  const phone = formatPhone(deal.client.phone)
+                  const email = formatEmail(deal.client.email)
+                  const isTg = !!getTelegramId(deal.client.phone, deal.client.email)
+                  const parts: string[] = []
+                  if (phone) parts.push(phone)
+                  if (email) parts.push(email)
+                  else if (isTg) parts.push('Telegram')
+                  const contact = parts.join(' · ') || 'Контакты не указаны'
+                  return <div className="dv-info-sub">{contact}</div>
+                })()}
               </div>
               <div className="dv-info-row">
                 <div className="dv-info-label">Объект</div>
