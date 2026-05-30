@@ -158,7 +158,13 @@ function CEmpty({ title, text }: { title: string; text: string }) {
 }
 
 // ── AI Command Strip ───────────────────────────────────────────────────────
-function AiCommandStrip({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[]; showings: ExtendedShowing[] }) {
+function AiCommandStrip({ tasks, deals, showings, onRefresh, onCreateDeal }: {
+  tasks: Task[]
+  deals: Deal[]
+  showings: ExtendedShowing[]
+  onRefresh?: () => void
+  onCreateDeal?: () => void
+}) {
   const overdue = tasks.filter(isTaskOverdue)
   const stale = deals.filter(d => !['closed', 'cancelled'].includes(d.status) && daysSinceDate(d.updatedAt) >= 5)
   const todayS = showings.filter(s => s.result === 'planned' && isToday(s.scheduledAt))
@@ -236,6 +242,24 @@ function AiCommandStrip({ tasks, deals, showings }: { tasks: Task[]; deals: Deal
           <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
           Показы
         </Link>
+        {(onRefresh || onCreateDeal) && <div className="ai-cs-pill-sep" />}
+        {onRefresh && (
+          <button type="button" className="ai-cs-ic-btn" onClick={onRefresh} title="Обновить">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
+            </svg>
+          </button>
+        )}
+        {onCreateDeal && (
+          <button type="button" className="ai-cs-create-btn" onClick={onCreateDeal}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+              strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Сделка
+          </button>
+        )}
       </div>
     </div>
   )
@@ -834,8 +858,6 @@ export default function DashboardPage() {
   const firstName = nameParts.length >= 2
     ? nameParts[1]
     : (nameParts[0] || user?.email?.split('@')[0] || 'Пользователь')
-  const todayDate = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
-
   // ── Task toggle ────────────────────────────────────────────────────────
   async function toggleTask(task: Task) {
     try {
@@ -891,38 +913,13 @@ export default function DashboardPage() {
       <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-6">
 
         {/* ── Compact greeting ──────────────────────────────────────── */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
-              {todayDate}
-            </p>
-            <h1
-              className="mt-0.5 font-display text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[26px]"
-              style={{ color: 'var(--c-ink)' }}
-            >
-              Привет, {firstName}
-            </h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={loadDashboard}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
-              style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
-            >
-              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-              {t('common.refresh')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
-              style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
-            >
-              <Icon><path d="M12 5v14M5 12h14" /></Icon>
-              {t('deals.add')}
-            </button>
-          </div>
+        <div className="mb-4">
+          <h1
+            className="font-display text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[26px]"
+            style={{ color: 'var(--c-ink)' }}
+          >
+            Привет, {firstName}
+          </h1>
         </div>
 
         {/* Error */}
@@ -950,7 +947,7 @@ export default function DashboardPage() {
             )}
 
             {/* ── AI Command Strip ─────────────────────────────────── */}
-            <AiCommandStrip tasks={tasks} deals={deals} showings={upcomingShowings} />
+            <AiCommandStrip tasks={tasks} deals={deals} showings={upcomingShowings} onRefresh={loadDashboard} onCreateDeal={() => setCreateOpen(true)} />
 
             {/* ── KPI Cubes ────────────────────────────────────────── */}
             <KpiCubesRow

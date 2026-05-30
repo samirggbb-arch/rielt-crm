@@ -220,6 +220,13 @@ function NavGroup({
   )
 }
 
+function formatHeaderDateTime(): string {
+  const now = new Date()
+  const datePart = now.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })
+  const timePart = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  return `${datePart} · ${timePart}`
+}
+
 // Primary links shown in desktop pill nav
 const PRIMARY_DESKTOP_NAV: Array<{
   to: string
@@ -250,8 +257,15 @@ export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [spotlightOpen, setSpotlightOpen] = useState(false)
+  const [headerTime, setHeaderTime] = useState(() => formatHeaderDateTime())
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
+
+  // Live clock — updates every minute
+  useEffect(() => {
+    const id = setInterval(() => setHeaderTime(formatHeaderDateTime()), 60_000)
+    return () => clearInterval(id)
+  }, [])
 
   // Close all overlay menus on route change
   useEffect(() => {
@@ -586,8 +600,9 @@ export default function DashboardLayout() {
             })}
           </div>
 
-          {/* Spacer */}
+          {/* Spacer + live clock */}
           <div className="flex-1 min-w-3" />
+          <span className="header-clock hidden xl:inline-flex">{headerTime}</span>
 
           {/* Search / cmdk */}
           <button
@@ -779,7 +794,7 @@ export default function DashboardLayout() {
       ) : null}
 
       {/* ── Content area ─────────────────────────────────────────────────── */}
-      <main className="min-w-0 lg:pt-[72px]">
+      <main className="min-w-0 lg:pt-[76px]">
         <div className="mobile-outlet">
           <Outlet />
         </div>
