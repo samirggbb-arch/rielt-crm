@@ -4,6 +4,7 @@ import { dealsApi } from '@/api/deals'
 import { Button } from '@/components/ui/Button'
 import { formatLocalDate, formatLocalDateTime, toUTC } from '@/utils/date'
 import type { Deal, DealRentDetails, DealShowingResult, DealStage, DealStatus, DealTaskPriority, DealType, RentAction } from '@/types/deal'
+import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 
 type Tab = 'overview' | 'tasks' | 'showings' | 'history' | 'documents'
 
@@ -122,10 +123,7 @@ export default function DealEditPage() {
   const [taskDueDate, setTaskDueDate] = useState('')
   const [taskPriority, setTaskPriority] = useState<DealTaskPriority>('normal')
   const [taskSaving, setTaskSaving] = useState(false)
-  const [showingAt, setShowingAt] = useState('')
-  const [showingResult, setShowingResult] = useState<DealShowingResult>('planned')
-  const [showingNotes, setShowingNotes] = useState('')
-  const [showingSaving, setShowingSaving] = useState(false)
+  const [showingModalOpen, setShowingModalOpen] = useState(false)
   const [quickShowingAt, setQuickShowingAt] = useState('')
   const [quickActionSaving, setQuickActionSaving] = useState<RentAction | null>(null)
   const [form, setForm] = useState({
@@ -246,25 +244,6 @@ export default function DealEditPage() {
       await load()
     } catch {
       setError('Не удалось закрыть задачу')
-    }
-  }
-
-  async function createShowing(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!id || !showingAt) return setError('Укажите дату и время показа')
-    setShowingSaving(true)
-    setError('')
-    try {
-      await dealsApi.createShowing(id, { scheduledAt: toUTC(showingAt), result: showingResult, notes: showingNotes.trim() || null })
-      setShowingAt('')
-      setShowingResult('planned')
-      setShowingNotes('')
-      await load()
-      setNotice('Показ добавлен')
-    } catch {
-      setError('Не удалось добавить показ')
-    } finally {
-      setShowingSaving(false)
     }
   }
 
@@ -478,16 +457,31 @@ export default function DealEditPage() {
 
             {tab === 'showings' ? (
               <div className="p-4">
-                <form onSubmit={createShowing} className="grid gap-2 rounded-xl border border-slate-100 bg-[#F8FAFF] p-3 md:grid-cols-[190px_150px_1fr_auto]">
-                  <input type="datetime-local" value={showingAt} onChange={(event) => setShowingAt(event.target.value)} className={fieldClass} />
-                  <select value={showingResult} onChange={(event) => setShowingResult(event.target.value as DealShowingResult)} className={fieldClass}>
-                    {Object.entries(SHOWING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                  <input value={showingNotes} onChange={(event) => setShowingNotes(event.target.value)} placeholder="Комментарий" className={fieldClass} />
-                  <Button type="submit" loading={showingSaving} className="h-9 text-xs">Добавить</Button>
-                </form>
-                <div className="mt-3 space-y-2">
-                  {deal.showings.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm font-semibold text-slate-400">Показов пока нет</div> : null}
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div className="text-sm font-semibold text-slate-500">
+                    {deal.showings.length > 0 ? `${deal.showings.length} показ${deal.showings.length === 1 ? '' : deal.showings.length < 5 ? 'а' : 'ов'}` : 'Показов пока нет'}
+                  </div>
+                  <Button
+                    type="button"
+                    className="h-9 px-4 text-xs"
+                    onClick={() => setShowingModalOpen(true)}
+                  >
+                    + Назначить показ
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {deal.showings.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
+                      <div className="text-sm font-semibold text-slate-400">Показов пока нет</div>
+                      <button
+                        type="button"
+                        onClick={() => setShowingModalOpen(true)}
+                        className="mt-3 text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        Назначить первый показ →
+                      </button>
+                    </div>
+                  ) : null}
                   {deal.showings.map((showing) => (
                     <div key={showing.id} className="rounded-xl border border-slate-100 bg-white p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -602,6 +596,19 @@ export default function DealEditPage() {
           </aside>
         </div>
       </main>
+
+      {showingModalOpen && deal && id && (
+        <ScheduleShowingModal
+          dealId={id}
+          deal={deal}
+          onClose={() => setShowingModalOpen(false)}
+          onCreated={async () => {
+            setShowingModalOpen(false)
+            setNotice('Показ добавлен')
+            await load()
+          }}
+        />
+      )}
     </div>
   )
 }

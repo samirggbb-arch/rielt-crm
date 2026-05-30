@@ -1,7 +1,8 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Deal, DealShowingResult, DealStage, DealType } from '@/types/deal'
 import { formatLocalDate } from '@/utils/date'
+import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 
 const DEAL_TYPE_LABELS: Record<DealType, string> = {
   purchase: 'Покупка',
@@ -75,6 +76,7 @@ interface Props {
 
 export default function DealQuickView({ deal, onClose }: Props) {
   const navigate = useNavigate()
+  const [scheduleOpen, setScheduleOpen] = useState(false)
 
   const openFull = useCallback(() => {
     onClose()
@@ -83,16 +85,17 @@ export default function DealQuickView({ deal, onClose }: Props) {
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !scheduleOpen) onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose])
+  }, [onClose, scheduleOpen])
 
   const openTasks = deal.tasks.filter((t) => t.status === 'open')
   const recentShowings = deal.showings.slice(0, 3)
 
   return (
+    <>
     <div className="deal-modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={deal.title || 'Сделка'}>
       <div className="deal-modal dv-modal" onClick={(e) => e.stopPropagation()}>
 
@@ -267,9 +270,21 @@ export default function DealQuickView({ deal, onClose }: Props) {
 
         {/* Footer */}
         <div className="dm-footer">
-          <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
               Закрыть
+            </button>
+            <button
+              type="button"
+              className="dm-btn dm-btn-ghost"
+              onClick={(e) => { e.stopPropagation(); setScheduleOpen(true) }}
+              style={{ borderColor: 'var(--c-line-2)' }}
+            >
+              <Icon className="h-3.5 w-3.5">
+                <rect x="3" y="4" width="18" height="17" rx="2" />
+                <path d="M3 9h18M8 2v4M16 2v4" />
+              </Icon>
+              Показ
             </button>
             <button type="button" className="dv-open-btn" onClick={openFull}>
               Открыть карточку →
@@ -279,5 +294,15 @@ export default function DealQuickView({ deal, onClose }: Props) {
 
       </div>
     </div>
+
+    {scheduleOpen && (
+      <ScheduleShowingModal
+        dealId={deal.id}
+        deal={deal}
+        onClose={() => setScheduleOpen(false)}
+        onCreated={() => setScheduleOpen(false)}
+      />
+    )}
+    </>
   )
 }
