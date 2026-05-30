@@ -17,6 +17,11 @@ export const tasksApi = {
     return res.data
   },
 
+  async update(id: string, data: Partial<TaskFormData>): Promise<Task> {
+    const res = await api.patch<Task>(`/tasks/${id}`, data)
+    return res.data
+  },
+
   async delete(id: string): Promise<void> {
     await api.delete(`/tasks/${id}`)
   },

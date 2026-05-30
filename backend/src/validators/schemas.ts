@@ -40,7 +40,11 @@ export const CreateTaskSchema = z.object({
 })
 
 export const UpdateTaskSchema = z.object({
-  status: z.enum(['open', 'done', 'cancelled']),
+  status: z.enum(['open', 'in_progress', 'done', 'cancelled']).optional(),
+  title: z.string().min(1).max(500).trim().optional(),
+  description: z.string().max(2000).optional().nullable(),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+  dueAt: z.string().optional().nullable(),
 })
 
 // ── Clients ───────────────────────────────────────────────────────────────────

@@ -77,16 +77,26 @@ export async function create(req: AuthRequest, res: Response) {
 export async function update(req: AuthRequest, res: Response) {
   try {
     const id = req.params['id'] as string
-    const { status } = req.body
+    const { status, title, description, priority, dueAt } = req.body as {
+      status?: string; title?: string; description?: string | null
+      priority?: string; dueAt?: string | null
+    }
     const existing = await prisma.dealTask.findFirst({ where: { id, userId: req.userId! } })
     if (!existing) return res.status(404).json({ error: 'Task not found' })
-    const isDone = status === 'done'
+
+    const data: Record<string, unknown> = {}
+    if (status !== undefined) {
+      data['status'] = status
+      data['completedAt'] = status === 'done' ? new Date() : null
+    }
+    if (title !== undefined) data['title'] = String(title).trim()
+    if (description !== undefined) data['description'] = description ? String(description).trim().slice(0, 2000) : null
+    if (priority !== undefined) data['priority'] = priority
+    if (dueAt !== undefined) data['dueDate'] = dueAt ? new Date(dueAt) : null
+
     const task = await prisma.dealTask.update({
       where: { id },
-      data: {
-        status,
-        completedAt: isDone ? new Date() : null,
-      },
+      data,
       include: { deal: { select: { id: true, budget: true, status: true } } },
     })
     res.json(mapTask(task))

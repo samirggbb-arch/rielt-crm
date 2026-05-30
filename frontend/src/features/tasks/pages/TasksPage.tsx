@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
+import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
@@ -74,19 +75,24 @@ function TaskCard({
   task,
   onStatus,
   onDelete,
+  onOpen,
 }: {
   task: Task
   onStatus: (id: string, status: TaskStatus) => void
   onDelete: (id: string) => void
+  onOpen?: (task: Task) => void
 }) {
   const overdue = isOverdue(task)
 
   return (
-    <article className="rounded-[14px] border border-slate-100 bg-white p-4 shadow-[0_12px_30px_-24px_rgba(15,23,42,0.45)]">
+    <article
+      className="rounded-[14px] border border-slate-100 bg-white p-4 shadow-[0_12px_30px_-24px_rgba(15,23,42,0.45)] cursor-pointer transition-shadow hover:shadow-[0_12px_30px_-16px_rgba(15,23,42,0.2)]"
+      onClick={() => onOpen?.(task)}
+    >
       <div className="flex items-start gap-3">
         <button
           type="button"
-          onClick={() => onStatus(task.id, task.status === 'done' ? 'open' : 'done')}
+          onClick={e => { e.stopPropagation(); onStatus(task.id, task.status === 'done' ? 'open' : 'done') }}
           className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${
             task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
           }`}
@@ -120,14 +126,22 @@ function TaskCard({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
             {task.client ? (
-              <Link to={`/app/clients/${task.client.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
+              <Link
+                to={`/app/clients/${task.client.id}`}
+                className="font-semibold text-[#2D5BFF] hover:underline"
+                onClick={e => e.stopPropagation()}
+              >
                 {task.client.fullName}
               </Link>
             ) : null}
             {task.deal ? (
               <>
                 <span>·</span>
-                <Link to={`/app/deals/${task.deal.id}`} className="font-semibold text-[#2D5BFF] hover:underline">
+                <Link
+                  to={`/app/deals/${task.deal.id}`}
+                  className="font-semibold text-[#2D5BFF] hover:underline"
+                  onClick={e => e.stopPropagation()}
+                >
                   Сделка {task.deal.amount.toLocaleString('ru-RU')} ₽
                 </Link>
               </>
@@ -136,7 +150,7 @@ function TaskCard({
         </div>
         <button
           type="button"
-          onClick={() => onDelete(task.id)}
+          onClick={e => { e.stopPropagation(); onDelete(task.id) }}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-rose-50 hover:text-rose-600"
           aria-label="Удалить задачу"
         >
@@ -232,6 +246,7 @@ export default function TasksPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
 
   async function loadTasks() {
     setLoading(true)
@@ -467,7 +482,7 @@ export default function TasksPage() {
                   </div>
                   <div className="grid gap-2.5">
                     {group.tasks.map((task) => (
-                      <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} />
+                      <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
                     ))}
                   </div>
                 </div>
@@ -476,7 +491,7 @@ export default function TasksPage() {
           ) : (
             <div className="grid gap-3">
               {visibleTasks.map((task) => (
-                <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} />
+                <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
               ))}
             </div>
           )}
@@ -495,6 +510,17 @@ export default function TasksPage() {
           </div>
         </div>
       ) : null}
+
+      {quickViewTask && (
+        <TaskQuickView
+          task={quickViewTask}
+          onClose={() => setQuickViewTask(null)}
+          onUpdated={(updated) => {
+            setTasks(prev => prev.map(t => t.id === updated.id ? updated : t))
+            setQuickViewTask(updated)
+          }}
+        />
+      )}
     </div>
   )
 }

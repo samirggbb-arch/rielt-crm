@@ -8,6 +8,7 @@ import { tasksApi } from '@/api/tasks'
 import { formatPhone, formatEmail, getTelegramId } from '@/utils/formatContact'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
+import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 
 const STATUS_LABELS: Record<ClientStatus, string> = {
   Hot: 'Горячий',
@@ -85,17 +86,18 @@ export default function ClientQuickView({ client, onClose }: Props) {
   const navigate = useNavigate()
   const [createTaskOpen, setCreateTaskOpen] = useState(false)
   const [createDealOpen, setCreateDealOpen] = useState(false)
+  const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !createTaskOpen && !createDealOpen) onClose()
+      if (e.key === 'Escape' && !createTaskOpen && !createDealOpen && !quickViewTask) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, createTaskOpen, createDealOpen])
+  }, [onClose, createTaskOpen, createDealOpen, quickViewTask])
 
   useEffect(() => {
     let active = true
@@ -280,7 +282,13 @@ export default function ClientQuickView({ client, onClose }: Props) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {openTasks.slice(0, 4).map((task) => (
-                    <div key={task.id} className="dv-task-item">
+                    <button
+                      key={task.id}
+                      type="button"
+                      className="dv-task-item w-full text-left"
+                      onClick={() => setQuickViewTask(task)}
+                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                    >
                       <span className="dv-task-dot" />
                       <div>
                         <div className="dv-task-title">{task.title}</div>
@@ -288,7 +296,7 @@ export default function ClientQuickView({ client, onClose }: Props) {
                           <div className="dv-task-meta">{formatShortDate(task.dueAt)}</div>
                         )}
                       </div>
-                    </div>
+                    </button>
                   ))}
                   {openTasks.length > 4 && (
                     <div style={{ fontSize: 11, color: 'var(--c-muted)', paddingLeft: 4 }}>
@@ -380,6 +388,17 @@ export default function ClientQuickView({ client, onClose }: Props) {
           defaultClientId={client.id}
           onClose={() => setCreateDealOpen(false)}
           onCreated={() => setCreateDealOpen(false)}
+        />
+      )}
+
+      {quickViewTask && (
+        <TaskQuickView
+          task={quickViewTask}
+          onClose={() => setQuickViewTask(null)}
+          onUpdated={(updated) => {
+            setTasks(prev => prev.map(t => t.id === updated.id ? updated : t))
+            setQuickViewTask(updated)
+          }}
         />
       )}
     </>

@@ -9,6 +9,7 @@ import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import DealQuickView from '@/features/deals/components/DealQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
+import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Client, ClientStatus } from '@/types/client'
@@ -518,7 +519,11 @@ function FunnelMiniKanban({
 }
 
 // ── Tasks List ─────────────────────────────────────────────────────────────
-function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task) => void }) {
+function CTasksList({ tasks, onToggle, onOpen }: {
+  tasks: Task[]
+  onToggle: (task: Task) => void
+  onOpen?: (task: Task) => void
+}) {
   if (tasks.length === 0) {
     return <CEmpty title="Нет задач на сегодня" text="Задачи с дедлайном появятся здесь." />
   }
@@ -529,11 +534,16 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
         const done = task.status === 'done'
         const priority = (task as Task & { priority?: string }).priority
         return (
-          <div key={task.id} className={`c-task${overdue ? ' overdue' : ''}`}
-            data-priority={!overdue ? priority : undefined}>
+          <div
+            key={task.id}
+            className={`c-task${overdue ? ' overdue' : ''}`}
+            data-priority={!overdue ? priority : undefined}
+            onClick={() => onOpen?.(task)}
+            style={{ cursor: onOpen ? 'pointer' : undefined }}
+          >
             <button
               type="button"
-              onClick={() => onToggle(task)}
+              onClick={e => { e.stopPropagation(); onToggle(task) }}
               className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] transition-colors"
               style={{
                 border: done ? '1.5px solid var(--c-accent)' : '1.5px solid var(--c-line-strong)',
@@ -548,13 +558,12 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
               ) : null}
             </button>
             <div className="min-w-0">
-              <Link
-                to="/app/tasks"
+              <span
                 className={`block text-[12.5px] font-medium leading-snug ${done ? 'line-through' : ''}`}
                 style={{ color: done ? 'var(--c-muted-2)' : 'var(--c-ink)' }}
               >
                 {task.title}
-              </Link>
+              </span>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {overdue ? (
                   <CBadge variant="hot"><span className="h-[5px] w-[5px] rounded-full bg-current" />Просрочено</CBadge>
@@ -569,9 +578,13 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
                   {formatTaskDue(task.dueAt)}
                 </span>
                 {task.client ? (
-                  <Link to={`/app/clients/${task.client.id}`} className="text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
+                  <span
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--c-accent)' }}
+                    onClick={e => e.stopPropagation()}
+                  >
                     {task.client.fullName}
-                  </Link>
+                  </span>
                 ) : null}
               </div>
             </div>
@@ -890,6 +903,7 @@ export default function DashboardPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
+  const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
   const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
   const [dragId, setDragId] = useState<BlockId | null>(null)
   const [dragOverId, setDragOverId] = useState<BlockId | null>(null)
@@ -1098,7 +1112,7 @@ export default function DashboardPage() {
                             </Link>
                           }
                         />
-                        <CTasksList tasks={todayTasks} onToggle={toggleTask} />
+                        <CTasksList tasks={todayTasks} onToggle={toggleTask} onOpen={setQuickViewTask} />
                       </div>
                     )}
                     {id === 'leads' && <NewLeadsCard clients={recentClients} onOpenClient={setQuickViewClient} />}
@@ -1135,6 +1149,17 @@ export default function DashboardPage() {
         <ClientQuickView
           client={quickViewClient}
           onClose={() => setQuickViewClient(null)}
+        />
+      )}
+
+      {quickViewTask && (
+        <TaskQuickView
+          task={quickViewTask}
+          onClose={() => setQuickViewTask(null)}
+          onUpdated={(updated) => {
+            setTasks(prev => prev.map(t => t.id === updated.id ? updated : t))
+            setQuickViewTask(updated)
+          }}
         />
       )}
     </div>
