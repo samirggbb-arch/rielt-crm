@@ -14,15 +14,12 @@ import type { Task } from '@/types/task'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ExtendedShowing = DealShowing & { deal: Deal }
-type BlockId = 'ai' | 'com' | 'funnel' | 'tasks' | 'recent' | 'showings'
+type BlockId = 'funnel' | 'tasks' | 'recent' | 'showings'
 
 // ── Draggable block registry ───────────────────────────────────────────────
-const BLOCK_ORDER_KEY = 'comisio.dashboard.order.v1'
-const DEFAULT_BLOCK_ORDER: BlockId[] = ['ai', 'com', 'funnel', 'tasks', 'recent', 'showings']
-// lg = 1024px — layout shifts to 2-column at lg, not xl
+const BLOCK_ORDER_KEY = 'comisio.dashboard.order.v2'
+const DEFAULT_BLOCK_ORDER: BlockId[] = ['funnel', 'tasks', 'recent', 'showings']
 const BLOCK_SPANS: Record<BlockId, string> = {
-  ai:       'col-span-12 lg:col-span-7',
-  com:      'col-span-12 lg:col-span-5',
   funnel:   'col-span-12 lg:col-span-8',
   tasks:    'col-span-12 lg:col-span-4',
   recent:   'col-span-12 lg:col-span-7',
@@ -64,8 +61,11 @@ function formatMoney(value: number) {
   if (value >= 1_000) return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000)} тыс ₽`
   return `${new Intl.NumberFormat('ru-RU').format(value)} ₽`
 }
-function formatNumber(value: number, maximumFractionDigits = 0) {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits }).format(value)
+function fmtKpiMoney(v: number): { val: string; unit: string } {
+  if (v === 0) return { val: '—', unit: '' }
+  if (v >= 1_000_000) return { val: new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(v / 1_000_000), unit: 'млн ₽' }
+  if (v >= 1_000) return { val: new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(v / 1_000), unit: 'тыс ₽' }
+  return { val: new Intl.NumberFormat('ru-RU').format(v), unit: '₽' }
 }
 function timeAgo(dateStr: string) {
   const diff = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000))
@@ -157,193 +157,169 @@ function CEmpty({ title, text }: { title: string; text: string }) {
   )
 }
 
-type ChipTone = 'neutral' | 'rose' | 'amber' | 'blue'
-function HeroChip({ children, tone = 'neutral', dot }: { children: ReactNode; tone?: ChipTone; dot?: boolean }) {
-  const styles: Record<ChipTone, { color: string; bg: string; border: string }> = {
-    neutral: { color: 'var(--c-ink-2)',  bg: 'var(--c-surface-2)',  border: 'var(--c-line)' },
-    rose:    { color: 'var(--c-rose)',   bg: 'var(--c-rose-soft)',  border: 'rgba(239,68,68,0.22)' },
-    amber:   { color: 'var(--c-amber)',  bg: 'var(--c-amber-soft)', border: 'rgba(245,158,11,0.22)' },
-    blue:    { color: 'var(--c-accent)', bg: 'var(--c-accent-soft)', border: 'rgba(99,102,241,0.22)' },
-  }
-  const s = styles[tone]
-  return (
-    <span
-      className="inline-flex items-center gap-[5px] rounded-full border px-2.5 py-[3px] text-[11px] font-semibold leading-none"
-      style={{ color: s.color, background: s.bg, borderColor: s.border }}
-    >
-      {dot && <span className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: s.color }} />}
-      {children}
-    </span>
-  )
-}
-
-// ── AI Summary Card ────────────────────────────────────────────────────────
-function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[]; showings: ExtendedShowing[] }) {
+// ── AI Command Strip ───────────────────────────────────────────────────────
+function AiCommandStrip({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[]; showings: ExtendedShowing[] }) {
   const overdue = tasks.filter(isTaskOverdue)
-  const todayActive = tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled' && t.dueAt && isToday(t.dueAt))
   const stale = deals.filter(d => !['closed', 'cancelled'].includes(d.status) && daysSinceDate(d.updatedAt) >= 5)
-  const todayShowings = showings.filter(s => s.result === 'planned' && isToday(s.scheduledAt))
-  const hasData = overdue.length > 0 || stale.length > 0 || todayShowings.length > 0 || todayActive.length > 0
+  const todayS = showings.filter(s => s.result === 'planned' && isToday(s.scheduledAt))
+
+  const parts: ReactNode[] = []
+  if (overdue.length > 0) {
+    const n = overdue.length
+    parts.push(
+      <span key="overdue">
+        <strong>{n} {n === 1 ? 'задача просрочена' : n < 5 ? 'задачи просрочены' : 'задач просрочено'}</strong>
+        {' — нужно разобраться'}
+      </span>
+    )
+  }
+  if (stale.length > 0) {
+    parts.push(
+      <span key="stale">
+        {stale.length} сделок без движения 5+ дней — стоит позвонить
+      </span>
+    )
+  }
+  if (todayS.length > 0) {
+    const n = todayS.length
+    parts.push(
+      <span key="showings">
+        <strong>{n} {n === 1 ? 'показ' : n < 5 ? 'показа' : 'показов'} сегодня</strong>
+        {todayS[0]?.deal?.client?.fullName ? ` · ${todayS[0].deal.client.fullName}` : ''}
+      </span>
+    )
+  }
 
   return (
-    <div className="comisio-card ai-hero-card flex flex-col h-full">
-      <div className="mb-4 flex items-center gap-2.5">
-        <span className="ai-mark flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px]"
-          style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+    <div className="ai-command-strip">
+      {/* Left: icon + label */}
+      <div className="ai-cs-left">
+        <div className="ai-cs-dot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
             <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
           </svg>
-        </span>
-        <span className="font-mono-ui text-[10px] font-medium uppercase tracking-[0.09em]" style={{ color: 'var(--c-accent)' }}>
-          AI · что важно сегодня
-        </span>
-        <span className="ml-auto font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
-          из ваших данных
-        </span>
+        </div>
+        <div className="ai-cs-label">AI · что важно</div>
       </div>
 
-      <div className="flex-1 space-y-2.5 text-[13.5px] leading-[1.55]" style={{ color: 'var(--c-ink-2)' }}>
-        {!hasData ? (
-          <p style={{ color: 'var(--c-muted)' }}>
-            Пока нет срочных действий — новые лиды и задачи появятся здесь автоматически.
-          </p>
+      <div className="ai-cs-sep" />
+
+      {/* Body */}
+      <div className="ai-cs-body">
+        {parts.length === 0 ? (
+          <span style={{ color: 'var(--c-muted)' }}>Нет срочных действий — всё под контролем.</span>
         ) : (
-          <>
-            {overdue.length > 0 && (
-              <p>
-                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
-                  {overdue.length} {overdue.length === 1 ? 'задача просрочена' : overdue.length < 5 ? 'задачи просрочены' : 'задач просрочено'}
-                </span>
-                {' — '}<span style={{ color: 'var(--c-muted)' }}>нужно разобраться.</span>
-              </p>
-            )}
-            {stale.length > 0 && (
-              <p>
-                <span style={{ color: 'var(--c-muted)' }}>Сделок без движения 5+ дней: </span>
-                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>{stale.length}</span>
-                <span style={{ color: 'var(--c-muted)' }}> — стоит позвонить клиентам.</span>
-              </p>
-            )}
-            {todayShowings.length > 0 && (
-              <p>
-                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
-                  {todayShowings.length} {todayShowings.length === 1 ? 'показ' : todayShowings.length < 5 ? 'показа' : 'показов'} сегодня
-                </span>
-                {todayShowings[0]?.deal?.client?.fullName
-                  ? <span style={{ color: 'var(--c-muted)' }}> · {todayShowings[0].deal.client.fullName}</span>
-                  : null}
-              </p>
-            )}
-            {todayActive.length > 0 && overdue.length === 0 && (
-              <p>
-                <span className="font-semibold" style={{ color: 'var(--c-ink)' }}>
-                  {todayActive.length} {todayActive.length === 1 ? 'задача' : todayActive.length < 5 ? 'задачи' : 'задач'} на сегодня
-                </span>
-              </p>
-            )}
-          </>
+          parts.reduce<ReactNode[]>((acc, node, i) => {
+            if (i > 0) acc.push(<span key={`sep-${i}`} style={{ color: 'var(--c-line-strong)', margin: '0 6px' }}>·</span>)
+            acc.push(node)
+            return acc
+          }, [])
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-dashed pt-4" style={{ borderColor: 'var(--c-line-2)' }}>
-        <Link to="/app/tasks" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
+      {/* Pills */}
+      <div className="ai-cs-pills">
+        <Link to="/app/tasks" className="ai-cs-pill">
           <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></Icon>
           Задачи
-          {overdue.length > 0 ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-rose)' }}>{overdue.length}</span> : null}
+          {overdue.length > 0 && <span className="ai-cs-badge rose">{overdue.length}</span>}
         </Link>
-        <Link to="/app/deals" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-          style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
+        <Link to="/app/deals" className="ai-cs-pill">
           <Icon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>
           Сделки
-          {stale.length > 0 ? <span className="ml-0.5 font-mono-ui text-[9.5px] font-bold" style={{ color: 'var(--c-amber)' }}>{stale.length}</span> : null}
+          {stale.length > 0 && <span className="ai-cs-badge amber">{stale.length}</span>}
         </Link>
-        {todayShowings.length > 0 && (
-          <Link to="/app/calendar" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
-            style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
-            <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
-            Показы · {todayShowings.length}
-          </Link>
-        )}
+        <Link to="/app/calendar" className="ai-cs-pill">
+          <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
+          Показы
+        </Link>
       </div>
     </div>
   )
 }
 
-// ── Sparkline SVG ──────────────────────────────────────────────────────────
-function Sparkline({ data }: { data: AnalyticsData['revenueChart'] }) {
-  const max = Math.max(...data.map(d => d.revenue), 1)
-  const W = 200; const H = 56
-  const pts: [number, number][] = data.map((d, i) => [
-    Math.round((i / Math.max(data.length - 1, 1)) * W),
-    H - Math.max(4, Math.round((d.revenue / max) * (H - 6))),
-  ])
-  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x},${y}`).join(' ')
-  const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`
-  const last = pts[pts.length - 1]
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-14 w-full" aria-hidden="true">
-      <defs>
-        <linearGradient id="spkG" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--c-accent)" stopOpacity="0.35" />
-          <stop offset="1" stopColor="var(--c-accent)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={areaPath} fill="url(#spkG)" />
-      <path d={linePath} fill="none" stroke="var(--c-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      {last && <circle cx={last[0]} cy={last[1]} r="3.5" fill="var(--c-accent)" stroke="var(--c-surface)" strokeWidth="2" />}
-    </svg>
-  )
-}
+// ── KPI Cubes Row ──────────────────────────────────────────────────────────
+function KpiCubesRow({ kpi, staleDealsCount, pipelineAmount }: {
+  kpi: AnalyticsData['kpi'] | undefined
+  staleDealsCount: number
+  pipelineAmount: number
+}) {
+  const commission = fmtKpiMoney(kpi?.commissionMonth ?? 0)
+  const pipeline = fmtKpiMoney(pipelineAmount)
+  const thinking = kpi?.dealsInThinking ?? 0
+  const stale = staleDealsCount
 
-// ── Commission Card ────────────────────────────────────────────────────────
-function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | undefined; revenueChart: AnalyticsData['revenueChart'] }) {
-  const commission = kpi?.commissionMonth ?? 0
-  const activeDeals = kpi?.activeDeals ?? 0
-  const conversion = kpi?.conversion ?? 0
-  const avgDays = kpi?.avgDays ?? 0
-  const month = new Date().toLocaleDateString('ru-RU', { month: 'long' })
-  const commissionK = commission === 0
-    ? '—'
-    : commission >= 1_000_000
-      ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(commission / 1_000_000)}`
-      : `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(commission / 1_000)}`
-  const commissionUnit = commission === 0 ? '' : commission >= 1_000_000 ? 'млн ₽' : 'тыс ₽'
+  const cubes: {
+    id: string
+    label: string
+    val: string
+    unit?: string
+    helper: string
+    icon: ReactNode
+    variant?: string
+  }[] = [
+    {
+      id: 'com',
+      label: 'Комиссия',
+      val: commission.val,
+      unit: commission.unit,
+      helper: 'за месяц',
+      icon: <Icon className="h-3.5 w-3.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></Icon>,
+      variant: 'kpi-accent',
+    },
+    {
+      id: 'viewings',
+      label: 'Показы',
+      val: String(kpi?.viewingsWeek ?? 0),
+      helper: 'за неделю',
+      icon: <Icon className="h-3.5 w-3.5"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>,
+    },
+    {
+      id: 'active',
+      label: 'Активные',
+      val: String(kpi?.activeDeals ?? 0),
+      helper: 'сделок в воронке',
+      icon: <Icon className="h-3.5 w-3.5"><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></Icon>,
+    },
+    {
+      id: 'thinking',
+      label: 'Думают',
+      val: String(thinking),
+      helper: 'нужен follow-up',
+      icon: <Icon className="h-3.5 w-3.5"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></Icon>,
+    },
+    {
+      id: 'stale',
+      label: 'Застряли',
+      val: String(stale),
+      helper: '5+ дней без движения',
+      icon: <Icon className="h-3.5 w-3.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></Icon>,
+      variant: stale > 0 ? 'kpi-amber' : undefined,
+    },
+    {
+      id: 'pipeline',
+      label: 'Потенциал',
+      val: pipeline.val,
+      unit: pipeline.unit,
+      helper: 'в активной воронке',
+      icon: <Icon className="h-3.5 w-3.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></Icon>,
+    },
+  ]
 
   return (
-    <div className="comisio-card com-hero-card h-full overflow-hidden !p-0" style={{
-      display: 'flex', flexDirection: 'column',
-    }}>
-      <div className="flex-1 p-[22px] relative z-10">
-        <div className="mb-2 font-mono-ui text-[10px] uppercase tracking-[0.07em]" style={{ color: 'var(--c-muted-2)' }}>
-          Комиссия · {month}
-        </div>
-        <div className="num font-display text-[52px] font-bold leading-none tracking-[-0.05em]" style={{ color: 'var(--c-ink)' }}>
-          {commissionK}
-          <span className="ml-2 text-[20px] font-medium" style={{ color: 'var(--c-muted)', fontFamily: 'Inter, sans-serif', letterSpacing: '-0.02em' }}>
-            {commissionUnit}
-          </span>
-        </div>
-        <div className="mt-4">
-          <Sparkline data={revenueChart} />
-        </div>
-      </div>
-      <div className="grid grid-cols-3 border-t" style={{ borderColor: 'var(--c-line)' }}>
-        {[
-          { label: 'Активные', value: formatNumber(activeDeals) },
-          { label: 'Конверсия', value: `${formatNumber(conversion, 1)}%` },
-          { label: 'Срок', value: avgDays > 0 ? `${formatNumber(avgDays)} д` : '—' },
-        ].map((item, i) => (
-          <div key={item.label} className={`px-4 pb-3 pt-3 ${i < 2 ? 'border-r' : ''}`} style={{ borderColor: 'var(--c-line)' }}>
-            <div className="font-mono-ui text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-muted-2)' }}>
-              {item.label}
-            </div>
-            <div className="num mt-1.5 text-[22px] font-bold leading-none tracking-[-0.04em]" style={{ color: 'var(--c-ink)' }}>
-              {item.value}
-            </div>
+    <div className="dash-kpi-grid">
+      {cubes.map(cube => (
+        <div key={cube.id} className={`dash-kpi-card${cube.variant ? ` ${cube.variant}` : ''}`}>
+          <div className="dash-kpi-icon">{cube.icon}</div>
+          <div className="dash-kpi-label">{cube.label}</div>
+          <div>
+            <span className="dash-kpi-value">{cube.val}</span>
+            {cube.unit && <span className="dash-kpi-unit">{cube.unit}</span>}
           </div>
-        ))}
-      </div>
+          <div className="dash-kpi-helper">{cube.helper}</div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -362,37 +338,32 @@ function FunnelMiniKanban({
   const totalAmount = activeDeals.reduce((sum, d) => sum + d.amount, 0)
   const MAX_CARDS = 4
 
-  // ── Deal-card drag state ─────────────────────────────────────────────────
   const dealDraggedId = useRef<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overStatus, setOverStatus] = useState<DealStatus | null>(null)
 
   function handleDealDragStart(dealId: string, e: React.DragEvent) {
-    e.stopPropagation() // prevent block reorder from triggering
+    e.stopPropagation()
     dealDraggedId.current = dealId
     setDraggingId(dealId)
     e.dataTransfer.effectAllowed = 'move'
   }
-
   function handleDealDragEnd() {
     dealDraggedId.current = null
     setDraggingId(null)
     setOverStatus(null)
   }
-
   function handleColumnDragOver(status: DealStatus, e: React.DragEvent) {
     e.preventDefault()
-    e.stopPropagation() // don't let block-level dragOver fire
+    e.stopPropagation()
     e.dataTransfer.dropEffect = 'move'
     setOverStatus(status)
   }
-
   function handleColumnDragLeave(status: DealStatus) {
     setOverStatus(prev => (prev === status ? null : prev))
   }
-
   function handleColumnDrop(status: DealStatus, e: React.DragEvent) {
-    e.stopPropagation() // prevent block-level drop handler
+    e.stopPropagation()
     const id = dealDraggedId.current
     dealDraggedId.current = null
     setDraggingId(null)
@@ -414,7 +385,6 @@ function FunnelMiniKanban({
       {activeDeals.length === 0 ? (
         <CEmpty title="Нет активных сделок" text="Создай первую сделку — она появится здесь." />
       ) : (
-        /* Desktop: equal 3-col grid. Mobile: horizontal scroll with snap */
         <div
           className="flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible md:pb-0"
           style={{ scrollSnapType: 'x mandatory' }}
@@ -433,21 +403,16 @@ function FunnelMiniKanban({
                 onDragLeave={() => handleColumnDragLeave(col.key)}
                 onDrop={(e) => handleColumnDrop(col.key, e)}
               >
-                {/* Column header */}
                 <div className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--c-ink-2)' }}>
                     <span className="h-[5px] w-[5px] rounded-full shrink-0" style={{ background: col.dotColor }} />
                     {col.label}
                   </span>
-                  <span
-                    className="font-mono-ui text-[10px] rounded-[4px] px-1.5 py-0.5"
-                    style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface-2)' }}
-                  >
+                  <span className="font-mono-ui text-[10px] rounded-[4px] px-1.5 py-0.5"
+                    style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface-2)' }}>
                     {allColDeals.length}
                   </span>
                 </div>
-
-                {/* Deal cards — always show drop zone */}
                 <div className="flex flex-col gap-1.5 flex-1">
                   {colDeals.length === 0 ? (
                     <div
@@ -473,13 +438,9 @@ function FunnelMiniKanban({
                             {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName?.split(' ').slice(-1)[0] ?? 'клиент'}`}
                           </div>
                           {deal.property?.address ? (
-                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
-                              {deal.property.address}
-                            </div>
+                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>{deal.property.address}</div>
                           ) : deal.client?.fullName ? (
-                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>
-                              {deal.client.fullName}
-                            </div>
+                            <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--c-muted-2)' }}>{deal.client.fullName}</div>
                           ) : null}
                           <div className="mt-1.5 flex items-center justify-between">
                             <span className="font-mono-ui text-[11px] font-semibold" style={{ color: 'var(--c-ink)' }}>
@@ -495,11 +456,9 @@ function FunnelMiniKanban({
                         </button>
                       ))}
                       {moreCount > 0 && (
-                        <Link
-                          to="/app/deals"
+                        <Link to="/app/deals"
                           className="text-center text-[10.5px] font-medium py-1.5 rounded-[7px] transition-colors"
-                          style={{ color: 'var(--c-accent)', background: 'var(--c-accent-soft)' }}
-                        >
+                          style={{ color: 'var(--c-accent)', background: 'var(--c-accent-soft)' }}>
                           + {moreCount} ещё
                         </Link>
                       )}
@@ -515,7 +474,7 @@ function FunnelMiniKanban({
   )
 }
 
-// ── Comisio Tasks List ─────────────────────────────────────────────────────
+// ── Tasks List ─────────────────────────────────────────────────────────────
 function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task) => void }) {
   if (tasks.length === 0) {
     return <CEmpty title="Нет задач на сегодня" text="Задачи с дедлайном появятся здесь." />
@@ -662,10 +621,8 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
               className="flex items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
               style={{ border: '1px solid var(--c-line-strong)', background: 'var(--c-surface)' }}
             >
-              <span
-                className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
-                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}
-              >
+              <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
+                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}>
                 {i + 1}
               </span>
               <div className="min-w-0">
@@ -706,7 +663,6 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
       <div style={{ padding: '20px 22px 0' }}>
         <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
       </div>
-      {/* Mobile */}
       <div className="md:hidden divide-y" style={{ borderColor: 'var(--c-line)' }}>
         {deals.map(deal => (
           <Link key={deal.id} to={`/app/deals/${deal.id}`} className="flex items-center gap-3 px-[22px] py-3">
@@ -726,7 +682,6 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
           </Link>
         ))}
       </div>
-      {/* Desktop */}
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse">
           <thead>
@@ -849,32 +804,15 @@ export default function DashboardPage() {
 
   const overdueTasks = tasks.filter(isTaskOverdue)
   const activeTasks = tasks.filter(t => t.status === 'open' || t.status === 'in_progress')
-  const todayShowings = upcomingShowings.filter(s => isToday(s.scheduledAt))
   const staleDealsCount = deals.filter(d => !['closed', 'cancelled'].includes(d.status) && daysSinceDate(d.updatedAt) >= 5).length
-  const activeDealsCount = deals.filter(d => !['closed', 'cancelled'].includes(d.status)).length
   const pipelineAmount = deals.filter(d => !['closed', 'cancelled'].includes(d.status)).reduce((sum, d) => sum + d.amount, 0)
 
-  // ── Greeting: Russian convention — fullName is "Фамилия Имя", use index 1
+  // ── Greeting ───────────────────────────────────────────────────────────
   const nameParts = user?.fullName?.trim().split(/\s+/).filter(Boolean) ?? []
   const firstName = nameParts.length >= 2
     ? nameParts[1]
     : (nameParts[0] || user?.email?.split('@')[0] || 'Пользователь')
   const todayDate = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
-
-  // ── Hero subtitle ────────────────────────────────────────────────────────
-  const summaryParts: string[] = []
-  if (activeTasks.length > 0) {
-    const n = activeTasks.length
-    summaryParts.push(`${n} ${n === 1 ? 'задача' : n < 5 ? 'задачи' : 'задач'}`)
-  }
-  if (todayShowings.length > 0) {
-    const n = todayShowings.length
-    summaryParts.push(`${n} ${n === 1 ? 'показ' : n < 5 ? 'показа' : 'показов'} сегодня`)
-  }
-  if (staleDealsCount > 0) summaryParts.push(`${staleDealsCount} сделок без движения`)
-  const summaryText = summaryParts.length > 0
-    ? 'Сегодня: ' + summaryParts.join(' · ')
-    : 'Нет срочных задач'
 
   // ── Task toggle ────────────────────────────────────────────────────────
   async function toggleTask(task: Task) {
@@ -904,7 +842,7 @@ export default function DashboardPage() {
   // ── Drag-drop block handlers ───────────────────────────────────────────
   function onBlockDragStart(id: BlockId) { setDragId(id) }
   function onBlockDragOver(e: React.DragEvent, id: BlockId) {
-    if (!dragId) return // only handle block-level drags, not deal-card drags
+    if (!dragId) return
     e.preventDefault()
     setDragOverId(id)
   }
@@ -929,68 +867,39 @@ export default function DashboardPage() {
       <div className="dash-stage" aria-hidden="true"><span /><span /><span /></div>
 
       <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-6">
-        {/* ── Page head ───────────────────────────────────────────── */}
-        <div className="mb-4">
-          {/* Top row: greeting + actions */}
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
-                {todayDate}
-              </p>
-              <h1 className="mt-0.5 font-display text-[24px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]"
-                style={{ color: 'var(--c-ink)' }}>
-                Привет, {firstName}
-              </h1>
-              <p className="mt-1 text-[12.5px]" style={{ color: 'var(--c-muted)' }}>
-                {summaryText}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={loadDashboard}
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
-                style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
-              >
-                <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-                {t('common.refresh')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
-                style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
-              >
-                <Icon><path d="M12 5v14M5 12h14" /></Icon>
-                {t('deals.add')}
-              </button>
-            </div>
-          </div>
 
-          {/* Summary chips — real data only, hidden when empty */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {overdueTasks.length > 0 && (
-              <HeroChip tone="rose" dot>Просрочено: {overdueTasks.length}</HeroChip>
-            )}
-            {activeTasks.length > 0 && (
-              <HeroChip tone="neutral">
-                {activeTasks.length} {activeTasks.length === 1 ? 'задача' : activeTasks.length < 5 ? 'задачи' : 'задач'}
-              </HeroChip>
-            )}
-            {todayShowings.length > 0 && (
-              <HeroChip tone="blue" dot>
-                {todayShowings.length} {todayShowings.length === 1 ? 'показ' : todayShowings.length < 5 ? 'показа' : 'показов'} сегодня
-              </HeroChip>
-            )}
-            {activeDealsCount > 0 && (
-              <HeroChip tone="neutral">Сделки: {activeDealsCount}</HeroChip>
-            )}
-            {staleDealsCount > 0 && (
-              <HeroChip tone="amber" dot>Без движения: {staleDealsCount}</HeroChip>
-            )}
-            {pipelineAmount > 0 && (
-              <HeroChip tone="neutral">Потенциал: {formatMoney(pipelineAmount)}</HeroChip>
-            )}
+        {/* ── Compact greeting ──────────────────────────────────────── */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
+              {todayDate}
+            </p>
+            <h1
+              className="mt-0.5 font-display text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[26px]"
+              style={{ color: 'var(--c-ink)' }}
+            >
+              Привет, {firstName}
+            </h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={loadDashboard}
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-medium transition-colors"
+              style={{ border: '1px solid var(--c-line-2)', background: 'rgba(255,255,255,0.04)', color: 'var(--c-ink-2)' }}
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+              {t('common.refresh')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-medium text-white transition-all hover:-translate-y-px"
+              style={{ background: 'linear-gradient(180deg, var(--c-accent), #6366F1)', boxShadow: '0 4px 14px -4px var(--c-accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)' }}
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              {t('deals.add')}
+            </button>
           </div>
         </div>
 
@@ -1010,14 +919,25 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="space-y-3.5">
-            {/* ── Onboarding (fresh account) ─────────────────────── */}
+
+            {/* ── Onboarding (fresh account) ──────────────────────── */}
             {deals.length === 0 && tasks.length === 0 && (
               <div className="grid grid-cols-12">
                 <OnboardingCard onCreateDeal={() => setCreateOpen(true)} />
               </div>
             )}
 
-            {/* ── Draggable 12-col grid ─────────────────────────── */}
+            {/* ── AI Command Strip ─────────────────────────────────── */}
+            <AiCommandStrip tasks={tasks} deals={deals} showings={upcomingShowings} />
+
+            {/* ── KPI Cubes ────────────────────────────────────────── */}
+            <KpiCubesRow
+              kpi={analytics?.kpi}
+              staleDealsCount={staleDealsCount}
+              pipelineAmount={pipelineAmount}
+            />
+
+            {/* ── Draggable 12-col grid (4 blocks) ─────────────────── */}
             <div className="grid grid-cols-12 gap-3.5">
               {blockOrder.map(id => {
                 const isDragging = dragId === id
@@ -1030,7 +950,7 @@ export default function DashboardPage() {
                     onDrop={() => onBlockDrop(id)}
                     style={isOver ? { outline: '2px solid var(--c-accent)', outlineOffset: '4px', borderRadius: '18px' } : undefined}
                   >
-                    {/* Drag grip — the ONLY draggable element for block reorder */}
+                    {/* Drag grip */}
                     <div
                       draggable
                       onDragStart={() => onBlockDragStart(id)}
@@ -1042,13 +962,6 @@ export default function DashboardPage() {
                       <GripHandle />
                     </div>
 
-                    {/* Block content */}
-                    {id === 'ai' && (
-                      <AiSummaryCard tasks={tasks} deals={deals} showings={upcomingShowings} />
-                    )}
-                    {id === 'com' && (
-                      <CommissionCard kpi={analytics?.kpi} revenueChart={analytics?.revenueChart ?? []} />
-                    )}
                     {id === 'funnel' && (
                       <FunnelMiniKanban deals={deals} onOpenDeal={setQuickViewDeal} onMoveDeal={moveDeal} />
                     )}
@@ -1066,16 +979,13 @@ export default function DashboardPage() {
                         <CTasksList tasks={todayTasks} onToggle={toggleTask} />
                       </div>
                     )}
-                    {id === 'recent' && (
-                      <RecentDealsCard deals={recentDeals} />
-                    )}
-                    {id === 'showings' && (
-                      <ShowingsCard showings={upcomingShowings} />
-                    )}
+                    {id === 'recent' && <RecentDealsCard deals={recentDeals} />}
+                    {id === 'showings' && <ShowingsCard showings={upcomingShowings} />}
                   </div>
                 )
               })}
             </div>
+
           </div>
         )}
       </div>
