@@ -11,6 +11,7 @@ import { BottomNav } from '@/components/BottomNav'
 import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import { useAuthStore } from '@/store/authStore'
+import FounderVisualSandbox from '@/components/internal/FounderVisualSandbox'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
 import type { AppModules } from '@/types/settings'
@@ -814,6 +815,8 @@ export default function DashboardLayout() {
           onCreated={() => setCreateDealOpen(false)}
         />
       )}
+
+      <FounderVisualSandbox />
     </div>
   )
 }

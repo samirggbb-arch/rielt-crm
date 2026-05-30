@@ -2364,3 +2364,38 @@ textarea.dm-input {
   .mk-col.is-over    { transition: none !important; }
   .mk-card.is-dragging { transform: none !important; }
 }
+
+/* ── Founder Visual Sandbox — dev-only, me@samirgb.ru ───────────────────── */
+/* Active only when VITE_ENABLE_FOUNDER_LAB=true and exact email matches.    */
+/* JS sets --founder-* on :root; these rules consume them.                   */
+
+[data-founder-lab="on"] .dash-liquid-card,
+[data-founder-lab="on"] .nlc-card,
+[data-founder-lab="on"] .rdc-card {
+  border-radius: var(--founder-card-radius, 18px) !important;
+}
+
+[data-founder-lab="on"] .mk-card {
+  border-radius: calc(var(--founder-card-radius, 18px) * 0.5) !important;
+}
+
+[data-theme="dark"][data-founder-lab="on"] .dash-liquid-card,
+[data-theme="dark"][data-founder-lab="on"] .nlc-card,
+[data-theme="dark"][data-founder-lab="on"] .rdc-card {
+  background: rgba(22, 22, 28, var(--founder-glass-opacity, 0.88)) !important;
+  backdrop-filter: blur(var(--founder-glass-blur, 24px)) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(var(--founder-glass-blur, 24px)) saturate(160%) !important;
+  border-color: rgba(255, 255, 255, var(--founder-border-strength, 0.09)) !important;
+}
+
+[data-founder-lab="on"] .dlr-task.overdue {
+  background: rgba(225, 29, 72, var(--founder-risk-alpha, 0.04)) !important;
+}
+
+[data-theme="dark"][data-founder-lab="on"] .dlr-task.overdue {
+  background: rgba(251, 113, 133, var(--founder-risk-alpha, 0.04)) !important;
+}
+
+[data-founder-lab="on"] .theme-page {
+  font-size: calc(1rem * var(--founder-font-scale, 1.0));
+}
