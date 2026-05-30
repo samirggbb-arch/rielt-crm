@@ -188,7 +188,7 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
   return (
     <div className="comisio-card ai-hero-card flex flex-col h-full">
       <div className="mb-4 flex items-center gap-2.5">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
+        <span className="ai-mark flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px]"
           style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
             <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
@@ -245,7 +245,7 @@ function AiSummaryCard({ tasks, deals, showings }: { tasks: Task[]; deals: Deal[
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t pt-4" style={{ borderColor: 'var(--c-line-2)' }}>
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-dashed pt-4" style={{ borderColor: 'var(--c-line-2)' }}>
         <Link to="/app/tasks" className="ai-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors"
           style={{ border: '1px solid var(--c-line)', color: 'var(--c-ink-2)', background: 'rgba(255,255,255,0.04)' }}>
           <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" /></Icon>
@@ -316,9 +316,9 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
         <div className="mb-2 font-mono-ui text-[10px] uppercase tracking-[0.07em]" style={{ color: 'var(--c-muted-2)' }}>
           Комиссия · {month}
         </div>
-        <div className="num font-display text-[40px] font-bold leading-none tracking-[-0.05em]" style={{ color: 'var(--c-ink)' }}>
+        <div className="num font-display text-[52px] font-bold leading-none tracking-[-0.05em]" style={{ color: 'var(--c-ink)' }}>
           {commissionK}
-          <span className="ml-1.5 text-[16px] font-medium" style={{ color: 'var(--c-muted)', fontFamily: 'Inter, sans-serif', letterSpacing: '-0.02em' }}>
+          <span className="ml-2 text-[20px] font-medium" style={{ color: 'var(--c-muted)', fontFamily: 'Inter, sans-serif', letterSpacing: '-0.02em' }}>
             {commissionUnit}
           </span>
         </div>
@@ -336,7 +336,7 @@ function CommissionCard({ kpi, revenueChart }: { kpi: AnalyticsData['kpi'] | und
             <div className="font-mono-ui text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-muted-2)' }}>
               {item.label}
             </div>
-            <div className="num mt-1.5 text-[20px] font-bold leading-none tracking-[-0.04em]" style={{ color: 'var(--c-ink)' }}>
+            <div className="num mt-1.5 text-[22px] font-bold leading-none tracking-[-0.04em]" style={{ color: 'var(--c-ink)' }}>
               {item.value}
             </div>
           </div>
@@ -924,7 +924,7 @@ export default function DashboardPage() {
   return (
     <div className="relative overflow-x-hidden">
       {/* Dark mode atmosphere blobs */}
-      <div className="dash-stage" aria-hidden="true"><span /><span /></div>
+      <div className="dash-stage" aria-hidden="true"><span /><span /><span /></div>
 
       <div className="relative z-10 px-4 pb-10 pt-5 md:px-6 md:pt-6">
         {/* ── Page head ───────────────────────────────────────────── */}
@@ -935,7 +935,7 @@ export default function DashboardPage() {
               <p className="font-mono-ui text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--c-muted-2)' }}>
                 {todayDate}
               </p>
-              <h1 className="mt-0.5 font-display text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[26px]"
+              <h1 className="mt-0.5 font-display text-[24px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]"
                 style={{ color: 'var(--c-ink)' }}>
                 Привет, {firstName}
               </h1>

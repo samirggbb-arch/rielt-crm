@@ -1201,16 +1201,32 @@ body {
 /* ── AI hero card ────────────────────────────────────────────────────────── */
 .ai-hero-card {
   background: linear-gradient(135deg, var(--c-accent-soft) 0%, rgba(99, 102, 241, 0.03) 55%, var(--c-surface) 100%) !important;
-  border-color: color-mix(in srgb, var(--c-accent) 22%, transparent) !important;
+  border-color: color-mix(in srgb, var(--c-accent) 28%, transparent) !important;
 }
 .ai-hero-card::before {
   content: "";
   position: absolute;
   top: -1px; left: 20px; right: 20px; height: 1px;
   background: linear-gradient(90deg, transparent, var(--c-accent), color-mix(in srgb, var(--c-accent) 65%, #a78bfa), transparent);
-  opacity: 0.65;
+  opacity: 0.75;
   pointer-events: none;
 }
+/* AI icon mark — slow spinning ring */
+.ai-mark {
+  position: relative;
+}
+.ai-mark::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 11px;
+  border: 1px solid var(--c-accent);
+  opacity: 0.28;
+  animation: aiMarkSpin 8s linear infinite;
+  pointer-events: none;
+}
+@keyframes aiMarkSpin { to { transform: rotate(360deg); } }
+
 /* AI action pill hover */
 .ai-pill:hover {
   background: var(--c-accent-soft) !important;
@@ -1222,12 +1238,12 @@ body {
 .com-hero-card::before {
   content: "";
   position: absolute;
-  right: -60px; top: -60px;
-  width: 200px; height: 200px;
+  right: -80px; top: -80px;
+  width: 260px; height: 260px;
   border-radius: 50%;
   background: var(--c-accent);
-  opacity: 0.08;
-  filter: blur(50px);
+  opacity: 0.10;
+  filter: blur(60px);
   pointer-events: none;
 }
 
@@ -1325,6 +1341,11 @@ body {
   background: var(--c-green-soft);
   top: 40%; right: -150px; opacity: 0.4;
 }
+.dash-stage > span:nth-child(3) {
+  width: 350px; height: 350px;
+  background: var(--c-rose-soft);
+  bottom: -80px; left: 30%; opacity: 0.25;
+}
 /* Light theme: very subtle warm ambient blobs */
 [data-theme="light"] .dash-stage > span:nth-child(1) {
   background: rgba(91, 93, 216, 0.07);
@@ -1333,6 +1354,10 @@ body {
 [data-theme="light"] .dash-stage > span:nth-child(2) {
   background: rgba(22, 163, 74, 0.06);
   opacity: 0.2;
+}
+[data-theme="light"] .dash-stage > span:nth-child(3) {
+  background: rgba(225, 29, 72, 0.04);
+  opacity: 0.15;
 }
 
 /* ── Mobile app header ──────────────────────────────────────────────────── */
