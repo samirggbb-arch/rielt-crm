@@ -190,14 +190,16 @@ function AiCommandStrip({ tasks, deals, showings }: { tasks: Task[]; deals: Deal
     )
   }
 
+  const hasAlerts = overdue.length > 0
+
   return (
     <div className="ai-command-strip">
       {/* Left: icon + label */}
       <div className="ai-cs-left">
-        <div className="ai-cs-dot">
+        <div className={`ai-cs-dot${hasAlerts ? ' has-alerts' : ''}`}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
             strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-            <path d="M12 3L13.9 8.6L19.8 8.6L15 12.3L16.9 18L12 14.4L7.1 18L9 12.3L4.2 8.6L10.1 8.6L12 3Z" />
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
           </svg>
         </div>
         <div className="ai-cs-label">AI · что важно</div>
@@ -208,7 +210,7 @@ function AiCommandStrip({ tasks, deals, showings }: { tasks: Task[]; deals: Deal
       {/* Body */}
       <div className="ai-cs-body">
         {parts.length === 0 ? (
-          <span style={{ color: 'var(--c-muted)' }}>Нет срочных действий — всё под контролем.</span>
+          <span className="ai-cs-all-good">Всё под контролем — срочных действий нет.</span>
         ) : (
           parts.reduce<ReactNode[]>((acc, node, i) => {
             if (i > 0) acc.push(<span key={`sep-${i}`} style={{ color: 'var(--c-line-strong)', margin: '0 6px' }}>·</span>)
@@ -292,8 +294,8 @@ function KpiCubesRow({ kpi, staleDealsCount, pipelineAmount }: {
     {
       id: 'stale',
       label: 'Застряли',
-      val: String(stale),
-      helper: '5+ дней без движения',
+      val: stale > 0 ? String(stale) : '—',
+      helper: stale > 0 ? '5+ дней без движения' : 'всё двигается',
       icon: <Icon className="h-3.5 w-3.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></Icon>,
       variant: stale > 0 ? 'kpi-amber' : undefined,
     },
@@ -311,7 +313,7 @@ function KpiCubesRow({ kpi, staleDealsCount, pipelineAmount }: {
     <div className="dash-kpi-grid">
       {cubes.map(cube => (
         <div key={cube.id} className={`dash-kpi-card${cube.variant ? ` ${cube.variant}` : ''}`}>
-          <div className="dash-kpi-icon">{cube.icon}</div>
+          <div className={`dash-kpi-icon${cube.variant === 'kpi-accent' ? ' !text-[var(--c-accent)] !bg-[var(--c-accent-soft)] !border-transparent' : ''}`}>{cube.icon}</div>
           <div className="dash-kpi-label">{cube.label}</div>
           <div>
             <span className="dash-kpi-value">{cube.val}</span>
@@ -394,6 +396,7 @@ function FunnelMiniKanban({
             const colDeals = allColDeals.slice(0, MAX_CARDS)
             const moreCount = allColDeals.length - MAX_CARDS
             const isOver = overStatus === col.key
+            const colSum = allColDeals.reduce((s, d) => s + d.amount, 0)
 
             return (
               <div
@@ -408,18 +411,29 @@ function FunnelMiniKanban({
                     <span className="h-[5px] w-[5px] rounded-full shrink-0" style={{ background: col.dotColor }} />
                     {col.label}
                   </span>
-                  <span className="font-mono-ui text-[10px] rounded-[4px] px-1.5 py-0.5"
-                    style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface-2)' }}>
-                    {allColDeals.length}
-                  </span>
+                  <div className="text-right">
+                    <span className="font-mono-ui text-[10px] rounded-[4px] px-1.5 py-0.5"
+                      style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface-2)' }}>
+                      {allColDeals.length}
+                    </span>
+                    {colSum > 0 && (
+                      <div className="font-mono-ui text-[9px] mt-0.5" style={{ color: 'var(--c-muted)' }}>
+                        {formatMoney(colSum)}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-col gap-1.5 flex-1">
                   {colDeals.length === 0 ? (
                     <div
-                      className="flex-1 rounded-[7px] border border-dashed py-5 text-center text-[10.5px]"
-                      style={{ borderColor: isOver ? 'var(--c-accent)' : 'var(--c-line)', color: 'var(--c-muted-2)' }}
+                      className="flex-1 rounded-[7px] border border-dashed py-5 text-center text-[10.5px] transition-colors"
+                      style={{
+                        borderColor: isOver ? 'var(--c-accent)' : 'var(--c-line)',
+                        background: isOver ? 'var(--c-accent-soft)' : 'transparent',
+                        color: isOver ? 'var(--c-accent)' : 'var(--c-muted-2)',
+                      }}
                     >
-                      {isOver ? '↓ Отпустить здесь' : 'Пусто'}
+                      {isOver ? '↓ Переместить сюда' : '—'}
                     </div>
                   ) : (
                     <>
@@ -484,8 +498,10 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
       {tasks.map(task => {
         const overdue = isTaskOverdue(task)
         const done = task.status === 'done'
+        const priority = (task as Task & { priority?: string }).priority
         return (
-          <div key={task.id} className={`c-task${overdue ? ' overdue' : ''}`}>
+          <div key={task.id} className={`c-task${overdue ? ' overdue' : ''}`}
+            data-priority={!overdue ? priority : undefined}>
             <button
               type="button"
               onClick={() => onToggle(task)}
@@ -513,6 +529,12 @@ function CTasksList({ tasks, onToggle }: { tasks: Task[]; onToggle: (task: Task)
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {overdue ? (
                   <CBadge variant="hot"><span className="h-[5px] w-[5px] rounded-full bg-current" />Просрочено</CBadge>
+                ) : priority === 'high' ? (
+                  <span className="font-mono-ui text-[9.5px] font-semibold px-1.5 py-px rounded-[4px]"
+                    style={{ color: 'var(--c-rose)', background: 'var(--c-rose-soft)' }}>Срочно</span>
+                ) : priority === 'medium' ? (
+                  <span className="font-mono-ui text-[9.5px] font-semibold px-1.5 py-px rounded-[4px]"
+                    style={{ color: 'var(--c-amber)', background: 'var(--c-amber-soft)' }}>Важно</span>
                 ) : null}
                 <span className="font-mono-ui text-[10px]" style={{ color: 'var(--c-muted-2)' }}>
                   {formatTaskDue(task.dueAt)}
