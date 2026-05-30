@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rielt-crm-v1'
+const CACHE_NAME = 'rielt-crm-v2'
 
 const APP_SHELL = [
   '/',
