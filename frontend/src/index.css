@@ -2063,6 +2063,42 @@ textarea.dm-input {
 }
 .dv-open-btn:hover { background: var(--c-accent); color: #fff; }
 
+/* ── Client Quick View — MODAL-FIRST ────────────────────────────────────── */
+.cqv-avatar {
+  width: 36px; height: 36px; border-radius: 50%; flex: none;
+  background: linear-gradient(135deg, var(--c-accent-soft) 0%, color-mix(in srgb, var(--c-accent) 30%, transparent) 100%);
+  color: var(--c-accent);
+  display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; letter-spacing: -0.02em;
+  border: 1.5px solid var(--c-line-2);
+}
+.cqv-contact-block {
+  display: flex; flex-direction: column; gap: 7px;
+}
+.cqv-contact-row {
+  display: flex; align-items: center; gap: 8px;
+}
+.cqv-contact-icon { color: var(--c-muted); flex: none; }
+.cqv-contact-value {
+  font-size: 13px; font-weight: 500; color: var(--c-ink-2);
+  word-break: break-all;
+}
+.cqv-deal-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--c-line); background: var(--c-surface-2);
+}
+.cqv-deal-title {
+  flex: 1; min-width: 0;
+  font-size: 12.5px; font-weight: 500; color: var(--c-ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cqv-deal-amount {
+  flex: none; font-size: 12px; font-weight: 600;
+  color: var(--c-muted); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ── Respect prefers-reduced-motion ─────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .comisio-card,

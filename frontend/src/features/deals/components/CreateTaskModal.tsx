@@ -19,13 +19,15 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
 }
 
 interface Props {
-  dealId: string
+  dealId?: string | null
   deal?: Pick<Deal, 'title' | 'client'>
+  clientId?: string | null
+  clientName?: string | null
   onClose: () => void
   onCreated: () => void
 }
 
-export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Props) {
+export default function CreateTaskModal({ dealId, deal, clientId, clientName, onClose, onCreated }: Props) {
   const todayYMD = localYMD(new Date())
 
   const [title, setTitle] = useState('')
@@ -58,8 +60,8 @@ export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Pr
         description: notes.trim() || null,
         priority,
         dueAt,
-        dealId,
-        clientId: deal?.client?.id ?? null,
+        dealId: dealId ?? null,
+        clientId: deal?.client?.id ?? clientId ?? null,
       })
       window.dispatchEvent(new Event('tasks-changed'))
       onCreated()
@@ -70,7 +72,7 @@ export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Pr
     }
   }
 
-  const clientName = deal?.client?.fullName ?? null
+  const resolvedClientName = deal?.client?.fullName ?? clientName ?? null
   const dealTitle = deal?.title ?? null
 
   return (
@@ -87,8 +89,8 @@ export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Pr
           </div>
           <div>
             <div className="dm-htitle">Создать задачу</div>
-            {(dealTitle || clientName) && (
-              <div className="dm-hsub">{dealTitle ?? clientName}</div>
+            {(dealTitle || resolvedClientName) && (
+              <div className="dm-hsub">{dealTitle ?? resolvedClientName}</div>
             )}
           </div>
           <button className="dm-hclose" onClick={onClose} aria-label="Закрыть">
@@ -101,7 +103,7 @@ export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Pr
           <div className="dm-body">
 
             {/* Context: deal / client */}
-            {(dealTitle || clientName) && (
+            {(dealTitle || resolvedClientName) && (
               <div className="ss-context-grid">
                 {dealTitle && (
                   <div className="ss-context-card">
@@ -109,10 +111,10 @@ export default function CreateTaskModal({ dealId, deal, onClose, onCreated }: Pr
                     <div className="ss-context-value">{dealTitle}</div>
                   </div>
                 )}
-                {clientName && (
+                {resolvedClientName && (
                   <div className="ss-context-card">
                     <div className="ss-context-label">Клиент</div>
-                    <div className="ss-context-value">{clientName}</div>
+                    <div className="ss-context-value">{resolvedClientName}</div>
                   </div>
                 )}
               </div>

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
+import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
@@ -162,6 +163,7 @@ export default function ClientsListPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [reloadKey, setReloadKey] = useState(0)
+  const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
 
   useEffect(() => {
     const state = location.state as ClientsLocationState | null
@@ -205,7 +207,7 @@ export default function ClientsListPage() {
   const totalPages = Math.max(1, Math.ceil(total / LIMIT))
   const pageStart = total === 0 ? 0 : (page - 1) * LIMIT + 1
   const pageEnd = Math.min(page * LIMIT, total)
-  const activeDealsCount = Math.min(24, clients.filter((client) => client.status === 'Hot' || client.status === 'Warm').length || 24)
+  const activeDealsCount = clients.filter((client) => client.status === 'Hot' || client.status === 'Warm').length
 
   const statusCounts = useMemo(() => {
     const counts: Record<ClientStatus, number> = { Hot: 0, Warm: 0, Cold: 0, Closed: 0 }
@@ -261,6 +263,7 @@ export default function ClientsListPage() {
   }
 
   return (
+    <>
     <div className="px-4 py-7 md:px-8 md:py-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -268,7 +271,7 @@ export default function ClientsListPage() {
             Клиенты
           </h1>
           <p className="mt-2 text-sm font-semibold text-slate-500">
-            {total.toLocaleString('ru-RU')} клиентов · {activeDealsCount} активных сделки
+            {total.toLocaleString('ru-RU')} клиентов{activeDealsCount > 0 ? ` · ${activeDealsCount} горячих / тёплых` : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -380,13 +383,13 @@ export default function ClientsListPage() {
                     <Icon className="h-3.5 w-3.5"><path d="M20 6 9 17l-5-5" /></Icon>
                   </button>
                 </th>
-                <Th onClick={() => handleSort('fullName')} active={sortBy === 'fullName'}>Имя</Th>
+                <Th onClick={() => handleSort('fullName')} active={sortBy === 'fullName'} ascending={sortOrder === 'asc'}>Имя</Th>
                 <Th>Телефон</Th>
                 <Th>Email</Th>
-                <Th onClick={() => handleSort('budget')} active={sortBy === 'budget'}>Бюджет</Th>
+                <Th onClick={() => handleSort('budget')} active={sortBy === 'budget'} ascending={sortOrder === 'asc'}>Бюджет</Th>
                 <Th>Источник</Th>
-                <Th onClick={() => handleSort('status')} active={sortBy === 'status'}>Статус</Th>
-                <Th onClick={() => handleSort('createdAt')} active={sortBy === 'createdAt'}>Создан</Th>
+                <Th onClick={() => handleSort('status')} active={sortBy === 'status'} ascending={sortOrder === 'asc'}>Статус</Th>
+                <Th onClick={() => handleSort('createdAt')} active={sortBy === 'createdAt'} ascending={sortOrder === 'asc'}>Создан</Th>
                 <Th>Действия</Th>
               </tr>
             </thead>
@@ -434,13 +437,21 @@ export default function ClientsListPage() {
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <Link to={`/app/clients/${client.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]} font-display text-sm font-extrabold text-white`}>
+                        <button
+                          type="button"
+                          onClick={() => setQuickViewClient(client)}
+                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]} font-display text-sm font-extrabold text-white`}
+                        >
                           {initials(client.fullName)}
-                        </Link>
+                        </button>
                         <div>
-                          <Link to={`/app/clients/${client.id}`} className="font-display text-[15px] font-extrabold text-slate-900 hover:text-[#2D5BFF]">
+                          <button
+                            type="button"
+                            onClick={() => setQuickViewClient(client)}
+                            className="font-display text-[15px] font-extrabold text-slate-900 hover:text-[#2D5BFF] text-left"
+                          >
                             {client.fullName}
-                          </Link>
+                          </button>
                           <div className="mt-0.5 text-xs font-semibold text-slate-400">
                             {clientSubtitle(client)}
                           </div>
@@ -525,6 +536,14 @@ export default function ClientsListPage() {
         </div>
       </section>
     </div>
+
+    {quickViewClient && (
+      <ClientQuickView
+        client={quickViewClient}
+        onClose={() => setQuickViewClient(null)}
+      />
+    )}
+    </>
   )
 }
 
@@ -558,16 +577,18 @@ function StatusChip({
 function Th({
   children,
   active,
+  ascending,
   onClick,
 }: {
   children: ReactNode
   active?: boolean
+  ascending?: boolean
   onClick?: () => void
 }) {
   const content = (
     <span className={`inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-[0.06em] ${active ? 'text-[#2D5BFF]' : 'text-slate-500'}`}>
       {children}
-      {onClick ? <span className="text-[11px]">▼</span> : null}
+      {onClick ? <span className="text-[11px]">{active && ascending ? '▲' : '▼'}</span> : null}
     </span>
   )
 
