@@ -805,44 +805,40 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
 const CLIENT_STATUS_RU: Record<ClientStatus, string> = {
   Hot: 'Горячий', Warm: 'Тёплый', Cold: 'Холодный', Closed: 'Закрыт',
 }
-const CLIENT_STATUS_COLORS: Record<ClientStatus, string> = {
-  Hot: '#F43F5E', Warm: '#F59E0B', Cold: 'var(--c-muted)', Closed: '#10B981',
+const CLIENT_STATUS_STYLE: Record<ClientStatus, { bg: string; text: string }> = {
+  Hot:    { bg: 'var(--c-rose-soft)',   text: 'var(--c-rose)' },
+  Warm:   { bg: 'var(--c-amber-soft)',  text: 'var(--c-amber)' },
+  Cold:   { bg: 'var(--c-surface-2)',   text: 'var(--c-muted)' },
+  Closed: { bg: 'var(--c-surface-2)',   text: 'var(--c-muted)' },
 }
 function leadsInitials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'К'
 }
 function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClient: (c: Client) => void }) {
-  const cardStyle = {
-    background: 'var(--c-surface)',
-    border: '1px solid var(--c-line)',
-    borderRadius: 18,
-    boxShadow: 'var(--c-shadow-sm)',
-    overflow: 'hidden',
-  }
   const headAction = (
-    <Link to="/app/clients" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+    <Link to="/app/dashboard/clients" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
       Все →
     </Link>
   )
   if (clients.length === 0) {
     return (
-      <div style={cardStyle} className="p-[22px]">
+      <div className="nlc-card p-[22px]">
         <CHead title="Новые лиды" action={headAction} />
         <CEmpty title="Лидов пока нет" text="Клиенты появятся здесь после добавления." />
       </div>
     )
   }
   return (
-    <div style={cardStyle}>
+    <div className="nlc-card">
       <div style={{ padding: '20px 22px 0' }}>
         <CHead title="Новые лиды" sub={`${clients.length} клиентов`} action={headAction} />
       </div>
-      <div>
+      <div style={{ paddingBottom: 4 }}>
         {clients.map((client) => {
           const phone = formatPhone(client.phone)
           const tgId = getTelegramId(client.phone, client.email)
           const contactHint = phone ?? (tgId ? 'Telegram' : null)
-          const dotColor = CLIENT_STATUS_COLORS[client.status]
+          const st = CLIENT_STATUS_STYLE[client.status]
           return (
             <button
               key={client.id}
@@ -850,12 +846,7 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
               onClick={() => onOpenClient(client)}
               className="nlc-row"
             >
-              <div
-                className="h-8 w-8 shrink-0 rounded-full grid place-items-center font-bold text-[12px]"
-                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', border: '1.5px solid var(--c-line-2)', flexShrink: 0 }}
-              >
-                {leadsInitials(client.fullName)}
-              </div>
+              <div className="nlc-avatar">{leadsInitials(client.fullName)}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--c-ink)' }}>
                   {client.fullName}
@@ -865,8 +856,8 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
                 )}
               </div>
               <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                <span className="nlc-status-badge" style={{ color: dotColor }}>
-                  <span style={{ background: dotColor, width: 5, height: 5, borderRadius: '50%', display: 'inline-block', flexShrink: 0 }} />
+                <span className="nlc-status-badge" style={{ background: st.bg, color: st.text }}>
+                  <span className="nlc-status-dot" style={{ background: st.text }} />
                   {CLIENT_STATUS_RU[client.status]}
                 </span>
                 <span className="text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>{timeAgo(client.createdAt)}</span>
@@ -875,14 +866,11 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
           )
         })}
       </div>
-      <div
-        className="flex items-center justify-between border-t px-[22px] py-3"
-        style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}
-      >
+      <div className="nlc-footer">
         <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
           Показано {clients.length}
         </span>
-        <Link to="/app/clients" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
+        <Link to="/app/dashboard/clients" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
           Открыть всех →
         </Link>
       </div>
