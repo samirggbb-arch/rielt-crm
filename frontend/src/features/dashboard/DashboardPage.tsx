@@ -2,28 +2,33 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
+import { clientsApi } from '@/api/clients'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import DealQuickView from '@/features/deals/components/DealQuickView'
+import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
+import type { Client, ClientStatus } from '@/types/client'
 import type { Deal, DealShowing, DealStatus } from '@/types/deal'
 import type { Task } from '@/types/task'
+import { formatPhone, getTelegramId } from '@/utils/formatContact'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ExtendedShowing = DealShowing & { deal: Deal }
-type BlockId = 'funnel' | 'tasks' | 'recent' | 'showings'
+type BlockId = 'funnel' | 'tasks' | 'recent' | 'showings' | 'leads'
 
 // ── Draggable block registry ───────────────────────────────────────────────
 const BLOCK_ORDER_KEY = 'comisio.dashboard.order.v2'
-const DEFAULT_BLOCK_ORDER: BlockId[] = ['funnel', 'tasks', 'recent', 'showings']
+const DEFAULT_BLOCK_ORDER: BlockId[] = ['funnel', 'tasks', 'leads', 'showings', 'recent']
 const BLOCK_SPANS: Record<BlockId, string> = {
   funnel:   'col-span-12 lg:col-span-8',
   tasks:    'col-span-12 lg:col-span-4',
-  recent:   'col-span-12 lg:col-span-7',
+  leads:    'col-span-12 lg:col-span-7',
   showings: 'col-span-12 lg:col-span-5',
+  recent:   'col-span-12',
 }
 
 function loadBlockOrder(): BlockId[] {
@@ -783,6 +788,101 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
   )
 }
 
+// ── New Leads Card ─────────────────────────────────────────────────────────
+const CLIENT_STATUS_RU: Record<ClientStatus, string> = {
+  Hot: 'Горячий', Warm: 'Тёплый', Cold: 'Холодный', Closed: 'Закрыт',
+}
+const CLIENT_STATUS_COLORS: Record<ClientStatus, string> = {
+  Hot: '#F43F5E', Warm: '#F59E0B', Cold: 'var(--c-muted)', Closed: '#10B981',
+}
+function leadsInitials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'К'
+}
+function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClient: (c: Client) => void }) {
+  const cardStyle = {
+    background: 'var(--c-surface)',
+    border: '1px solid var(--c-line)',
+    borderRadius: 18,
+    boxShadow: 'var(--c-shadow-sm)',
+    overflow: 'hidden',
+  }
+  const headAction = (
+    <Link to="/app/clients" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+      Все →
+    </Link>
+  )
+  if (clients.length === 0) {
+    return (
+      <div style={cardStyle} className="p-[22px]">
+        <CHead title="Новые лиды" action={headAction} />
+        <CEmpty title="Лидов пока нет" text="Клиенты появятся здесь после добавления." />
+      </div>
+    )
+  }
+  return (
+    <div style={cardStyle}>
+      <div style={{ padding: '20px 22px 0' }}>
+        <CHead title="Новые лиды" sub={`${clients.length} клиентов`} action={headAction} />
+      </div>
+      <div className="divide-y" style={{ borderColor: 'var(--c-line)' }}>
+        {clients.map((client) => {
+          const phone = formatPhone(client.phone)
+          const tgId = getTelegramId(client.phone, client.email)
+          const contactHint = phone ?? (tgId ? 'Telegram' : null)
+          const dotColor = CLIENT_STATUS_COLORS[client.status]
+          return (
+            <button
+              key={client.id}
+              type="button"
+              onClick={() => onOpenClient(client)}
+              className="w-full flex items-center gap-3 px-[22px] py-3 text-left"
+              style={{ transition: 'background 0.12s' }}
+              onMouseEnter={e => (e.currentTarget.style.background = 'var(--c-surface-2)')}
+              onMouseLeave={e => (e.currentTarget.style.background = '')}
+            >
+              <div
+                className="h-8 w-8 shrink-0 rounded-full grid place-items-center font-bold text-[12px]"
+                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', border: '1.5px solid var(--c-line-2)' }}
+              >
+                {leadsInitials(client.fullName)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--c-ink)' }}>
+                  {client.fullName}
+                </div>
+                {contactHint && (
+                  <div className="text-[11px] truncate" style={{ color: 'var(--c-muted-2)' }}>{contactHint}</div>
+                )}
+              </div>
+              <div className="shrink-0 flex flex-col items-end gap-1">
+                <span
+                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
+                  style={{ background: 'var(--c-surface-2)', color: dotColor }}
+                >
+                  <span className="h-[5px] w-[5px] rounded-full flex-none" style={{ background: dotColor }} />
+                  {CLIENT_STATUS_RU[client.status]}
+                </span>
+                <span className="text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>{timeAgo(client.createdAt)}</span>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+      <div
+        className="flex items-center justify-between border-t px-[22px] py-3"
+        style={{ borderColor: 'var(--c-line)', background: 'var(--c-surface-2)' }}
+      >
+        <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
+          Показано {clients.length}
+        </span>
+        <Link to="/app/clients" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
+          Открыть всех →
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 // ── Main Dashboard Page ────────────────────────────────────────────────────
 export default function DashboardPage() {
   const { t } = useTranslation()
@@ -790,10 +890,12 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [deals, setDeals] = useState<Deal[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
+  const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
+  const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
   const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
   const [dragId, setDragId] = useState<BlockId | null>(null)
   const [dragOverId, setDragOverId] = useState<BlockId | null>(null)
@@ -803,20 +905,22 @@ export default function DashboardPage() {
   async function loadDashboard() {
     setLoading(true); setError('')
     try {
-      const [analyticsRes, dealsRes, tasksRes] = await Promise.allSettled([
+      const [analyticsRes, dealsRes, tasksRes, clientsRes] = await Promise.allSettled([
         analyticsApi.getAll(),
         dealsApi.getAll(),
         tasksApi.getAll(),
+        clientsApi.getAll({ limit: 10, sortBy: 'createdAt', sortOrder: 'desc' }),
       ])
       setAnalytics(analyticsRes.status === 'fulfilled' ? analyticsRes.value.data : emptyAnalytics())
       setDeals(dealsRes.status === 'fulfilled' ? dealsRes.value.data : [])
       setTasks(tasksRes.status === 'fulfilled' ? tasksRes.value : [])
+      setClients(clientsRes.status === 'fulfilled' ? clientsRes.value.data.data : [])
       if (dealsRes.status === 'rejected' && tasksRes.status === 'rejected') {
         setError('Не удалось загрузить сделки и задачи. Попробуйте обновить страницу.')
       }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось загрузить dashboard'))
-      setAnalytics(emptyAnalytics()); setDeals([]); setTasks([])
+      setAnalytics(emptyAnalytics()); setDeals([]); setTasks([]); setClients([])
     } finally {
       setLoading(false)
     }
@@ -847,6 +951,11 @@ export default function DashboardPage() {
       .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
       .slice(0, 6)
   }, [deals])
+
+  const recentClients = useMemo(
+    () => [...clients].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5),
+    [clients],
+  )
 
   const overdueTasks = tasks.filter(isTaskOverdue)
   const activeTasks = tasks.filter(t => t.status === 'open' || t.status === 'in_progress')
@@ -998,6 +1107,7 @@ export default function DashboardPage() {
                         <CTasksList tasks={todayTasks} onToggle={toggleTask} />
                       </div>
                     )}
+                    {id === 'leads' && <NewLeadsCard clients={recentClients} onOpenClient={setQuickViewClient} />}
                     {id === 'recent' && <RecentDealsCard deals={recentDeals} />}
                     {id === 'showings' && <ShowingsCard showings={upcomingShowings} />}
                   </div>
@@ -1024,6 +1134,13 @@ export default function DashboardPage() {
         <DealQuickView
           deal={quickViewDeal}
           onClose={() => setQuickViewDeal(null)}
+        />
+      )}
+
+      {quickViewClient && (
+        <ClientQuickView
+          client={quickViewClient}
+          onClose={() => setQuickViewClient(null)}
         />
       )}
     </div>
