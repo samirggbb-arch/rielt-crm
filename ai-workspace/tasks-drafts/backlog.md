@@ -133,7 +133,7 @@
 | BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
 | BL-085 | ARCH-REFACTOR-1: Global architecture cleanup + maintainability checkpoint (all layers) | architecture | P1 | 📋 planned |
-| BL-086 | FOUNDER-LAB-1: Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius | implementation | Later | 💡 idea |
+| BL-086 | FOUNDER-LAB-v0.1: Founder-only visual sandbox (me@samirgb.ru) — 8 sliders, ⌘⇧D, CSS vars | implementation | Later | ✅ done (2026-05-30) |
 | BL-087 | CLIENT-QUICKVIEW-1: Client quick-view модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
 | BL-088 | TASK-QUICKVIEW-1: Task quick-view/edit модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
 | BL-089 | SHOWING-QUICKVIEW-1: Showing quick-view/edit модал | implementation | P1 | 📋 planned |
@@ -2284,13 +2284,15 @@ AI_GATEWAY_SHARED_SECRET=<same as EU gateway>
 
 ---
 
-### BL-086 — FOUNDER-LAB-1: Founder-only visual sandbox
+### BL-086 — FOUNDER-LAB-v0.1: Founder-only visual sandbox
 
 **Тип:** implementation  
 **Приоритет:** Later  
-**Статус:** 💡 idea  
+**Статус:** ✅ done (2026-05-30)
 
-> ⚠️ **Не реализовывать в рамках обычных UI-задач.** Это запланированный инструмент основателя, который должен оставаться «planned» до явного запроса product owner.
+v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbox.tsx`, CSS `[data-founder-lab="on"]` overrides, DashboardLayout wiring. 8 ползунков, ⌘⇧D, localStorage auto-save.
+
+> ⚠️ Этот инструмент — только для `me@samirgb.ru`. Не расширять доступ и не добавлять новые контролы без явного запроса product owner.
 
 **Миссия:**  
 После того как основное визуальное направление CRM-UX-1 определится — создать приватный визуальный sandbox только для Samir (me@samirgb.ru), чтобы он мог экспериментировать вживую с ощущением Comisio: шрифты, цвета, акцентный оттенок, radius карточек, прозрачность поверхностей, интенсивность glass, тени, glow, плотность, отступы, ширина дашборда, ощущение KPI карточек, glow AI-карточки и уровень motion.

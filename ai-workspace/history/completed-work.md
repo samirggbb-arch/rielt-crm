@@ -794,3 +794,45 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 | `ai-workspace/history/completed-work.md` | Добавлены Phase 4C, Phase 4D и ARCH-REFACTOR-1 planning entries. |
 
 **Статус реализации ARCH-REFACTOR-1:** 📋 planned. Не реализован. Требует выполнения после завершения CRM-UX-1 core фаз и перед крупным dev→main rollout.
+
+---
+
+## CRM-UX-1 LIQUID-GLASS — Comisio Glass Visual Language ✅ 2026-05-30
+
+Полный визуальный язык Comisio Liquid Glass — все модалки, все дашборд-блоки.
+
+| Под-задача | Что сделано |
+|---|---|
+| **LIQUID-GLASS-1** — Deal Quick View | Glass modal shell (`.deal-modal-overlay` + `.deal-modal`), spring animation, z-index 200. Новый modal design system: `.dm-header`, `.dm-body`, `.dm-section`, `.dm-input`, `.dm-footer`, `.dm-btn-*`. `ClientQuickView.tsx`, `TaskQuickView.tsx`, `DealQuickView` inline компонент в DealsKanbanPage. |
+| **LIQUID-GLASS-2** — Dashboard glass pass | `comisio-card` dark mode glass. `mk-col`/`mk-card` upgrade: rim glow, strong dark shadow. `nlc-card`/`rdc-card`: backdrop-filter + `inset 0 1.5px` bevel. `showing-row` dark mode. Overdue badge: soft rose pill (не красный outline). |
+| **LIQUID-GLASS-3** — Hard visual pass | `.dash-liquid-card` — shared liquid card shell для всех 5 блоков дашборда. `.dlr`/`.dlr-list` — gap-based cell row system (не dividers). Варианты: `.dlr-task` (left border rail по приоритету), `.dlr-showing` (54px date col), `.dlr-deal` (1fr + auto + auto), `.dlr-lead` (32px avatar). Overdue: calm rose left rail + subtle bg only. |
+
+**Принципы, введённые в архитектуру:**
+- **Modal-First Command Center** — клик по сущности → контекстная модалка, не переход на страницу
+- **Comisio Liquid Glass** — glass cards с `backdrop-filter: blur(24px) saturate(160%)`, bevel `inset 0 1.5px 0 rgba(255,255,255,0.13)`, rim shadow вместо невидимых flat теней
+
+**CSS токены (новые):**
+- `.dash-liquid-card`, `.dlr`, `.dlr-list`, `.dlr-task`, `.dlr-showing`, `.dlr-deal`, `.dlr-lead`
+- `.dm-*` modal design system (20+ классов)
+- `.nlc-card`, `.rdc-card`, `.mk-card`, `comisio-card` — обновлены
+
+---
+
+## FOUNDER-LAB-v0.1 — Founder Visual Sandbox ✅ 2026-05-30
+
+Приватный визуальный sandbox для продуктового эксперимента. Только для `me@samirgb.ru`.
+
+| Компонент | Детали |
+|---|---|
+| `frontend/src/components/internal/FounderVisualSandbox.tsx` | 8 ползунков: card radius, glass opacity, glass blur, border strength, shadow strength, density, font scale, risk softness. Floating panel, fixed bottom-right. ⌘⇧D shortcut. Auto-save в localStorage (`comisio.founderVisualSandbox.v1`). Reset to defaults. |
+| `frontend/src/index.css` | Секция `[data-founder-lab="on"]`: CSS variable overrides для `.dash-liquid-card`, `.nlc-card`, `.rdc-card`, `.mk-card`, `.dlr-task.overdue`, `.theme-page`. |
+| `frontend/src/components/layout/DashboardLayout.tsx` | `<FounderVisualSandbox />` wired в return, рядом с `CreateDealModal`. |
+
+**Гейты доступа (все три обязательны):**
+1. `VITE_ENABLE_FOUNDER_LAB=true` env флаг
+2. Authenticated user email === `'me@samirgb.ru'` (exact match)
+3. User authenticated
+
+**CSS runtime механизм:** JS устанавливает `--founder-*` CSS custom properties на `document.documentElement`; `[data-founder-lab="on"]` правила в index.css читают их через `var()`. Нормальные пользователи не получают атрибут и не видят overrides.
+
+**Изолирован от prod:** компонент возвращает `null` для всех не-founders; атрибут на `<html>` не устанавливается.

@@ -164,9 +164,14 @@ Do not let agent-generated code accumulate into unmaintainable spaghetti. Specif
 
 ## FOUNDER-LAB-1 — Founder-only visual sandbox
 
-**Status: planned (future). Do NOT implement during normal UI polish tasks.**
+**Status: v0.1 IMPLEMENTED (2026-05-30). Core sliders live.**
 
-A private visual playground for Samir (me@samirgb.ru) to experiment live with the Comisio look and feel — fonts, colors, accent hue, card radius, surface opacity, glass intensity, shadows, glow, density, spacing, dashboard width, KPI card feel, AI-card glow, and motion.
+A private visual playground for Samir (me@samirgb.ru) to experiment live with the Comisio look and feel.
+
+**Implementation:** `frontend/src/components/internal/FounderVisualSandbox.tsx`  
+**Keyboard shortcut:** `Cmd/Ctrl + Shift + D`  
+**localStorage:** `comisio.founderVisualSandbox.v1`  
+**CSS hook:** `[data-founder-lab="on"]` on `<html>` — all overrides scoped to this attribute
 
 **This is NOT:**
 - a customer-facing feature
@@ -180,24 +185,18 @@ A private visual playground for Samir (me@samirgb.ru) to experiment live with th
 - hidden behind env flag `VITE_ENABLE_FOUNDER_LAB=true`
 - a fast path to finding the final premium Comisio look
 
-**When implemented (future), access requires ALL of:**
+**Access requires ALL THREE:**
 1. `VITE_ENABLE_FOUNDER_LAB=true` env flag
-2. Authenticated user email is exactly `me@samirgb.ru`
-3. User is authenticated
+2. Authenticated user email === `'me@samirgb.ru'` (exact)
+3. User authenticated
 
-**Future implementation notes (for when this is explicitly requested):**
-- Frontend-only first. No backend. No DB.
-- localStorage key: `comisio.founderVisualSandbox.v1`
-- Hidden shortcut: `Cmd/Ctrl + Shift + D`
-- Optional tiny "Lab" item in user dropdown (founder-only)
-- Copy JSON button to export chosen token values
-- Reset button to restore defaults
-- Easy to remove — must not affect normal users
+**v0.1 controls (8 sliders):**
+- Card radius (12–32px), Glass opacity (0.20–0.95), Glass blur (0–40px)
+- Border strength (0.05–0.45), Shadow strength (0–1)
+- Density (0.85–1.2×), Font scale (0.92–1.12×)
+- Risk softness: soft / medium / strong (affects overdue task background alpha)
 
-**Timing:** after CRM-UX-1 dashboard/product visual direction is mostly settled and main UX workflows are stable. Does not block ARCH-REFACTOR-1 or CRM-UX-1.
-
-**Warning for all agents:** Do not accidentally implement FOUNDER-LAB-1 during normal UI polish tasks. It stays planned until explicitly requested by product owner.
-
+**Warning for agents:** Do not expose Founder Lab to normal users. Do not add new controls without explicit product owner request. Do not commit `VITE_ENABLE_FOUNDER_LAB=true` to any environment config.
 ---
 
 ## MODAL-FIRST COMMAND CENTER — Core Product Principle
@@ -251,6 +250,48 @@ Do **not** replace every full page with a modal. Pages remain essential. The pri
 - **Page-second** for deep workflows (20% case)
 
 Never remove a full page to "simplify." Ensure the quick modal covers the common case and the page covers complex editing, bulk actions, and filtering.
+
+---
+
+## COMISIO LIQUID GLASS — Visual UI Principle
+
+**Principle:** Every surface in Comisio should feel like premium glass — translucent, layered, physically present. Not flat cards with borders. Not harsh shadows. Glass with depth.
+
+### Core visual rules
+
+**Cards (`.dash-liquid-card`, `.nlc-card`, `.rdc-card`, `.mk-card`, `comisio-card`):**
+- Light: warm cream background (`#FDFDFA`), subtle border (`rgba(15,15,15,0.08)`), bevel highlight `inset 0 1px 0 rgba(255,255,255,0.92)`, soft outer shadow `0 4px 20px rgba(15,15,15,0.06)`
+- Dark: `backdrop-filter: blur(24px) saturate(160%)`, background `rgba(22,22,28,0.88)`, bevel `inset 0 1.5px 0 rgba(255,255,255,0.13)`, rim `0 0 0 1px rgba(0,0,0,0.55)`, depth `0 8px 40px -8px rgba(0,0,0,0.60)`
+- Never use flat `background: #ffffff` cards in dark mode without glass treatment
+
+**Row cells (`.dlr`):**
+- Gap-based lists (`.dlr-list`), not dividers between rows
+- Each row is its own bordered glass cell: `background: rgba(0,0,0,0.025)`, `border-radius: 10px`
+- Hover lifts with `box-shadow: 0 2px 8px rgba(15,15,15,0.07)`
+
+**Risk/status colors:**
+- Overdue tasks: calm rose left rail (`border-left: 2.5px solid var(--c-rose)`) + barely-there background (`rgba(225,29,72,0.04)`)
+- Never: full red card outline or aggressive red background on overdue rows
+- Status badges: soft pill with `background: var(--c-*-soft)` and `color: var(--c-*)`
+
+**Shadows in dark mode:**
+- Outer box-shadows with `rgba(15,15,15,...)` are invisible on dark backgrounds — always use `rgba(0,0,0,...)` for dark mode depth
+- Replace flat shadow with: rim glow `0 0 0 1px rgba(0,0,0,0.55)` + depth shadow `0 8px 40px -8px rgba(0,0,0,0.60)`
+
+### CSS token reference
+
+Light/dark design tokens are in `index.css` `:root` / `[data-theme="dark"]` block. Key tokens:
+- `--c-glass`, `--c-glass-hi`, `--c-surface`, `--c-surface-2`, `--c-line`, `--c-line-2`
+- `--c-rose`, `--c-rose-soft`, `--c-amber`, `--c-amber-soft`, `--c-accent`, `--c-accent-soft`
+- `--c-ink`, `--c-ink-2`, `--c-muted`, `--c-muted-2`
+- `--c-shadow-sm`, `--c-shadow-md`
+
+### Warning for agents
+
+- Do not revert glass cards to flat colored backgrounds
+- Do not add `border-bottom` dividers between list items — use `.dlr-list` gap pattern
+- Do not use aggressive solid-color borders for error/overdue states — use the calm rail pattern
+- When adding a new card-like surface, use `.dash-liquid-card` or `comisio-card` CSS classes, not bespoke inline styles
 
 ---
 

@@ -31,6 +31,10 @@
 | CRM-UX-1 Phase 4A-2 | Spotlight: Apple Spotlight редизайн; State A кружки; State B список; glass panel 700px; иконка-лупа | ✅ done |
 | CRM-UX-1 Phase 4B-1 | Hero: compact command-center header; HeroChip компонент; summaryText; Обновить/+Новая сделка справа | ✅ done |
 | CRM-UX-1 Spotlight privacy | isTechnicalEmail + formatPhoneForDisplay + formatClientSubtitle; telegram→«Telegram»; @rieltcrm.local скрывается | ✅ done |
+| CRM-UX-1 LIQUID-GLASS-1 | Deal Quick View modal: Comisio glass shell, spring animation, z-index 200, deal modal design system (.dm-*) | ✅ done |
+| CRM-UX-1 LIQUID-GLASS-2 | Dashboard glass: comisio-card dark mode, mk-col/mk-card upgrade, nlc-card/rdc-card glass, showing-row dark | ✅ done |
+| CRM-UX-1 LIQUID-GLASS-3 | Hard visual pass: `.dash-liquid-card` shell, `.dlr`/`.dlr-list` cell row system, all 5 blocks + 4 row variants, overdue calm rose rail | ✅ done |
+| FOUNDER-LAB-v0.1 | Founder Visual Sandbox: `FounderVisualSandbox.tsx` (8 sliders), CSS `[data-founder-lab="on"]` overrides, DashboardLayout wiring, ⌘⇧D shortcut | ✅ done |
 
 ## Завершено 2026-05-29
 
@@ -132,10 +136,12 @@
 - ✅ Spotlight privacy fix (isTechnicalEmail / formatPhoneForDisplay / formatClientSubtitle)
 - ✅ Phase 4C: New Deal modal redesign (Comisio glass, spring animation, z-index 200)
 - ✅ Phase 4D: Motion, depth, premium visual polish (tokens, card system, micro-interactions, motion guard)
+- ✅ LIQUID-GLASS-1: Deal Quick View modal — glass shell, ClientQuickView, TaskQuickView, modal design system (.dm-*)
+- ✅ LIQUID-GLASS-2: Dashboard glass — comisio-card dark mode, mk-col/mk-card upgrade, nlc/rdc cards glass, showing-row
+- ✅ LIQUID-GLASS-3: Hard visual pass — `.dash-liquid-card`, `.dlr`/`.dlr-list` cell row system, all 5 blocks, overdue rail
 
 **Следующие фазы (в порядке приоритета):**
-- Deal quick view modal (просмотр сделки без перехода на страницу) — **MODAL-FIRST принцип, первый quickview**
-- Schedule Showing modal
+- Schedule Showing modal (SHOWING-QUICKVIEW-1)
 - Полировка страниц: Сделки, Клиенты, Задачи, Показы (фильтры, пустые состояния, карточки)
 - Финальный мобильный пас (все ключевые экраны)
 - Финальный staging-тест → merge в main только после explicit approval
