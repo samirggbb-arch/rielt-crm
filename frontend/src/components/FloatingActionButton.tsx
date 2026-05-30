@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-export function FloatingActionButton() {
+export function FloatingActionButton({ onCreateDeal }: { onCreateDeal?: () => void }) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
 
@@ -19,7 +19,7 @@ export function FloatingActionButton() {
     {
       label: 'Новая сделка',
       color: 'bg-emerald-500',
-      onClick: () => { navigate('/app/deals/new'); setOpen(false) },
+      onClick: () => { setOpen(false); onCreateDeal ? onCreateDeal() : navigate('/app/deals/new') },
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
           <rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" />

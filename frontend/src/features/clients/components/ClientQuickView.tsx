@@ -7,6 +7,7 @@ import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
 import { formatPhone, formatEmail, getTelegramId } from '@/utils/formatContact'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
+import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 
 const STATUS_LABELS: Record<ClientStatus, string> = {
   Hot: 'Горячий',
@@ -83,17 +84,18 @@ type ShowingWithContext = DealShowing & { dealTitle: string }
 export default function ClientQuickView({ client, onClose }: Props) {
   const navigate = useNavigate()
   const [createTaskOpen, setCreateTaskOpen] = useState(false)
+  const [createDealOpen, setCreateDealOpen] = useState(false)
   const [deals, setDeals] = useState<Deal[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !createTaskOpen) onClose()
+      if (e.key === 'Escape' && !createTaskOpen && !createDealOpen) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, createTaskOpen])
+  }, [onClose, createTaskOpen, createDealOpen])
 
   useEffect(() => {
     let active = true
@@ -116,10 +118,7 @@ export default function ClientQuickView({ client, onClose }: Props) {
     navigate(`/app/clients/${client.id}`)
   }, [client.id, navigate, onClose])
 
-  const openCreateDeal = useCallback(() => {
-    onClose()
-    navigate('/app/deals/new')
-  }, [navigate, onClose])
+  const openCreateDeal = useCallback(() => setCreateDealOpen(true), [])
 
   const activeDeals = deals.filter((d) => !['closed', 'cancelled'].includes(d.status))
   const openTasks = tasks.filter((t) => t.status === 'open' || t.status === 'in_progress')
@@ -373,6 +372,14 @@ export default function ClientQuickView({ client, onClose }: Props) {
           clientName={client.fullName}
           onClose={() => setCreateTaskOpen(false)}
           onCreated={() => setCreateTaskOpen(false)}
+        />
+      )}
+
+      {createDealOpen && (
+        <CreateDealModal
+          defaultClientId={client.id}
+          onClose={() => setCreateDealOpen(false)}
+          onCreated={() => setCreateDealOpen(false)}
         />
       )}
     </>

@@ -9,6 +9,7 @@ import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { SpotlightSearch } from '@/components/SpotlightSearch'
 import { BottomNav } from '@/components/BottomNav'
 import { FloatingActionButton } from '@/components/FloatingActionButton'
+import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import { useAuthStore } from '@/store/authStore'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
@@ -257,6 +258,7 @@ export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [spotlightOpen, setSpotlightOpen] = useState(false)
+  const [createDealOpen, setCreateDealOpen] = useState(false)
   const [headerTime, setHeaderTime] = useState(() => formatHeaderDateTime())
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -803,8 +805,15 @@ export default function DashboardLayout() {
         <BottomNav onMoreClick={() => setSidebarOpen(true)} />
 
         {/* Floating action button — mobile/tablet only */}
-        <FloatingActionButton />
+        <FloatingActionButton onCreateDeal={() => setCreateDealOpen(true)} />
       </main>
+
+      {createDealOpen && (
+        <CreateDealModal
+          onClose={() => setCreateDealOpen(false)}
+          onCreated={() => setCreateDealOpen(false)}
+        />
+      )}
     </div>
   )
 }

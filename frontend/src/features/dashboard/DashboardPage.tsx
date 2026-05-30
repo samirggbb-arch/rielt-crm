@@ -824,7 +824,7 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
       <div style={{ padding: '20px 22px 0' }}>
         <CHead title="Новые лиды" sub={`${clients.length} клиентов`} action={headAction} />
       </div>
-      <div className="divide-y" style={{ borderColor: 'var(--c-line)' }}>
+      <div>
         {clients.map((client) => {
           const phone = formatPhone(client.phone)
           const tgId = getTelegramId(client.phone, client.email)
@@ -835,18 +835,15 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
               key={client.id}
               type="button"
               onClick={() => onOpenClient(client)}
-              className="w-full flex items-center gap-3 px-[22px] py-3 text-left"
-              style={{ transition: 'background 0.12s' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'var(--c-surface-2)')}
-              onMouseLeave={e => (e.currentTarget.style.background = '')}
+              className="nlc-row"
             >
               <div
                 className="h-8 w-8 shrink-0 rounded-full grid place-items-center font-bold text-[12px]"
-                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', border: '1.5px solid var(--c-line-2)' }}
+                style={{ background: 'var(--c-accent-soft)', color: 'var(--c-accent)', border: '1.5px solid var(--c-line-2)', flexShrink: 0 }}
               >
                 {leadsInitials(client.fullName)}
               </div>
-              <div className="min-w-0 flex-1">
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--c-ink)' }}>
                   {client.fullName}
                 </div>
@@ -854,12 +851,9 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
                   <div className="text-[11px] truncate" style={{ color: 'var(--c-muted-2)' }}>{contactHint}</div>
                 )}
               </div>
-              <div className="shrink-0 flex flex-col items-end gap-1">
-                <span
-                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
-                  style={{ background: 'var(--c-surface-2)', color: dotColor }}
-                >
-                  <span className="h-[5px] w-[5px] rounded-full flex-none" style={{ background: dotColor }} />
+              <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
+                <span className="nlc-status-badge" style={{ color: dotColor }}>
+                  <span style={{ background: dotColor, width: 5, height: 5, borderRadius: '50%', display: 'inline-block', flexShrink: 0 }} />
                   {CLIENT_STATUS_RU[client.status]}
                 </span>
                 <span className="text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>{timeAgo(client.createdAt)}</span>

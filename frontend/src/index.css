@@ -2099,6 +2099,26 @@ textarea.dm-input {
   white-space: nowrap;
 }
 
+/* ── New Leads Card rows ─────────────────────────────────────────────────── */
+.nlc-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 9px 22px; background: none; border: none; cursor: pointer;
+  text-align: left; transition: background 0.12s;
+}
+.nlc-row + .nlc-row { border-top: 1px solid var(--c-line-2); }
+.nlc-row:hover { background: var(--c-surface-2); }
+.nlc-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--c-accent);
+  border-radius: 10px;
+}
+.nlc-status-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 4px; padding: 2px 6px;
+  font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  background: var(--c-surface-2);
+}
+
 /* ── Respect prefers-reduced-motion ─────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .comisio-card,
