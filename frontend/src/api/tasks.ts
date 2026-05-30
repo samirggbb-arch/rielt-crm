@@ -13,7 +13,7 @@ export const tasksApi = {
   },
 
   async updateStatus(id: string, status: TaskStatus): Promise<Task> {
-    const res = await api.patch<Task>(`/tasks/${id}/status`, { status })
+    const res = await api.patch<Task>(`/tasks/${id}`, { status })
     return res.data
   },
 

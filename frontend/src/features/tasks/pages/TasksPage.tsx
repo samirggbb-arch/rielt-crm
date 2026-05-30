@@ -256,6 +256,12 @@ export default function TasksPage() {
     void loadTasks()
   }, [])
 
+  useEffect(() => {
+    const handler = () => { void loadTasks() }
+    window.addEventListener('tasks-changed', handler)
+    return () => window.removeEventListener('tasks-changed', handler)
+  }, [])
+
   const today = new Date()
   const stats = useMemo(() => {
     const active = tasks.filter((task) => task.status === 'open' || task.status === 'in_progress')
@@ -276,6 +282,51 @@ export default function TasksPage() {
       return task.status === 'open' || task.status === 'in_progress'
     })
   }, [filter, tasks])
+
+  const taskGroups = useMemo(() => {
+    if (filter !== 'active') return null
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    const in7days = new Date(todayStart.getTime() + 7 * 86_400_000)
+    return [
+      {
+        key: 'overdue',
+        label: 'Просрочено',
+        accent: 'text-rose-600 border-rose-200 bg-rose-50',
+        tasks: visibleTasks.filter(isOverdue),
+      },
+      {
+        key: 'today',
+        label: 'Сегодня',
+        accent: 'text-amber-700 border-amber-200 bg-amber-50',
+        tasks: visibleTasks.filter((t) => !isOverdue(t) && t.dueAt && isSameDay(new Date(t.dueAt), today)),
+      },
+      {
+        key: 'soon',
+        label: 'Ближайшие 7 дней',
+        accent: 'text-blue-700 border-blue-200 bg-blue-50',
+        tasks: visibleTasks.filter((t) => {
+          if (!t.dueAt || isOverdue(t) || isSameDay(new Date(t.dueAt), today)) return false
+          const due = new Date(t.dueAt)
+          return due >= todayStart && due < in7days
+        }),
+      },
+      {
+        key: 'later',
+        label: 'Позже',
+        accent: 'text-slate-600 border-slate-200 bg-slate-50',
+        tasks: visibleTasks.filter((t) => {
+          if (!t.dueAt || isOverdue(t) || isSameDay(new Date(t.dueAt), today)) return false
+          return new Date(t.dueAt) >= in7days
+        }),
+      },
+      {
+        key: 'nodeal',
+        label: 'Без срока',
+        accent: 'text-slate-500 border-slate-100 bg-white',
+        tasks: visibleTasks.filter((t) => !t.dueAt),
+      },
+    ].filter((group) => group.tasks.length > 0)
+  }, [filter, visibleTasks])
 
   async function createTask(data: { title: string; description: string; priority: TaskPriority; dueDate: string; dueTime: string; clientId: string }) {
     setSaving(true)
@@ -406,6 +457,22 @@ export default function TasksPage() {
                 В этом фильтре задач нет
               </div>
             )
+          ) : taskGroups ? (
+            <div className="grid gap-5">
+              {taskGroups.map((group) => (
+                <div key={group.key}>
+                  <div className={`mb-2.5 flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-extrabold uppercase tracking-[0.06em] ${group.accent}`}>
+                    <span>{group.label}</span>
+                    <span className="ml-auto rounded-full bg-white/80 px-2 py-0.5 font-extrabold">{group.tasks.length}</span>
+                  </div>
+                  <div className="grid gap-2.5">
+                    {group.tasks.map((task) => (
+                      <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="grid gap-3">
               {visibleTasks.map((task) => (
