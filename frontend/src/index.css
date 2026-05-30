@@ -1281,25 +1281,36 @@ body {
   scroll-snap-align: start;
 }
 [data-theme="dark"] .mk-col {
-  background: rgba(255, 255, 255, 0.03);
-  border-color: var(--c-line-2);
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .mk-card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-radius: 7px;
-  padding: 7px 9px;
+  background: #FDFDFA;
+  border: 1px solid rgba(15, 15, 15, 0.08);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    0 1px 3px rgba(15, 15, 15, 0.07);
   transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1), border-color 0.18s, box-shadow 0.2s;
   text-decoration: none;
   display: block;
 }
 [data-theme="dark"] .mk-card {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--c-line-2);
-  box-shadow: inset 0 1px 0 var(--c-glass-hi);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.13), 0 1px 4px rgba(0, 0, 0, 0.30);
 }
-.mk-card:hover { border-color: var(--c-line-strong); transform: translateY(-2px); box-shadow: var(--c-shadow-sm); }
-[data-theme="dark"] .mk-card:hover { border-color: rgba(255, 255, 255, 0.18); }
+.mk-card:hover {
+  border-color: rgba(15, 15, 15, 0.14);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(15, 15, 15, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+[data-theme="dark"] .mk-card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.16), 0 6px 20px rgba(0, 0, 0, 0.40);
+}
 .mk-card.is-dragging {
   opacity: 0.32; transform: scale(0.95);
   box-shadow: none; pointer-events: none; cursor: grabbing;
@@ -2120,27 +2131,36 @@ textarea.dm-input {
   white-space: nowrap;
 }
 
-/* ── New Leads Card — liquid glass ──────────────────────────────────────── */
+/* ── New Leads Card shell ────────────────────────────────────────────────── */
 .nlc-card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
+  background: #FDFDFA;
+  border: 1px solid rgba(15, 15, 15, 0.08);
   border-radius: 18px;
-  box-shadow: var(--c-shadow-sm);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 1px 3px rgba(15, 15, 15, 0.07),
+    0 4px 20px rgba(15, 15, 15, 0.06);
   overflow: hidden;
   position: relative;
 }
 [data-theme="dark"] .nlc-card {
-  background: var(--c-glass);
-  border-color: var(--c-line-2);
-  box-shadow: inset 0 1px 0 var(--c-glass-hi), var(--c-shadow-md);
+  background: rgba(22, 22, 28, 0.88);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.13),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 8px 40px -8px rgba(0, 0, 0, 0.60),
+    0 2px 8px rgba(0, 0, 0, 0.30);
 }
+/* .nlc-row kept for backward compat — new code uses .dlr .dlr-lead */
 .nlc-row {
   display: flex; align-items: center; gap: 12px; width: 100%;
   padding: 10px 22px; background: none; border: none; cursor: pointer;
   text-align: left; transition: background 0.15s;
 }
-.nlc-row + .nlc-row { border-top: 1px solid var(--c-line-2); }
-.nlc-row:hover { background: var(--c-glass-hi); }
+.nlc-row:hover { background: rgba(0, 0, 0, 0.03); }
 [data-theme="dark"] .nlc-row:hover { background: rgba(255, 255, 255, 0.05); }
 .nlc-row:focus-visible { outline: none; background: var(--c-accent-soft); }
 .nlc-avatar {
@@ -2161,48 +2181,162 @@ textarea.dm-input {
 }
 .nlc-footer {
   display: flex; align-items: center; justify-content: space-between;
-  border-top: 1px solid var(--c-line); padding: 8px 22px;
-  background: var(--c-surface-2);
+  border-top: 1px solid rgba(15, 15, 15, 0.07); padding: 9px 22px;
+  background: rgba(0, 0, 0, 0.02);
 }
 [data-theme="dark"] .nlc-footer {
-  background: rgba(255, 255, 255, 0.03);
-  border-top-color: var(--c-line-2);
+  background: rgba(255, 255, 255, 0.025);
+  border-top-color: rgba(255, 255, 255, 0.07);
 }
 
-/* ── Recent Deals Card — glass list ─────────────────────────────────────── */
+/* ── Recent Deals Card shell ─────────────────────────────────────────────── */
 .rdc-card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
+  background: #FDFDFA;
+  border: 1px solid rgba(15, 15, 15, 0.08);
   border-radius: 18px;
-  box-shadow: var(--c-shadow-sm);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 1px 3px rgba(15, 15, 15, 0.07),
+    0 4px 20px rgba(15, 15, 15, 0.06);
   overflow: hidden;
+  position: relative;
 }
 [data-theme="dark"] .rdc-card {
-  background: var(--c-glass);
-  border-color: var(--c-line-2);
-  box-shadow: inset 0 1px 0 var(--c-glass-hi), var(--c-shadow-md);
+  background: rgba(22, 22, 28, 0.88);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.13),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 8px 40px -8px rgba(0, 0, 0, 0.60),
+    0 2px 8px rgba(0, 0, 0, 0.30);
 }
+/* .rdc-row kept for backward compat — new code uses .dlr .dlr-deal */
 .rdc-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 22px;
-  text-decoration: none;
-  transition: background 0.15s;
+  display: grid; grid-template-columns: 1fr auto auto;
+  align-items: center; gap: 12px; padding: 11px 22px;
+  text-decoration: none; transition: background 0.15s;
 }
-.rdc-row + .rdc-row { border-top: 1px solid var(--c-line-2); }
-.rdc-row:hover { background: var(--c-glass-hi); }
+.rdc-row:hover { background: rgba(0, 0, 0, 0.03); }
 [data-theme="dark"] .rdc-row:hover { background: rgba(255, 255, 255, 0.04); }
 .rdc-footer {
   display: flex; align-items: center; justify-content: space-between;
-  border-top: 1px solid var(--c-line); padding: 8px 22px;
-  background: var(--c-surface-2);
+  border-top: 1px solid var(--c-line); padding: 9px 22px;
+  background: rgba(0, 0, 0, 0.02);
 }
 [data-theme="dark"] .rdc-footer {
-  background: rgba(255, 255, 255, 0.03);
-  border-top-color: var(--c-line-2);
+  background: rgba(255, 255, 255, 0.025);
+  border-top-color: rgba(255, 255, 255, 0.07);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LIQUID-GLASS-3 — Dashboard Card Shell + Liquid Row Cell System
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Shared dashboard block shell ─────────────────────────────────────────── */
+.dash-liquid-card {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid rgba(15, 15, 15, 0.08);
+  background: #FDFDFA;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 1px 3px rgba(15, 15, 15, 0.07),
+    0 4px 20px rgba(15, 15, 15, 0.06);
+  overflow: hidden;
+  padding: 20px 22px;
+}
+[data-theme="dark"] .dash-liquid-card {
+  background: rgba(22, 22, 28, 0.88);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.13),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 8px 40px -8px rgba(0, 0, 0, 0.60),
+    0 2px 8px rgba(0, 0, 0, 0.30);
+}
+
+/* ── Gap-based row list (replaces divider lists) ──────────────────────────── */
+.dlr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* ── Base liquid cell row ─────────────────────────────────────────────────── */
+.dlr {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 15, 0.07);
+  background: rgba(0, 0, 0, 0.025);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.14s, box-shadow 0.14s, border-color 0.14s;
+}
+.dlr:hover {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(15, 15, 15, 0.11);
+  box-shadow: 0 2px 8px rgba(15, 15, 15, 0.07);
+}
+.dlr:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+  border-color: var(--c-accent);
+}
+[data-theme="dark"] .dlr {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+[data-theme="dark"] .dlr:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+/* ── Task row variant ─────────────────────────────────────────────────────── */
+.dlr-task {
+  grid-template-columns: 16px 1fr;
+  align-items: flex-start;
+  border-left: 2.5px solid transparent;
+}
+.dlr-task[data-priority="high"]   { border-left-color: var(--c-rose); }
+.dlr-task[data-priority="medium"] { border-left-color: var(--c-amber); }
+.dlr-task[data-priority="low"]    { border-left-color: rgba(15, 15, 15, 0.14); }
+[data-theme="dark"] .dlr-task[data-priority="low"] { border-left-color: rgba(255, 255, 255, 0.12); }
+.dlr-task.overdue {
+  border-left-color: var(--c-rose) !important;
+  border-color: rgba(225, 29, 72, 0.18) !important;
+  background: rgba(225, 29, 72, 0.04) !important;
+}
+[data-theme="dark"] .dlr-task.overdue {
+  border-color: rgba(251, 113, 133, 0.15) !important;
+  background: rgba(251, 113, 133, 0.06) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+.dlr-task.overdue:hover {
+  background: rgba(225, 29, 72, 0.07) !important;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.10) !important;
+}
+[data-theme="dark"] .dlr-task.overdue:hover {
+  background: rgba(251, 113, 133, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* ── Showing row variant ──────────────────────────────────────────────────── */
+.dlr-showing { grid-template-columns: 54px 1fr auto; }
+
+/* ── Recent deal row variant ──────────────────────────────────────────────── */
+.dlr-deal { grid-template-columns: 1fr auto auto; }
+
+/* ── New lead row variant ─────────────────────────────────────────────────── */
+.dlr-lead { grid-template-columns: 32px 1fr auto; }
 
 /* ── Respect prefers-reduced-motion ─────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {

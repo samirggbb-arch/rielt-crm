@@ -404,7 +404,7 @@ function FunnelMiniKanban({
   }
 
   return (
-    <div className="comisio-card">
+    <div className="dash-liquid-card">
       <CHead
         title="Активная воронка"
         sub={`${activeDeals.length} сделок · ${formatMoney(totalAmount)}`}
@@ -528,7 +528,7 @@ function CTasksList({ tasks, onToggle, onOpen }: {
     return <CEmpty title="Нет задач на сегодня" text="Задачи с дедлайном появятся здесь." />
   }
   return (
-    <div className="space-y-2">
+    <div className="dlr-list">
       {tasks.map(task => {
         const overdue = isTaskOverdue(task)
         const done = task.status === 'done'
@@ -536,10 +536,9 @@ function CTasksList({ tasks, onToggle, onOpen }: {
         return (
           <div
             key={task.id}
-            className={`c-task${overdue ? ' overdue' : ''}`}
+            className={`dlr dlr-task${overdue ? ' overdue' : ''}`}
             data-priority={!overdue ? priority : undefined}
             onClick={() => onOpen?.(task)}
-            style={{ cursor: onOpen ? 'pointer' : undefined }}
           >
             <button
               type="button"
@@ -606,7 +605,7 @@ function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
   if (tomS.length > 0) subParts.push(`${tomS.length} завтра`)
 
   return (
-    <div className="comisio-card">
+    <div className="dash-liquid-card">
       <CHead
         title="Показы · скоро"
         sub={subParts.length > 0 ? subParts.join(' · ') : 'нет ближайших'}
@@ -619,12 +618,12 @@ function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
       {all.length === 0 ? (
         <CEmpty title="Нет ближайших показов" text="Показы из сделок появятся здесь." />
       ) : (
-        <div className="space-y-2">
+        <div className="dlr-list">
           {all.map(showing => {
             const isTodays = isToday(showing.scheduledAt)
             const timeStr = new Date(showing.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
             return (
-              <Link key={showing.id} to={`/app/deals/${showing.deal.id}`} className="showing-row">
+              <Link key={showing.id} to={`/app/deals/${showing.deal.id}`} className="dlr dlr-showing">
                 <div className="rounded-[7px] py-1.5 px-2 text-center" style={{ background: 'var(--c-accent-soft)' }}>
                   <div className="num text-[13.5px] font-bold leading-none" style={{ color: 'var(--c-accent)' }}>{timeStr}</div>
                   <div className="mt-0.5 font-mono-ui text-[9px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-accent)' }}>
@@ -713,39 +712,39 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
   )
   if (deals.length === 0) {
     return (
-      <div className="rdc-card p-[22px]">
+      <div className="rdc-card" style={{ padding: '20px 22px' }}>
         <CHead title="Последние сделки" sub="нет обновлений" action={headAction} />
         <CEmpty title="Сделок пока нет" text="Создай первую сделку — она появится здесь." />
       </div>
     )
   }
   return (
-    <div className="rdc-card">
-      <div style={{ padding: '20px 22px 12px' }}>
-        <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
-      </div>
-      {deals.map(deal => (
-        <Link key={deal.id} to={`/app/deals/${deal.id}`} className="rdc-row">
-          <div className="min-w-0 flex items-center gap-2.5">
-            <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
-            <div className="min-w-0">
-              <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
-                {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
-              </div>
-              <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--c-muted-2)' }}>
-                {deal.property?.address ?? deal.client?.fullName ?? '—'}
+    <div className="rdc-card" style={{ padding: '20px 22px 0' }}>
+      <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
+      <div className="dlr-list" style={{ marginBottom: 12 }}>
+        {deals.map(deal => (
+          <Link key={deal.id} to={`/app/deals/${deal.id}`} className="dlr dlr-deal">
+            <div className="min-w-0 flex items-center gap-2.5">
+              <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
+              <div className="min-w-0">
+                <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--c-ink)' }}>
+                  {deal.title || `${DEAL_TYPE_LABELS[deal.dealType]} · ${deal.client?.fullName ?? 'клиент'}`}
+                </div>
+                <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--c-muted-2)' }}>
+                  {deal.property?.address ?? deal.client?.fullName ?? '—'}
+                </div>
               </div>
             </div>
-          </div>
-          <CBadge variant={statusToBadge(deal.status)}>
-            <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />{DEAL_STATUS_LABELS[deal.status]}
-          </CBadge>
-          <div className="shrink-0 font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
-            {formatMoney(deal.amount)}
-          </div>
-        </Link>
-      ))}
-      <div className="rdc-footer">
+            <CBadge variant={statusToBadge(deal.status)}>
+              <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />{DEAL_STATUS_LABELS[deal.status]}
+            </CBadge>
+            <div className="shrink-0 font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
+              {formatMoney(deal.amount)}
+            </div>
+          </Link>
+        ))}
+      </div>
+      <div className="rdc-footer" style={{ margin: '0 -22px' }}>
         <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>Показано {deals.length}</span>
         <Link to="/app/deals" className="font-mono-ui text-[11px] font-medium" style={{ color: 'var(--c-accent)' }}>
           Открыть все →
@@ -776,18 +775,16 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
   )
   if (clients.length === 0) {
     return (
-      <div className="nlc-card p-[22px]">
+      <div className="nlc-card" style={{ padding: '20px 22px' }}>
         <CHead title="Новые лиды" action={headAction} />
         <CEmpty title="Лидов пока нет" text="Клиенты появятся здесь после добавления." />
       </div>
     )
   }
   return (
-    <div className="nlc-card">
-      <div style={{ padding: '20px 22px 0' }}>
-        <CHead title="Новые лиды" sub={`${clients.length} клиентов`} action={headAction} />
-      </div>
-      <div style={{ paddingBottom: 4 }}>
+    <div className="nlc-card" style={{ padding: '20px 22px 0' }}>
+      <CHead title="Новые лиды" sub={`${clients.length} клиентов`} action={headAction} />
+      <div className="dlr-list" style={{ marginBottom: 12 }}>
         {clients.map((client) => {
           const phone = formatPhone(client.phone)
           const tgId = getTelegramId(client.phone, client.email)
@@ -798,10 +795,11 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
               key={client.id}
               type="button"
               onClick={() => onOpenClient(client)}
-              className="nlc-row"
+              className="dlr dlr-lead"
+              style={{ border: 'none', textAlign: 'left' }}
             >
               <div className="nlc-avatar">{leadsInitials(client.fullName)}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ minWidth: 0 }}>
                 <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--c-ink)' }}>
                   {client.fullName}
                 </div>
@@ -820,7 +818,7 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
           )
         })}
       </div>
-      <div className="nlc-footer">
+      <div className="nlc-footer" style={{ margin: '0 -22px' }}>
         <span className="font-mono-ui text-[10.5px]" style={{ color: 'var(--c-muted-2)' }}>
           Показано {clients.length}
         </span>
@@ -1044,7 +1042,7 @@ export default function DashboardPage() {
                       <FunnelMiniKanban deals={deals} onOpenDeal={setQuickViewDeal} onMoveDeal={moveDeal} />
                     )}
                     {id === 'tasks' && (
-                      <div className="comisio-card h-full flex flex-col">
+                      <div className="dash-liquid-card h-full flex flex-col">
                         <CHead
                           title="Задачи на сегодня"
                           sub={`${activeTasks.length} активных · ${overdueTasks.length} просрочено`}
