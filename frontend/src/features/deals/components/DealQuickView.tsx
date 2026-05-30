@@ -4,6 +4,7 @@ import type { Deal, DealShowingResult, DealStage, DealType } from '@/types/deal'
 import { formatLocalDate } from '@/utils/date'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
+import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
 
 const DEAL_TYPE_LABELS: Record<DealType, string> = {
   purchase: 'Покупка',
@@ -78,6 +79,7 @@ interface Props {
 export default function DealQuickView({ deal, onClose }: Props) {
   const navigate = useNavigate()
   const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [createTaskOpen, setCreateTaskOpen] = useState(false)
 
   const openFull = useCallback(() => {
     onClose()
@@ -86,11 +88,11 @@ export default function DealQuickView({ deal, onClose }: Props) {
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !scheduleOpen) onClose()
+      if (e.key === 'Escape' && !scheduleOpen && !createTaskOpen) onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose, scheduleOpen])
+  }, [onClose, scheduleOpen, createTaskOpen])
 
   const openTasks = deal.tasks.filter((t) => t.status === 'open')
   const recentShowings = deal.showings.slice(0, 3)
@@ -296,6 +298,18 @@ export default function DealQuickView({ deal, onClose }: Props) {
               </Icon>
               Показ
             </button>
+            <button
+              type="button"
+              className="dm-btn dm-btn-ghost"
+              onClick={(e) => { e.stopPropagation(); setCreateTaskOpen(true) }}
+              style={{ borderColor: 'var(--c-line-2)' }}
+            >
+              <Icon className="h-3.5 w-3.5">
+                <path d="M9 11l3 3 8-8" />
+                <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />
+              </Icon>
+              Задача
+            </button>
             <button type="button" className="dv-open-btn" onClick={openFull}>
               Открыть карточку →
             </button>
@@ -311,6 +325,15 @@ export default function DealQuickView({ deal, onClose }: Props) {
         deal={deal}
         onClose={() => setScheduleOpen(false)}
         onCreated={() => setScheduleOpen(false)}
+      />
+    )}
+
+    {createTaskOpen && (
+      <CreateTaskModal
+        dealId={deal.id}
+        deal={deal}
+        onClose={() => setCreateTaskOpen(false)}
+        onCreated={() => setCreateTaskOpen(false)}
       />
     )}
     </>
