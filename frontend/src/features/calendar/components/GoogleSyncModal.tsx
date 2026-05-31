@@ -1,66 +1,77 @@
-import { Button } from '@/components/ui/Button'
+import { useEffect } from 'react'
 
 interface Props { onClose: () => void }
 
 export function GoogleSyncModal({ onClose }: Props) {
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="bg-gradient-to-br from-[#4285F4] to-[#1a73e8] px-6 py-5 text-white">
-          <div className="flex items-center gap-3 mb-2">
-            {/* Google Calendar icon approximation */}
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
-              <svg viewBox="0 0 24 24" className="h-6 w-6 fill-white">
-                <path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/>
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-base font-bold">Google Calendar</h2>
-              <p className="text-xs text-white/80">Синхронизация календаря</p>
-            </div>
+    <div className="cm-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Google Calendar">
+      <div className="cm-shell sm" onClick={(e) => e.stopPropagation()}>
+        <div className="cm-shell-head">
+          <div
+            className="cm-shell-icon"
+            aria-hidden="true"
+            style={{ background: 'linear-gradient(135deg, #4285F4 0%, #1a73e8 100%)', color: '#fff' }}
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z" />
+            </svg>
           </div>
+          <div>
+            <div className="cm-shell-title">Google Calendar</div>
+            <div className="cm-shell-sub">Синхронизация календаря</div>
+          </div>
+          <button type="button" className="cm-shell-close" onClick={onClose} aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
-        <div className="px-6 py-5">
-          <div className="mb-4 flex items-start gap-3 rounded-xl bg-amber-50 border border-amber-200 p-3">
-            <span className="mt-0.5 text-amber-500 text-base">⏳</span>
-            <div>
-              <p className="text-sm font-semibold text-amber-800">Скоро будет доступно</p>
-              <p className="text-xs text-amber-700 mt-0.5">
-                Синхронизация с Google Calendar в разработке и появится в следующем обновлении.
-              </p>
-            </div>
+        <div className="cm-shell-body">
+          <div className="cm-info-card is-warn">
+            <div className="cm-info-title">Скоро будет доступно</div>
+            <div>Синхронизация с Google Calendar в разработке и появится в следующем обновлении.</div>
           </div>
 
-          <p className="text-sm text-gray-600 mb-4">После подключения будут доступны:</p>
-          <ul className="space-y-2 mb-5">
+          <p style={{ fontSize: 12.5, color: 'var(--c-muted)', fontWeight: 600 }}>
+            После подключения будут доступны:
+          </p>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
               'Двусторонняя синхронизация задач',
               'Импорт событий из Google Calendar',
-              'Уведомления в Google Meet/Gmail',
+              'Уведомления в Google Meet / Gmail',
               'Синхронизация показов объектов',
             ].map((item) => (
-              <li key={item} className="flex items-center gap-2 text-sm text-gray-700">
-                <span className="h-4 w-4 shrink-0 rounded-full bg-blue-100 text-blue-600 text-[10px] flex items-center justify-center font-bold">✓</span>
+              <li key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--c-ink-2)' }}>
+                <span
+                  style={{
+                    width: 18, height: 18, display: 'grid', placeItems: 'center',
+                    borderRadius: '50%', background: 'var(--c-accent-soft)', color: 'var(--c-accent)',
+                    fontSize: 10, fontWeight: 800, flexShrink: 0,
+                  }}
+                  aria-hidden="true"
+                >✓</span>
                 {item}
               </li>
             ))}
           </ul>
+        </div>
 
-          <div className="flex gap-3">
-            <Button
-              disabled
-              className="flex-1 opacity-60 cursor-not-allowed"
-            >
-              Подключить Google
-            </Button>
-            <Button variant="secondary" onClick={onClose} className="flex-1">
-              Закрыть
-            </Button>
-          </div>
+        <div className="cm-shell-footer">
+          <button type="button" className="cm-action ghost" onClick={onClose}>Закрыть</button>
+          <div className="cm-spacer" />
+          <button type="button" className="cm-action primary" disabled>
+            Подключить Google
+          </button>
         </div>
       </div>
     </div>

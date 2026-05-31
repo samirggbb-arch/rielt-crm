@@ -15,11 +15,11 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: 'Отменена',
 }
 
-const STATUS_CSS: Record<TaskStatus, { bg: string; color: string }> = {
-  open:        { bg: 'var(--c-accent-soft)', color: 'var(--c-accent)' },
-  in_progress: { bg: 'var(--c-amber-soft)',  color: 'var(--c-amber)' },
-  done:        { bg: '#D1FAE5',              color: '#059669' },
-  cancelled:   { bg: 'var(--c-surface-2)',   color: 'var(--c-muted)' },
+const STATUS_TONE: Record<TaskStatus, string> = {
+  open:        'cm-tone-accent',
+  in_progress: 'cm-tone-amber',
+  done:        'cm-tone-green',
+  cancelled:   'cm-tone-slate',
 }
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
@@ -105,7 +105,7 @@ export default function TaskQuickView({ task, onClose, onUpdated }: Props) {
   }
 
   const isDone = status === 'done'
-  const statusStyle = STATUS_CSS[status]
+  const statusTone = STATUS_TONE[status]
 
   return (
     <div className="deal-modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Задача">
@@ -122,10 +122,7 @@ export default function TaskQuickView({ task, onClose, onUpdated }: Props) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="dm-htitle">Задача</div>
             <div style={{ marginTop: 5 }}>
-              <span
-                className="rounded-[5px] px-2 py-0.5 text-[11px] font-semibold"
-                style={{ background: statusStyle.bg, color: statusStyle.color }}
-              >
+              <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${statusTone}`}>
                 {STATUS_LABELS[status]}
               </span>
             </div>

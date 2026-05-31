@@ -18,10 +18,10 @@ const STATUS_LABELS: Record<ClientStatus, string> = {
 }
 
 const STATUS_COLORS: Record<ClientStatus, string> = {
-  Hot: 'bg-rose-100 text-rose-700',
-  Warm: 'bg-amber-100 text-amber-700',
-  Cold: 'bg-slate-100 text-slate-600',
-  Closed: 'bg-emerald-100 text-emerald-700',
+  Hot: 'cm-tone-rose',
+  Warm: 'cm-tone-amber',
+  Cold: 'cm-tone-slate',
+  Closed: 'cm-tone-green',
 }
 
 const STAGE_LABELS: Record<DealStage, string> = {
@@ -40,18 +40,18 @@ const STAGE_LABELS: Record<DealStage, string> = {
 }
 
 const STAGE_COLORS: Record<DealStage, string> = {
-  inquiry: 'bg-slate-100 text-slate-700',
-  viewing: 'bg-amber-100 text-amber-700',
-  offer: 'bg-blue-100 text-blue-700',
-  closed: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-rose-100 text-rose-700',
-  new_lead: 'bg-slate-100 text-slate-700',
-  call: 'bg-cyan-100 text-cyan-700',
-  thinking: 'bg-violet-100 text-violet-700',
-  documents: 'bg-blue-100 text-blue-700',
-  contract: 'bg-indigo-100 text-indigo-700',
-  move_in: 'bg-emerald-100 text-emerald-700',
-  rejected: 'bg-rose-100 text-rose-700',
+  inquiry: 'cm-tone-slate',
+  viewing: 'cm-tone-amber',
+  offer: 'cm-tone-accent',
+  closed: 'cm-tone-green',
+  cancelled: 'cm-tone-rose',
+  new_lead: 'cm-tone-slate',
+  call: 'cm-tone-cyan',
+  thinking: 'cm-tone-violet',
+  documents: 'cm-tone-accent',
+  contract: 'cm-tone-indigo',
+  move_in: 'cm-tone-green',
+  rejected: 'cm-tone-rose',
 }
 
 function formatMoney(value: number) {

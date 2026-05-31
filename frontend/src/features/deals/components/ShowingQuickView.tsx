@@ -15,14 +15,14 @@ const RESULT_LABELS: Record<string, string> = {
   cancelled: 'Отменён',
 }
 
-const RESULT_COLORS: Record<string, { bg: string; color: string }> = {
-  planned:   { bg: 'var(--c-accent-soft)', color: 'var(--c-accent)' },
-  liked:     { bg: '#D1FAE5',              color: '#059669' },
-  not_liked: { bg: 'var(--c-rose-soft)',   color: 'var(--c-rose)' },
-  thinking:  { bg: 'var(--c-amber-soft)',  color: 'var(--c-amber)' },
-  offer:     { bg: 'var(--c-accent-soft)', color: 'var(--c-accent)' },
-  completed: { bg: '#D1FAE5',              color: '#059669' },
-  cancelled: { bg: 'var(--c-surface-2)',   color: 'var(--c-muted)' },
+const RESULT_TONE: Record<string, string> = {
+  planned:   'cm-tone-accent',
+  liked:     'cm-tone-green',
+  not_liked: 'cm-tone-rose',
+  thinking:  'cm-tone-amber',
+  offer:     'cm-tone-accent',
+  completed: 'cm-tone-green',
+  cancelled: 'cm-tone-slate',
 }
 
 const UPDATE_OPTIONS: { value: DealShowingUpdateStatus; label: string }[] = [
@@ -72,7 +72,7 @@ export default function ShowingQuickView({ showing, onClose, onUpdated }: Props)
   const dt = new Date(showing.scheduledAt)
   const dateLabel = dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
   const timeLabel = dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-  const resultStyle = RESULT_COLORS[showing.result] ?? RESULT_COLORS.planned
+  const resultTone = RESULT_TONE[showing.result] ?? RESULT_TONE.planned
 
   async function handleUpdate() {
     setSaving(true)
@@ -149,15 +149,10 @@ export default function ShowingQuickView({ showing, onClose, onUpdated }: Props)
           {/* Current result */}
           <div className="dm-section">
             <div className="dm-section-title">Текущий статус</div>
-            <span style={{
-              display: 'inline-block',
-              padding: '4px 10px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 600,
-              background: resultStyle.bg,
-              color: resultStyle.color,
-            }}>
+            <span
+              className={`rounded-[6px] px-2.5 py-1 text-[12px] font-semibold ${resultTone}`}
+              style={{ display: 'inline-block' }}
+            >
               {RESULT_LABELS[showing.result] ?? showing.result}
             </span>
           </div>

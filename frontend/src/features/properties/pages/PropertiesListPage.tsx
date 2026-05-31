@@ -274,16 +274,24 @@ function CreatePropertyModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/45 px-4 py-5 backdrop-blur-[1px]">
-      <div className="mx-auto flex min-h-full max-w-5xl items-start justify-center">
-        <div className="w-full max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-7 py-5">
+    <div className="cm-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={config.addLabel}>
+      <div
+        className="w-full overflow-hidden rounded-3xl shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          maxWidth: 880,
+          background: 'var(--c-surface)',
+          border: '1px solid var(--c-line-2)',
+          boxShadow: 'inset 0 1px 0 var(--c-glass-hi), 0 24px 60px -16px rgba(8,10,18,0.45)',
+        }}
+      >
+          <div className="flex items-center justify-between px-7 py-5" style={{ borderBottom: '1px solid var(--c-line)' }}>
             <div>
-              <h2 className="font-display text-2xl font-extrabold tracking-normal text-slate-950">{config.addLabel}</h2>
-              <p className="mt-1 text-sm font-semibold text-slate-500">{config.title}</p>
+              <h2 className="font-display text-2xl font-extrabold tracking-normal" style={{ color: 'var(--c-ink)' }}>{config.addLabel}</h2>
+              <p className="mt-1 text-sm font-semibold" style={{ color: 'var(--c-muted)' }}>{config.title}</p>
             </div>
-            <button type="button" onClick={onClose} className="grid h-12 w-12 place-items-center rounded-xl border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-700" title="Закрыть">
-              <Icon className="h-6 w-6"><path d="M18 6 6 18M6 6l12 12" /></Icon>
+            <button type="button" onClick={onClose} className="cm-shell-close" title="Закрыть" style={{ width: 40, height: 40 }}>
+              <Icon className="h-5 w-5"><path d="M18 6 6 18M6 6l12 12" /></Icon>
             </button>
           </div>
 
@@ -369,7 +377,10 @@ function CreatePropertyModal({
               {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</div>}
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 bg-white px-7 py-5">
+            <div
+              className="flex justify-end gap-3 px-7 py-5"
+              style={{ borderTop: '1px solid var(--c-line)', background: 'var(--c-glass-lo, rgba(0,0,0,0.025))' }}
+            >
               <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
               <Button type="submit" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
                 <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
@@ -377,7 +388,6 @@ function CreatePropertyModal({
               </Button>
             </div>
           </form>
-        </div>
       </div>
     </div>
   )

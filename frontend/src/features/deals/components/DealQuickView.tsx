@@ -29,18 +29,18 @@ const STAGE_LABELS: Record<DealStage, string> = {
 }
 
 const STAGE_COLORS: Record<DealStage, string> = {
-  inquiry: 'bg-slate-100 text-slate-700',
-  viewing: 'bg-amber-100 text-amber-700',
-  offer: 'bg-blue-100 text-blue-700',
-  closed: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-rose-100 text-rose-700',
-  new_lead: 'bg-slate-100 text-slate-700',
-  call: 'bg-cyan-100 text-cyan-700',
-  thinking: 'bg-violet-100 text-violet-700',
-  documents: 'bg-blue-100 text-blue-700',
-  contract: 'bg-indigo-100 text-indigo-700',
-  move_in: 'bg-emerald-100 text-emerald-700',
-  rejected: 'bg-rose-100 text-rose-700',
+  inquiry: 'cm-tone-slate',
+  viewing: 'cm-tone-amber',
+  offer: 'cm-tone-accent',
+  closed: 'cm-tone-green',
+  cancelled: 'cm-tone-rose',
+  new_lead: 'cm-tone-slate',
+  call: 'cm-tone-cyan',
+  thinking: 'cm-tone-violet',
+  documents: 'cm-tone-accent',
+  contract: 'cm-tone-indigo',
+  move_in: 'cm-tone-green',
+  rejected: 'cm-tone-rose',
 }
 
 const SHOWING_RESULT_LABELS: Record<DealShowingResult, string> = {
@@ -52,11 +52,11 @@ const SHOWING_RESULT_LABELS: Record<DealShowingResult, string> = {
 }
 
 const SHOWING_RESULT_COLORS: Record<DealShowingResult, string> = {
-  planned: 'bg-slate-100 text-slate-600',
-  liked: 'bg-emerald-100 text-emerald-700',
-  not_liked: 'bg-rose-100 text-rose-600',
-  thinking: 'bg-amber-100 text-amber-700',
-  offer: 'bg-blue-100 text-blue-700',
+  planned: 'cm-tone-slate',
+  liked: 'cm-tone-green',
+  not_liked: 'cm-tone-rose',
+  thinking: 'cm-tone-amber',
+  offer: 'cm-tone-accent',
 }
 
 function formatMoney(value: number) {
@@ -118,7 +118,7 @@ export default function DealQuickView({ deal, onClose }: Props) {
               <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${STAGE_COLORS[deal.pipelineStage]}`}>
                 {STAGE_LABELS[deal.pipelineStage]}
               </span>
-              <span className="rounded-[5px] px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-600">
+              <span className="rounded-[5px] px-2 py-0.5 text-[11px] font-semibold cm-tone-accent">
                 {DEAL_TYPE_LABELS[deal.dealType]}
               </span>
               {deal.probability > 0 && (

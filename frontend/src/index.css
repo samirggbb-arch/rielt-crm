@@ -6709,3 +6709,352 @@ select.st-input {
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after { animation: none; opacity: 0; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   COMISIO MODAL VISUAL LAYER — cm-* (QUALITY-FIX-1C)
+   Complements existing .dm-* deal-modal shell. Use cm-* in modals that
+   still use Tailwind white/slate. Status badges via cm-tone-* keep the
+   inline sizing classes (rounded-[5px] px-2 py-0.5 text-[11px] font-semibold)
+   but replace tonal bg-amber-100 / text-amber-700 with tokenized soft+ink pairs.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Overlay + shell */
+.cm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 10, 18, 0.55);
+  backdrop-filter: blur(4px) saturate(120%);
+  -webkit-backdrop-filter: blur(4px) saturate(120%);
+  animation: cmOverlayIn var(--motion-enter, 260ms) var(--ease-enter, cubic-bezier(0.32, 0.72, 0, 1));
+  overflow-y: auto;
+}
+
+@keyframes cmOverlayIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.cm-shell {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--c-glass);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid var(--c-line-2);
+  box-shadow:
+    inset 0 1px 0 var(--c-glass-hi),
+    0 24px 60px -16px rgba(8, 10, 18, 0.45),
+    0 8px 24px -6px rgba(8, 10, 18, 0.30);
+  animation: cmShellIn var(--motion-enter, 260ms) var(--ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+  margin: auto;
+}
+
+[data-theme="dark"] .cm-shell {
+  background: var(--c-glass-2);
+  box-shadow:
+    inset 0 1px 0 var(--c-glass-hi),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 24px 60px -16px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes cmShellIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
+}
+
+.cm-shell.sm { max-width: 400px; }
+.cm-shell.md { max-width: 520px; }
+.cm-shell.lg { max-width: 720px; }
+.cm-shell.xl { max-width: 920px; }
+
+/* Header */
+.cm-shell-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--c-line);
+}
+
+.cm-shell-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  flex-shrink: 0;
+}
+
+.cm-shell-icon svg { width: 16px; height: 16px; }
+
+.cm-shell-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--c-ink);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.cm-shell-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--c-muted);
+  font-weight: 600;
+}
+
+.cm-shell-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--c-line-2);
+  background: transparent;
+  color: var(--c-muted);
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+
+.cm-shell-close:hover {
+  background: var(--c-line);
+  color: var(--c-ink);
+  border-color: var(--c-line-strong);
+}
+
+.cm-shell-close svg { width: 14px; height: 14px; }
+
+/* Body / footer */
+.cm-shell-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+.cm-shell-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--c-line);
+  background: var(--c-glass-lo, rgba(0, 0, 0, 0.025));
+}
+
+.cm-shell-footer .cm-spacer { flex: 1; }
+
+/* Section header */
+.cm-section-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-muted-2);
+  margin-bottom: 6px;
+}
+
+/* Field */
+.cm-field { display: flex; flex-direction: column; gap: 5px; }
+
+.cm-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--c-ink-2);
+  letter-spacing: -0.005em;
+}
+
+.cm-input,
+.cm-textarea,
+.cm-select {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-glass-lo, rgba(0, 0, 0, 0.02));
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-ink);
+  outline: none;
+  font-family: inherit;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.cm-textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.cm-input:focus,
+.cm-textarea:focus,
+.cm-select:focus {
+  border-color: var(--c-accent);
+  background: var(--c-glass);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.cm-input::placeholder,
+.cm-textarea::placeholder { color: var(--c-muted-2); }
+
+.cm-select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--c-muted) 50%),
+    linear-gradient(135deg, var(--c-muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+}
+
+.cm-grid { display: grid; gap: 10px; }
+.cm-grid-2 { grid-template-columns: 1fr 1fr; }
+@media (max-width: 540px) { .cm-grid-2 { grid-template-columns: 1fr; } }
+
+/* Action buttons */
+.cm-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-glass);
+  color: var(--c-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+.cm-action:hover {
+  background: var(--c-line);
+  border-color: var(--c-line-strong);
+}
+
+.cm-action:active { transform: scale(0.97); }
+.cm-action:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+.cm-action.primary {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: #fff;
+  box-shadow: 0 1px 8px var(--c-accent-glow);
+}
+.cm-action.primary:hover { background: var(--c-accent); opacity: 0.92; }
+
+.cm-action.danger {
+  border-color: color-mix(in srgb, var(--c-rose) 35%, var(--c-line-2));
+  color: var(--c-rose);
+}
+.cm-action.danger:hover { background: var(--c-rose-soft); border-color: var(--c-rose); }
+
+.cm-action.ghost {
+  background: transparent;
+  border-color: var(--c-line-2);
+  color: var(--c-muted);
+}
+.cm-action.ghost:hover { color: var(--c-ink); background: var(--c-line); }
+
+.cm-action svg { width: 14px; height: 14px; }
+
+/* Info card (glass tile inside body) */
+.cm-info-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass-lo, rgba(0, 0, 0, 0.025));
+  font-size: 12.5px;
+  color: var(--c-ink-2);
+  line-height: 1.55;
+}
+
+.cm-info-card .cm-info-title { font-size: 12.5px; font-weight: 800; color: var(--c-ink); margin-bottom: 4px; }
+.cm-info-card.is-ok    { background: var(--c-green-soft);  border-color: color-mix(in srgb, var(--c-green) 28%, transparent); color: var(--c-green); }
+.cm-info-card.is-warn  { background: var(--c-amber-soft);  border-color: color-mix(in srgb, var(--c-amber) 28%, transparent); color: var(--c-amber); }
+.cm-info-card.is-danger{ background: var(--c-rose-soft);   border-color: color-mix(in srgb, var(--c-rose) 28%, transparent); color: var(--c-rose); }
+.cm-info-card.is-info  { background: var(--c-accent-soft); border-color: color-mix(in srgb, var(--c-accent) 28%, transparent); color: var(--c-accent); }
+
+.cm-inline-note {
+  font-size: 12px;
+  color: var(--c-rose);
+  font-weight: 600;
+}
+
+.cm-divider { height: 1px; background: var(--c-line); margin: 4px 0; }
+
+/* ── Tonal badges (replace raw Tailwind bg-*-100 text-*-700 in modals) ── */
+.cm-tone-slate    { background: var(--c-glass-lo, rgba(0,0,0,0.05)); color: var(--c-muted); }
+.cm-tone-amber    { background: var(--c-amber-soft); color: var(--c-amber); }
+.cm-tone-rose     { background: var(--c-rose-soft); color: var(--c-rose); }
+.cm-tone-emerald,
+.cm-tone-green    { background: var(--c-green-soft); color: var(--c-green); }
+.cm-tone-blue,
+.cm-tone-indigo,
+.cm-tone-violet,
+.cm-tone-accent   { background: var(--c-accent-soft); color: var(--c-accent); }
+.cm-tone-cyan     { background: var(--c-cyan-soft, color-mix(in srgb, var(--c-cyan, #0284C7) 14%, transparent)); color: var(--c-cyan, #0284C7); }
+
+/* AI tone — for AI-derived badges (lead source, AI parsing marker) */
+.cm-tone-ai {
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 28%, transparent);
+}
+
+/* Mobile shell adjustments — bottom-sheet feel on phones */
+@media (max-width: 540px) {
+  .cm-overlay { padding: 0; align-items: flex-end; }
+  .cm-shell {
+    max-width: 100%;
+    border-radius: 22px 22px 0 0;
+    max-height: 92vh;
+    margin: 0;
+    animation: cmShellInMobile var(--motion-enter, 260ms) var(--ease-enter, cubic-bezier(0.32, 0.72, 0, 1));
+  }
+  .cm-shell-body { max-height: calc(92vh - 140px); padding: 14px 14px; }
+  .cm-shell-head { padding: 12px 14px; }
+  .cm-shell-footer { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .cm-action { flex: 1; justify-content: center; }
+}
+
+@keyframes cmShellInMobile {
+  from { opacity: 0; transform: translateY(100%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-overlay,
+  .cm-shell { animation: none; }
+  .cm-action:active { transform: none; }
+}

@@ -203,43 +203,75 @@ function CreateTaskPanel({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[14px] border border-slate-100 bg-white p-4 md:p-5">
-      <div className="mb-4">
-        <h2 className="font-display text-base font-bold">Новая задача</h2>
-        <p className="mt-0.5 text-[12.5px] text-slate-500">Появится в задачах, календаре и на дашборде.</p>
+    <form onSubmit={submit} className="cm-shell md" style={{ animation: 'none' }}>
+      <div className="cm-shell-head">
+        <div className="cm-shell-icon" aria-hidden="true">
+          <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></Icon>
+        </div>
+        <div>
+          <div className="cm-shell-title">Новая задача</div>
+          <div className="cm-shell-sub">Появится в задачах, календаре и на дашборде</div>
+        </div>
+        {onClose ? (
+          <button type="button" className="cm-shell-close" onClick={onClose} aria-label="Закрыть">
+            <Icon><path d="M18 6 6 18M6 6l12 12" /></Icon>
+          </button>
+        ) : null}
       </div>
-      <div className="space-y-3">
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Например: Перезвонить покупателю"
-          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]"
-        />
-        <textarea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Контекст или следующий шаг"
-          rows={3}
-          className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]"
-        />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]">
-            <option value="low">Низкий приоритет</option>
-            <option value="medium">Средний приоритет</option>
-            <option value="high">Высокий приоритет</option>
-          </select>
-          <select value={clientId} onChange={(event) => setClientId(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]">
-            <option value="">Без клиента</option>
-            {clients.map((client) => (
-              <option key={client.id} value={client.id}>{client.fullName}</option>
-            ))}
-          </select>
+      <div className="cm-shell-body">
+        <div className="cm-field">
+          <label className="cm-label">Название</label>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Например: Перезвонить покупателю"
+            className="cm-input"
+          />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]" />
-          <input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF]" />
+        <div className="cm-field">
+          <label className="cm-label">Заметка</label>
+          <textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Контекст или следующий шаг"
+            rows={3}
+            className="cm-textarea"
+          />
         </div>
-        <Button type="submit" loading={saving} disabled={!title.trim()} className="w-full justify-center">
+        <div className="cm-grid cm-grid-2">
+          <div className="cm-field">
+            <label className="cm-label">Приоритет</label>
+            <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className="cm-select">
+              <option value="low">Низкий</option>
+              <option value="medium">Средний</option>
+              <option value="high">Высокий</option>
+            </select>
+          </div>
+          <div className="cm-field">
+            <label className="cm-label">Клиент</label>
+            <select value={clientId} onChange={(event) => setClientId(event.target.value)} className="cm-select">
+              <option value="">Без клиента</option>
+              {clients.map((client) => (
+                <option key={client.id} value={client.id}>{client.fullName}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="cm-grid cm-grid-2">
+          <div className="cm-field">
+            <label className="cm-label">Дата</label>
+            <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="cm-input" />
+          </div>
+          <div className="cm-field">
+            <label className="cm-label">Время</label>
+            <input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} className="cm-input" />
+          </div>
+        </div>
+      </div>
+      <div className="cm-shell-footer">
+        {onClose ? <button type="button" className="cm-action ghost" onClick={onClose} disabled={saving}>Отмена</button> : null}
+        <div className="cm-spacer" />
+        <Button type="submit" loading={saving} disabled={!title.trim()} className="justify-center">
           + Создать задачу
         </Button>
       </div>
@@ -598,14 +630,9 @@ export default function TasksPage() {
       </main>
 
       {createOpen ? (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/45 px-4 py-6 backdrop-blur-[1px]">
-          <div className="mx-auto flex min-h-full max-w-xl items-start justify-center">
-            <div className="w-full">
-              <div className="mb-3 flex justify-end">
-                <button type="button" onClick={() => setCreateOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg bg-white text-slate-500 shadow">×</button>
-              </div>
-              <CreateTaskPanel clients={clients} saving={saving} onCreate={createTask} onClose={() => setCreateOpen(false)} />
-            </div>
+        <div className="cm-overlay" onClick={() => setCreateOpen(false)} role="dialog" aria-modal="true" aria-label="Новая задача">
+          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 520, margin: 'auto' }}>
+            <CreateTaskPanel clients={clients} saving={saving} onCreate={createTask} onClose={() => setCreateOpen(false)} />
           </div>
         </div>
       ) : null}
