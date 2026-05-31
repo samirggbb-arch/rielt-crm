@@ -8,6 +8,13 @@ import { telegramApi, type TelegramConnectionStatus } from '@/api/telegram'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { useAuthStore } from '@/store/authStore'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+} from '@/components/comisio'
 import type { ApiKey, AppModules, NotificationPrefs, SettingsProfile, SettingsResponse, TeamMember } from '@/types/settings'
 
 function compressAvatar(file: File): Promise<string> {
@@ -374,16 +381,12 @@ export default function SettingsPage() {
   return (
     <div className="st-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Настройки</div>
-        <div className="dk-page-title-row">
-          <div>
-            <h1 className="dk-page-h1">Настройки</h1>
-            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 560 }}>
-              Профиль, уведомления, команда и параметры рабочего пространства.
-            </p>
-          </div>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Настройки"
+        title="Настройки"
+        subtitle="Профиль, уведомления, команда и параметры рабочего пространства."
+        actions={
+          <GlassControlCluster>
             <Link to="/app/integrations" className="dk-icon-btn" title="Интеграции">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
@@ -395,58 +398,56 @@ export default function SettingsPage() {
                 <circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
               </svg>
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── Status cubes ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Профиль</div>
-          <div className="dk-kpi-val" style={{ fontSize: 17 }}>{profileFilled ? 'Заполнен' : 'Требует внимания'}</div>
-          <div className="dk-kpi-delta neutral">{profileForm.email || '—'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Уведомления</div>
-          <div className="dk-kpi-val">{notifTotal > 0 ? `${notifEnabledCount}/${notifTotal}` : '—'}</div>
-          <div className="dk-kpi-delta neutral">{notifEnabledCount > 0 ? 'каналов активно' : 'все выключены'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Telegram</div>
-          <div className="dk-kpi-val" style={{ fontSize: 17 }}>{tgConnected ? 'Подключён' : 'Не подключён'}</div>
-          <div className="dk-kpi-delta neutral">{tgConnected ? telegramStatus?.connection?.username ? `@${telegramStatus.connection.username}` : 'бот активен' : 'настройте позже'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">API ключи</div>
-          <div className="dk-kpi-val">{apiKeyCount > 0 ? apiKeyCount : '—'}</div>
-          <div className="dk-kpi-delta neutral">{apiKeyCount > 0 ? 'активных ключей' : 'ключей нет'}</div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Профиль"
+          value={profileFilled ? 'Заполнен' : 'Требует внимания'}
+          valueStyle={{ fontSize: 17 }}
+          delta={profileForm.email || '—'}
+        />
+        <KpiCube
+          label="Уведомления"
+          value={notifTotal > 0 ? `${notifEnabledCount}/${notifTotal}` : '—'}
+          delta={notifEnabledCount > 0 ? 'каналов активно' : 'все выключены'}
+        />
+        <KpiCube
+          label="Telegram"
+          value={tgConnected ? 'Подключён' : 'Не подключён'}
+          valueStyle={{ fontSize: 17 }}
+          delta={tgConnected ? (telegramStatus?.connection?.username ? `@${telegramStatus.connection.username}` : 'бот активен') : 'настройте позже'}
+        />
+        <KpiCube
+          label="API ключи"
+          value={apiKeyCount > 0 ? apiKeyCount : '—'}
+          delta={apiKeyCount > 0 ? 'активных ключей' : 'ключей нет'}
+        />
+      </KpiStrip>
 
       {/* ── Insight banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>Подсказка</strong>{' '}
-          {!profileFilled
-            ? 'Заполните профиль и контакты — это нужно для подписей в выгрузках и приглашений в команду'
-            : !tgConnected
-              ? 'Подключите Telegram, чтобы получать показы и горячих клиентов прямо в мессенджер'
-              : 'Настройки в порядке — проверьте план и команду перед активной работой'}
-        </span>
-        <div className="dk-ai-pills">
-          {!profileFilled ? (
-            <button type="button" className="dk-ai-pill" onClick={() => switchTab('profile')}>К профилю →</button>
-          ) : null}
-          {!tgConnected ? (
-            <button type="button" className="dk-ai-pill" onClick={() => switchTab('notifications')}>Подключить Telegram →</button>
-          ) : null}
-        </div>
-      </div>
+      <InsightBanner
+        label="Подсказка"
+        actions={
+          <>
+            {!profileFilled ? (
+              <button type="button" className="dk-ai-pill" onClick={() => switchTab('profile')}>К профилю →</button>
+            ) : null}
+            {!tgConnected ? (
+              <button type="button" className="dk-ai-pill" onClick={() => switchTab('notifications')}>Подключить Telegram →</button>
+            ) : null}
+          </>
+        }
+      >
+        {!profileFilled
+          ? 'Заполните профиль и контакты — это нужно для подписей в выгрузках и приглашений в команду'
+          : !tgConnected
+            ? 'Подключите Telegram, чтобы получать показы и горячих клиентов прямо в мессенджер'
+            : 'Настройки в порядке — проверьте план и команду перед активной работой'}
+      </InsightBanner>
 
       {loading ? (
         <main className="st-shell" style={{ display: 'block' }}>
