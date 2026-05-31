@@ -37,6 +37,7 @@ export const CreateTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   dueAt: z.string().optional().nullable(),
   dealId: z.string().optional().nullable(),
+  clientId: z.string().optional().nullable(),
 })
 
 export const UpdateTaskSchema = z.object({

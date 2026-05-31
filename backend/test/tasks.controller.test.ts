@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { CreateTaskSchema } from '../src/validators/schemas'
 
 // ── Inline mapTask to test the mapping contract ──────────────────────────────
 // Mirrors the logic in tasks.controller.ts — kept in sync manually.
@@ -206,4 +207,53 @@ test('clientId string trimming: undefined becomes null', () => {
   const raw: any = undefined
   const coerced = typeof raw === 'string' && raw.trim() ? raw.trim() : null
   assert.equal(coerced, null)
+})
+
+// ── 8. CreateTaskSchema includes clientId (regression guard) ──────────────────
+
+test('CreateTaskSchema passes clientId through to parsed output', () => {
+  const result = CreateTaskSchema.safeParse({
+    title: 'Call client',
+    clientId: 'client-abc-123',
+  })
+  assert.ok(result.success)
+  assert.equal(result.data.clientId, 'client-abc-123')
+})
+
+test('CreateTaskSchema accepts null clientId', () => {
+  const result = CreateTaskSchema.safeParse({ title: 'Task', clientId: null })
+  assert.ok(result.success)
+  assert.equal(result.data.clientId, null)
+})
+
+test('CreateTaskSchema accepts missing clientId (omitted)', () => {
+  const result = CreateTaskSchema.safeParse({ title: 'Task without client' })
+  assert.ok(result.success)
+  assert.equal(result.data.clientId, undefined)
+})
+
+test('CreateTaskSchema does not strip clientId when present alongside dealId', () => {
+  const result = CreateTaskSchema.safeParse({
+    title: 'Dual-linked task',
+    clientId: 'client-abc',
+    dealId: 'deal-xyz',
+  })
+  assert.ok(result.success)
+  assert.equal(result.data.clientId, 'client-abc')
+  assert.equal(result.data.dealId, 'deal-xyz')
+})
+
+test('CreateTaskSchema preserves existing fields when clientId added', () => {
+  const result = CreateTaskSchema.safeParse({
+    title: 'Full task',
+    description: 'Some notes',
+    priority: 'high',
+    dueAt: '2026-06-01T09:00:00',
+    dealId: null,
+    clientId: 'client-1',
+  })
+  assert.ok(result.success)
+  assert.equal(result.data.title, 'Full task')
+  assert.equal(result.data.priority, 'high')
+  assert.equal(result.data.clientId, 'client-1')
 })
