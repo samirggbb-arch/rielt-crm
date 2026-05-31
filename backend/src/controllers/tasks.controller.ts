@@ -5,16 +5,17 @@ import { assertDealOwned } from '../utils/ownership'
 import { logger } from '../utils/logger'
 
 function mapTask(task: {
-  id: string; dealId: string | null; userId: string; title: string
+  id: string; dealId: string | null; clientId: string | null; userId: string; title: string
   description?: string | null; priority?: string
   status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date
+  client?: { id: string; fullName: string; phone: string; email: string } | null
   deal?: { id: string; budget: number | null; status: string } | null
 }) {
   return {
     id: task.id,
     userId: task.userId,
     dealId: task.dealId,
-    clientId: null,
+    clientId: task.clientId,
     title: task.title,
     description: task.description ?? null,
     status: task.status,
@@ -23,7 +24,9 @@ function mapTask(task: {
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.createdAt.toISOString(),
-    client: null,
+    client: task.client
+      ? { id: task.client.id, fullName: task.client.fullName, phone: task.client.phone, email: task.client.email }
+      : null,
     deal: task.deal
       ? { id: task.deal.id, amount: task.deal.budget ?? 0, status: task.deal.status }
       : null,
@@ -34,7 +37,10 @@ export async function list(req: AuthRequest, res: Response) {
   try {
     const tasks = await prisma.dealTask.findMany({
       where: { userId: req.userId! },
-      include: { deal: { select: { id: true, budget: true, status: true } } },
+      include: {
+        client: { select: { id: true, fullName: true, phone: true, email: true } },
+        deal: { select: { id: true, budget: true, status: true } },
+      },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
     })
     res.json(tasks.map(mapTask))
@@ -46,7 +52,7 @@ export async function list(req: AuthRequest, res: Response) {
 
 export async function create(req: AuthRequest, res: Response) {
   try {
-    const { title, dueAt, dealId, priority, description } = req.body
+    const { title, dueAt, dealId, clientId, priority, description } = req.body
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Title required' })
     }
@@ -57,12 +63,16 @@ export async function create(req: AuthRequest, res: Response) {
       data: {
         userId: req.userId!,
         dealId: dealId || null,
+        clientId: typeof clientId === 'string' && clientId.trim() ? clientId.trim() : null,
         title: String(title).trim(),
         description: typeof description === 'string' && description.trim() ? description.trim().slice(0, 2000) : null,
         priority: typeof priority === 'string' && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
         dueDate: dueAt ? new Date(dueAt) : null,
       },
-      include: { deal: { select: { id: true, budget: true, status: true } } },
+      include: {
+        client: { select: { id: true, fullName: true, phone: true, email: true } },
+        deal: { select: { id: true, budget: true, status: true } },
+      },
     })
     res.status(201).json(mapTask(task))
   } catch (err) {
@@ -97,7 +107,10 @@ export async function update(req: AuthRequest, res: Response) {
     const task = await prisma.dealTask.update({
       where: { id },
       data,
-      include: { deal: { select: { id: true, budget: true, status: true } } },
+      include: {
+        client: { select: { id: true, fullName: true, phone: true, email: true } },
+        deal: { select: { id: true, budget: true, status: true } },
+      },
     })
     res.json(mapTask(task))
   } catch (err) {

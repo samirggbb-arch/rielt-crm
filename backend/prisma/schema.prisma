@@ -57,8 +57,9 @@ model Client {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   deals Deal[]
+  tasks DealTask[]
 
   @@index([userId])
   @@map("clients")
@@ -103,14 +104,17 @@ model DealTask {
   status      String    @default("open")
   dueDate     DateTime?
   completedAt DateTime?
-  dealId    String?
-  userId    String
-  createdAt DateTime  @default(now())
+  dealId      String?
+  clientId    String?
+  userId      String
+  createdAt   DateTime  @default(now())
 
-  deal Deal? @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  user User  @relation(fields: [userId], references: [id])
+  deal   Deal?   @relation(fields: [dealId],   references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  user   User    @relation(fields: [userId],    references: [id])
 
   @@index([dealId])
+  @@index([clientId])
   @@index([userId])
   @@map("deal_tasks")
 }
