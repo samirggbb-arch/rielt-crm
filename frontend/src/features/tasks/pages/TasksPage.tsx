@@ -9,7 +9,7 @@ import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
-type Filter = 'active' | 'today' | 'overdue' | 'done' | 'all'
+type Filter = 'active' | 'today' | 'overdue' | 'progress' | 'done' | 'all'
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
   open: 'Открыта',
@@ -24,22 +24,22 @@ const PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: 'Высокий',
 }
 
-const PRIORITY_STYLES: Record<TaskPriority, string> = {
-  low: 'bg-slate-100 text-slate-600',
-  medium: 'bg-amber-100 text-amber-700',
-  high: 'bg-rose-100 text-rose-700',
+const STATUS_BADGE_CLASS: Record<TaskStatus, string> = {
+  open: 'tk-badge tk-badge-status-open',
+  in_progress: 'tk-badge tk-badge-status-progress',
+  done: 'tk-badge tk-badge-status-done',
+  cancelled: 'tk-badge tk-badge-status-cancelled',
 }
 
-const STATUS_STYLES: Record<TaskStatus, string> = {
-  open: 'bg-[#E6ECFF] text-[#2D5BFF]',
-  in_progress: 'bg-amber-100 text-amber-700',
-  done: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-slate-100 text-slate-500',
+const PRIORITY_BADGE_CLASS: Record<TaskPriority, string> = {
+  low: 'tk-badge tk-badge-pri-low',
+  medium: 'tk-badge tk-badge-pri-medium',
+  high: 'tk-badge tk-badge-pri-high',
 }
 
-function Icon({ children }: { children: React.ReactNode }) {
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
       {children}
     </svg>
   )
@@ -71,7 +71,13 @@ function formatDueDate(dueAt: string | null) {
   return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
 }
 
-function TaskCard({
+function matchesSearch(task: Task, query: string) {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  return [task.title, task.description, task.client?.fullName].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+}
+
+function TaskRow({
   task,
   onStatus,
   onDelete,
@@ -83,75 +89,78 @@ function TaskCard({
   onOpen?: (task: Task) => void
 }) {
   const overdue = isOverdue(task)
+  const isDone = task.status === 'done'
 
   return (
     <article
-      className="rounded-[14px] border border-slate-100 bg-white p-4 shadow-[0_12px_30px_-24px_rgba(15,23,42,0.45)] cursor-pointer transition-shadow hover:shadow-[0_12px_30px_-16px_rgba(15,23,42,0.2)]"
+      className={`tk-row${overdue ? ' tk-row-overdue' : ''}${isDone ? ' tk-row-done' : ''}`}
       onClick={() => onOpen?.(task)}
     >
-      <div className="flex items-start gap-3">
-        <button
-          type="button"
-          onClick={e => { e.stopPropagation(); onStatus(task.id, task.status === 'done' ? 'open' : 'done') }}
-          className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${
-            task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-300 hover:text-[#2D5BFF]'
-          }`}
-          aria-label={task.status === 'done' ? 'Вернуть задачу' : 'Закрыть задачу'}
-        >
-          <Icon><path d="M5 12l4 4 10-10" /></Icon>
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className={`text-[14px] font-bold ${task.status === 'done' ? 'text-slate-400 line-through' : 'text-[#0B1020]'}`}>
-              {task.title}
-            </h3>
-            {overdue ? (
-              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600">Просрочено</span>
-            ) : null}
-          </div>
-          {task.description ? (
-            <p className="mt-1 line-clamp-2 text-[12.5px] leading-5 text-slate-500">{task.description}</p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${STATUS_STYLES[task.status]}`}>
-              {STATUS_LABELS[task.status]}
-            </span>
-            <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${PRIORITY_STYLES[task.priority]}`}>
-              {PRIORITY_LABELS[task.priority]}
-            </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${overdue ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600'}`}>
-              <Icon><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z" /></Icon>
-              {formatDueDate(task.dueAt)}
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onStatus(task.id, isDone ? 'open' : 'done') }}
+        className={`tk-check${isDone ? ' is-done' : ''}`}
+        aria-label={isDone ? 'Вернуть задачу' : 'Закрыть задачу'}
+      >
+        <Icon><path d="M5 12l4 4 10-10" /></Icon>
+      </button>
+
+      <div className="tk-body">
+        <div className="tk-title-row">
+          <h3 className="tk-title">{task.title}</h3>
+        </div>
+
+        {task.description ? <p className="tk-desc">{task.description}</p> : null}
+
+        <div className="tk-meta">
+          <span className={STATUS_BADGE_CLASS[task.status]}>{STATUS_LABELS[task.status]}</span>
+          <span className={PRIORITY_BADGE_CLASS[task.priority]}>{PRIORITY_LABELS[task.priority]}</span>
+          <span className={`tk-badge tk-badge-due${overdue ? ' is-overdue' : ''}`}>
+            <Icon><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z" /></Icon>
+            {overdue ? 'Просрочено · ' : ''}{formatDueDate(task.dueAt)}
+          </span>
+        </div>
+
+        {(task.client || task.deal) ? (
+          <div className="tk-context">
             {task.client ? (
               <Link
                 to={`/app/clients/${task.client.id}`}
-                className="font-semibold text-[#2D5BFF] hover:underline"
-                onClick={e => e.stopPropagation()}
+                className="tk-context-link"
+                onClick={(e) => e.stopPropagation()}
               >
                 {task.client.fullName}
               </Link>
             ) : null}
+            {task.client && task.deal ? <span className="tk-context-sep" /> : null}
             {task.deal ? (
-              <>
-                <span>·</span>
-                <Link
-                  to={`/app/deals/${task.deal.id}`}
-                  className="font-semibold text-[#2D5BFF] hover:underline"
-                  onClick={e => e.stopPropagation()}
-                >
-                  Сделка {task.deal.amount.toLocaleString('ru-RU')} ₽
-                </Link>
-              </>
+              <Link
+                to={`/app/deals/${task.deal.id}`}
+                className="tk-context-link"
+                onClick={(e) => e.stopPropagation()}
+              >
+                Сделка · {task.deal.amount.toLocaleString('ru-RU')} ₽
+              </Link>
             ) : null}
           </div>
-        </div>
+        ) : null}
+      </div>
+
+      <div className="tk-actions">
         <button
           type="button"
-          onClick={e => { e.stopPropagation(); onDelete(task.id) }}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+          onClick={(e) => { e.stopPropagation(); onOpen?.(task) }}
+          className="tk-act-btn"
+          title="Открыть"
+          aria-label="Открыть задачу"
+        >
+          <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onDelete(task.id) }}
+          className="tk-act-btn danger"
+          title="Удалить"
           aria-label="Удалить задачу"
         >
           <Icon><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15" /></Icon>
@@ -241,6 +250,8 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [filter, setFilter] = useState<Filter>('active')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -277,26 +288,42 @@ export default function TasksPage() {
     return () => window.removeEventListener('tasks-changed', handler)
   }, [])
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSearch(searchInput.trim()), 250)
+    return () => window.clearTimeout(timeout)
+  }, [searchInput])
+
   const today = new Date()
   const stats = useMemo(() => {
     const active = tasks.filter((task) => task.status === 'open' || task.status === 'in_progress')
+    const inProgress = tasks.filter((task) => task.status === 'in_progress').length
+    const overdue = active.filter(isOverdue).length
+    const doneCount = tasks.filter((task) => task.status === 'done').length
+    const total = tasks.length
+    const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0
     return {
       active: active.length,
+      inProgress,
       today: active.filter((task) => task.dueAt && isSameDay(new Date(task.dueAt), today)).length,
-      overdue: active.filter(isOverdue).length,
-      done: tasks.filter((task) => task.status === 'done').length,
+      overdue,
+      done: doneCount,
+      completionRate,
     }
   }, [tasks])
 
   const visibleTasks = useMemo(() => {
-    return tasks.filter((task) => task.title && task.title.trim().length > 2).filter((task) => {
-      if (filter === 'all') return true
-      if (filter === 'done') return task.status === 'done'
-      if (filter === 'overdue') return isOverdue(task)
-      if (filter === 'today') return Boolean(task.dueAt && isSameDay(new Date(task.dueAt), today))
-      return task.status === 'open' || task.status === 'in_progress'
-    })
-  }, [filter, tasks])
+    return tasks
+      .filter((task) => task.title && task.title.trim().length > 2)
+      .filter((task) => matchesSearch(task, search))
+      .filter((task) => {
+        if (filter === 'all') return true
+        if (filter === 'done') return task.status === 'done'
+        if (filter === 'overdue') return isOverdue(task)
+        if (filter === 'progress') return task.status === 'in_progress'
+        if (filter === 'today') return Boolean(task.dueAt && isSameDay(new Date(task.dueAt), today))
+        return task.status === 'open' || task.status === 'in_progress'
+      })
+  }, [filter, tasks, search])
 
   const taskGroups = useMemo(() => {
     if (filter !== 'active') return null
@@ -305,20 +332,20 @@ export default function TasksPage() {
     return [
       {
         key: 'overdue',
+        kind: 'overdue' as const,
         label: 'Просрочено',
-        accent: 'text-rose-600 border-rose-200 bg-rose-50',
         tasks: visibleTasks.filter(isOverdue),
       },
       {
         key: 'today',
+        kind: 'today' as const,
         label: 'Сегодня',
-        accent: 'text-amber-700 border-amber-200 bg-amber-50',
         tasks: visibleTasks.filter((t) => !isOverdue(t) && t.dueAt && isSameDay(new Date(t.dueAt), today)),
       },
       {
         key: 'soon',
+        kind: 'soon' as const,
         label: 'Ближайшие 7 дней',
-        accent: 'text-blue-700 border-blue-200 bg-blue-50',
         tasks: visibleTasks.filter((t) => {
           if (!t.dueAt || isOverdue(t) || isSameDay(new Date(t.dueAt), today)) return false
           const due = new Date(t.dueAt)
@@ -327,8 +354,8 @@ export default function TasksPage() {
       },
       {
         key: 'later',
+        kind: 'later' as const,
         label: 'Позже',
-        accent: 'text-slate-600 border-slate-200 bg-slate-50',
         tasks: visibleTasks.filter((t) => {
           if (!t.dueAt || isOverdue(t) || isSameDay(new Date(t.dueAt), today)) return false
           return new Date(t.dueAt) >= in7days
@@ -336,8 +363,8 @@ export default function TasksPage() {
       },
       {
         key: 'nodeal',
+        kind: 'later' as const,
         label: 'Без срока',
-        accent: 'text-slate-500 border-slate-100 bg-white',
         tasks: visibleTasks.filter((t) => !t.dueAt),
       },
     ].filter((group) => group.tasks.length > 0)
@@ -393,110 +420,181 @@ export default function TasksPage() {
     { value: 'active', label: 'Активные', count: stats.active },
     { value: 'today', label: 'Сегодня', count: stats.today },
     { value: 'overdue', label: 'Просрочено', count: stats.overdue },
+    { value: 'progress', label: 'В работе', count: stats.inProgress },
     { value: 'done', label: 'Готово', count: stats.done },
     { value: 'all', label: 'Все', count: tasks.length },
   ]
 
+  const aiText = stats.overdue > 0
+    ? `обнаружил ${stats.overdue} просроченн${stats.overdue === 1 ? 'ую задачу' : 'ых задач'} — нужен следующий шаг`
+    : stats.today > 0
+      ? `на сегодня ${stats.today} задач${stats.today === 1 ? 'а' : ''} — держим фокус`
+      : 'нет просрочек, день под контролем'
+
   return (
-    <div className="px-4 py-5 md:px-7 md:py-7">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#2D5BFF]">Задачи</p>
-          <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-normal sm:text-[28px]">Операционный день</h1>
-          <p className="mt-1 text-sm text-slate-500">Активные действия по клиентам, сделкам и календарю.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={loadTasks} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-[12.5px] font-medium text-slate-700">
-            <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-            Обновить
-          </button>
-          <Button type="button" onClick={() => setCreateOpen(true)} className="h-9 rounded-lg px-3 text-[12.5px]">
-            + Создать задачу
-          </Button>
-          <Link to="/app/calendar" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2D5BFF] px-3 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45)]">
-            <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
-            Календарь
-          </Link>
+    <div className="tk-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Задачи</div>
+        <div className="dk-page-title-row">
+          <h1 className="dk-page-h1">Задачи</h1>
+          <div className="dk-ctrl-row">
+            <div className="dk-search">
+              <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                className="dk-search-input"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Поиск задач..."
+              />
+            </div>
+            <button
+              type="button"
+              onClick={loadTasks}
+              className="dk-icon-btn"
+              title="Обновить"
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+            </button>
+            <Link to="/app/calendar" className="dk-icon-btn" title="Календарь">
+              <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="dk-primary-btn"
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              Новая задача
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* ── KPI strip ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Активные</div>
+          <div className="dk-kpi-val">{stats.active > 0 ? stats.active : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.inProgress} в работе</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">На сегодня</div>
+          <div className="dk-kpi-val">{stats.today > 0 ? stats.today : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.today > 0 ? 'требуют внимания' : 'свободно'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Просрочено</div>
+          <div className="dk-kpi-val">{stats.overdue > 0 ? stats.overdue : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.overdue > 0 ? 'нужен follow-up' : 'нет просрочек'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Выполнено</div>
+          <div className="dk-kpi-val">{stats.done > 0 ? stats.done : '—'}</div>
+          <div className="dk-kpi-delta neutral">
+            {tasks.length > 0 ? `${stats.completionRate}% завершено` : 'нет данных'}
+          </div>
+        </div>
+      </div>
+
+      {/* ── AI banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>AI-ассистент</strong> {aiText}
+        </span>
+        <div className="dk-ai-pills">
+          {stats.overdue > 0 ? (
+            <button type="button" className="dk-ai-pill" onClick={() => setFilter('overdue')}>
+              Просроченные →
+            </button>
+          ) : null}
+          {stats.today > 0 ? (
+            <button type="button" className="dk-ai-pill" onClick={() => setFilter('today')}>
+              На сегодня →
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ── Controls / filters ── */}
+      <div className="cl-controls">
+        <div className="cl-status-tabs">
+          {filters.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`cl-status-tab${filter === item.value ? ' active' : ''}`}
+              onClick={() => setFilter(item.value)}
+            >
+              {item.label} <span className="cl-count">{item.count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Inline banners ── */}
       {notice ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
+        <div className="cl-notice cl-notice-ok">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice('')} className="hover:underline">Скрыть</button>
+          <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="cl-notice cl-notice-err">
+          <span>{error}</span>
         </div>
       ) : null}
 
-      {error ? (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-600">{error}</div>
-      ) : null}
-
-      <section className="mb-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-[14px] border border-slate-100 bg-white p-4"><div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500">Активные</div><div className="mt-2 font-display text-2xl font-extrabold">{stats.active}</div></div>
-        <div className="rounded-[14px] border border-slate-100 bg-white p-4"><div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500">Сегодня</div><div className="mt-2 font-display text-2xl font-extrabold">{stats.today}</div></div>
-        <div className="rounded-[14px] border border-rose-100 bg-white p-4"><div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-rose-500">Просрочено</div><div className="mt-2 font-display text-2xl font-extrabold text-rose-600">{stats.overdue}</div></div>
-        <div className="rounded-[14px] border border-slate-100 bg-white p-4"><div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-slate-500">Закрыто</div><div className="mt-2 font-display text-2xl font-extrabold">{stats.done}</div></div>
-      </section>
-
-      <div className="grid gap-3.5">
-        <section className="rounded-[14px] border border-slate-100 bg-white/60 p-3 md:p-4">
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            {filters.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => setFilter(item.value)}
-                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[12.5px] font-semibold ${
-                  filter === item.value ? 'bg-[#2D5BFF] text-white' : 'border border-slate-100 bg-white text-slate-600 hover:border-slate-200'
-                }`}
-              >
-                {item.label}
-                <span className={filter === item.value ? 'text-white/75' : 'text-slate-400'}>{item.count}</span>
-              </button>
-            ))}
-          </div>
-
-          {loading ? (
-            <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">Загружаем задачи...</div>
-          ) : visibleTasks.length === 0 ? (
-            filter === 'all' || filter === 'active' ? (
-              <EmptyState
-                icon={EmptyIcons.tasks}
-                title="Нет задач"
-                text="Все задачи выполнены или создайте новую"
-                buttonText="+ Новая задача"
-                onButtonClick={() => setCreateOpen(true)}
-              />
-            ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center text-sm font-semibold text-slate-400">
-                В этом фильтре задач нет
-              </div>
-            )
-          ) : taskGroups ? (
-            <div className="grid gap-5">
-              {taskGroups.map((group) => (
-                <div key={group.key}>
-                  <div className={`mb-2.5 flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-extrabold uppercase tracking-[0.06em] ${group.accent}`}>
-                    <span>{group.label}</span>
-                    <span className="ml-auto rounded-full bg-white/80 px-2 py-0.5 font-extrabold">{group.tasks.length}</span>
-                  </div>
-                  <div className="grid gap-2.5">
-                    {group.tasks.map((task) => (
-                      <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
-                    ))}
-                  </div>
-                </div>
-              ))}
+      {/* ── Content ── */}
+      <main className="tk-main">
+        {loading ? (
+          <div className="tk-inline-empty">Загружаем задачи…</div>
+        ) : visibleTasks.length === 0 ? (
+          search || filter === 'overdue' || filter === 'today' || filter === 'done' || filter === 'progress' ? (
+            <div className="tk-inline-empty">
+              {search ? 'По текущему поиску ничего не найдено' : 'В этом фильтре задач нет'}
             </div>
           ) : (
-            <div className="grid gap-3">
-              {visibleTasks.map((task) => (
-                <TaskCard key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+            <EmptyState
+              icon={EmptyIcons.tasks}
+              title="Нет задач"
+              text="Создайте первую задачу — она появится здесь и на дашборде"
+              buttonText="+ Создать задачу"
+              onButtonClick={() => setCreateOpen(true)}
+            />
+          )
+        ) : taskGroups ? (
+          <div>
+            {taskGroups.map((group) => (
+              <div key={group.key} className={`tk-group tk-group-${group.kind}`}>
+                <div className="tk-group-head">
+                  <span className="tk-group-dot" />
+                  <span className="tk-group-label">{group.label}</span>
+                  <span className="tk-group-count">{group.tasks.length}</span>
+                </div>
+                <div className="tk-list">
+                  {group.tasks.map((task) => (
+                    <TaskRow key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="tk-list">
+            {visibleTasks.map((task) => (
+              <TaskRow key={task.id} task={task} onStatus={updateStatus} onDelete={deleteTask} onOpen={setQuickViewTask} />
+            ))}
+          </div>
+        )}
+      </main>
 
       {createOpen ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/45 px-4 py-6 backdrop-blur-[1px]">
