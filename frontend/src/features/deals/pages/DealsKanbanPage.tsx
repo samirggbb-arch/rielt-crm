@@ -143,6 +143,28 @@ function stuckDays(deal: Deal) {
   return Math.floor((Date.now() - new Date(deal.updatedAt).getTime()) / 86_400_000)
 }
 
+// Compact single-line preview for list rows — prefers structured rentDetails fields,
+// falls back to normalized+truncated notes. Never mutates the deal object.
+function previewNotes(deal: Deal): string {
+  const rd = deal.rentDetails
+  if (rd) {
+    const parts: string[] = []
+    if (rd.monthlyBudget) {
+      const n = Number(rd.monthlyBudget)
+      if (!Number.isNaN(n) && n > 0) parts.push(`до ${n.toLocaleString('ru-RU')} ₽`)
+    }
+    if (rd.residents) parts.push(rd.residents)
+    if (rd.pets && !/^нет$/i.test(rd.pets.trim())) parts.push(rd.pets)
+    if (rd.children && !/^нет$/i.test(rd.children.trim())) parts.push(rd.children)
+    if (rd.moveInDate) parts.push(`с ${rd.moveInDate}`)
+    if (rd.leaseTerm) parts.push(rd.leaseTerm)
+    if (parts.length >= 2) return parts.join(' · ')
+  }
+  if (!deal.notes) return ''
+  const cleaned = deal.notes.replace(/\s+/g, ' ').trim()
+  return cleaned.length <= 120 ? cleaned : `${cleaned.slice(0, 117)}…`
+}
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -1150,18 +1172,18 @@ export default function DealsKanbanPage() {
                 className="dk-list-row"
                 onClick={() => setQuickViewDeal(deal)}
               >
-                <div>
+                <div className="dk-list-cell">
                   <div className="dk-list-title">{deal.title || deal.property?.address || 'Объект не указан'}</div>
-                  <div className="dk-list-sub">{deal.notes || formatDate(deal.expectedCloseDate)}</div>
+                  <div className="dk-list-sub">{previewNotes(deal) || formatDate(deal.expectedCloseDate)}</div>
                 </div>
-                <div className="dk-list-client">{deal.client?.fullName ?? 'Без клиента'}</div>
-                <div>
+                <div className="dk-list-cell dk-list-client">{deal.client?.fullName ?? 'Без клиента'}</div>
+                <div className="dk-list-cell">
                   <span className={LIST_STATUS_CLASS[deal.status]}>
                     {STATUS_LABELS[deal.status]}
                   </span>
                 </div>
-                <div className="dk-list-money">{formatAmount(deal.amount)}</div>
-                <div>
+                <div className="dk-list-cell dk-list-money">{formatAmount(deal.amount)}</div>
+                <div className="dk-list-cell">
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); setQuickViewDeal(deal) }}
