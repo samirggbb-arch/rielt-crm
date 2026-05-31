@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '@/api/auth'
 import { getApiErrorMessage } from '@/api/errors'
 import { settingsApi } from '@/api/settings'
 import { telegramApi, type TelegramConnectionStatus } from '@/api/telegram'
-import { Button } from '@/components/ui/Button'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { useAuthStore } from '@/store/authStore'
@@ -33,15 +32,25 @@ function compressAvatar(file: File): Promise<string> {
 
 type SettingsTab = 'profile' | 'security' | 'notifications' | 'modules' | 'team' | 'billing' | 'api'
 
+function svgIcon(children: ReactNode) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  )
+}
+
 const tabs: Array<{ id: SettingsTab; label: string; group: string; icon: ReactNode }> = [
-  { id: 'profile', label: 'Профиль', group: 'Аккаунт', icon: icon(<><circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></>) },
-  { id: 'security', label: 'Безопасность', group: 'Аккаунт', icon: icon(<><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>) },
-  { id: 'notifications', label: 'Уведомления', group: 'Аккаунт', icon: icon(<><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 21a2 2 0 0 0 4 0" /></>) },
-  { id: 'modules', label: 'Разделы CRM', group: 'Организация', icon: icon(<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>) },
-  { id: 'team', label: 'Команда', group: 'Организация', icon: icon(<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /><path d="M16 3.1a4 4 0 0 1 0 7.8" /></>) },
-  { id: 'billing', label: 'Тариф и оплата', group: 'Организация', icon: icon(<><path d="M12 2l2.9 6 6.6.9-4.8 4.7 1.1 6.6L12 17.1l-5.8 3.1 1.1-6.6-4.8-4.7 6.6-.9L12 2z" /></>) },
-  { id: 'api', label: 'API ключи', group: 'Разработка', icon: icon(<><path d="M8 18l-6-6 6-6" /><path d="M16 6l6 6-6 6" /></>) },
+  { id: 'profile', label: 'Профиль', group: 'Аккаунт', icon: svgIcon(<><circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></>) },
+  { id: 'security', label: 'Безопасность', group: 'Аккаунт', icon: svgIcon(<><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>) },
+  { id: 'notifications', label: 'Уведомления', group: 'Аккаунт', icon: svgIcon(<><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 21a2 2 0 0 0 4 0" /></>) },
+  { id: 'modules', label: 'Разделы CRM', group: 'Организация', icon: svgIcon(<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>) },
+  { id: 'team', label: 'Команда', group: 'Организация', icon: svgIcon(<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9" /><path d="M16 3.1a4 4 0 0 1 0 7.8" /></>) },
+  { id: 'billing', label: 'Тариф и оплата', group: 'Организация', icon: svgIcon(<><path d="M12 2l2.9 6 6.6.9-4.8 4.7 1.1 6.6L12 17.1l-5.8 3.1 1.1-6.6-4.8-4.7 6.6-.9L12 2z" /></>) },
+  { id: 'api', label: 'API ключи', group: 'Разработка', icon: svgIcon(<><path d="M8 18l-6-6 6-6" /><path d="M16 6l6 6-6 6" /></>) },
 ]
+
+const TAB_GROUPS = ['Аккаунт', 'Организация', 'Разработка'] as const
 
 const emptyProfile: SettingsProfile = {
   id: '',
@@ -79,35 +88,24 @@ const moduleRows: Array<{ key: keyof AppModules; title: string; text: string; lo
   { key: 'integrations', title: 'Интеграции', text: 'Telegram, сайты, API и внешние сервисы.' },
 ]
 
-function icon(children: ReactNode) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-      {children}
-    </svg>
-  )
-}
-
 function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 rounded-full transition disabled:opacity-60 ${checked ? 'bg-[#2D5BFF]' : 'bg-slate-200'}`}
-    >
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'left-6' : 'left-1'}`} />
-    </button>
+      className={`st-toggle${checked ? ' is-on' : ''}`}
+      aria-pressed={checked}
+    />
   )
 }
 
 function Card({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-[14px] border border-slate-100 bg-white">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 className="font-display text-lg font-extrabold tracking-normal text-[#0B1020]">{title}</h2>
-      </div>
-      <div className="p-5">{children}</div>
-      {footer ? <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">{footer}</div> : null}
+    <section className="st-card">
+      <div className="st-card-head"><h2 className="st-card-title">{title}</h2></div>
+      <div className="st-card-body">{children}</div>
+      {footer ? <div className="st-card-foot">{footer}</div> : null}
     </section>
   )
 }
@@ -119,15 +117,15 @@ function capitalizeFirst(value: string) {
 
 function Field({ label, value, onChange, type = 'text', disabled, placeholder, capitalize }: { label: string; value: string; onChange: (value: string) => void; type?: string; disabled?: boolean; placeholder?: string; capitalize?: boolean }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-bold text-slate-700">{label}</span>
+    <label className="st-field">
+      <span className="st-field-label">{label}</span>
       <input
         type={type}
         value={value}
         placeholder={placeholder}
         disabled={disabled}
         onChange={(event) => onChange(capitalize ? capitalizeFirst(event.target.value) : event.target.value)}
-        className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none transition focus:border-[#2D5BFF] focus:ring-2 focus:ring-[#E6ECFF] disabled:bg-slate-50 disabled:text-slate-400"
+        className="st-input"
       />
     </label>
   )
@@ -269,22 +267,10 @@ export default function SettingsPage() {
   }
 
   async function changePassword() {
-    if (!passwords.current) {
-      setError('Введите текущий пароль')
-      return
-    }
-    if (passwords.next.length < 8) {
-      setError('Новый пароль должен быть не короче 8 символов')
-      return
-    }
-    if (!/[A-ZА-ЯЁ]/.test(passwords.next) || !/\d/.test(passwords.next)) {
-      setError('Новый пароль должен содержать заглавную букву и цифру')
-      return
-    }
-    if (passwords.next !== passwords.confirm) {
-      setError('Пароли не совпадают')
-      return
-    }
+    if (!passwords.current) { setError('Введите текущий пароль'); return }
+    if (passwords.next.length < 8) { setError('Новый пароль должен быть не короче 8 символов'); return }
+    if (!/[A-ZА-ЯЁ]/.test(passwords.next) || !/\d/.test(passwords.next)) { setError('Новый пароль должен содержать заглавную букву и цифру'); return }
+    if (passwords.next !== passwords.confirm) { setError('Пароли не совпадают'); return }
     setSaving(true)
     setError('')
     try {
@@ -352,9 +338,7 @@ export default function SettingsPage() {
       const result = await telegramApi.createToken()
       setTelegramToken(result.command)
       setTelegramTokenExpiry(result.expiresAt)
-      if (result.botUrl) {
-        window.open(result.botUrl, '_blank', 'noopener,noreferrer')
-      }
+      if (result.botUrl) window.open(result.botUrl, '_blank', 'noopener,noreferrer')
     } catch {
       setError('Не удалось создать код привязки Telegram')
     } finally {
@@ -378,304 +362,449 @@ export default function SettingsPage() {
     }
   }
 
-  if (loading) {
-    return <div className="px-4 py-8 md:px-7"><div className="rounded-[14px] border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">Загружаем настройки...</div></div>
-  }
+  // ─── status cube derivations ────────────────────────────────────────────
+  const profileFilled = Boolean(profileForm.firstName && profileForm.lastName && profileForm.phone && profileForm.city)
+  const notifEnabledCount = notifications
+    ? Object.values(notifications).filter((v) => v === true).length
+    : 0
+  const notifTotal = notifications ? Object.keys(notifications).length : 0
+  const tgConnected = Boolean(telegramStatus?.connected)
+  const apiKeyCount = settings?.apiKeys?.length ?? 0
 
   return (
-    <div className="bg-white">
-      <div className="grid min-h-[calc(100vh-65px)] lg:grid-cols-[260px_1fr]">
-        <aside className="settings-content-pad border-r border-slate-100 px-4 py-7">
-          {['Аккаунт', 'Организация', 'Разработка'].map((group) => (
-            <div key={group} className="mb-4">
-              <div className="mb-2 px-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{group}</div>
-              <div className="space-y-1">
-                {tabs.filter((tab) => tab.group === group).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => switchTab(tab.id)}
-                    className={`flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-semibold ${activeTab === tab.id ? 'bg-[#E6ECFF] text-[#2D5BFF]' : 'text-slate-700 hover:bg-slate-50'}`}
-                  >
-                    {tab.icon}
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </aside>
-
-        <main className="settings-content-pad px-4 py-8 md:px-8">
-          <div className="mb-6">
-            <h1 className="font-display text-[28px] font-extrabold tracking-normal text-[#0B1020]">{tabTitle[0]}</h1>
-            <p className="mt-1 text-base font-semibold text-slate-500">{tabTitle[1]}</p>
+    <div className="st-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Настройки</div>
+        <div className="dk-page-title-row">
+          <div>
+            <h1 className="dk-page-h1">Настройки</h1>
+            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 560 }}>
+              Профиль, уведомления, команда и параметры рабочего пространства.
+            </p>
           </div>
+          <div className="dk-ctrl-row">
+            <Link to="/app/integrations" className="dk-icon-btn" title="Интеграции">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </Link>
+            <button type="button" className="dk-icon-btn" title="Профиль" onClick={() => switchTab('profile')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
+                <circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
 
-          {notice ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">{notice}</div> : null}
-          {error ? <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-600">{error}</div> : null}
+      {/* ── Status cubes ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Профиль</div>
+          <div className="dk-kpi-val" style={{ fontSize: 17 }}>{profileFilled ? 'Заполнен' : 'Требует внимания'}</div>
+          <div className="dk-kpi-delta neutral">{profileForm.email || '—'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Уведомления</div>
+          <div className="dk-kpi-val">{notifTotal > 0 ? `${notifEnabledCount}/${notifTotal}` : '—'}</div>
+          <div className="dk-kpi-delta neutral">{notifEnabledCount > 0 ? 'каналов активно' : 'все выключены'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Telegram</div>
+          <div className="dk-kpi-val" style={{ fontSize: 17 }}>{tgConnected ? 'Подключён' : 'Не подключён'}</div>
+          <div className="dk-kpi-delta neutral">{tgConnected ? telegramStatus?.connection?.username ? `@${telegramStatus.connection.username}` : 'бот активен' : 'настройте позже'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">API ключи</div>
+          <div className="dk-kpi-val">{apiKeyCount > 0 ? apiKeyCount : '—'}</div>
+          <div className="dk-kpi-delta neutral">{apiKeyCount > 0 ? 'активных ключей' : 'ключей нет'}</div>
+        </div>
+      </div>
 
-          {activeTab === 'profile' && (
-            <div className="space-y-5">
-              <Card title="Внешний вид">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="font-display text-base font-extrabold">Тема интерфейса</div>
-                    <p className="mt-1 text-sm font-semibold text-slate-500">Светлая, тёмная или системная тема.</p>
-                  </div>
-                  <ThemeSwitcher />
-                </div>
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
-                  <div>
-                    <div className="font-display text-base font-extrabold">{t('settings.language')}</div>
-                    <p className="mt-1 text-sm font-semibold text-slate-500">{t('settings.languageDesc')}</p>
-                  </div>
-                  <LanguageSwitcher />
-                </div>
-              </Card>
-              <Card
-                title="Личные данные"
-                footer={<><Button variant="secondary" onClick={() => settings && setProfileForm(settings.profile)}>Отмена</Button><Button loading={saving} onClick={saveProfile}>Сохранить изменения</Button></>}
-              >
-                <div className="mb-6 flex flex-wrap items-center gap-5">
-                  {profileForm.avatarUrl ? (
-                    <img src={profileForm.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" />
-                  ) : (
-                    <div className="grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-2xl font-extrabold text-white">{initials(profileForm.fullName || profileForm.email)}</div>
-                  )}
-                  <div>
-                    <div className="font-display text-lg font-extrabold">{profileForm.fullName || 'Пользователь'}</div>
-                    <div className="text-sm font-semibold text-slate-500">{profileForm.position || 'Риэлтор'} · {settings?.plan.name ?? 'Pro'} план</div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <label className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#2D5BFF] px-4 text-sm font-bold text-white shadow-[0_8px_16px_-8px_rgba(45,91,255,0.8)]">
-                        Загрузить фото
-                        <input type="file" accept="image/*" className="hidden" onChange={(event) => event.target.files?.[0] && void uploadAvatar(event.target.files[0])} />
-                      </label>
-                      <Button variant="secondary" onClick={() => setProfileForm((current) => ({ ...current, avatarUrl: '' }))}>Удалить</Button>
-                    </div>
-                  </div>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field label="Имя" value={profileForm.firstName} onChange={(value) => setProfileForm((current) => ({ ...current, firstName: value }))} capitalize />
-                  <Field label="Фамилия" value={profileForm.lastName} onChange={(value) => setProfileForm((current) => ({ ...current, lastName: value }))} capitalize />
-                  <Field label="Email" value={profileForm.email} onChange={() => undefined} disabled />
-                  <Field label="Телефон" value={profileForm.phone} placeholder="+7 (900) 000-00-00" onChange={(value) => setProfileForm((current) => ({ ...current, phone: value }))} />
-                  <Field label="Должность" value={profileForm.position} placeholder="Риэлтор / Агент" onChange={(value) => setProfileForm((current) => ({ ...current, position: value }))} capitalize />
-                  <Field label="Агентство" value={profileForm.companyName} placeholder="ООО Название" onChange={(value) => setProfileForm((current) => ({ ...current, companyName: value }))} capitalize />
-                  <div className="md:col-span-2">
-                    <Field label="Город работы" value={profileForm.city} onChange={(value) => setProfileForm((current) => ({ ...current, city: value }))} />
-                  </div>
-                </div>
-              </Card>
-              <section className="rounded-[14px] border border-rose-100 bg-rose-50 p-5">
-                <h2 className="font-display text-lg font-extrabold text-rose-600">Опасная зона</h2>
-                <p className="mt-1 text-sm font-semibold text-rose-500">Удаление аккаунта пока отключено, чтобы не потерять рабочие данные CRM.</p>
-              </section>
-            </div>
-          )}
+      {/* ── Insight banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>Подсказка</strong>{' '}
+          {!profileFilled
+            ? 'Заполните профиль и контакты — это нужно для подписей в выгрузках и приглашений в команду'
+            : !tgConnected
+              ? 'Подключите Telegram, чтобы получать показы и горячих клиентов прямо в мессенджер'
+              : 'Настройки в порядке — проверьте план и команду перед активной работой'}
+        </span>
+        <div className="dk-ai-pills">
+          {!profileFilled ? (
+            <button type="button" className="dk-ai-pill" onClick={() => switchTab('profile')}>К профилю →</button>
+          ) : null}
+          {!tgConnected ? (
+            <button type="button" className="dk-ai-pill" onClick={() => switchTab('notifications')}>Подключить Telegram →</button>
+          ) : null}
+        </div>
+      </div>
 
-          {activeTab === 'security' && notifications && (
-            <div className="space-y-6">
-              <Card title="Смена пароля" footer={<><Button variant="secondary" onClick={() => setPasswords({ current: '', next: '', confirm: '' })}>Отмена</Button><Button loading={saving} onClick={changePassword}>Сменить пароль</Button></>}>
-                <div className="space-y-4">
-                  <Field label="Текущий пароль" type="password" value={passwords.current} onChange={(value) => setPasswords((current) => ({ ...current, current: value }))} />
-                  <Field label="Новый пароль" type="password" value={passwords.next} onChange={(value) => setPasswords((current) => ({ ...current, next: value }))} />
-                  <p className="-mt-2 text-sm font-semibold text-slate-400">Используйте буквы, цифры и спецсимволы</p>
-                  <Field label="Подтвердите пароль" type="password" value={passwords.confirm} onChange={(value) => setPasswords((current) => ({ ...current, confirm: value }))} />
+      {loading ? (
+        <main className="st-shell" style={{ display: 'block' }}>
+          <div className="st-inline-empty">Загружаем настройки…</div>
+        </main>
+      ) : (
+        <div className="st-shell">
+          {/* ── Sidebar ── */}
+          <aside className="st-sidebar">
+            <div className="st-sidebar-scroll">
+              {TAB_GROUPS.map((group) => (
+                <div key={group} className="st-group">
+                  <div className="st-group-label">{group}</div>
+                  {tabs.filter((tab) => tab.group === group).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => switchTab(tab.id)}
+                      className={`st-side-tab${activeTab === tab.id ? ' active' : ''}`}
+                    >
+                      {tab.icon}
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
-              </Card>
-              <Card title="Двухфакторная аутентификация">
-                <SettingRow title="Подтверждение по SMS" text="Код из SMS при каждом входе на новом устройстве" checked={notifications.smsLogin} onChange={(checked) => saveNotifications({ ...notifications, smsLogin: checked })} />
-                <SettingRow title="Подтверждение через Telegram" text="Получать коды входа прямо в Telegram-бот" checked={notifications.telegramLogin} onChange={(checked) => saveNotifications({ ...notifications, telegramLogin: checked })} />
-              </Card>
-            </div>
-          )}
-
-          {activeTab === 'notifications' && notifications && (
-            <div className="space-y-6">
-              <Card title="Email-уведомления">
-                <SettingRow title="Новая сделка назначена" text="Когда руководитель назначает сделку на вас" checked={notifications.emailNewDeal} onChange={(checked) => saveNotifications({ ...notifications, emailNewDeal: checked })} />
-                <SettingRow title="Комментарий в сделке" text="Когда кто-то оставляет комментарий в вашей сделке" checked={notifications.emailDealComment} onChange={(checked) => saveNotifications({ ...notifications, emailDealComment: checked })} />
-                <SettingRow title="Еженедельный дайджест" text="Сводка по сделкам и задачам каждый понедельник" checked={notifications.emailWeeklyDigest} onChange={(checked) => saveNotifications({ ...notifications, emailWeeklyDigest: checked })} />
-              </Card>
-              <Card title="Браузерные push-уведомления">
-                <SettingRow title="Показы и встречи" text="Напоминание за 30 минут до запланированного показа" checked={notifications.pushShowings} onChange={(checked) => saveNotifications({ ...notifications, pushShowings: checked })} />
-                <SettingRow title="Горячий клиент добавлен" text="Когда новый клиент получает статус «Горячий»" checked={notifications.pushHotClient} onChange={(checked) => saveNotifications({ ...notifications, pushHotClient: checked })} />
-              </Card>
-              <Card title="Подключить Telegram">
-                {telegramStatus?.connected && telegramStatus.connection ? (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 flex-shrink-0 text-emerald-600"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-bold text-emerald-700">Telegram подключён</div>
-                        {telegramStatus.connection.username && (
-                          <div className="text-xs font-semibold text-emerald-600">@{telegramStatus.connection.username}</div>
-                        )}
-                      </div>
-                      <Button variant="secondary" className="border-rose-200 text-rose-500 hover:bg-rose-50 flex-shrink-0" onClick={() => void disconnectTelegram()} disabled={telegramLoading}>
-                        Отключить
-                      </Button>
-                    </div>
-                    <p className="text-sm font-semibold text-slate-500">Вы получаете уведомления о новых клиентах, показах и закрытых сделках прямо в Telegram.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-sm font-semibold text-slate-600">
-                      Подключите Telegram-бот, чтобы получать уведомления о новых клиентах, напоминания о показах и оповещения о закрытых сделках.
-                    </p>
-                    {telegramToken ? (
-                      <div className="space-y-3">
-                        <div className="rounded-xl border border-[#C8D5FF] bg-[#EEF3FF] p-4">
-                          <div className="mb-2 text-sm font-bold text-[#2D5BFF]">Отправьте боту эту команду:</div>
-                          <div className="flex items-center gap-2">
-                            <code className="flex-1 rounded-lg bg-white px-3 py-2 font-mono text-sm font-bold text-slate-800 border border-slate-200">{telegramToken}</code>
-                            <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(telegramToken)}>
-                              Копировать
-                            </Button>
-                          </div>
-                          {telegramTokenExpiry && (
-                            <p className="mt-2 text-xs font-semibold text-slate-400">
-                              Действует до {new Date(telegramTokenExpiry).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-                            </p>
-                          )}
-                        </div>
-                        {telegramStatus?.botUrl && (
-                          <a href={telegramStatus.botUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#229ED9] px-4 text-sm font-bold text-white hover:bg-[#1a8cbf]">
-                            <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.833.94z" /></svg>
-                            Открыть бота в Telegram
-                          </a>
-                        )}
-                      </div>
-                    ) : (
-                      <Button loading={telegramLoading} onClick={() => void connectTelegram()}>
-                        Подключить Telegram
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </Card>
-            </div>
-          )}
-
-          {activeTab === 'modules' && (
-            <Card title="Видимые разделы">
-              <p className="-mt-2 mb-4 text-sm font-semibold text-slate-500">
-                Отключенный раздел исчезает из левого меню. Данные не удаляются и можно вернуть раздел обратно в любой момент.
-              </p>
-              {moduleRows.map((row) => (
-                <SettingRow
-                  key={row.key}
-                  title={row.title}
-                  text={row.locked ? `${row.text} Базовый раздел, лучше держать включенным.` : row.text}
-                  checked={modules[row.key]}
-                  onChange={(checked) => void saveModules({ ...modules, [row.key]: checked })}
-                />
               ))}
-            </Card>
-          )}
+            </div>
+          </aside>
 
-          {activeTab === 'team' && settings && (
-            <Card title={`Участники (${settings.usage.agents} из ${settings.plan.limits.agents})`}>
-              <p className="-mt-2 mb-4 text-sm font-semibold text-slate-500">{settings.plan.name} план · до {settings.plan.limits.agents} агентов</p>
-              <div className="-mx-5">
-                {settings.team.map((member) => (
-                  <div key={member.id} className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-5 py-4 first:border-t-0">
-                    {member.avatarUrl ? (
-                      <img src={member.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
-                    ) : (
-                      <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-300 to-[#2D5BFF] font-display text-sm font-extrabold text-white">{initials(member.fullName)}</div>
-                    )}
-                    <div className="min-w-[220px] flex-1">
-                      <div className="font-display text-base font-extrabold">{member.fullName}</div>
-                      <div className="text-sm font-semibold text-slate-400">{member.email}{member.isCurrentUser ? ' · вы' : ''}</div>
+          {/* ── Content ── */}
+          <main className="st-content">
+            <div className="st-section-head">
+              <h2 className="st-section-title">{tabTitle[0]}</h2>
+              <p className="st-section-sub">{tabTitle[1]}</p>
+            </div>
+
+            {notice ? (
+              <div className="cl-notice cl-notice-ok">
+                <span>{notice}</span>
+                <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+              </div>
+            ) : null}
+            {error ? (
+              <div className="cl-notice cl-notice-err">
+                <span>{error}</span>
+                <button type="button" onClick={() => setError('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+              </div>
+            ) : null}
+
+            {activeTab === 'profile' && (
+              <>
+                <Card title="Внешний вид">
+                  <div className="st-row">
+                    <div className="st-row-info">
+                      <div className="st-row-title">Тема интерфейса</div>
+                      <div className="st-row-text">Светлая, тёмная или системная тема.</div>
                     </div>
-                    {member.role === 'owner' ? <span className="rounded-md bg-amber-100 px-3 py-1 text-sm font-bold text-amber-700">Владелец</span> : (
-                      <select value={member.role} onChange={(event) => void updateMember(member, event.target.value as 'admin' | 'agent')} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold">
+                    <ThemeSwitcher />
+                  </div>
+                  <div className="st-row">
+                    <div className="st-row-info">
+                      <div className="st-row-title">{t('settings.language')}</div>
+                      <div className="st-row-text">{t('settings.languageDesc')}</div>
+                    </div>
+                    <LanguageSwitcher />
+                  </div>
+                </Card>
+
+                <Card
+                  title="Личные данные"
+                  footer={
+                    <>
+                      <button type="button" className="st-btn" onClick={() => settings && setProfileForm(settings.profile)}>Отмена</button>
+                      <button type="button" className="st-btn primary" disabled={saving} onClick={saveProfile}>{saving ? 'Сохраняем…' : 'Сохранить'}</button>
+                    </>
+                  }
+                >
+                  <div className="st-identity">
+                    {profileForm.avatarUrl ? (
+                      <img src={profileForm.avatarUrl} alt="" className="st-avatar" />
+                    ) : (
+                      <div className="st-avatar">{initials(profileForm.fullName || profileForm.email)}</div>
+                    )}
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <div className="st-identity-name">{profileForm.fullName || 'Пользователь'}</div>
+                      <div className="st-identity-sub">{profileForm.position || 'Риэлтор'} · {settings?.plan.name ?? 'Pro'} план</div>
+                      <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <label className="st-btn primary file">
+                          Загрузить фото
+                          <input type="file" accept="image/*" onChange={(event) => event.target.files?.[0] && void uploadAvatar(event.target.files[0])} />
+                        </label>
+                        <button type="button" className="st-btn" onClick={() => setProfileForm((current) => ({ ...current, avatarUrl: '' }))}>Удалить</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+                    <Field label="Имя" value={profileForm.firstName} onChange={(value) => setProfileForm((c) => ({ ...c, firstName: value }))} capitalize />
+                    <Field label="Фамилия" value={profileForm.lastName} onChange={(value) => setProfileForm((c) => ({ ...c, lastName: value }))} capitalize />
+                    <Field label="Email" value={profileForm.email} onChange={() => undefined} disabled />
+                    <Field label="Телефон" value={profileForm.phone} placeholder="+7 (900) 000-00-00" onChange={(value) => setProfileForm((c) => ({ ...c, phone: value }))} />
+                    <Field label="Должность" value={profileForm.position} placeholder="Риэлтор / Агент" onChange={(value) => setProfileForm((c) => ({ ...c, position: value }))} capitalize />
+                    <Field label="Агентство" value={profileForm.companyName} placeholder="ООО Название" onChange={(value) => setProfileForm((c) => ({ ...c, companyName: value }))} capitalize />
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <Field label="Город работы" value={profileForm.city} onChange={(value) => setProfileForm((c) => ({ ...c, city: value }))} />
+                    </div>
+                  </div>
+                </Card>
+
+                <section className="st-danger">
+                  <div className="st-danger-title">Опасная зона</div>
+                  <div className="st-danger-text">Удаление аккаунта пока отключено, чтобы не потерять рабочие данные CRM.</div>
+                </section>
+              </>
+            )}
+
+            {activeTab === 'security' && notifications && (
+              <>
+                <Card
+                  title="Смена пароля"
+                  footer={
+                    <>
+                      <button type="button" className="st-btn" onClick={() => setPasswords({ current: '', next: '', confirm: '' })}>Отмена</button>
+                      <button type="button" className="st-btn primary" disabled={saving} onClick={changePassword}>{saving ? 'Меняем…' : 'Сменить пароль'}</button>
+                    </>
+                  }
+                >
+                  <div style={{ display: 'grid', gap: 12 }}>
+                    <Field label="Текущий пароль" type="password" value={passwords.current} onChange={(value) => setPasswords((c) => ({ ...c, current: value }))} />
+                    <Field label="Новый пароль" type="password" value={passwords.next} onChange={(value) => setPasswords((c) => ({ ...c, next: value }))} />
+                    <div style={{ fontSize: 11.5, color: 'var(--c-muted-2)', fontWeight: 600, marginTop: -4 }}>Используйте буквы, цифры и спецсимволы</div>
+                    <Field label="Подтвердите пароль" type="password" value={passwords.confirm} onChange={(value) => setPasswords((c) => ({ ...c, confirm: value }))} />
+                  </div>
+                </Card>
+                <Card title="Двухфакторная аутентификация">
+                  <SettingRow title="Подтверждение по SMS" text="Код из SMS при каждом входе на новом устройстве" checked={notifications.smsLogin} onChange={(checked) => saveNotifications({ ...notifications, smsLogin: checked })} />
+                  <SettingRow title="Подтверждение через Telegram" text="Получать коды входа прямо в Telegram-бот" checked={notifications.telegramLogin} onChange={(checked) => saveNotifications({ ...notifications, telegramLogin: checked })} />
+                </Card>
+              </>
+            )}
+
+            {activeTab === 'notifications' && notifications && (
+              <>
+                <Card title="Email-уведомления">
+                  <SettingRow title="Новая сделка назначена" text="Когда руководитель назначает сделку на вас" checked={notifications.emailNewDeal} onChange={(checked) => saveNotifications({ ...notifications, emailNewDeal: checked })} />
+                  <SettingRow title="Комментарий в сделке" text="Когда кто-то оставляет комментарий в вашей сделке" checked={notifications.emailDealComment} onChange={(checked) => saveNotifications({ ...notifications, emailDealComment: checked })} />
+                  <SettingRow title="Еженедельный дайджест" text="Сводка по сделкам и задачам каждый понедельник" checked={notifications.emailWeeklyDigest} onChange={(checked) => saveNotifications({ ...notifications, emailWeeklyDigest: checked })} />
+                </Card>
+                <Card title="Браузерные push-уведомления">
+                  <SettingRow title="Показы и встречи" text="Напоминание за 30 минут до запланированного показа" checked={notifications.pushShowings} onChange={(checked) => saveNotifications({ ...notifications, pushShowings: checked })} />
+                  <SettingRow title="Горячий клиент добавлен" text="Когда новый клиент получает статус «Горячий»" checked={notifications.pushHotClient} onChange={(checked) => saveNotifications({ ...notifications, pushHotClient: checked })} />
+                </Card>
+                <Card title="Telegram">
+                  {tgConnected && telegramStatus?.connection ? (
+                    <>
+                      <div className="st-info is-ok">
+                        <div style={{ flex: 1 }}>
+                          <div className="st-info-title">Telegram подключён</div>
+                          {telegramStatus.connection.username ? (
+                            <div className="st-info-sub">@{telegramStatus.connection.username}</div>
+                          ) : null}
+                        </div>
+                        <button type="button" className="st-btn danger" disabled={telegramLoading} onClick={() => void disconnectTelegram()}>
+                          Отключить
+                        </button>
+                      </div>
+                      <p style={{ marginTop: 10, fontSize: 12, color: 'var(--c-muted)', fontWeight: 600 }}>
+                        Вы получаете уведомления о новых клиентах, показах и закрытых сделках прямо в Telegram.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p style={{ fontSize: 12.5, color: 'var(--c-ink-2)', fontWeight: 600 }}>
+                        Подключите Telegram-бот для уведомлений о клиентах, напоминаний о показах и оповещений по сделкам.
+                      </p>
+                      {telegramToken ? (
+                        <div style={{ marginTop: 10 }}>
+                          <div className="st-info is-warn" style={{ display: 'block' }}>
+                            <div className="st-info-title">Отправьте боту эту команду</div>
+                            <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                              <code style={{
+                                flex: 1, minWidth: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700,
+                                padding: '8px 10px', borderRadius: 8, background: 'var(--c-glass)', border: '1px solid var(--c-line-2)',
+                                color: 'var(--c-ink)', wordBreak: 'break-all',
+                              }}>{telegramToken}</code>
+                              <button type="button" className="st-btn" onClick={() => void navigator.clipboard.writeText(telegramToken)}>Копировать</button>
+                            </div>
+                            {telegramTokenExpiry ? (
+                              <div className="st-info-sub" style={{ marginTop: 8 }}>
+                                Действует до {new Date(telegramTokenExpiry).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                              </div>
+                            ) : null}
+                          </div>
+                          {telegramStatus?.botUrl ? (
+                            <a
+                              href={telegramStatus.botUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="st-btn primary"
+                              style={{ marginTop: 10 }}
+                            >
+                              Открыть бота в Telegram
+                            </a>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <button type="button" className="st-btn primary" style={{ marginTop: 10 }} disabled={telegramLoading} onClick={() => void connectTelegram()}>
+                          {telegramLoading ? 'Создаём…' : 'Подключить Telegram'}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </Card>
+              </>
+            )}
+
+            {activeTab === 'modules' && (
+              <Card title="Видимые разделы">
+                <p style={{ fontSize: 12, color: 'var(--c-muted)', fontWeight: 600, marginBottom: 10 }}>
+                  Отключенный раздел исчезает из левого меню. Данные не удаляются — можно вернуть в любой момент.
+                </p>
+                {moduleRows.map((row) => (
+                  <SettingRow
+                    key={row.key}
+                    title={row.title}
+                    text={row.locked ? `${row.text} Базовый раздел, лучше держать включённым.` : row.text}
+                    checked={modules[row.key]}
+                    onChange={(checked) => void saveModules({ ...modules, [row.key]: checked })}
+                  />
+                ))}
+              </Card>
+            )}
+
+            {activeTab === 'team' && settings && (
+              <Card title={`Участники (${settings.usage.agents} из ${settings.plan.limits.agents})`}>
+                <p style={{ fontSize: 12, color: 'var(--c-muted)', fontWeight: 600, marginBottom: 10 }}>
+                  {settings.plan.name} план · до {settings.plan.limits.agents} агентов
+                </p>
+                {settings.team.map((member) => (
+                  <div key={member.id} className="st-team-row">
+                    {member.avatarUrl ? (
+                      <img src={member.avatarUrl} alt="" className="st-team-avatar" />
+                    ) : (
+                      <div className="st-team-avatar">{initials(member.fullName)}</div>
+                    )}
+                    <div className="st-team-info">
+                      <div className="st-team-name">{member.fullName}</div>
+                      <div className="st-team-meta">{member.email}{member.isCurrentUser ? ' · вы' : ''}</div>
+                    </div>
+                    {member.role === 'owner' ? (
+                      <span className="st-role-badge">Владелец</span>
+                    ) : (
+                      <select
+                        value={member.role}
+                        onChange={(event) => void updateMember(member, event.target.value as 'admin' | 'agent')}
+                        className="st-input"
+                        style={{ width: 'auto', height: 32 }}
+                      >
                         <option value="agent">Агент</option>
                         <option value="admin">Администратор</option>
                       </select>
                     )}
-                    <Button variant="secondary" disabled={member.role === 'owner'} onClick={() => void deleteMember(member.id)}>{member.role === 'owner' ? 'Изменить' : 'Удалить'}</Button>
+                    <button
+                      type="button"
+                      className="st-btn danger"
+                      disabled={member.role === 'owner'}
+                      onClick={() => void deleteMember(member.id)}
+                    >
+                      {member.role === 'owner' ? 'Изменить' : 'Удалить'}
+                    </button>
                   </div>
                 ))}
-              </div>
-              {settings.usage.agents >= settings.plan.limits.agents ? (
-                <div className="-mx-5 -mb-5 mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-amber-100 bg-amber-50 px-5 py-4 text-sm font-bold text-amber-800">
-                  <span>Достигнут лимит {settings.plan.name} плана ({settings.plan.limits.agents} агента). Перейдите на Enterprise для добавления агентов.</span>
-                  <Button className="bg-amber-500 hover:bg-amber-600">Upgrade →</Button>
-                </div>
-              ) : null}
-            </Card>
-          )}
-
-          {activeTab === 'billing' && settings && (
-            <div className="space-y-6">
-              <section className="overflow-hidden rounded-[14px] bg-gradient-to-br from-[#1C3FD1] to-[#2D5BFF] p-7 text-white">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <h2 className="font-display text-3xl font-extrabold">{settings.plan.name} план</h2>
-                    <p className="mt-2 text-lg font-bold text-white/75">{money(settings.plan.price_monthly)} / месяц · оплата картой •••• {settings.plan.card_last_four}</p>
-                    <ul className="mt-5 space-y-2 text-base font-bold text-white/90">
-                      <li>✓ {settings.plan.limits.agents} агента в команде</li>
-                      <li>✓ {settings.plan.limits.clients.toLocaleString('ru-RU')} клиентов в базе</li>
-                      <li>✓ Telegram-бот и аналитика</li>
-                      <li>✓ Экспорт отчётов в Excel и PDF</li>
-                    </ul>
+                {settings.usage.agents >= settings.plan.limits.agents ? (
+                  <div className="st-info is-warn" style={{ marginTop: 12 }}>
+                    <div style={{ flex: 1 }}>
+                      Достигнут лимит {settings.plan.name} плана ({settings.plan.limits.agents} агента). Перейдите на Enterprise для добавления агентов.
+                    </div>
+                    <button type="button" className="st-btn primary">Upgrade →</button>
                   </div>
-                  <span className="rounded-full border border-white/30 bg-white/15 px-4 py-1 text-sm font-bold">Активен до {dateRu(settings.plan.active_until)}</span>
-                </div>
-                <div className="mt-7 flex flex-wrap gap-3">
-                  <Button className="bg-white text-[#2D5BFF] hover:bg-slate-50">Перейти на Enterprise</Button>
-                  <Button variant="secondary" className="border-white/35 bg-white/10 text-white hover:bg-white/15">Управление картой</Button>
-                </div>
-              </section>
-              <Card title="Использование ресурсов">
-                <Usage label="Клиенты" value={settings.usage.clients} max={settings.plan.limits.clients} />
-                <Usage label="Агенты" value={settings.usage.agents} max={settings.plan.limits.agents} warn />
-                <Usage label="Объекты" value={settings.usage.properties} max={settings.plan.limits.properties} />
-                <Usage label="Хранилище" value={settings.plan.storage_used_gb} max={settings.plan.limits.storageGb} suffix="ГБ" />
+                ) : null}
               </Card>
-              <Card title="История платежей">
-                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3 text-sm font-semibold">
-                  <span>Pro план · {money(settings.plan.price_monthly)}</span>
-                  <span className="text-slate-400">10 мая 2025</span>
-                </div>
-              </Card>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'api' && settings && (
-            <Card title="Ваши API ключи">
-              <div className="mb-5 flex flex-wrap justify-end gap-2">
-                <input value={newKey} onChange={(event) => setNewKey(event.target.value)} placeholder="Название ключа" className="h-10 min-w-[240px] rounded-lg border border-slate-200 px-3 text-sm font-semibold outline-none focus:border-[#2D5BFF]" />
-                <Button loading={saving} onClick={createKey}>+ Создать ключ</Button>
-              </div>
-              <div className="space-y-3">
-                {settings.apiKeys.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center text-sm font-semibold text-slate-400">API ключей пока нет</div> : null}
-                {settings.apiKeys.map((key) => (
-                  <ApiKeyRow key={key.id} apiKey={key} onRevoke={() => void revokeKey(key.id)} />
-                ))}
-              </div>
-              <div className="mt-5 rounded-xl border border-[#C8D5FF] bg-[#EEF3FF] p-4">
-                <div className="font-display text-base font-extrabold text-[#2D5BFF]">Документация API</div>
-                <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">Используйте API для интеграции RieltCRM с вашим сайтом или сторонними сервисами. Доступны endpoints для клиентов, сделок и объектов.</p>
-                <a className="mt-3 inline-block text-sm font-bold text-[#2D5BFF]" href="/api/health" target="_blank" rel="noreferrer">Открыть документацию →</a>
-              </div>
-            </Card>
-          )}
-        </main>
-      </div>
+            {activeTab === 'billing' && settings && (
+              <>
+                <section className="st-plan">
+                  <span className="st-plan-pill">Активен до {dateRu(settings.plan.active_until)}</span>
+                  <div className="st-plan-name">{settings.plan.name} план</div>
+                  <div className="st-plan-sub">{money(settings.plan.price_monthly)} / месяц · оплата картой •••• {settings.plan.card_last_four}</div>
+                  <ul className="st-plan-list" style={{ listStyle: 'none', padding: 0, margin: '14px 0 0' }}>
+                    <li>✓ {settings.plan.limits.agents} агента в команде</li>
+                    <li>✓ {settings.plan.limits.clients.toLocaleString('ru-RU')} клиентов в базе</li>
+                    <li>✓ Telegram-бот и аналитика</li>
+                    <li>✓ Экспорт отчётов в Excel и PDF</li>
+                  </ul>
+                  <div className="st-plan-actions">
+                    <button type="button" className="st-btn">Перейти на Enterprise</button>
+                    <button type="button" className="st-btn ghost">Управление картой</button>
+                  </div>
+                </section>
+                <Card title="Использование ресурсов">
+                  <Usage label="Клиенты" value={settings.usage.clients} max={settings.plan.limits.clients} />
+                  <Usage label="Агенты" value={settings.usage.agents} max={settings.plan.limits.agents} warn />
+                  <Usage label="Объекты" value={settings.usage.properties} max={settings.plan.limits.properties} />
+                  <Usage label="Хранилище" value={settings.plan.storage_used_gb} max={settings.plan.limits.storageGb} suffix="ГБ" />
+                </Card>
+                <Card title="История платежей">
+                  <div className="st-info">
+                    <div style={{ flex: 1 }}>
+                      <div className="st-info-title">{settings.plan.name} план · {money(settings.plan.price_monthly)}</div>
+                      <div className="st-info-sub">10 мая 2025</div>
+                    </div>
+                  </div>
+                </Card>
+              </>
+            )}
+
+            {activeTab === 'api' && settings && (
+              <Card title="Ваши API ключи">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                  <input
+                    value={newKey}
+                    onChange={(event) => setNewKey(event.target.value)}
+                    placeholder="Название ключа"
+                    className="st-input"
+                    style={{ flex: 1, minWidth: 220, height: 34 }}
+                  />
+                  <button type="button" className="st-btn primary" disabled={saving} onClick={createKey}>
+                    {saving ? 'Создаём…' : '+ Создать ключ'}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {settings.apiKeys.length === 0 ? (
+                    <div className="st-inline-empty">API ключей пока нет</div>
+                  ) : null}
+                  {settings.apiKeys.map((key) => (
+                    <ApiKeyRow key={key.id} apiKey={key} onRevoke={() => void revokeKey(key.id)} />
+                  ))}
+                </div>
+                <div className="st-callout">
+                  <div className="st-callout-title">Документация API</div>
+                  <p className="st-callout-text">Используйте API для интеграции RieltCRM с вашим сайтом или сторонними сервисами. Доступны endpoints для клиентов, сделок и объектов.</p>
+                  <a href="/api/health" target="_blank" rel="noreferrer">Открыть документацию →</a>
+                </div>
+              </Card>
+            )}
+          </main>
+        </div>
+      )}
     </div>
   )
 }
 
 function SettingRow({ title, text, checked, onChange }: { title: string; text: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <div className="-mx-5 flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-4 first:border-t-0 first:pt-0 last:pb-0">
-      <div>
-        <div className="font-display text-base font-extrabold">{title}</div>
-        <div className="mt-1 text-sm font-semibold text-slate-500">{text}</div>
+    <div className="st-row">
+      <div className="st-row-info">
+        <div className="st-row-title">{title}</div>
+        <div className="st-row-text">{text}</div>
       </div>
       <Toggle checked={checked} onChange={onChange} />
     </div>
@@ -683,12 +812,15 @@ function SettingRow({ title, text, checked, onChange }: { title: string; text: s
 }
 
 function Usage({ label, value, max, suffix = '', warn }: { label: string; value: number; max: number; suffix?: string; warn?: boolean }) {
-  const pct = Math.min(100, Math.round((value / max) * 100))
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0
+  const isWarn = Boolean(warn && pct >= 90)
   return (
-    <div className="mb-4 grid items-center gap-3 last:mb-0 md:grid-cols-[160px_1fr_110px]">
-      <div className="text-sm font-bold text-slate-700">{label}</div>
-      <div className="h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${warn && pct >= 90 ? 'bg-amber-500' : 'bg-[#2D5BFF]'}`} style={{ width: `${pct}%` }} /></div>
-      <div className={`text-right text-sm font-extrabold ${warn && pct >= 90 ? 'text-amber-500' : 'text-slate-700'}`}>{value} / {max} {suffix}</div>
+    <div className="st-usage">
+      <div className="st-usage-label">{label}</div>
+      <div className="st-usage-bar">
+        <div className={`st-usage-fill${isWarn ? ' is-warn' : ''}`} style={{ width: `${pct}%` }} />
+      </div>
+      <div className={`st-usage-val${isWarn ? ' is-warn' : ''}`}>{value} / {max} {suffix}</div>
     </div>
   )
 }
@@ -699,14 +831,14 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => void 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4">
-      <div className="min-w-[220px] flex-1">
-        <div className="font-display text-base font-extrabold">{apiKey.name}</div>
-        <div className="mt-1 font-mono text-sm font-bold text-slate-400">{apiKey.token || apiKey.maskedKey}</div>
+    <div className="st-key">
+      <div className="st-key-info">
+        <div className="st-key-name">{apiKey.name}</div>
+        <div className="st-key-token">{apiKey.token || apiKey.maskedKey}</div>
       </div>
-      <div className="text-sm font-semibold text-slate-400">Создан {dateRu(apiKey.createdAt)}</div>
-      <Button variant="secondary" onClick={copy}>Копировать</Button>
-      <Button variant="secondary" className="border-rose-200 text-rose-500 hover:bg-rose-50" onClick={onRevoke}>Отозвать</Button>
+      <div className="st-key-meta">Создан {dateRu(apiKey.createdAt)}</div>
+      <button type="button" className="st-btn" onClick={copy}>Копировать</button>
+      <button type="button" className="st-btn danger" onClick={onRevoke}>Отозвать</button>
     </div>
   )
 }
