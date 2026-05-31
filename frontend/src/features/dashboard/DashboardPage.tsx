@@ -28,9 +28,9 @@ const DEFAULT_BLOCK_ORDER: BlockId[] = ['funnel', 'tasks', 'leads', 'showings', 
 const BLOCK_SPANS: Record<BlockId, string> = {
   funnel:   'col-span-12 lg:col-span-8',
   tasks:    'col-span-12 lg:col-span-4',
-  leads:    'col-span-12 lg:col-span-7',
-  showings: 'col-span-12 lg:col-span-5',
-  recent:   'col-span-12',
+  leads:    'col-span-12 lg:col-span-4',
+  showings: 'col-span-12 lg:col-span-3',
+  recent:   'col-span-12 lg:col-span-5',
 }
 
 function loadBlockOrder(): BlockId[] {
@@ -157,7 +157,7 @@ function CHead({ title, sub, action }: { title: string; sub?: string; action?: R
 }
 function CEmpty({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-xl border border-dashed py-8 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
+    <div className="rounded-xl border border-dashed py-5 text-center" style={{ borderColor: 'var(--c-line-2)', background: 'var(--c-surface-2)' }}>
       <p className="text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>{title}</p>
       <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--c-muted)' }}>{text}</p>
     </div>
@@ -600,7 +600,7 @@ function CTasksList({ tasks, onToggle, onOpen }: {
 function ShowingsCard({ showings, onOpen }: { showings: ExtendedShowing[]; onOpen: (s: ExtendedShowing) => void }) {
   const todayS = showings.filter(s => isToday(s.scheduledAt))
   const tomS = showings.filter(s => isTomorrow(s.scheduledAt))
-  const all = [...todayS, ...tomS].slice(0, 5)
+  const all = [...todayS, ...tomS].slice(0, 4)
   const subParts: string[] = []
   if (todayS.length > 0) subParts.push(`${todayS.length} сегодня`)
   if (tomS.length > 0) subParts.push(`${tomS.length} завтра`)
@@ -711,7 +711,7 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
 }
 
 // ── Recent Deals Card ──────────────────────────────────────────────────────
-function RecentDealsCard({ deals }: { deals: Deal[] }) {
+function RecentDealsCard({ deals, onOpen }: { deals: Deal[]; onOpen: (deal: Deal) => void }) {
   const headAction = (
     <Link to="/app/deals" className="text-[12px] font-medium whitespace-nowrap" style={{ color: 'var(--c-accent)' }}>
       Все →
@@ -730,7 +730,13 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
       <CHead title="Последние сделки" sub={`обновлено ${timeAgo(deals[0]?.updatedAt ?? new Date().toISOString())}`} action={headAction} />
       <div className="dlr-list" style={{ marginBottom: 12 }}>
         {deals.map(deal => (
-          <Link key={deal.id} to={`/app/deals/${deal.id}`} className="dlr dlr-deal">
+          <button
+            key={deal.id}
+            type="button"
+            onClick={() => onOpen(deal)}
+            className="dlr dlr-deal"
+            style={{ border: 'none', textAlign: 'left', width: '100%' }}
+          >
             <div className="min-w-0 flex items-center gap-2.5">
               <div className="h-7 w-7 shrink-0 rounded-[6px]" style={{ background: 'linear-gradient(135deg, var(--c-surface-2), var(--c-accent-soft))' }} />
               <div className="min-w-0">
@@ -748,7 +754,7 @@ function RecentDealsCard({ deals }: { deals: Deal[] }) {
             <div className="shrink-0 font-mono-ui text-[12.5px] font-semibold" style={{ color: 'var(--c-ink)' }}>
               {formatMoney(deal.amount)}
             </div>
-          </Link>
+          </button>
         ))}
       </div>
       <div className="rdc-footer" style={{ margin: '0 -22px' }}>
@@ -884,7 +890,7 @@ export default function DashboardPage() {
 
   // ── Derived data ───────────────────────────────────────────────────────
   const recentDeals = useMemo(
-    () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 5),
+    () => [...deals].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 4),
     [deals],
   )
   const todayTasks = useMemo(
@@ -909,7 +915,7 @@ export default function DashboardPage() {
   }, [deals])
 
   const recentClients = useMemo(
-    () => [...clients].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5),
+    () => [...clients].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 4),
     [clients],
   )
 
@@ -1064,7 +1070,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                     {id === 'leads' && <NewLeadsCard clients={recentClients} onOpenClient={setQuickViewClient} />}
-                    {id === 'recent' && <RecentDealsCard deals={recentDeals} />}
+                    {id === 'recent' && <RecentDealsCard deals={recentDeals} onOpen={setQuickViewDeal} />}
                     {id === 'showings' && <ShowingsCard showings={upcomingShowings} onOpen={setQuickViewShowing} />}
                   </div>
                 )
