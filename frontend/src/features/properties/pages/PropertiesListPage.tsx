@@ -7,6 +7,17 @@ import { showToast } from '@/store/toastStore'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import { PhotoUpload, type UploadedPhoto } from '../components/PhotoUpload'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  FilterTabs,
+  ViewSwitch,
+  type FilterTabItem,
+  type ViewSwitchOption,
+} from '@/components/comisio'
 import type { ListingCategory, Property, PropertyStatus, PropertyType, PropertiesListParams } from '@/types/property'
 
 interface LocationState { notice?: string }
@@ -543,20 +554,31 @@ export default function PropertiesListPage() {
 
   const totalPages = Math.ceil(total / LIMIT)
 
-  const statusTabs = config.rentLike
+  const statusTabItems: FilterTabItem<PropertyStatus | ''>[] = config.rentLike
     ? [
-        { value: '' as const, label: 'Все' },
-        { value: 'active' as const, label: 'Свободно' },
-        { value: 'reserved' as const, label: 'Занято' },
-        { value: 'sold' as const, label: 'Освобождается' },
+        { id: '',         label: 'Все' },
+        { id: 'active',   label: 'Свободно' },
+        { id: 'reserved', label: 'Занято' },
+        { id: 'sold',     label: 'Освобождается' },
       ]
     : [
-        { value: '' as const, label: 'Все' },
-        { value: 'active' as const, label: 'Продаётся' },
-        { value: 'reserved' as const, label: 'Бронь' },
-        { value: 'sold' as const, label: 'Продан' },
-        { value: 'archived' as const, label: 'Архив' },
+        { id: '',         label: 'Все' },
+        { id: 'active',   label: 'Продаётся' },
+        { id: 'reserved', label: 'Бронь' },
+        { id: 'sold',     label: 'Продан' },
+        { id: 'archived', label: 'Архив' },
       ]
+
+  const categoryTabItems: FilterTabItem<ListingCategory>[] = CATEGORY_ORDER.map((item) => ({
+    id: item,
+    label: CATEGORY_CONFIG[item].shortTitle,
+    count: categoryCounts[item],
+  }))
+
+  const viewModeOptions: ViewSwitchOption<ViewMode>[] = [
+    { id: 'grid', label: 'Сетка' },
+    { id: 'list', label: 'Список' },
+  ]
 
   const aiText = stats.total === 0
     ? 'Добавьте объект — AI-подбор будет связывать клиентов и объекты по параметрам'
@@ -567,16 +589,12 @@ export default function PropertiesListPage() {
   return (
     <div className="pr-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Объекты</div>
-        <div className="dk-page-title-row">
-          <div>
-            <h1 className="dk-page-h1">Объекты</h1>
-            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
-              Управляйте объектами, подборками и базой недвижимости.
-            </p>
-          </div>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Объекты"
+        title="Объекты"
+        subtitle="Управляйте объектами, подборками и базой недвижимости."
+        actions={
+          <GlassControlCluster>
             <div className="dk-search">
               <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -614,109 +632,78 @@ export default function PropertiesListPage() {
               <Icon><path d="M12 5v14M5 12h14" /></Icon>
               Новый объект
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── KPI strip ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Всего объектов</div>
-          <div className="dk-kpi-val">{stats.total > 0 ? stats.total : '—'}</div>
-          <div className="dk-kpi-delta neutral">{config.shortTitle.toLowerCase()}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">{config.rentLike ? 'Сдаётся' : 'Продаётся'}</div>
-          <div className="dk-kpi-val">{stats.active > 0 ? stats.active : '—'}</div>
-          <div className="dk-kpi-delta neutral">из {properties.length} в выдаче</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">{config.rentLike ? 'Средн. ставка' : 'Средн. ₽/м²'}</div>
-          <div className="dk-kpi-val">
-            {config.rentLike
-              ? (stats.avgPrice > 0 ? <>{fmtKpi(stats.avgPrice)}<span className="dk-kpi-unit">₽</span></> : '—')
-              : (stats.avgMeter > 0 ? <>{fmtKpi(stats.avgMeter)}<span className="dk-kpi-unit">₽</span></> : '—')}
-          </div>
-          <div className="dk-kpi-delta neutral">по выдаче</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">{config.rentLike ? 'Освобождается' : 'Закрыто'}</div>
-          <div className="dk-kpi-val">{stats.sold > 0 ? stats.sold : '—'}</div>
-          <div className="dk-kpi-delta neutral">
-            {stats.totalArea > 0 ? `${Math.round(stats.totalArea)} м² всего` : 'нет данных'}
-          </div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Всего объектов"
+          value={stats.total > 0 ? stats.total : '—'}
+          delta={config.shortTitle.toLowerCase()}
+        />
+        <KpiCube
+          label={config.rentLike ? 'Сдаётся' : 'Продаётся'}
+          value={stats.active > 0 ? stats.active : '—'}
+          delta={`из ${properties.length} в выдаче`}
+        />
+        <KpiCube
+          label={config.rentLike ? 'Средн. ставка' : 'Средн. ₽/м²'}
+          value={
+            config.rentLike
+              ? (stats.avgPrice > 0 ? fmtKpi(stats.avgPrice) : '—')
+              : (stats.avgMeter > 0 ? fmtKpi(stats.avgMeter) : '—')
+          }
+          unit={
+            config.rentLike
+              ? (stats.avgPrice > 0 ? '₽' : undefined)
+              : (stats.avgMeter > 0 ? '₽' : undefined)
+          }
+          delta="по выдаче"
+        />
+        <KpiCube
+          label={config.rentLike ? 'Освобождается' : 'Закрыто'}
+          value={stats.sold > 0 ? stats.sold : '—'}
+          delta={stats.totalArea > 0 ? `${Math.round(stats.totalArea)} м² всего` : 'нет данных'}
+        />
+      </KpiStrip>
 
       {/* ── AI banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>AI ·</strong> {aiText}
-        </span>
-        <div className="dk-ai-pills">
-          {stats.total === 0 ? (
+      <InsightBanner
+        actions={
+          stats.total === 0 ? (
             <button type="button" className="dk-ai-pill" onClick={() => setCreateOpen(true)}>
               Добавить объект →
             </button>
-          ) : null}
-        </div>
-      </div>
+          ) : null
+        }
+      >
+        {aiText}
+      </InsightBanner>
 
       {/* ── Category tabs ── */}
       <div className="dk-controls">
-        <div className="dk-type-tabs">
-          {CATEGORY_ORDER.map((item) => {
-            const cfg = CATEGORY_CONFIG[item]
-            return (
-              <button
-                key={item}
-                type="button"
-                onClick={() => changeCategory(item)}
-                className={`dk-type-tab${item === category ? ' active' : ''}`}
-              >
-                {cfg.shortTitle}
-                <span className="dk-tab-cnt">{categoryCounts[item]}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div className="dk-view-switch">
-          <button
-            type="button"
-            onClick={() => setViewMode('grid')}
-            className={`dk-view-btn${viewMode === 'grid' ? ' active' : ''}`}
-          >
-            Сетка
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            className={`dk-view-btn${viewMode === 'list' ? ' active' : ''}`}
-          >
-            Список
-          </button>
-        </div>
+        <FilterTabs<ListingCategory>
+          variant="type"
+          value={category}
+          onChange={changeCategory}
+          items={categoryTabItems}
+        />
+        <ViewSwitch<ViewMode>
+          value={viewMode}
+          onChange={setViewMode}
+          options={viewModeOptions}
+        />
       </div>
 
       {/* ── Status filter row ── */}
       <div className="cl-controls">
-        <div className="cl-status-tabs">
-          {statusTabs.map((tab) => (
-            <button
-              key={tab.value || 'all'}
-              type="button"
-              className={`cl-status-tab${status === tab.value ? ' active' : ''}`}
-              onClick={() => { setStatus(tab.value); setPage(1) }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <FilterTabs<PropertyStatus | ''>
+          value={status}
+          onChange={(next) => { setStatus(next); setPage(1) }}
+          items={statusTabItems}
+        />
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
           <button
             type="button"
