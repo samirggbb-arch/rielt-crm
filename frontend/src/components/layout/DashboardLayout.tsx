@@ -12,6 +12,13 @@ import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import { useAuthStore } from '@/store/authStore'
 import FounderVisualSandbox from '@/components/internal/FounderVisualSandbox'
+
+const _FOUNDER_EMAIL = 'me@samirgb.ru'
+function isFounderLabActive(email: string | undefined): boolean {
+  const runtime = window.__env?.VITE_ENABLE_FOUNDER_LAB
+  const enabled = (runtime && !runtime.includes('%%')) ? runtime === 'true' : import.meta.env.VITE_ENABLE_FOUNDER_LAB === 'true'
+  return enabled && email === _FOUNDER_EMAIL
+}
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
 import type { AppModules } from '@/types/settings'
@@ -414,6 +421,8 @@ export default function DashboardLayout() {
     </>
   ) : null
 
+  const isFounderLab = isFounderLabActive(user?.email)
+
   const userDropdownContent = (
     <>
       <div className="user-dropdown-header">
@@ -425,6 +434,22 @@ export default function DashboardLayout() {
       <div className="user-dropdown-divider" />
       <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Настройки профиля</NavLink>
       <NavLink to="/app/settings" onClick={() => setUserMenuOpen(false)}>Тариф и оплата</NavLink>
+      {isFounderLab && (
+        <>
+          <div className="user-dropdown-divider" />
+          <button
+            type="button"
+            className="logout-btn"
+            style={{ color: '#9091F0' }}
+            onClick={() => {
+              setUserMenuOpen(false)
+              document.dispatchEvent(new CustomEvent('founder-lab:open'))
+            }}
+          >
+            ⚗ Founder Lab
+          </button>
+        </>
+      )}
       <div className="user-dropdown-divider" />
       <button type="button" onClick={handleLogout} className="logout-btn">{t('auth.logout')}</button>
     </>

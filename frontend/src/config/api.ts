@@ -1,6 +1,6 @@
 declare global {
   interface Window {
-    __env?: { VITE_API_URL?: string }
+    __env?: { VITE_API_URL?: string; VITE_ENABLE_FOUNDER_LAB?: string }
   }
 }
 

@@ -13,7 +13,9 @@ RUN npm ci --ignore-scripts
 COPY frontend/ ./frontend/
 
 ARG VITE_API_URL=/api
+ARG VITE_ENABLE_FOUNDER_LAB=false
 ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_ENABLE_FOUNDER_LAB=$VITE_ENABLE_FOUNDER_LAB
 
 RUN npm run build --workspace=frontend
 

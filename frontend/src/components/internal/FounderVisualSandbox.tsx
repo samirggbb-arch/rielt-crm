@@ -4,7 +4,15 @@ import { useAuthStore } from '@/store/authStore'
 const FOUNDER_EMAIL = 'me@samirgb.ru'
 const STORAGE_KEY = 'comisio.founderVisualSandbox.v1'
 const LAB_ATTR = 'data-founder-lab'
-const ENABLED = import.meta.env.VITE_ENABLE_FOUNDER_LAB === 'true'
+
+// Runtime injection takes precedence over build-time env so staging can toggle
+// without a rebuild (set VITE_ENABLE_FOUNDER_LAB=true as a Docker env var).
+function resolveEnabled(): boolean {
+  const runtime = window.__env?.VITE_ENABLE_FOUNDER_LAB
+  if (runtime && !runtime.includes('%%')) return runtime === 'true'
+  return import.meta.env.VITE_ENABLE_FOUNDER_LAB === 'true'
+}
+const ENABLED = resolveEnabled()
 
 interface FounderValues {
   cardRadius: number
@@ -71,6 +79,13 @@ export default function FounderVisualSandbox() {
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState<FounderValues>(loadValues)
 
+  // Debug trace — only fires when env flag is on, no secrets logged
+  useEffect(() => {
+    if (!ENABLED) return
+    // eslint-disable-next-line no-console
+    console.debug('[FounderLab] env=true email=%s allowed=%s', user?.email ?? '(none)', isFounder)
+  }, [user?.email, isFounder])
+
   useEffect(() => {
     if (!isFounder) return
     document.documentElement.setAttribute(LAB_ATTR, 'on')
@@ -89,14 +104,19 @@ export default function FounderVisualSandbox() {
 
   useEffect(() => {
     if (!isFounder) return
-    function handler(e: KeyboardEvent) {
+    function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault()
         setOpen(o => !o)
       }
     }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
+    function onOpenEvent() { setOpen(true) }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('founder-lab:open', onOpenEvent)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('founder-lab:open', onOpenEvent)
+    }
   }, [isFounder])
 
   if (!isFounder) return null
