@@ -930,7 +930,7 @@ export default function DashboardLayout() {
       ) : null}
 
       {/* ── Content area ─────────────────────────────────────────────────── */}
-      <main className="min-w-0 lg:pt-[76px]">
+      <main className="min-w-0 lg:pt-[76px] app-ambient-canvas">
         <div className="mobile-outlet">
           <Outlet />
         </div>

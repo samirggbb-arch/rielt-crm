@@ -2781,8 +2781,14 @@ textarea.dm-input {
    dark-mode overrides in the block above won't fight these.
    ══════════════════════════════════════════════════════════════════════ */
 
-/* ── Root ── */
-.dk-page {
+/* ─────────────────────────────────────────────────────────────────────────
+   Comisio 2.0 ambient canvas — founder-approved purple/indigo liquid gradient.
+   Apply .app-ambient-canvas to any full-height page container.
+   The top bloom intentionally bleeds through the fixed nav's backdrop-filter,
+   connecting the gradient to the header area. Deals page was the reference;
+   reuse for all page polish work going forward.
+   ──────────────────────────────────────────────────────────────────────── */
+.app-ambient-canvas {
   min-height: 100vh;
   background:
     radial-gradient(ellipse 100% 55% at 50% -10%,
@@ -2795,6 +2801,13 @@ textarea.dm-input {
       color-mix(in srgb, var(--c-stage-c) 40%, transparent) 0%,
       transparent 65%),
     var(--c-bg);
+  color: var(--c-ink);
+}
+
+/* ── Root ── */
+.dk-page {
+  min-height: 100vh;
+  background: transparent;
   color: var(--c-ink);
 }
 
