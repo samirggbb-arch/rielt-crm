@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { CalendarEvent } from '../utils'
-import { weekDays, DAY_NAMES_SHORT, eventColor, GRID_START, GRID_END, HOUR_PX, timeToTop } from '../utils'
+import { weekDays, DAY_NAMES_SHORT, GRID_START, GRID_END, HOUR_PX, timeToTop } from '../utils'
 import { localYMD } from '@/utils/date'
 
 interface Props {
@@ -18,6 +18,11 @@ function getCurrentTimePct() {
   const m = now.getMinutes()
   if (h < GRID_START || h >= GRID_END) return null
   return ((h - GRID_START) + m / 60) / (GRID_END - GRID_START)
+}
+
+function eventClass(ev: CalendarEvent, prefix: 'cal-event' | 'cal-tevent') {
+  const status = (ev.status || '').toLowerCase()
+  return `${prefix} type-${ev.type}${status ? ` status-${status}` : ''}`
 }
 
 export function WeekView({ monday, events, onSlotClick }: Props) {
@@ -48,39 +53,34 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Header row */}
-      <div className="flex border-b border-gray-200 bg-white z-10 shrink-0">
-        <div className="w-14 shrink-0" />
+    <div className="cal-week-shell">
+      {/* Header */}
+      <div className="cal-week-head">
+        <div className="cal-week-spacer" />
         {days.map((day) => {
           const ymd = localYMD(day)
           const isToday = ymd === today
           const dow = (day.getDay() + 6) % 7
           return (
-            <div key={ymd} className="flex-1 text-center py-2 border-l border-gray-100 first:border-l-0">
-              <div className="text-xs font-medium text-gray-500 uppercase">{DAY_NAMES_SHORT[dow]}</div>
-              <div className={`mx-auto mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold
-                ${isToday ? 'bg-[#2D5BFF] text-white' : 'text-gray-800'}`}>
-                {day.getDate()}
-              </div>
+            <div key={ymd} className={`cal-week-day${isToday ? ' is-today' : ''}`}>
+              <div className="cal-week-day-dow">{DAY_NAMES_SHORT[dow]}</div>
+              <div className="cal-week-day-num">{day.getDate()}</div>
             </div>
           )
         })}
       </div>
 
       {/* All-day strip */}
-      <div className="flex border-b border-gray-200 bg-gray-50/50 shrink-0 min-h-[32px]">
-        <div className="w-14 shrink-0 flex items-center justify-end pr-2">
-          <span className="text-[10px] text-gray-400">весь день</span>
-        </div>
+      <div className="cal-allday">
+        <div className="cal-allday-label">весь день</div>
         {days.map((day) => {
           const ymd = localYMD(day)
           const evs = allDayEvents(day)
           return (
-            <div key={ymd} className="flex-1 border-l border-gray-100 first:border-l-0 px-1 py-1 flex flex-col gap-0.5">
+            <div key={ymd} className="cal-allday-cell">
               {evs.map((ev) => (
-                <div key={ev.id} className={`truncate rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 ${eventColor(ev)}`}>
-                  {ev.title}
+                <div key={ev.id} className={eventClass(ev, 'cal-event')} title={ev.title}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.title}</span>
                 </div>
               ))}
             </div>
@@ -89,14 +89,14 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
       </div>
 
       {/* Scrollable time grid */}
-      <div className="flex-1 overflow-y-auto" ref={gridRef}>
-        <div className="flex" style={{ height: `${TOTAL_HEIGHT}px` }}>
-          {/* Time labels */}
-          <div className="w-14 shrink-0 relative">
+      <div className="cal-grid-scroll" ref={gridRef}>
+        <div className="cal-week-grid" style={{ height: `${TOTAL_HEIGHT}px` }}>
+          {/* Time labels column */}
+          <div className="cal-time-axis">
             {HOURS.map((h) => (
               <div
                 key={h}
-                className="absolute right-2 text-[11px] text-gray-400 leading-none -translate-y-2"
+                className="cal-time-label"
                 style={{ top: `${(h - GRID_START) * HOUR_PX}px` }}
               >
                 {String(h).padStart(2, '0')}:00
@@ -113,32 +113,25 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
             return (
               <div
                 key={ymd}
-                className={`flex-1 border-l border-gray-100 first:border-l-0 relative cursor-pointer
-                  ${isToday ? 'bg-blue-50/20' : ''}`}
+                className={`cal-day-col${isToday ? ' is-today' : ''}`}
                 style={{ height: `${TOTAL_HEIGHT}px` }}
                 onClick={(e) => handleGridClick(e, ymd)}
               >
-                {/* Hour lines */}
                 {HOURS.map((h) => (
                   <div
                     key={h}
-                    className="absolute inset-x-0 border-t border-gray-100"
+                    className="cal-hour-line"
                     style={{ top: `${(h - GRID_START) * HOUR_PX}px` }}
                   />
                 ))}
 
-                {/* Current time indicator */}
-                {isToday && nowPct !== null && (
-                  <div
-                    className="absolute inset-x-0 z-10 flex items-center pointer-events-none"
-                    style={{ top: `${nowPct * TOTAL_HEIGHT}px` }}
-                  >
-                    <div className="h-2 w-2 rounded-full bg-red-500 -ml-1 shrink-0" />
-                    <div className="flex-1 h-px bg-red-500" />
+                {isToday && nowPct !== null ? (
+                  <div className="cal-now-line" style={{ top: `${nowPct * TOTAL_HEIGHT}px` }}>
+                    <div className="cal-now-dot" />
+                    <div className="cal-now-bar" />
                   </div>
-                )}
+                ) : null}
 
-                {/* Events */}
                 {evs.map((ev) => {
                   const top = timeToTop(ev.time!)
                   const height = Math.max(HOUR_PX * 0.75, 28)
@@ -146,12 +139,12 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
                     <div
                       key={ev.id}
                       onClick={(e) => e.stopPropagation()}
-                      className={`absolute inset-x-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium overflow-hidden cursor-pointer hover:opacity-90 ${eventColor(ev)}`}
+                      className={eventClass(ev, 'cal-tevent')}
                       style={{ top: `${top}px`, height: `${height}px` }}
                       title={`${ev.time} ${ev.title}`}
                     >
-                      <div className="font-semibold leading-tight truncate">{ev.time}</div>
-                      <div className="leading-tight truncate opacity-90">{ev.title}</div>
+                      <span className="cal-tevent-time">{ev.time}</span>
+                      <span className="cal-tevent-title">{ev.title}</span>
                     </div>
                   )
                 })}

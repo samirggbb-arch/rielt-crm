@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
-import { Button } from '@/components/ui/Button'
 import { MonthView } from './components/MonthView'
 import { WeekView } from './components/WeekView'
 import { CreateEventModal } from './components/CreateEventModal'
@@ -12,6 +11,14 @@ import { localYMD } from '@/utils/date'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 
 type ViewMode = 'month' | 'week'
+
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
 
 function formatWeekRange(monday: Date): string {
   const sunday = addDays(monday, 6)
@@ -27,7 +34,7 @@ function formatWeekRange(monday: Date): string {
 
 export default function CalendarPage() {
   const [view, setView] = useState<ViewMode>('month')
-  const [currentDate, setCurrentDate] = useState(() => new Date())   // anchor: 1st of month or Monday of week
+  const [currentDate, setCurrentDate] = useState(() => new Date())
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -39,7 +46,6 @@ export default function CalendarPage() {
   const month = currentDate.getMonth()
   const monday = useMemo(() => startOfWeek(currentDate), [currentDate])
 
-  // ─── data loading ───────────────────────────────────────────────────────────
   const loadEvents = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
@@ -84,7 +90,6 @@ export default function CalendarPage() {
 
       if (deals.status === 'fulfilled') {
         for (const d of deals.value.data) {
-          // deal close date
           if (d.expectedCloseDate && d.expectedCloseDate >= from && d.expectedCloseDate <= to) {
             calEvents.push({
               id: `deal-${d.id}`,
@@ -96,7 +101,6 @@ export default function CalendarPage() {
             })
           }
 
-          // showings for this deal
           for (const s of d.showings) {
             const scheduled = new Date(s.scheduledAt)
             const dateStr = localYMD(scheduled)
@@ -129,21 +133,14 @@ export default function CalendarPage() {
 
   useEffect(() => { void loadEvents() }, [loadEvents])
 
-  // ─── navigation ─────────────────────────────────────────────────────────────
   function goBack() {
-    if (view === 'month') {
-      setCurrentDate(new Date(year, month - 1, 1))
-    } else {
-      setCurrentDate(addDays(monday, -7))
-    }
+    if (view === 'month') setCurrentDate(new Date(year, month - 1, 1))
+    else setCurrentDate(addDays(monday, -7))
   }
 
   function goForward() {
-    if (view === 'month') {
-      setCurrentDate(new Date(year, month + 1, 1))
-    } else {
-      setCurrentDate(addDays(monday, 7))
-    }
+    if (view === 'month') setCurrentDate(new Date(year, month + 1, 1))
+    else setCurrentDate(addDays(monday, 7))
   }
 
   function goToday() {
@@ -164,114 +161,191 @@ export default function CalendarPage() {
     ? `${MONTH_NAMES[month]} ${year}`
     : formatWeekRange(monday)
 
+  const stats = useMemo(() => {
+    const today = localYMD(new Date())
+    const todayDate = new Date()
+    const weekStart = startOfWeek(todayDate)
+    const weekEnd = addDays(weekStart, 6)
+    const weekStartStr = localYMD(weekStart)
+    const weekEndStr = localYMD(weekEnd)
+
+    const showings = events.filter((e) => e.type === 'showing')
+    const todayCount = events.filter((e) => e.date === today).length
+    const weekCount = events.filter((e) => e.date >= weekStartStr && e.date <= weekEndStr).length
+    const doneShowings = showings.filter((e) => e.status === 'liked' || e.status === 'offer' || e.status === 'done').length
+    const cancelledOrRejected = events.filter((e) => {
+      const s = (e.status || '').toLowerCase()
+      return s === 'cancelled' || s === 'rejected' || s === 'not_liked'
+    }).length
+
+    return { todayCount, weekCount, doneShowings, cancelledOrRejected, totalShowings: showings.length }
+  }, [events])
+
+  const aiText = stats.todayCount > 0
+    ? `Сегодня запланировано ${stats.todayCount} событи${stats.todayCount === 1 ? 'е' : 'й'} — проверьте адреса и напоминания`
+    : stats.weekCount > 0
+      ? `На неделе ${stats.weekCount} событи${stats.weekCount === 1 ? 'е' : 'й'} — держим темп`
+      : 'Свободная неделя — самое время запланировать показы'
+
   return (
-    <div className="flex h-[calc(100vh-57px)] flex-col bg-white">
-      {/* ─── Toolbar ─────────────────────────────────────────────────────── */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2 sm:px-4 sm:py-2.5">
-        {/* Navigation */}
-        <button
-          onClick={goToday}
-          className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-        >
-          Сегодня
-        </button>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={goBack}
-            className="grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
+    <div className="cal-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Календарь</div>
+        <div className="dk-page-title-row">
+          <div>
+            <h1 className="dk-page-h1">Календарь</h1>
+            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
+              Показы, задачи и важные события по сделкам.
+            </p>
+          </div>
+          <div className="dk-ctrl-row">
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              disabled={loading}
+              className="dk-icon-btn"
+              title="Обновить"
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGoogleSync(true)}
+              className="dk-icon-btn"
+              title="Синхронизировать с Google"
+            >
+              <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Icon>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateModal({ date: localYMD(new Date()) })}
+              className="dk-primary-btn"
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              Событие
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── KPI strip ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Сегодня</div>
+          <div className="dk-kpi-val">{stats.todayCount > 0 ? stats.todayCount : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.todayCount > 0 ? 'событий в дне' : 'свободный день'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">На неделе</div>
+          <div className="dk-kpi-val">{stats.weekCount > 0 ? stats.weekCount : '—'}</div>
+          <div className="dk-kpi-delta neutral">показов и задач</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Показов всего</div>
+          <div className="dk-kpi-val">{stats.totalShowings > 0 ? stats.totalShowings : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.doneShowings > 0 ? `${stats.doneShowings} результативных` : 'в выдаче'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Требуют внимания</div>
+          <div className="dk-kpi-val">{stats.cancelledOrRejected > 0 ? stats.cancelledOrRejected : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.cancelledOrRejected > 0 ? 'отмены / отказы' : 'отмен нет'}</div>
+        </div>
+      </div>
+
+      {/* ── AI banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>AI-ассистент</strong> {aiText}
+        </span>
+        <div className="dk-ai-pills">
+          {stats.todayCount > 0 ? (
+            <button type="button" className="dk-ai-pill" onClick={goToday}>
+              К сегодня →
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ── Calendar toolbar ── */}
+      <div className="cal-toolbar">
+        <button type="button" onClick={goToday} className="cal-today-btn">Сегодня</button>
+        <div className="cal-nav-group">
+          <button type="button" onClick={goBack} className="cal-nav-btn" aria-label="Назад">
+            <Icon><path d="m15 18-6-6 6-6" /></Icon>
           </button>
-          <button
-            onClick={goForward}
-            className="grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd"/></svg>
+          <button type="button" onClick={goForward} className="cal-nav-btn" aria-label="Вперёд">
+            <Icon><path d="m9 18 6-6-6-6" /></Icon>
           </button>
         </div>
 
-        <h2 className="min-w-[140px] text-sm font-semibold text-gray-900 sm:min-w-[180px] sm:text-base">{titleText}</h2>
+        <h2 className="cal-title">{titleText}</h2>
 
-        {loading && (
-          <span className="text-xs text-gray-400 ml-1">Загрузка...</span>
-        )}
-        {loadError && !loading && (
-          <span className="text-xs font-medium text-rose-500 ml-1">{loadError}</span>
-        )}
+        {loading ? <span className="cal-status-text">Загрузка…</span> : null}
+        {loadError && !loading ? <span className="cal-status-text is-err">{loadError}</span> : null}
 
-        {/* Spacer */}
-        <div className="flex-1" />
+        <div style={{ flex: 1 }} />
 
-        {/* View switcher */}
-        <div className="flex rounded-lg border border-gray-200 overflow-hidden text-sm">
+        <div className="cal-legend">
+          <span className="cal-leg"><span className="cal-leg-dot type-task" />Задачи</span>
+          <span className="cal-leg"><span className="cal-leg-dot type-showing" />Показы</span>
+          <span className="cal-leg"><span className="cal-leg-dot type-deal" />Сделки</span>
+        </div>
+
+        <div className="dk-view-switch">
           {(['month', 'week'] as ViewMode[]).map((v) => (
             <button
               key={v}
+              type="button"
               onClick={() => switchView(v)}
-              className={`px-3 py-1.5 font-medium transition-colors
-                ${view === v ? 'bg-[#2D5BFF] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              className={`dk-view-btn${view === v ? ' active' : ''}`}
             >
               {v === 'month' ? 'Месяц' : 'Неделя'}
             </button>
           ))}
         </div>
-
-        {/* Legend — hidden on small screens */}
-        <div className="calendar-legend hidden sm:flex">
-          <span className="leg-item"><span className="leg-dot" style={{ background: '#3B82F6' }} />Задачи</span>
-          <span className="leg-item"><span className="leg-dot" style={{ background: '#F59E0B' }} />Показы</span>
-          <span className="leg-item"><span className="leg-dot" style={{ background: '#10B981' }} />Встречи</span>
-        </div>
-
-        {/* + New event */}
-        <Button size="sm" onClick={() => setCreateModal({ date: localYMD(new Date()) })}>
-          + Событие
-        </Button>
-
-        {/* Google sync — icon-only on mobile */}
-        <button
-          onClick={() => setShowGoogleSync(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm text-gray-600 hover:bg-gray-50 transition-colors sm:px-3"
-          title="Синхронизировать с Google"
-        >
-          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          <span className="hidden sm:inline">Синхронизировать с Google</span>
-        </button>
       </div>
 
-      {/* ─── View ────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-hidden">
+      {/* ── View ── */}
+      <main className="cal-main">
         {!loading && events.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-8">
-            <EmptyState
-              icon={EmptyIcons.calendar}
-              title="Нет событий"
-              text="Показы и задачи появятся здесь"
-            />
+          <div className="cal-shell">
+            <div className="cal-inline-empty">
+              <EmptyState
+                icon={EmptyIcons.calendar}
+                title="Нет событий"
+                text="Показы и задачи появятся здесь"
+                buttonText="+ Запланировать"
+                onButtonClick={() => setCreateModal({ date: localYMD(new Date()) })}
+              />
+            </div>
           </div>
-        ) : view === 'month' ? (
-          <MonthView
-            year={year}
-            month={month}
-            events={events}
-            onDayClick={handleDayClick}
-          />
         ) : (
-          <WeekView
-            monday={monday}
-            events={events}
-            onSlotClick={(date, time) => setCreateModal({ date, time })}
-          />
+          <div className="cal-shell">
+            {view === 'month' ? (
+              <MonthView
+                year={year}
+                month={month}
+                events={events}
+                onDayClick={handleDayClick}
+              />
+            ) : (
+              <WeekView
+                monday={monday}
+                events={events}
+                onSlotClick={(date, time) => setCreateModal({ date, time })}
+              />
+            )}
+          </div>
         )}
-      </div>
+      </main>
 
-      {/* ─── Modals ──────────────────────────────────────────────────────── */}
-      {createModal && (
+      {createModal ? (
         <CreateEventModal
           defaultDate={createModal.date}
           defaultTime={createModal.time}
@@ -281,11 +355,9 @@ export default function CalendarPage() {
           }}
           onClose={() => setCreateModal(null)}
         />
-      )}
+      ) : null}
 
-      {showGoogleSync && (
-        <GoogleSyncModal onClose={() => setShowGoogleSync(false)} />
-      )}
+      {showGoogleSync ? <GoogleSyncModal onClose={() => setShowGoogleSync(false)} /> : null}
     </div>
   )
 }
