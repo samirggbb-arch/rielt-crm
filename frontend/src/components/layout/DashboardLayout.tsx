@@ -12,6 +12,7 @@ import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import { useAuthStore } from '@/store/authStore'
 import FounderVisualSandbox from '@/components/internal/FounderVisualSandbox'
+import { AppFooter } from '@/components/layout/AppFooter'
 
 const _FOUNDER_EMAIL = 'me@samirgb.ru'
 function isFounderLabActive(email: string | undefined): boolean {
@@ -826,6 +827,8 @@ export default function DashboardLayout() {
         <div className="mobile-outlet">
           <Outlet />
         </div>
+
+        <AppFooter />
 
         {/* Bottom navigation — mobile/tablet only */}
         <BottomNav onMoreClick={() => setSidebarOpen(true)} />

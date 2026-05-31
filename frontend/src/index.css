@@ -2365,6 +2365,39 @@ textarea.dm-input {
   .mk-card.is-dragging { transform: none !important; }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   App Footer (APP-FOOTER-1)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.app-footer {
+  margin-top: 32px;
+  padding-top: 16px;
+  padding-bottom: 20px;
+  border-top: 1px solid var(--c-line);
+}
+
+/* Below lg (1024px) — BottomNav is visible, add clearance */
+@media (max-width: 1023px) {
+  .app-footer {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom) + 20px);
+  }
+}
+
+.app-footer-link {
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.app-footer-link:hover {
+  color: var(--c-ink) !important;
+}
+
+.app-footer-link:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 /* ── Founder Visual Sandbox — dev-only, me@samirgb.ru ───────────────────── */
 /* Active only when VITE_ENABLE_FOUNDER_LAB=true and exact email matches.    */
 /* JS sets --founder-* on :root; these rules consume them.                   */
