@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { telegramApi, type TelegramConnectionStatus, type TelegramLinkToken } from '@/api/telegram'
 import { avitoApi } from '@/api/avito'
 import type { AvitoAccountStatus } from '@/types/avito'
-import { Button } from '@/components/ui/Button'
 
 function dateTimeRu(value: string) {
   return new Intl.DateTimeFormat('ru-RU', {
@@ -13,15 +12,25 @@ function dateTimeRu(value: string) {
   }).format(new Date(value))
 }
 
-function Step({ index, title, text }: { index: string; title: string; text: string }) {
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="flex gap-3 rounded-xl border border-slate-100 bg-white p-4">
-      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-xs font-extrabold text-blue-600">{index}</div>
-      <div>
-        <div className="text-sm font-extrabold text-slate-950">{title}</div>
-        <p className="mt-1 text-sm font-medium leading-6 text-slate-500">{text}</p>
-      </div>
-    </div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+function TelegramLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.24 3.64 11.95c-.88-.25-.89-.86.2-1.3L19.83 4.6c.73-.33 1.43.18 1.15 1.3l-3.26 15.32c-.19.91-.74 1.13-1.5.71L12.5 17.7l-1.99 1.93c-.23.23-.42.42-.86.42z" />
+    </svg>
+  )
+}
+
+function AvitoLogo() {
+  return (
+    <span style={{ fontSize: 16, fontWeight: 900, letterSpacing: '-0.04em' }}>A</span>
   )
 }
 
@@ -156,193 +165,339 @@ export default function IntegrationsPage() {
     }
   }
 
+  function refreshAll() {
+    void load()
+    void loadAvito()
+  }
+
+  const tgConnected = Boolean(status?.connected)
+  const tgWarning = !tgConnected && Boolean(status?.unavailable)
+  const avConnected = Boolean(avitoAccount?.connected)
+
+  const stats = useMemo(() => {
+    const connected = (tgConnected ? 1 : 0) + (avConnected ? 1 : 0)
+    const totalReal = 2 // Telegram, Avito
+    const leadSources = (tgConnected ? 1 : 0) + (avConnected ? 1 : 0)
+    const warnings = tgWarning ? 1 : 0
+    const needAttention = warnings + (totalReal - connected - warnings)
+    return { connected, totalReal, leadSources, warnings, needAttention }
+  }, [tgConnected, avConnected, tgWarning])
+
+  const aiText = stats.connected === 0
+    ? 'Подключите Telegram и Авито — заявки попадут в CRM автоматически'
+    : stats.connected < stats.totalReal
+      ? `Подключено ${stats.connected} из ${stats.totalReal} — добавьте остальные каналы лидов`
+      : 'Все ключевые каналы подключены — лиды поступают автоматически'
+
   return (
-    <div className="min-h-screen bg-[#F4F6FB] px-5 py-5 text-[13px]">
-      <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <div className="text-xs font-semibold text-slate-500">Интеграции / Telegram</div>
-          <h1 className="mt-2 font-display text-[28px] font-extrabold tracking-normal text-slate-950">Telegram-бот</h1>
-          <p className="mt-1 max-w-2xl text-sm font-medium leading-6 text-slate-500">
-            Подключите бота, чтобы создавать арендных лидов из Telegram и получать задачи с показами на сегодня.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" className="h-10 px-4 text-xs" onClick={() => void load()} disabled={loading}>Обновить</Button>
-          {status?.connected ? (
-            <Button type="button" variant="danger" className="h-10 px-4 text-xs" loading={saving} onClick={revoke}>Отвязать</Button>
-          ) : (
-            <Button type="button" className="h-10 px-4 text-xs" loading={saving} onClick={createToken}>Создать код привязки</Button>
-          )}
+    <div className="in-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Интеграции</div>
+        <div className="dk-page-title-row">
+          <div>
+            <h1 className="dk-page-h1">Интеграции</h1>
+            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
+              Подключайте источники лидов, мессенджеры и сервисы автоматизации.
+            </p>
+          </div>
+          <div className="dk-ctrl-row">
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="dk-icon-btn"
+              title="Обновить статусы"
+              disabled={loading || avitoLoading}
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+            </button>
+            {tgConnected ? (
+              <button
+                type="button"
+                onClick={revoke}
+                className="dk-icon-btn"
+                title="Отвязать Telegram"
+                disabled={saving}
+              >
+                <Icon><path d="M18 6 6 18M6 6l12 12" /></Icon>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={tgConnected ? () => document.getElementById('int-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : createToken}
+              className="dk-primary-btn"
+              disabled={saving}
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              {tgConnected ? 'К Telegram' : 'Подключить Telegram'}
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* ── KPI strip ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Подключено</div>
+          <div className="dk-kpi-val">{stats.connected}<span className="dk-kpi-unit">/ {stats.totalReal}</span></div>
+          <div className="dk-kpi-delta neutral">активных интеграций</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Источники лидов</div>
+          <div className="dk-kpi-val">{stats.leadSources > 0 ? stats.leadSources : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.leadSources > 0 ? 'каналов работает' : 'нет подключённых'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Автоматизация</div>
+          <div className="dk-kpi-val">{tgConnected ? 'TG' : '—'}</div>
+          <div className="dk-kpi-delta neutral">{tgConnected ? 'бот принимает /lead' : 'нет автозахвата'}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Требуют внимания</div>
+          <div className="dk-kpi-val">{stats.needAttention > 0 ? stats.needAttention : '—'}</div>
+          <div className="dk-kpi-delta neutral">{stats.warnings > 0 ? 'есть предупреждения' : stats.needAttention > 0 ? 'не подключены' : 'всё в норме'}</div>
+        </div>
+      </div>
+
+      {/* ── AI banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>AI-ассистент</strong> {aiText}
+        </span>
+        <div className="dk-ai-pills">
+          {!tgConnected ? (
+            <button
+              type="button"
+              className="dk-ai-pill"
+              onClick={() => document.getElementById('int-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              Telegram →
+            </button>
+          ) : null}
+          {!avConnected ? (
+            <button
+              type="button"
+              className="dk-ai-pill"
+              onClick={() => document.getElementById('int-avito')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              Авито →
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ── Inline banners ── */}
       {(error || notice) ? (
-        <div className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${error ? 'border-red-200 bg-red-50 text-red-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
-          {error || notice}
+        <div className={`cl-notice ${error ? 'cl-notice-err' : 'cl-notice-ok'}`}>
+          <span>{error || notice}</span>
+          <button
+            type="button"
+            onClick={() => { setError(''); setNotice('') }}
+            style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+      {(avitoError || avitoNotice) ? (
+        <div className={`cl-notice ${avitoError ? 'cl-notice-err' : 'cl-notice-ok'}`}>
+          <span>{avitoError || avitoNotice}</span>
+          <button
+            type="button"
+            onClick={() => { setAvitoError(''); setAvitoNotice('') }}
+            style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}
+          >
+            ✕
+          </button>
         </div>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <section className="rounded-xl border border-slate-100 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-950">Статус подключения</h2>
-                <p className="mt-1 text-sm font-semibold text-slate-500">Привязка работает через одноразовый код, без пароля от CRM.</p>
-              </div>
-              <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${status?.connected ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                {status?.connected ? 'Подключено' : status?.unavailable ? 'Статус недоступен' : 'Не подключено'}
-              </span>
-            </div>
+      <main className="in-main">
+        {/* ── Мессенджеры ── */}
+        <section className="in-section" id="int-telegram">
+          <div className="in-section-head">
+            <span className="in-section-title">Мессенджеры</span>
+            <span className="in-section-meta">{tgConnected ? '1 подключено' : 'нет подключений'}</span>
           </div>
 
-          <div className="p-5">
-            {loading ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center text-sm font-semibold text-slate-400">Загрузка...</div>
-            ) : status?.connected && status.connection ? (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                <div className="text-sm font-extrabold text-emerald-900">
-                  {status.connection.username ? `@${status.connection.username}` : status.connection.firstName || 'Telegram подключен'}
+          <div className="in-grid">
+            <article className={`in-card ${tgConnected ? 'is-connected' : tgWarning ? 'is-warning' : 'is-idle'}`}>
+              <div className="in-card-head">
+                <div className="in-logo tg" aria-hidden="true"><TelegramLogo /></div>
+                <div className="in-card-info">
+                  <div className="in-name">Telegram</div>
+                  <div className="in-category">Мессенджер · лиды</div>
                 </div>
-                <div className="mt-1 text-sm font-semibold text-emerald-700">Привязан {dateTimeRu(status.connection.linkedAt)}</div>
-                <div className="mt-3 text-xs font-semibold text-emerald-700">Chat ID: {status.connection.chatId}</div>
+                <span className={`in-status ${tgConnected ? 'is-connected' : tgWarning ? 'is-warning' : 'is-idle'}`}>
+                  <span className="in-dot" />
+                  {tgConnected ? 'Подключено' : tgWarning ? 'Недоступно' : 'Не подключено'}
+                </span>
               </div>
-            ) : status?.unavailable ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <div className="text-sm font-extrabold text-amber-800">Статус Telegram временно недоступен</div>
-                <p className="mt-1 text-sm font-semibold leading-6 text-amber-700">
-                  CRM работает, но сейчас не удалось проверить привязку. Попробуйте обновить статус чуть позже.
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-                <div className="text-sm font-extrabold text-blue-900">Telegram пока не привязан</div>
-                <p className="mt-1 text-sm font-semibold leading-6 text-blue-700">
-                  Создайте код, откройте бота и отправьте команду из блока ниже.
-                </p>
-              </div>
-            )}
 
-            {token ? (
-              <div className="mt-4 rounded-xl border border-slate-200 bg-[#F8FAFF] p-4">
-                <div className="text-xs font-extrabold uppercase tracking-[0.08em] text-slate-400">Команда для Telegram</div>
-                <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
-                  <code className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-extrabold text-slate-950">{token.command}</code>
-                  {token.botUrl ? (
-                    <a href={token.botUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-xs font-extrabold text-white">
-                      Открыть бота
-                    </a>
+              <p className="in-desc">
+                Бот принимает /lead — создаёт клиента, арендную сделку и задачу на созвон.
+                Команда /today показывает задачи и показы на сегодня.
+              </p>
+
+              {loading ? (
+                <div className="in-info is-idle">Проверяем статус…</div>
+              ) : tgConnected && status?.connection ? (
+                <div className="in-info is-connected">
+                  <div className="in-info-title">
+                    {status.connection.username ? `@${status.connection.username}` : status.connection.firstName || 'Telegram подключён'}
+                  </div>
+                  <div>Привязан {dateTimeRu(status.connection.linkedAt)}</div>
+                  <div className="in-info-meta">Chat ID: {status.connection.chatId}</div>
+                </div>
+              ) : tgWarning ? (
+                <div className="in-info is-warning">
+                  <div className="in-info-title">Статус временно недоступен</div>
+                  <div>CRM работает, но проверить привязку не удалось. Попробуйте обновить статус позже.</div>
+                </div>
+              ) : (
+                <div className="in-info is-idle">
+                  <div className="in-info-title">Telegram пока не привязан</div>
+                  <div>Создайте код, откройте бота и отправьте команду /start.</div>
+                </div>
+              )}
+
+              {token ? (
+                <div className="in-token">
+                  <span className="in-token-label">Команда для Telegram</span>
+                  <div className="in-token-row">
+                    <code className="in-token-code">{token.command}</code>
+                    {token.botUrl ? (
+                      <a href={token.botUrl} target="_blank" rel="noreferrer" className="in-btn success">
+                        Открыть бота
+                      </a>
+                    ) : null}
+                  </div>
+                  <span className="in-token-expires">Код активен до {dateTimeRu(token.expiresAt)}.</span>
+                </div>
+              ) : null}
+
+              <div>
+                <div className="in-sub-title">Команды бота</div>
+                <div className="in-cmds">
+                  {[
+                    ['/lead', 'Арендный лид в CRM'],
+                    ['/today', 'Задачи и показы на сегодня'],
+                    ['/unlink', 'Отвязать через приложение'],
+                  ].map(([cmd, txt]) => (
+                    <div key={cmd} className="in-cmd">
+                      <code>{cmd}</code>
+                      <span className="in-cmd-text">{txt}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="in-actions">
+                {tgConnected ? (
+                  <button type="button" className="in-btn danger" onClick={revoke} disabled={saving}>
+                    Отвязать
+                  </button>
+                ) : (
+                  <button type="button" className="in-btn primary" onClick={createToken} disabled={saving || loading}>
+                    {saving ? 'Создаём…' : 'Создать код привязки'}
+                  </button>
+                )}
+                <button type="button" className="in-btn" onClick={() => void load()} disabled={loading}>
+                  Обновить
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        {/* ── Порталы ── */}
+        <section className="in-section" id="int-avito">
+          <div className="in-section-head">
+            <span className="in-section-title">Порталы недвижимости</span>
+            <span className="in-section-meta">{avConnected ? '1 подключено' : 'нет подключений'}</span>
+          </div>
+
+          <div className="in-grid">
+            <article className={`in-card ${avConnected ? 'is-connected' : 'is-idle'}`}>
+              <div className="in-card-head">
+                <div className="in-logo av" aria-hidden="true"><AvitoLogo /></div>
+                <div className="in-card-info">
+                  <div className="in-name">Авито</div>
+                  <div className="in-category">Портал · объявления · лиды</div>
+                </div>
+                <span className={`in-status ${avConnected ? 'is-connected' : 'is-idle'}`}>
+                  <span className="in-dot" />
+                  {avConnected ? 'Подключено' : 'Не подключено'}
+                </span>
+              </div>
+
+              <p className="in-desc">
+                Подключите аккаунт через OAuth — объявления публикуются от вашего имени,
+                сообщения от покупателей попадают в CRM.
+              </p>
+
+              {avitoLoading ? (
+                <div className="in-info is-idle">Проверяем статус…</div>
+              ) : avConnected ? (
+                <div className="in-info is-connected">
+                  <div className="in-info-title">
+                    {avitoAccount?.profileName || `ID: ${avitoAccount?.avitoUserId}`}
+                  </div>
+                  <div>Аккаунт Авито подключён</div>
+                  {avitoAccount?.feedToken ? (
+                    <div className="in-info-meta">Feed token: {avitoAccount.feedToken}</div>
                   ) : null}
                 </div>
-                <div className="mt-2 text-xs font-semibold text-slate-500">Код активен до {dateTimeRu(token.expiresAt)}.</div>
-              </div>
-            ) : null}
-          </div>
-        </section>
-
-        <aside className="space-y-3">
-          <Step index="1" title="Создайте код" text="Код живет 10 минут и нужен только для первой привязки аккаунта." />
-          <Step index="2" title="Отправьте /start" text="Откройте бота и отправьте команду вида /start RIELT-XXXXXX." />
-          <Step index="3" title="Создавайте лидов" text="Команда /lead задаст вопросы и создаст клиента, арендную сделку и задачу на созвон." />
-        </aside>
-      </div>
-
-      <section className="mt-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-        <h2 className="font-display text-lg font-extrabold text-slate-950">Что уже умеет бот</h2>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          {[
-            ['/lead', 'Создать арендного лида в CRM'],
-            ['/today', 'Показать задачи и показы на сегодня'],
-            ['/unlink', 'Отвязать Telegram от CRM через приложение'],
-          ].map(([command, text]) => (
-            <div key={command} className="rounded-xl border border-slate-100 bg-[#F8FAFF] p-4">
-              <code className="text-sm font-extrabold text-blue-600">{command}</code>
-              <p className="mt-2 text-sm font-semibold leading-6 text-slate-500">{text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Авито ────────────────────────────────────────────── */}
-      <div className="mt-6 mb-5">
-        <div className="text-xs font-semibold text-slate-500">Интеграции / Авито</div>
-        <h1 className="mt-2 font-display text-[28px] font-extrabold tracking-normal text-slate-950">Авито</h1>
-        <p className="mt-1 max-w-2xl text-sm font-medium leading-6 text-slate-500">
-          Подключите свой аккаунт Авито — объявления будут публиковаться от вашего имени, сообщения от покупателей попадут в CRM автоматически.
-        </p>
-      </div>
-
-      {(avitoError || avitoNotice) ? (
-        <div className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${avitoError ? 'border-red-200 bg-red-50 text-red-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
-          {avitoError || avitoNotice}
-        </div>
-      ) : null}
-
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <section className="rounded-xl border border-slate-100 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-950">Статус подключения</h2>
-                <p className="mt-1 text-sm font-semibold text-slate-500">
-                  Один аккаунт Авито на одного риэлтора — каждый подключает свой.
-                </p>
-              </div>
-              <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${avitoAccount?.connected ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                {avitoAccount?.connected ? 'Подключено' : 'Не подключено'}
-              </span>
-            </div>
-          </div>
-
-          <div className="p-5">
-            {avitoLoading ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center text-sm font-semibold text-slate-400">Загрузка...</div>
-            ) : avitoAccount?.connected ? (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                <div className="text-sm font-extrabold text-emerald-900">
-                  {avitoAccount.profileName || `ID: ${avitoAccount.avitoUserId}`}
-                </div>
-                <div className="mt-1 text-sm font-semibold text-emerald-700">Аккаунт Авито подключён</div>
-                {avitoAccount.feedToken ? (
-                  <div className="mt-3 break-all text-xs font-medium text-emerald-600">
-                    Feed token: {avitoAccount.feedToken}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-                <div className="text-sm font-extrabold text-blue-900">Авито не подключён</div>
-                <p className="mt-1 text-sm font-semibold leading-6 text-blue-700">
-                  Нажмите кнопку ниже — вы перейдёте на страницу авторизации Авито и дадите разрешение CRM работать от вашего имени.
-                </p>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-3">
-              {avitoAccount?.connected ? (
-                <>
-                  <Button type="button" variant="secondary" onClick={() => void handleImportAvito()} loading={avitoImporting}>
-                    Импорт объявлений
-                  </Button>
-                  <Button type="button" variant="danger" onClick={() => void handleDisconnectAvito()} loading={avitoDisconnecting}>
-                    Отключить
-                  </Button>
-                </>
               ) : (
-                <Button type="button" onClick={() => void handleConnectAvito()} loading={avitoConnecting}>
-                  Подключить через Авито
-                </Button>
+                <div className="in-info is-idle">
+                  <div className="in-info-title">Авито не подключён</div>
+                  <div>Нажмите «Подключить» — перейдёте на авторизацию Авито и разрешите CRM работу от вашего имени.</div>
+                </div>
               )}
-            </div>
+
+              <div className="in-actions">
+                {avConnected ? (
+                  <>
+                    <button
+                      type="button"
+                      className="in-btn primary"
+                      onClick={() => void handleImportAvito()}
+                      disabled={avitoImporting}
+                    >
+                      {avitoImporting ? 'Импорт…' : 'Импорт объявлений'}
+                    </button>
+                    <button
+                      type="button"
+                      className="in-btn danger"
+                      onClick={() => void handleDisconnectAvito()}
+                      disabled={avitoDisconnecting}
+                    >
+                      {avitoDisconnecting ? 'Отключаем…' : 'Отключить'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="in-btn primary"
+                    onClick={() => void handleConnectAvito()}
+                    disabled={avitoConnecting}
+                  >
+                    {avitoConnecting ? 'Открываем Авито…' : 'Подключить через Авито'}
+                  </button>
+                )}
+                <button type="button" className="in-btn" onClick={() => void loadAvito()} disabled={avitoLoading}>
+                  Обновить
+                </button>
+              </div>
+            </article>
           </div>
         </section>
-
-        <aside className="space-y-3">
-          <Step index="1" title="Подключите аккаунт" text="Нажмите кнопку — вы попадёте на страницу авторизации Авито и разрешите CRM работать от вашего имени." />
-          <Step index="2" title="Импортируйте объявления" text="Все активные объявления с Авито появятся в разделе Объекты с фото, ценой и адресом." />
-          <Step index="3" title="Публикуйте из CRM" text="Открывайте карточку объекта и нажимайте «Опубликовать на Авито» — объявление уйдёт от вашего аккаунта." />
-        </aside>
-      </div>
+      </main>
     </div>
   )
 }
