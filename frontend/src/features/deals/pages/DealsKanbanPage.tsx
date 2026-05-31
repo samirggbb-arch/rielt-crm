@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { showToast } from '@/store/toastStore'
-import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealType, PropertySelectOption } from '@/types/deal'
@@ -77,6 +76,21 @@ const STAGE_LABELS: Record<DealStage, string> = {
   rejected: 'Отказ',
 }
 
+const STAGE_VARS: Partial<Record<DealStage, string>> = {
+  new_lead: 'var(--c-muted)',
+  call: 'var(--c-cyan)',
+  inquiry: 'var(--c-muted)',
+  viewing: 'var(--c-amber)',
+  thinking: 'var(--c-violet)',
+  documents: 'var(--c-accent)',
+  contract: 'var(--c-accent)',
+  offer: 'var(--c-accent)',
+  move_in: 'var(--c-green)',
+  closed: 'var(--c-green)',
+  rejected: 'var(--c-rose)',
+  cancelled: 'var(--c-rose)',
+}
+
 function statusFromStage(stage: DealStage): DealStatus {
   if (stage === 'new_lead' || stage === 'call') return 'inquiry'
   if (stage === 'thinking') return 'viewing'
@@ -115,6 +129,12 @@ function parseNumberInput(value: string) {
 function formatDate(dateStr: string | null) {
   if (!dateStr) return 'Дата не указана'
   return new Date(dateStr).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })
+}
+
+function fmtKpi(value: number): string {
+  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
+  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
+  return String(value)
 }
 
 function stuckDays(deal: Deal) {
@@ -169,90 +189,88 @@ function DealCard({
   const openTask = deal.tasks?.find((task) => task.status === 'open')
   const idleDays = stuckDays(deal)
   const isStuck = idleDays >= 5
+  const riskClass = isStuck
+    ? 'dk-risk-rose'
+    : deal.status === 'closed' || deal.pipelineStage === 'move_in'
+      ? 'dk-risk-green'
+      : (deal.probability ?? 0) >= 75
+        ? 'dk-risk-amber'
+        : 'dk-risk-cyan'
 
   return (
     <article
       draggable
       onDragStart={onDragStart}
       onClick={onOpenQuickView}
-      className="cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md active:cursor-grabbing"
+      className={`dk-deal-card ${riskClass}`}
     >
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div>
-          <span className={`inline-flex rounded-md px-2 py-0.5 text-[10.5px] font-extrabold ${STATUS_PILLS[deal.status]}`}>
-            <span className="inline-flex items-center gap-1.5">
-              {isStuck ? <span className="h-2 w-2 rounded-full bg-red-500" title={`Без движения ${idleDays} дней`} /> : null}
-              {STAGE_LABELS[deal.pipelineStage] || DEAL_TYPE_LABELS[deal.dealType]}
-            </span>
-          </span>
-          <h3 className="mt-2 line-clamp-2 text-[13px] font-extrabold leading-snug text-slate-950">
-            {deal.title || objectName}
-          </h3>
-          <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-bold text-slate-500">
-            <span className="grid h-5 w-5 place-items-center rounded-full bg-gradient-to-br from-blue-400 to-blue-600 text-[8px] text-white">
-              {initials(clientName)}
-            </span>
-            <span className="line-clamp-1">{clientName}</span>
-          </div>
+      <div className="dk-d-top">
+        <span className="dk-d-stage">{STAGE_LABELS[deal.pipelineStage] || DEAL_TYPE_LABELS[deal.dealType]}</span>
+        {idleDays > 0 && (
+          <span className={`dk-d-days${isStuck ? ' stuck' : ''}`}>{idleDays} дн</span>
+        )}
+      </div>
+
+      <div className="dk-d-title">{deal.title || objectName}</div>
+
+      <div className="dk-d-client">
+        <span className="dk-d-av">{initials(clientName)}</span>
+        <span className="dk-d-client-name">{clientName}</span>
+      </div>
+
+      <div className="dk-d-money">
+        <span className="dk-price">{formatAmount(deal.amount)}</span>
+        {commission !== null
+          ? <span className="dk-com">→ {formatAmount(commission)}</span>
+          : deal.commissionPercent !== null
+            ? <span className="dk-com">+{deal.commissionPercent}%</span>
+            : null}
+      </div>
+
+      {(deal.probability !== null && deal.probability > 0) || deal.status === 'closed' || deal.expectedCloseDate ? (
+        <div className="dk-d-meta">
+          {deal.probability !== null && deal.probability > 0 ? (
+            <span className="dk-badge dk-badge-prob">{deal.probability}%</span>
+          ) : null}
+          {deal.status === 'closed' || deal.pipelineStage === 'move_in' ? (
+            <span className="dk-badge dk-badge-green">✓ Закрыта</span>
+          ) : deal.expectedCloseDate ? (
+            <span className="dk-badge dk-badge-area">{formatDate(deal.expectedCloseDate)}</span>
+          ) : null}
         </div>
+      ) : null}
+
+      {openTask ? (
+        <div className="next-step-inline" title={openTask.title}>
+          <span className="next-step-arrow">→</span>
+          <span className="next-step-text">{openTask.title}</span>
+        </div>
+      ) : null}
+
+      {deal.dealType === 'rent' && deal.rentDetails?.moveInDate ? (
+        <div className="dk-rent-info">
+          Заезд: {formatDate(String(deal.rentDetails.moveInDate))}
+        </div>
+      ) : null}
+
+      <div className="dk-d-actions">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onOpen() }}
+          className="dk-act-btn"
+          title="Открыть полную карточку"
+        >
+          <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+        </button>
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onDelete() }}
           disabled={deleting}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+          className="dk-act-btn danger"
           title="Удалить"
         >
           <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 15h10l1-15" /></Icon>
         </button>
-      </div>
-
-      <div className="border-t border-slate-100 pt-2.5">
-        <div className="flex items-baseline gap-2">
-          <div className="text-base font-extrabold text-slate-950">{formatAmount(deal.amount)}</div>
-          {deal.commissionPercent !== null ? (
-            <div className="text-[11px] font-bold text-emerald-500">+{deal.commissionPercent}%</div>
-          ) : null}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18" /></Icon>
-            {deal.status === 'closed' ? `Закрыта ${formatDate(deal.closedAt)}` : formatDate(deal.expectedCloseDate)}
-          </span>
-          {commission !== null ? (
-            <span className="text-emerald-500">= {formatAmount(commission)}</span>
-          ) : null}
-          <span>{deal.probability}%</span>
-        </div>
-        {openTask ? (
-          <div className="next-step-inline" title={openTask.title}>
-            <span className="next-step-arrow">→</span>
-            <span className="next-step-text">{openTask.title}</span>
-          </div>
-        ) : null}
-        {deal.dealType === 'rent' && deal.rentDetails?.moveInDate ? (
-          <div className="mt-2 rounded-lg bg-teal-50 px-2.5 py-2 text-[11.5px] font-bold text-teal-700">
-            Заезд: {formatDate(String(deal.rentDetails.moveInDate))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
-        <div className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-gradient-to-br from-indigo-300 to-blue-600 text-[10px] font-bold text-white">
-            {initials(clientName)}
-          </span>
-          <span className="text-[12px] font-bold text-slate-500">{clientName}</span>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onOpen() }}
-            className="grid h-7 w-7 place-items-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600"
-            title="Открыть полную карточку"
-          >
-            <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
-          </button>
-        </div>
       </div>
     </article>
   )
@@ -783,6 +801,10 @@ export default function DealsKanbanPage() {
   )
 
   const totalAmount = filteredDeals.reduce((sum, deal) => sum + deal.amount, 0)
+  const totalCommission = filteredDeals.reduce((s, d) => s + (d.commissionAmount ?? 0), 0)
+  const closedCount = filteredDeals.filter(d => d.status === 'closed' || d.pipelineStage === 'move_in').length
+  const winRate = filteredDeals.length > 0 ? Math.round((closedCount / filteredDeals.length) * 100) : 0
+  const stuckCount = filteredDeals.filter(d => stuckDays(d) >= 5).length
   const columns = pipelineFilter === 'rent' ? RENT_COLUMNS : SALES_COLUMNS
   const byStage = (stage: DealStage) => filteredDeals.filter((deal) => pipelineFilter === 'rent' ? (deal.pipelineStage || deal.status) === stage : deal.status === statusFromStage(stage))
   const typeCounts = {
@@ -839,126 +861,148 @@ export default function DealsKanbanPage() {
   }, [deals, pipelineFilter])
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-2.5 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex items-center gap-2 text-xs font-semibold">
-          <span className="text-slate-500">CRM</span>
-          <span className="text-slate-300">›</span>
-          <span className="text-slate-950">Сделки</span>
-        </div>
-        <div className="flex flex-1 flex-col gap-2.5 sm:flex-row xl:max-w-3xl">
-          <div className="relative flex-1">
-            <Icon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </Icon>
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по сделкам..."
-              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm font-medium text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-50"
-            />
-          </div>
-          <button
-            type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm"
-            title="Уведомления"
-          >
-            <span className="relative">
-              <Icon className="h-5 w-5"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M10 21h4" /></Icon>
-              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void exportCsv()}
-            disabled={exporting}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm transition hover:border-blue-200 hover:text-blue-600 disabled:opacity-60"
-          >
-            <Icon className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-            CSV
-          </button>
-          <div>
-            <Button
+    <div className="dk-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Сделки</div>
+        <div className="dk-page-title-row">
+          <h1 className="dk-page-h1">Сделки</h1>
+          <div className="dk-ctrl-row">
+            <div className="dk-search">
+              <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск..."
+                className="dk-search-input"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => void exportCsv()}
+              disabled={exporting}
+              className="dk-icon-btn"
+              title="Экспорт CSV"
+            >
+              <Icon className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
+              CSV
+            </button>
+            <button
               type="button"
               onClick={() => openCreate()}
-              className="h-10 w-full rounded-lg bg-[#2D5BFF] px-4 text-sm shadow-lg shadow-blue-500/25 sm:w-auto"
+              className="dk-primary-btn"
             >
-              <Icon className="h-5 w-5"><path d="M12 5v14M5 12h14" /></Icon>
+              <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
               Новая сделка
-            </Button>
+            </button>
           </div>
         </div>
       </div>
 
-      <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 sm:px-5">
-        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap gap-2.5">
-            <div className="flex rounded-lg bg-white p-1 shadow-sm ring-1 ring-slate-200">
-              {[
-                ['rent', 'Аренда'],
-                ['purchase', 'Покупка'],
-                ['sale', 'Продажа'],
-                ['commercial', 'Коммерция'],
-                ['all', 'Все'],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setPipelineFilter(value as PipelineFilter)}
-                  className={`rounded-md px-3 py-1.5 text-sm font-bold transition ${
-                    pipelineFilter === value ? 'bg-[#2D5BFF] text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {label} <span className={pipelineFilter === value ? 'text-white/80' : 'text-slate-400'}>{typeCounts[value as keyof typeof typeCounts]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex rounded-lg bg-slate-100 p-1">
-              {[
-                ['kanban', 'Канбан'],
-                ['table', 'Таблица'],
-                ['showings', 'Показы'],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setViewMode(value as ViewMode)}
-                  className={`rounded-md px-3.5 py-1.5 text-sm font-bold transition ${
-                    viewMode === value ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {pipelineFilter === 'rent' ? (
-              <div className="inline-flex h-9 items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 text-sm font-bold text-teal-800">
-                <Icon><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" /><circle cx="12" cy="10" r="3" /></Icon>
-                Частная аренда: лид → заселение
-              </div>
-            ) : (
-              <button className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700">
-                <Icon><path d="M3 4h18l-7 9v7l-4-2v-5Z" /></Icon>
-                Агент <span className="rounded bg-blue-100 px-2 py-0.5 text-blue-600">Все</span>
+      {/* ── KPI strip ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Объём воронки</div>
+          <div className="dk-kpi-val">{fmtKpi(totalAmount)}<span className="dk-kpi-unit">₽</span></div>
+          <div className="dk-kpi-delta neutral">{filteredDeals.length} сделок</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Активных сделок</div>
+          <div className="dk-kpi-val">{filteredDeals.length}</div>
+          <div className="dk-kpi-delta neutral">{allShowings.length} показов</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Комиссия · прогноз</div>
+          <div className="dk-kpi-val">
+            {totalCommission > 0 ? <>{fmtKpi(totalCommission)}<span className="dk-kpi-unit">₽</span></> : '—'}
+          </div>
+          <div className="dk-kpi-delta neutral">на активных</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Конверсия в win</div>
+          <div className="dk-kpi-val">{winRate}<span className="dk-kpi-unit">%</span></div>
+          <div className="dk-kpi-delta neutral">{closedCount} закрытых</div>
+        </div>
+      </div>
+
+      {/* ── AI banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>AI-ассистент</strong>{' '}
+          {stuckCount > 0
+            ? `обнаружил ${stuckCount} сделок${stuckCount === 1 ? 'у' : ''} без движения >5 дней`
+            : 'воронка в порядке — нет зависших сделок'}
+        </span>
+        <div className="dk-ai-pills">
+          {stuckCount > 0 && (
+            <button type="button" className="dk-ai-pill" onClick={() => setSearch('')}>
+              Показать зависшие
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Controls ── */}
+      <div className="dk-controls">
+        <div className="dk-type-tabs">
+          {([
+            ['rent', 'Аренда'] as const,
+            ['purchase', 'Покупка'] as const,
+            ['sale', 'Продажа'] as const,
+            ['commercial', 'Коммерция'] as const,
+            ['all', 'Все'] as const,
+          ]).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPipelineFilter(value as PipelineFilter)}
+              className={`dk-type-tab${pipelineFilter === value ? ' active' : ''}`}
+            >
+              {label}
+              <span className="dk-tab-cnt">{typeCounts[value as keyof typeof typeCounts]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="dk-filter-bar">
+          <button type="button" className="dk-filter-btn">
+            <Icon className="h-3.5 w-3.5"><path d="M3 4h18l-7 9v7l-4-2v-5Z" /></Icon>
+            Агент <span className="dk-fv">Все</span>
+          </button>
+          <button type="button" className="dk-filter-btn">
+            <Icon className="h-3.5 w-3.5"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18" /></Icon>
+            Период <span className="dk-fv">Все</span>
+          </button>
+          <button type="button" className="dk-filter-btn">
+            <Icon className="h-3.5 w-3.5"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>
+            Клиент
+          </button>
+          <div className="dk-view-switch">
+            {([
+              ['kanban', 'Канбан'] as const,
+              ['table', 'Таблица'] as const,
+              ['showings', 'Показы'] as const,
+            ]).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setViewMode(value as ViewMode)}
+                className={`dk-view-btn${viewMode === value ? ' active' : ''}`}
+              >
+                {label}
               </button>
-            )}
-            <button className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700">
-              <Icon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18" /></Icon>
-              Период <span className="rounded bg-blue-100 px-2 py-0.5 text-blue-600">Все</span>
-            </button>
-            <button className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700">
-              <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>
-              Клиент
-            </button>
-          </div>
-          <div className="text-sm font-extrabold text-slate-950">
-            <span className="mr-2 text-xs font-semibold text-slate-500">Итого воронка:</span>
-            {formatAmount(totalAmount)}
+            ))}
           </div>
         </div>
       </div>
 
-      <main className="px-4 py-4 sm:px-5">
+      <main className="dk-main">
         {notice && (
           <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
             <span>{notice}</span>
@@ -976,12 +1020,12 @@ export default function DealsKanbanPage() {
         )}
 
         {loading ? (
-          <div className="rounded-xl border border-slate-100 bg-white py-20 text-center text-sm font-semibold text-slate-400">
+          <div className="rounded-xl border py-20 text-center text-sm font-semibold" style={{ borderColor: 'var(--c-line)', color: 'var(--c-muted)' }}>
             Загрузка сделок...
           </div>
         ) : filteredDeals.length === 0 ? (
           search ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm font-semibold text-slate-400">
+            <div className="rounded-xl border border-dashed py-10 text-center text-sm font-semibold" style={{ borderColor: 'var(--c-line-strong)', color: 'var(--c-muted)' }}>
               По текущему поиску ничего не найдено.
             </div>
           ) : (
@@ -1040,31 +1084,32 @@ export default function DealsKanbanPage() {
             </div>
           )
         ) : viewMode === 'kanban' ? (
-          <div className={`${pipelineFilter === 'rent' ? 'flex min-h-[450px] gap-3 overflow-x-auto pb-2' : 'grid min-h-[450px] grid-cols-1 gap-3 xl:grid-cols-5'}`}>
+          <div className={pipelineFilter === 'rent' ? 'dk-kanban-rent' : 'dk-kanban-sales'}>
             {columns.map((column) => {
               const cards = byStage(column.stage)
-              const amount = cards.reduce((sum, deal) => sum + deal.amount, 0)
+              const colAmount = cards.reduce((sum, deal) => sum + deal.amount, 0)
               return (
                 <section
                   key={column.stage}
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={() => void onDrop(column.stage)}
-                  className={`${pipelineFilter === 'rent' ? 'w-[235px] shrink-0' : ''} flex min-h-[430px] flex-col rounded-xl bg-[#F4F6FB] p-2.5`}
+                  className="dk-col"
                 >
-                  <div className="mb-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-2 w-2 rounded-full ${column.dot}`} />
-                        <h2 className="text-[13px] font-extrabold text-slate-950">{column.title}</h2>
+                  <div className="dk-col-head">
+                    <div className="dk-col-title-row">
+                      <div className="dk-col-title-inner">
+                        <span
+                          className="dk-col-dot"
+                          style={{ background: STAGE_VARS[column.stage] ?? 'var(--c-muted)' }}
+                        />
+                        <h2 className="dk-col-title">{column.title}</h2>
                       </div>
-                      <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${column.badge}`}>
-                        {cards.length}
-                      </span>
+                      <span className="dk-col-count">{cards.length}</span>
                     </div>
-                    <div className="mt-2 text-[12px] font-bold text-slate-400">{formatAmount(amount)}</div>
+                    <div className="dk-col-amount">{formatAmount(colAmount)}</div>
                   </div>
 
-                  <div className="flex flex-1 flex-col gap-2">
+                  <div className="dk-col-body">
                     {cards.map((deal) => (
                       <DealCard
                         key={deal.id}
@@ -1080,10 +1125,10 @@ export default function DealsKanbanPage() {
                     <button
                       type="button"
                       onClick={() => openCreate(column.stage)}
-                      className="mt-auto flex h-10 items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-sm font-extrabold text-slate-500 transition hover:border-blue-200 hover:bg-white hover:text-blue-600"
+                      className="dk-add-btn"
                     >
                       <Icon><path d="M12 5v14M5 12h14" /></Icon>
-                      Добавить сделку
+                      Добавить
                     </button>
                   </div>
                 </section>
