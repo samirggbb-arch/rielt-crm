@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-05-31  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** CRM-UX-1 quickviews ✅ → compact dashboard ✅ → footer ✅ → MOBILE-PASS-1 → PAGE-POLISH-1
+**Источник порядка:** CRM-UX-1 quickviews ✅ → compact dashboard ✅ → footer ✅ → **PAGE-POLISH-1 (Deals/Clients/Tasks/Integrations/Properties/Calendar/Settings + ambient canvas) ✅** → **ARCHITECTURE-AUDIT-1 → ARCH-REFACTOR-1A..F → FLOW-QA-1** → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -31,6 +31,14 @@
 | SHOWING-QUICKVIEW-1 | `ShowingQuickView.tsx` modal — клик на показ с дашборда, статус update (planned/completed/cancelled), К сделке →, Escape/backdrop (BL-089) | ✅ done |
 | DASHBOARD-COMPACT-1 | Compact lower row: leads(4cols) + showings(3cols) + recent(5cols) = 12; slice to 4 rows; modal-first buttons | ✅ done |
 | APP-FOOTER-1 | `AppFooter.tsx` liquid-glass capsule in DashboardLayout — Comisio brand, nav links, scroll-to-top, mobile clearance | ✅ done |
+| VISUAL-STANDARD-1 | Founder-approved purple/indigo ambient gradient → `.app-ambient-canvas` на `DashboardLayout <main>`. Shared visual standard для всех `/app/*` страниц (BL-095) | ✅ done |
+| PAGE-POLISH-1A | `/app/deals` — Comisio 2.0: page-head + KPI cubes + AI banner + glass control cluster + liquid kanban/list (`dk-*`). Long AI-parsed notes clamped. DealQuickView/CreateDealModal/drag-drop preserved | ✅ done |
+| PAGE-POLISH-1B | `/app/clients` — Comisio 2.0: KPI cubes (total/hot/avgBudget/active), AI banner, glass controls, liquid client cards (`cl-card`). ClientQuickView, поиск/фильтр/сортировка/pagination preserved | ✅ done |
+| PAGE-POLISH-1C | `/app/tasks` — Comisio 2.0: task KPI cubes, AI banner, status tabs, grouped `tk-row` (overdue/today/soon/later) с soft rose treatment. TaskQuickView, status update, CreateTaskPanel, `tasks-changed` event preserved | ✅ done |
+| PAGE-POLISH-1D | `/app/integrations` — Comisio 2.0: status cubes, system banner, категории (Мессенджеры/Порталы), glass `in-card` tiles. Telegram (token reveal) + Avito (OAuth/import/disconnect/feed token) поведение preserved. Никаких фейковых интеграций | ✅ done |
+| PAGE-POLISH-1E | `/app/properties` — Comisio 2.0: KPI cubes per-category, AI banner, grid/list views, `pr-card` tiles с tonal hero/status pill/photo-count/₽/м² chip. CreatePropertyModal/Avito импорт/edit/delete/search/filters preserved | ✅ done |
+| PAGE-POLISH-1F | `/app/calendar` — Comisio 2.0: month/week views переписаны через `cal-*` (glass `cal-shell`, tokenized event chips по type/status). Tasks/deals/showings event-loading, CreateEventModal, GoogleSyncModal preserved. Locked white layout → natural scroll | ✅ done |
+| PAGE-POLISH-1G | `/app/settings` — Comisio 2.0: 7 табов preserved, glass sidebar + `st-card` cards + token inputs/toggles. Save/password/notifications/modules/team/API key хендлеры preserved. **Telegram token reveal + API key one-time display preserved (sensitive)** | ✅ done |
 
 ## Завершено 2026-05-30
 
@@ -126,48 +134,155 @@
 
 ## Следующие задачи
 
-### #1 — CRM-UX-1: Beta-ready UI (BL-081) 🔴 P0 — до June 1
+### #1 — ARCHITECTURE-AUDIT-1: Read-only архитектурный аудит (BL-096) 🔴 P0
 
 | Поле | Значение |
 |---|---|
-| **Статус** | 🔄 in progress |
-| **Тип** | implementation |
+| **Статус** | ⬜ todo — первая задача после Comisio 2.0 rollout |
+| **Тип** | architecture / audit |
 | **Приоритет** | **P0** |
-| **BL** | BL-081 |
-| **Зависимости** | PROD-ROLLOUT-1 ✅ |
+| **BL** | BL-096 |
+| **Зависимости** | PAGE-POLISH-1 ✅, VISUAL-STANDARD-1 ✅ |
 
-**Цель:** довести production CRM до beta-ready состояния до 1 июня.
+**Цель:** до начала ARCH-REFACTOR-1 — получить полную карту того, что нужно вынести в shared-примитивы, какие файлы перегружены, где дубли паттернов, где CSS из `index.css` пора разнести по features. Никаких изменений кода.
 
-**Выполненные фазы:**
-- ✅ Phase 1: Layout (sidebar удалён, floating pill nav)
-- ✅ Phase 2: Bottom Nav (4 таба + «Ещё»)
-- ✅ Phase 3: Dashboard blocks (DnD + localStorage)
-- ✅ Phase 4A: Theme selector
-- ✅ Phase 4A-2: Spotlight Apple redesign
-- ✅ Phase 4B-1: Hero command-center header + chips
-- ✅ Spotlight privacy fix (isTechnicalEmail / formatPhoneForDisplay / formatClientSubtitle)
-- ✅ Phase 4C: New Deal modal redesign (Comisio glass, spring animation, z-index 200)
-- ✅ Phase 4D: Motion, depth, premium visual polish (tokens, card system, micro-interactions, motion guard)
-- ✅ LIQUID-GLASS-1: Deal Quick View + ClientQuickView + TaskQuickView — modal design system (.dm-*)
-- ✅ LIQUID-GLASS-2: Dashboard glass — comisio-card dark mode, mk-col/mk-card upgrade, nlc/rdc cards glass, showing-row
-- ✅ LIQUID-GLASS-3: Hard visual pass — `.dash-liquid-card`, `.dlr`/`.dlr-list` cell row system, all 5 blocks, overdue rail
-- ✅ SHOWING-QUICKVIEW-1: ShowingQuickView modal — клик на показ с дашборда, статус update, BL-089
-- ✅ DASHBOARD-COMPACT-1: Compact lower row leads(4)+showings(3)+recent(5)=12; modal-first buttons
-- ✅ APP-FOOTER-1: Liquid-glass footer в DashboardLayout — все /app/* страницы
+**Что осмотреть:**
+- Frontend: повторяющиеся UI-паттерны (`dk-page-head`, `dk-kpi-strip`, `dk-ai-banner`, `dk-ctrl-row`, `cl-status-tabs`, `cl-notice`, glass cards `cl-card`/`tk-row`/`pr-card`/`in-card`/`st-card`) — где встречаются, сколько вариаций
+- Modal stack: DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskPanel, CreatePropertyModal, CreateEventModal — общий backdrop/Escape/stopPropagation/z-index паттерн → план для `<ModalShell>`
+- Файлы >500 строк: `DealsKanbanPage.tsx`, `SettingsPage.tsx`, `PropertiesListPage.tsx`, `IntegrationsPage.tsx` — список внутренних компонентов на extract
+- CSS: разбивка `frontend/src/index.css` (~5000 строк) на feature-scoped zones (`dk-` / `cl-` / `tk-` / `pr-` / `cal-` / `st-` / `in-`)
+- Утилиты: дубли `formatPhone` / `formatMoney` / `formatDate` / `fmtKpi` / `initials` / `dateRu` / `dateTimeRu` по pages → план для `utils/`
+- API: axios клиенты, error mapping, Zod schemas (см. P0-1 урок: Zod silently strips)
+- Backend (lighter): routes/controllers/services границы
 
-**Следующие фазы (в порядке приоритета):**
-- MOBILE-PASS-1: финальный мобильный пас — все ключевые экраны, tap targets, bottom-nav clearance (BL-093)
-- PAGE-POLISH-1: полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки) (BL-094)
-- PROPERTY-QUICKVIEW-1 — Property quick-view модал (BL-090)
-- Финальный staging-тест → merge в main только после explicit approval
+**Выход:** письменный refactor plan, разбитый на блоки 1A → 1F (под существующие BL-097..BL-102). Никаких правок runtime-кода.
 
-**После CRM-UX-1 core → обязательно ARCH-REFACTOR-1 перед крупным main rollout** (BL-085)
-
-**Ограничения:** не менять схему БД, не создавать новые backend endpoints без необходимости, не ломать Telegram.
+**Ограничения:** read-only. Не редактировать файлы. Не запускать build/tests кроме как для верификации текущего baseline.
 
 ---
 
-### #2 — ARCH-REFACTOR-1: Global architecture checkpoint (BL-085)
+### #2 — ARCH-REFACTOR-1A: Shared page primitives (BL-097) 🔴 P0
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — после AUDIT-1 |
+| **Тип** | architecture |
+| **Приоритет** | **P0** |
+| **BL** | BL-097 |
+| **Зависимости** | ARCHITECTURE-AUDIT-1 (BL-096) |
+
+**Цель:** вынести Comisio 2.0 page-pattern в shared React-примитивы в `frontend/src/components/ui/`. После этого новые страницы пишутся как composition, а не copy-paste.
+
+**Кандидаты на extract:**
+- `<PageHead crumbs h1 subtitle right={...} />` — обёртка над `dk-page-head` + `dk-page-crumbs` + `dk-page-h1` + `dk-ctrl-row`
+- `<KpiStrip>` + `<KpiCube label value delta />`
+- `<InsightBanner icon strong text pills={...} />` — обёртка над `dk-ai-banner`
+- `<FilterTabs items value onChange />` — обобщение `dk-type-tabs` / `cl-status-tabs`
+- `<ViewSwitch items value onChange />` — обобщение `dk-view-switch`
+- `<LiquidCard>` + `<LiquidRow>` — обобщение `cl-card` / `tk-row` / `pr-card` / `in-card`
+- `<InlineEmpty>` — обобщение `tk-inline-empty` / `pr-inline-empty` / `cal-inline-empty` / `st-inline-empty`
+
+**Acceptance:** хотя бы одна страница (рекомендую `/app/clients`) полностью мигрирована на новые примитивы; визуальная регрессия = 0; build clean.
+
+---
+
+### #3 — ARCH-REFACTOR-1B: ModalShell + modal stack policy (BL-098) 🔴 P0
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — после 1A |
+| **Тип** | architecture |
+| **Приоритет** | **P0** |
+| **BL** | BL-098 |
+| **Зависимости** | ARCH-REFACTOR-1A (BL-097) |
+
+**Цель:** все модалы (5+ QuickView + 4+ Create) используют один shared `<ModalShell>` — overlay, backdrop click → close, Escape → close top of stack, `stopPropagation` на panel, единый z-index ladder, фиксированный header/footer + scrollable body.
+
+**Risk:** во время extract легко сломать существующее поведение (focus trap, ARIA, multiple stacked modals). Делать постепенно — один модал за раз.
+
+---
+
+### #4 — ARCH-REFACTOR-1C: Утилиты и API contract hygiene (BL-099)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | architecture |
+| **Приоритет** | P1 |
+| **BL** | BL-099 |
+| **Зависимости** | ARCH-REFACTOR-1B (BL-098) |
+
+**Цель:** дедуплицировать форматтеры (`formatPhone`/`formatMoney`/`formatDate`/`fmtKpi`/`initials`) в `frontend/src/utils/`; вычистить дубли axios клиентов; review Zod schemas (P0-1 урок — Zod silently strips unknown fields).
+
+---
+
+### #5 — ARCH-REFACTOR-1D: CSS-консолидация (BL-100)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | architecture |
+| **Приоритет** | P1 |
+| **BL** | BL-100 |
+| **Зависимости** | ARCH-REFACTOR-1A (BL-097) |
+
+**Цель:** монолитный `frontend/src/index.css` (~5000 строк) разнести: токены + app primitives остаются; `dk-` / `cl-` / `tk-` / `pr-` / `cal-` / `st-` / `in-` блоки уезжают в feature-scoped стили (`.module.css` или import-в-feature).
+
+---
+
+### #6 — ARCH-REFACTOR-1E: Large page split (BL-101)
+
+Pages >500-700 строк (`DealsKanbanPage`, `SettingsPage`, `PropertiesListPage`, `IntegrationsPage`) — извлечь внутренние компоненты в `features/<feature>/components/`. Особенно: `CreateDealModal` уже импортируется из page-файла в 3 других места (см. BL-085 frontend audit) — переместить в `features/deals/components/CreateDealModal.tsx`.
+
+---
+
+### #7 — ARCH-REFACTOR-1F: API contract hygiene + tests (BL-102)
+
+Backend route/controller/service границы; coverage для критичных хендлеров; pre-commit source-scan invariants (spendAiCredits callStatus, Zod schema field whitelist) — продолжение P0-1 lesson.
+
+---
+
+### #8 — FLOW-QA-1: End-to-end realtor workflow QA (BL-103)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — после ARCH-REFACTOR-1 core |
+| **Тип** | qa |
+| **Приоритет** | P1 |
+| **BL** | BL-103 |
+| **Зависимости** | ARCH-REFACTOR-1A..D ✅ |
+
+**Сценарии (чек-листы):**
+1. **Лид → клиент → сделка → задача → показ → результат** — полный workflow через UI
+2. **Telegram lead intake** — `/lead` → AI parse → клиент/сделка/задача созданы → пуш в дашборд
+3. **Dashboard daily workflow** — открытие дашборда, проверка горящих задач, открытие QuickViews, закрытие задачи, перенос показа
+4. **Mobile** — те же 3 сценария на 390 / 430 / 768 px, BottomNav clearance, tap targets
+
+---
+
+### #9 — Growth foundation (после core stabilization)
+
+| Код | Задача | Приоритет | Статус |
+|---|---|---|---|
+| SEO-BASE-1 (BL-105) | SEO foundation: meta/sitemap/robots/OG/structured data/Yandex Metrica | P2 | 📋 planned |
+| SEO-LANDING-TEMPLATE-1 (BL-106) | Reusable `<SeoLanding>` template (hero/features/pricing/faq) | P2 | 📋 planned |
+| SEO-PAGES-1 (BL-107) | Первые 10 landing-страниц по сегментам/городам | P2 | 📋 planned |
+| SEO-PAGES-2 (BL-108) | Расширение до 30 страниц | P2 | 📋 planned |
+| REFERRAL-FOUNDATION-1 (BL-109) | Архитектура реферальной программы (Prisma модель, коды) | P2 | 📋 planned |
+| REFERRAL-MVP-1 (BL-110) | Referral UI «Пригласи друга» + `/r/:code` + начисление Coins | P2 | 📋 planned |
+
+---
+
+### Историческая запись — CRM-UX-1 / Beta-ready UI (BL-081)
+
+CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign, Hero, Quickviews, Dashboard compact, Footer, **PAGE-POLISH-1A..G**, **VISUAL-STANDARD-1**) — выполнены. Остающиеся под зонтом BL-081:
+- MOBILE-PASS-1 (BL-093) — финальный мобильный пас, тапы, clearance — выполнять **после ARCH-REFACTOR-1A** (новые примитивы)
+- PROPERTY-QUICKVIEW-1 (BL-090) — последний modal-first quickview
+- Финальный staging-тест Comisio 2.0 → merge в main только после explicit approval product owner
+
+---
+
+### ARCH-REFACTOR-1 общий зонт (BL-085)
 
 | Поле | Значение |
 |---|---|
@@ -278,9 +393,9 @@
 | SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 | ✅ done (2026-05-31) |
 | DASHBOARD-COMPACT-1 | Compact lower dashboard row (BL-091) | implementation | P1 | ✅ done (2026-05-31) |
 | APP-FOOTER-1 | Premium liquid-glass footer (BL-092) | implementation | P1 | ✅ done (2026-05-31) |
-| MOBILE-PASS-1 | Финальный мобильный пас (BL-093) | implementation | P1 | 📋 planned |
-| PAGE-POLISH-1 | Полировка страниц: Сделки/Клиенты/Задачи/Показы (BL-094) | implementation | P1 | 📋 planned |
-| PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 — после MOBILE-PASS-1 | 📋 planned |
+| MOBILE-PASS-1 | Финальный мобильный пас (BL-093) — после ARCH-REFACTOR-1A | implementation | P1 | 📋 planned |
+| PAGE-POLISH-1 | Comisio 2.0 main app visual rollout (Deals/Clients/Tasks/Integrations/Properties/Calendar/Settings + ambient canvas) (BL-094) | implementation | P1 | ✅ done 2026-05-31 |
+| PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) — после MOBILE-PASS-1 | implementation | P2 | 📋 planned |
 
 ---
 
@@ -288,8 +403,25 @@
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI — MOBILE-PASS-1, PAGE-POLISH-1 (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
-| **2** | **ARCH-REFACTOR-1** | **Global architecture checkpoint — после CRM-UX-1 core, до main rollout (BL-085)** | **architecture** | **P1** | **⬜ todo** |
+| **P0** | **ARCHITECTURE-AUDIT-1** | **Read-only архитектурный аудит перед refactor (BL-096)** | **architecture** | **P0** | **⬜ todo** |
+| **P0** | **ARCH-REFACTOR-1A** | **Shared page primitives PageHead/KpiStrip/InsightBanner/FilterTabs/LiquidCard/LiquidRow (BL-097)** | **architecture** | **P0** | **⬜ todo** |
+| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + единая modal stack policy (BL-098)** | **architecture** | **P0** | **⬜ todo** |
+| P1 | ARCH-REFACTOR-1C | Утилиты и API contract hygiene (BL-099) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1D | CSS-консолидация index.css → feature-scoped (BL-100) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1E | Large page split: Deals/Settings/Properties/Integrations (BL-101) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1F | API contract hygiene + tests (BL-102) | architecture | P1 | ⬜ todo |
+| **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после ARCH core** |
+| Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
+| Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
+| Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |
+| Later | SEO-PAGES-1 | Первые 10 landing-страниц (BL-107) | implementation | P2 | 📋 planned |
+| Later | SEO-PAGES-2 | Расширение до 30 landing-страниц (BL-108) | implementation | P2 | 📋 planned |
+| Later | REFERRAL-FOUNDATION-1 | Архитектура реферальной программы (BL-109) | architecture | P2 | 📋 planned |
+| Later | REFERRAL-MVP-1 | Referral MVP UI + начисление Coins (BL-110) | implementation | P2 | 📋 planned |
+| **—** | **PAGE-POLISH-1** | **Comisio 2.0 main app visual rollout: Deals/Clients/Tasks/Integrations/Properties/Calendar/Settings (BL-094)** | **implementation** | **P1** | **✅ done 2026-05-31** |
+| — | VISUAL-STANDARD-1 | Founder-approved purple/indigo ambient canvas → `.app-ambient-canvas` (BL-095) | implementation | P1 | ✅ done 2026-05-31 |
+| | CRM-UX-1 | Beta-ready UI — Phase 1-4D + Quickviews + Compact dashboard + Footer + PAGE-POLISH-1A..G ✅; остаётся MOBILE-PASS-1 + PROPERTY-QUICKVIEW-1 (BL-081) | implementation | P0 | 🔄 in progress |
+| | ARCH-REFACTOR-1 | Global architecture checkpoint — зонтичная задача, разбита на 1A..1F (BL-085) | architecture | P1 | 🔄 разбита на 1A..1F |
 | 3 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
 | 4 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
 | — | ADMIN-AI-FINANCE-1 | Admin AI Finance dashboard + CSV export (BL-079) | implementation | P1 | ✅ done |

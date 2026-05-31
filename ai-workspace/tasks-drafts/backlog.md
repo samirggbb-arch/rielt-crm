@@ -128,7 +128,7 @@
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
 | BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
 | BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | ✔️ done |
-| BL-081 | CRM-UX-1: CRM UX polish — Phase 1-4D + Quickviews + Compact dashboard + Footer ✅; MOBILE-PASS-1, PAGE-POLISH-1 — следующие | implementation | P0 | 🔄 in progress |
+| BL-081 | CRM-UX-1: CRM UX polish — Phase 1-4D + Quickviews + Compact dashboard + Footer ✅; PAGE-POLISH-1A..G ✅ (Comisio 2.0 main app rollout); следующее — MOBILE-PASS-1 + PROPERTY-QUICKVIEW-1 | implementation | P0 | 🔄 in progress |
 | BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
 | BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
@@ -141,7 +141,23 @@
 | BL-091 | DASHBOARD-COMPACT-1: Compact lower dashboard row — leads/showings/recent в одну строку | implementation | P1 | ✔️ done (2026-05-31) |
 | BL-092 | APP-FOOTER-1: Premium liquid-glass footer across all /app/* pages | implementation | P1 | ✔️ done (2026-05-31) |
 | BL-093 | MOBILE-PASS-1: Финальный мобильный пас — все ключевые экраны, tap targets, bottom-nav clearance | implementation | P1 | 📋 planned |
-| BL-094 | PAGE-POLISH-1: Полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки) | implementation | P1 | 📋 planned |
+| BL-094 | PAGE-POLISH-1: Comisio 2.0 visual rollout — Deals, Clients, Tasks, Integrations, Properties, Calendar, Settings + VISUAL-STANDARD-1 ambient canvas | implementation | P1 | ✔️ done (2026-05-31) |
+| BL-095 | VISUAL-STANDARD-1: Founder-approved purple/indigo ambient canvas → `.app-ambient-canvas` на DashboardLayout `<main>` (shared visual standard для всех `/app/*` страниц) | implementation | P1 | ✔️ done (2026-05-31, в составе PAGE-POLISH-1) |
+| BL-096 | ARCHITECTURE-AUDIT-1: Read-only архитектурный аудит перед рефактором — дубли паттернов, файлы >500 строк, CSS-зоны, modal stack, API contracts, утилиты. Никаких изменений кода. Выход: refactor plan для ARCH-REFACTOR-1A..F | architecture | P0 | 📋 planned |
+| BL-097 | ARCH-REFACTOR-1A: Shared page primitives — извлечь `<PageHead>`, `<KpiStrip>`, `<InsightBanner>`, `<FilterTabs>`, `<LiquidCard>`, `<LiquidRow>`, `<EmptyInline>` из `dk-*` / `cl-*` / `tk-*` / `pr-*` / `cal-*` / `st-*` / `in-*` паттернов в `components/ui/` | architecture | P0 | 📋 planned |
+| BL-098 | ARCH-REFACTOR-1B: ModalShell + единая modal stack policy — overlay/backdrop/Escape/stopPropagation/z-index; объединить DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskPanel, CreatePropertyModal, CreateEventModal через shared `<ModalShell>` | architecture | P0 | 📋 planned |
+| BL-099 | ARCH-REFACTOR-1C: Утилиты и API contract hygiene — `formatPhone`/`formatMoney`/`formatDate`/`fmtKpi`/`initials` в `utils/`; единый axios клиент с error mapping; Zod schemas review (см. P0-1 lesson: Zod silently strips) | architecture | P1 | 📋 planned |
+| BL-100 | ARCH-REFACTOR-1D: CSS-консолидация — вынести `dk-*` / `cl-*` / `tk-*` / `pr-*` / `cal-*` / `st-*` / `in-*` блоки из монолитного `frontend/src/index.css` (~5000 строк) в feature-scoped стили; в `index.css` оставить только токены и app-level primitives | architecture | P1 | 📋 planned |
+| BL-101 | ARCH-REFACTOR-1E: Large page split — `DealsKanbanPage.tsx`, `SettingsPage.tsx`, `PropertiesListPage.tsx`, `IntegrationsPage.tsx` свыше 500-700 строк — разнести внутренние компоненты и модалы в `features/<feature>/components/` | architecture | P1 | 📋 planned |
+| BL-102 | ARCH-REFACTOR-1F: API contract hygiene + tests — backend route/controller/service границы; coverage для критичных хендлеров; pre-commit invariants (spendAiCredits callStatus, Zod schema field whitelist) | architecture | P1 | 📋 planned |
+| BL-103 | FLOW-QA-1: End-to-end QA рабочих сценариев риэлтора — lead → client → deal → task → showing → result; Telegram lead intake; Dashboard daily workflow; Mobile (390/430/768). Сценарии описаны как чек-листы | qa | P1 | 📋 planned |
+| BL-104 | PRODUCT-STRENGTH-AUDIT-1: Полный продуктовый аудит силы продукта (после refactor + QA) — конкуренты, фичи, конверсия onboarding, ретеншн, монетизация | product | P1 | 💡 idea — позже |
+| BL-105 | SEO-BASE-1: SEO foundation — meta tags, sitemap.xml, robots.txt, OG-теги, structured data, Yandex Metrica, базовая семантика на лендинге | implementation | P2 | 📋 planned (после ARCH/QA core) |
+| BL-106 | SEO-LANDING-TEMPLATE-1: Reusable SEO landing template — компонент `<SeoLanding>` с hero/features/pricing/faq slots, MDX или JSON-driven контент, единый layout для будущих landing-страниц | implementation | P2 | 📋 planned (после SEO-BASE-1) |
+| BL-107 | SEO-PAGES-1: Первые 10 landing-страниц через SEO-LANDING-TEMPLATE-1 (по сегментам: новостройки / вторичка / коммерция / агентство / частный риэлтор / Москва / Петербург / ...) | implementation | P2 | 📋 planned |
+| BL-108 | SEO-PAGES-2: Расширение до 30 landing-страниц — города + сегменты + сценарии использования; внутренние ссылки между страницами; sitemap update | implementation | P2 | 📋 planned (после SEO-PAGES-1) |
+| BL-109 | REFERRAL-FOUNDATION-1: Архитектура реферальной программы — модель `Referral`/`ReferralRedemption` в Prisma, генерация кодов, tracking источника, защита от self-referral. Только архитектура и схема, без UI | architecture | P2 | 📋 planned |
+| BL-110 | REFERRAL-MVP-1: Referral MVP — UI «Пригласи друга», личный код в Settings, страница приземления `/r/:code`, начисление Coins при регистрации приведённого, admin-обзор | implementation | P2 | 📋 planned (после REFERRAL-FOUNDATION-1) |
 
 ---
 

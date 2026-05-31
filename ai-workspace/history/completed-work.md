@@ -946,3 +946,53 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 **Дизайн-итерация:** первая версия (flat grey strip) была отвергнута как «слабая». Финальный вид — liquid-glass capsule (APP-FOOTER-1 POLISH).
 
 **Build:** ✅ 264 modules; CSS вырос с 134KB до 136KB (footer блок добавлен)
+
+---
+
+## Comisio 2.0 Main App Visual Rollout ✅ 2026-05-31
+
+**Контекст:** после CRM-UX-1 core фаз и founder-approved purple/indigo ambient gradient — распространён единый визуальный язык Comisio 2.0 на основные авторизованные страницы. Все блоки выполнены frontend-only, без изменений backend / Prisma / миграций. Runtime-поведение и API-хендлеры каждой страницы сохранены. Build был чистым после каждого блока (264 модуля, 0 TS errors).
+
+### Унифицированные паттерны
+
+| Паттерн | Назначение |
+|---|---|
+| `.app-ambient-canvas` | Shared purple/indigo gradient на `DashboardLayout <main>` (VISUAL-STANDARD-1) |
+| `.dk-page-head` + `.dk-page-crumbs` + `.dk-page-h1` | Premium page header c хлебными крошками, h1 и subtitle |
+| `.dk-ctrl-row` | Compact glass action cluster (search · icon-btns · primary) |
+| `.dk-kpi-strip` + `.dk-kpi-card` × 4 | Dynamic KPI / status cubes с цветными top-accent линиями и ambient glow |
+| `.dk-ai-banner` | Static visual insight banner со вращающейся «звездой» и пиллами действий |
+| `.dk-type-tabs`, `.cl-status-tabs`, `.dk-view-switch` | Tokenized filters/tabs |
+| `.cl-notice` / `.cl-notice-ok` / `.cl-notice-err` | Inline success/error banners (заменили старые emerald-50 / red-50 блоки) |
+
+### Выполненные блоки
+
+| Код | Страница | Краткое содержание |
+|---|---|---|
+| **VISUAL-STANDARD-1** | App shell | Founder-approved purple/indigo ambient gradient → `.app-ambient-canvas` на `DashboardLayout <main>`. Header/nav визуально соединён с фоном. Все будущие `/app/*` страницы должны использовать этот canvas |
+| **PAGE-POLISH-1A** | `/app/deals` | Comisio 2.0 page-head + KPI cubes + AI banner + glass control cluster + liquid kanban/card/list (`dk-*` system). Long AI-parsed deal notes теперь clamped в list rows. Drag/drop, DealQuickView, CreateDealModal сохранены |
+| **PAGE-POLISH-1B** | `/app/clients` | KPI cubes (`total/hot/avgBudget/active`), AI banner, glass controls, liquid client cards (`cl-card`). ClientQuickView, поиск, фильтр по статусу, сортировка, pagination сохранены |
+| **PAGE-POLISH-1C** | `/app/tasks` | Task KPI cubes (`active/today/overdue/done`), AI banner, status tabs, grouped task rows (`tk-row` overdue/today/soon/later) с soft rose overdue treatment. TaskQuickView, status update, CreateTaskPanel, `tasks-changed` event preserved |
+| **PAGE-POLISH-1D** | `/app/integrations` | Status cubes (`connected/leadSources/automation/needAttention`), system banner, категории «Мессенджеры» (Telegram) и «Порталы» (Авито), glass `in-card` tiles. Telegram (token reveal, /lead, /today, /unlink) и Avito (OAuth connect, import, disconnect, feed token) поведение сохранено. **Никаких фейковых интеграций не добавлено** |
+| **PAGE-POLISH-1E** | `/app/properties` | KPI cubes per-category (residential / rent / commercial), AI banner, grid/list views, property tiles (`pr-card`) с tonal hero, status pill, photo-count chip, ₽/м² chip, address-clamp. CreatePropertyModal сохранён как есть; Avito импорт, edit/delete/search/category/status фильтры сохранены |
+| **PAGE-POLISH-1F** | `/app/calendar` | Month/week views переписаны с `cal-*` системой (glass `cal-shell`, tokenized event chips по `type-{task\|showing\|deal}` + `status-{cancelled\|done\|...}`). Tasks/deals/showings event-loading, current-time line, CreateEventModal, GoogleSyncModal сохранены. Locked full-height white layout → natural scroll on ambient canvas |
+| **PAGE-POLISH-1G** | `/app/settings` | 7 табов сохранены (profile / security / notifications / modules / team / billing / api). Glass sidebar (sticky desktop, horizontal scroll mobile) + glass cards (`st-card`) + token inputs + token toggles. Save/password/notifications/modules/team/API key хендлеры сохранены. **Telegram token reveal и API key one-time display сохранены** — sensitive token behavior preserved |
+
+### Сохранённые runtime-инварианты
+
+- **API хендлеры:** все `*.api.*` вызовы (deals/clients/tasks/properties/settings/auth/telegram/avito) сохранены без изменения сигнатур
+- **QuickView modals:** DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView продолжают открываться по клику на сущность; кнопки edit/delete используют `stopPropagation`
+- **Create flows:** CreateDealModal, CreateTaskPanel, CreatePropertyModal, CreateEventModal — UI не тронут, только обрамляющие страницы переработаны
+- **OAuth flows:** Avito OAuth (`getOAuthUrl` → `window.location.href`) и Telegram `createToken` / `revoke` сохранены
+- **Auth/sensitive:** API ключи продолжают показываться один раз через существующий `setNewKey(key.token)` flow; passwords остаются `type="password"`; logout/session не тронуты
+
+### Что НЕ сделано в рамках rollout (отложено)
+
+- Backend / Prisma / миграции — не трогали (по заданию)
+- E2E / staging тесты — отдельный шаг FLOW-QA-1
+- Извлечение `PageHead` / `KpiStrip` / `InsightBanner` / `FilterTabs` / `LiquidCard` / `LiquidRow` в shared React-примитивы — это работа ARCH-REFACTOR-1A
+- CSS-консолидация (`dk-*` / `cl-*` / `tk-*` / `pr-*` / `cal-*` / `st-*` / `in-*` блоки сейчас живут в `frontend/src/index.css`) — это работа ARCH-REFACTOR-1D
+- MOBILE-PASS-1 — финальный мобильный пас на новых страницах (BL-093)
+- PROPERTY-QUICKVIEW-1 — последний оставшийся modal-first quickview (BL-090)
+
+**Билды:** каждый блок завершался чистым `npm run build --workspace frontend` (264 модуля, 0 TS errors) согласно implementation-отчётам. Изменения только во frontend (`*.tsx`, `index.css`).

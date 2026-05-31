@@ -1,11 +1,21 @@
 # Product Roadmap — Comisio (RieltCRM)
 
-**Обновлён:** 2026-05-30  
+**Обновлён:** 2026-05-31  
 **Язык:** русский  
 **Статус выполненного:** в `ai-workspace/history/completed-work.md`
 
 > Этот файл — живой roadmap. Обновляй статусы при каждом значимом прогрессе.
 > Детальные task-файлы в `/tasks/`. Execution order — в `next-execution-plan.md`.
+
+---
+
+## TL;DR — фазы продукта
+
+- **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
+- **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
+- **Phase 4 (следующая, стабилизация):** ARCHITECTURE-AUDIT-1 → ARCH-REFACTOR-1A..F → FLOW-QA-1. Цель — устойчивый код, готовый к росту.
+- **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
+- **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
 ---
 
@@ -298,11 +308,18 @@
 
 ## P4.7 — ARCH-REFACTOR-1: Global Architecture Checkpoint 🔴 Required before final main rollout
 
-**Статус: 📋 planned — после CRM-UX-1 core, обязательно до крупного `dev → main` rollout**
+**Статус: 🔄 разбит на 6 подблоков (1A..1F) после завершения PAGE-POLISH-1 / Comisio 2.0 rollout.**
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| ARCH-REFACTOR-1 | Global architecture cleanup + maintainability checkpoint | architecture | P1 | planned | BL-085; после CRM-UX-1 core (модалки, страницы, мобайл) |
+| **ARCHITECTURE-AUDIT-1** | Read-only архитектурный аудит — карта дублей, файлов >500 строк, modal stack, CSS-зон, утилит | architecture | **P0** | planned | BL-096; первая задача после Comisio 2.0 rollout |
+| ARCH-REFACTOR-1A | Shared page primitives (`<PageHead>`, `<KpiStrip>`, `<InsightBanner>`, `<FilterTabs>`, `<LiquidCard>`, `<LiquidRow>`) в `components/ui/` | architecture | **P0** | planned | BL-097; после AUDIT-1 |
+| ARCH-REFACTOR-1B | `<ModalShell>` + единая modal stack policy (Escape/backdrop/stopPropagation/z-index) | architecture | **P0** | planned | BL-098; после 1A |
+| ARCH-REFACTOR-1C | Утилиты и API contract hygiene (`formatPhone`/`formatMoney`/...), axios клиенты, Zod schemas review | architecture | P1 | planned | BL-099 |
+| ARCH-REFACTOR-1D | CSS-консолидация: `dk-`/`cl-`/`tk-`/`pr-`/`cal-`/`st-`/`in-` блоки из `index.css` в feature-scoped стили | architecture | P1 | planned | BL-100; после 1A |
+| ARCH-REFACTOR-1E | Large page split: `DealsKanbanPage`, `SettingsPage`, `PropertiesListPage`, `IntegrationsPage` (>500 строк) | architecture | P1 | planned | BL-101 |
+| ARCH-REFACTOR-1F | API contract hygiene + tests: route/controller/service границы, source-scan invariants | architecture | P1 | planned | BL-102 |
+| ARCH-REFACTOR-1 | Зонтичная задача — общий чекпоинт после завершения 1A..1F | architecture | P1 | 🔄 разбита на 1A..1F | BL-085 |
 
 **Миссия:** перед финальным крупным `dev → main` production rollout — выполнить полный архитектурный обзор и очистку **всего проекта**. Цель: реальный разработчик должен уметь добавить кнопку, модал, API route, или Telegram bot behavior без переписывания половины приложения.
 
@@ -486,6 +503,68 @@ Comisio — command center, а не набор страниц:
 | E2 | Авто-создание subdomain после Enterprise | implementation | Later | planned | Зависит от E1 |
 | E3 | Agency branding: логотип/цвета | implementation | Later | planned | Зависит от E1 |
 | E4 | White-label | design-only | Later | planned | |
+
+---
+
+## P3.5 — Comisio 2.0 Visual System (выполнено)
+
+**Статус: ✅ done (2026-05-31). Зонтик над PAGE-POLISH-1A..G + VISUAL-STANDARD-1.**
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| VISUAL-STANDARD-1 | Founder-approved purple/indigo ambient canvas → `.app-ambient-canvas` shared across all `/app/*` | implementation | P1 | ✅ done | BL-095 |
+| PAGE-POLISH-1A | `/app/deals` — Comisio 2.0 (page-head + KPI + AI banner + liquid kanban/list, DealQuickView/CreateDealModal preserved) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1B | `/app/clients` — Comisio 2.0 (ClientQuickView/search/filter/sort preserved) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1C | `/app/tasks` — Comisio 2.0 (TaskQuickView/status update/CreateTaskPanel preserved) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1D | `/app/integrations` — Comisio 2.0 (Telegram + Avito поведение preserved, без фейков) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1E | `/app/properties` — Comisio 2.0 (CreatePropertyModal + Avito импорт + edit/delete/search preserved) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1F | `/app/calendar` — Comisio 2.0 (month/week + events + CreateEventModal + GoogleSync preserved) | implementation | P1 | ✅ done | часть BL-094 |
+| PAGE-POLISH-1G | `/app/settings` — Comisio 2.0 (7 табов + Save/password/notifications/team/API key preserved, sensitive tokens preserved) | implementation | P1 | ✅ done | часть BL-094 |
+
+**Принципы зафиксированы в `AGENTS.md`:**
+- `COMISIO 2.0 VISUAL STANDARD` — ambient canvas, token-based surfaces, liquid cards, status color semantics
+- `PAGE POLISH STANDARD` — стандартная анатомия страницы (page-head → ctrl-row → KPI → AI banner → tabs → liquid cards/list → mobile)
+- Полная история — `completed-work.md` раздел «Comisio 2.0 Main App Visual Rollout»
+
+---
+
+## P4.10 — FLOW-QA-1: End-to-end realtor workflow QA
+
+**Статус: 📋 planned — после ARCH-REFACTOR-1A..D core**
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| FLOW-QA-1 | E2E QA рабочих сценариев риэлтора: lead → client → deal → task → showing → result; Telegram intake; Dashboard daily; Mobile (390/430/768) | qa | P1 | planned | BL-103; чек-листы, не automation |
+
+**Цель:** проверить, что после рефакторинга все продуктовые сценарии работают end-to-end. Не automation E2E suite — структурированные ручные чек-листы, которые потом легко превратить в Playwright/Cypress.
+
+---
+
+## P12 — Growth foundation (после стабилизации)
+
+**Статус: 📋 planned — после ARCH-REFACTOR-1 core + FLOW-QA-1**
+
+### P12.1 SEO
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| SEO-BASE-1 | Foundation: meta/title/description, sitemap.xml, robots.txt, OG-теги, structured data, Yandex Metrica | implementation | P2 | planned | BL-105 |
+| SEO-LANDING-TEMPLATE-1 | Reusable `<SeoLanding>` template (hero/features/pricing/faq slots), MDX/JSON-driven content | implementation | P2 | planned | BL-106; после SEO-BASE-1 |
+| SEO-PAGES-1 | Первые 10 landing-страниц по сегментам/городам (новостройки / вторичка / коммерция / агентство / частный риэлтор / Москва / СПб / ...) | implementation | P2 | planned | BL-107 |
+| SEO-PAGES-2 | Расширение до 30 landing-страниц — внутренние ссылки, sitemap update | implementation | P2 | planned | BL-108 |
+
+### P12.2 Referral
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| REFERRAL-FOUNDATION-1 | Архитектура: Prisma модель `Referral`/`ReferralRedemption`, генерация кодов, tracking источника, защита от self-referral | architecture | P2 | planned | BL-109; без UI |
+| REFERRAL-MVP-1 | UI «Пригласи друга» в Settings, `/r/:code` landing, начисление Coins, admin-обзор | implementation | P2 | planned | BL-110; после REFERRAL-FOUNDATION-1 |
+
+### P12.3 Product strength (после Growth)
+
+| Код | Задача | Тип | Приоритет | Статус | Примечание |
+|---|---|---|---|---|---|
+| PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — конкуренты, фичи, конверсия onboarding, ретеншн, монетизация | product | P1 | idea | BL-104; после core стабилизации и роста |
 
 ---
 

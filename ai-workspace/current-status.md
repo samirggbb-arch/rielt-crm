@@ -5,6 +5,14 @@
 
 ---
 
+## TL;DR — где мы сейчас (2026-05-31)
+
+- **Comisio 2.0 визуальный rollout по основным экранам CRM завершён.** Deals / Clients / Tasks / Integrations / Properties / Calendar / Settings приведены к единому языку: общий ambient canvas, page-head, KPI/status cubes, AI/system banner, glass control clusters, liquid cards/lists.
+- Реалтайм-поведение и API-хендлеры всех затронутых страниц сохранены (QuickViews, Create/Edit модалы, OAuth Telegram/Avito, Save profile, изменение пароля, API ключи). Backend/Prisma в рамках этого rollout не менялись.
+- **Следующий горизонт — стабилизация:** ARCHITECTURE-AUDIT-1 (read-only) → ARCH-REFACTOR-1 (по 6 подблокам) → FLOW-QA-1. Только после этого — рост (SEO + landing + referral).
+
+---
+
 ## Где мы сейчас
 
 **Production (`main` → `comisio.ru`):** LIVE ✅  
@@ -174,8 +182,13 @@ p.aiUsageLedger.findFirst({
 
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — MOBILE-PASS-1, PAGE-POLISH-1, страницы** | **ближайший sprint** |
-| **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti** | **после CRM-UX-1 core, до крупного main rollout** |
+| **P0** | **ARCHITECTURE-AUDIT-1** | **Read-only аудит перед рефактором: дубли паттернов, файлы >500 строк, CSS-зоны, modal-stack, API-контракты** | **ближайший sprint** |
+| **P0** | **ARCH-REFACTOR-1A** | **Shared page primitives (PageHead/KpiStrip/InsightBanner/FilterTabs/LiquidCard/LiquidRow)** | **после AUDIT-1** |
+| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + единая modal stack policy (Escape/backdrop/stopPropagation/z-index)** | **после 1A** |
+| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и API contract hygiene (format/phone/date, axios клиенты, Zod schemas)** | **после 1B** |
+| **P1** | **ARCH-REFACTOR-1D** | **CSS-консолидация: вынести dk-/cl-/tk-/pr-/cal-/st-/in- из index.css в feature-scoped стили** | **после 1A** |
+| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после ARCH-REFACTOR-1 core** |
+| **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti (общая зонтичная задача)** | **после ARCH-REFACTOR-1A/B/C/D** |
 | ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
 | ✅ done | CLIENT-QUICKVIEW-1 | Client quick-view modal — MODAL-FIRST (BL-087) | реализован 2026-05-30 (LIQUID-GLASS-1) |
@@ -217,11 +230,26 @@ p.aiUsageLedger.findFirst({
 | DASHBOARD-COMPACT-1 | Компактная нижняя строка: leads(4) + showings(3) + recent(5) = 12 cols; modal-first кнопки | ✅ done |
 | APP-FOOTER-1 | Shared `AppFooter` в DashboardLayout — liquid-glass capsule, Comisio brand, scroll-to-top | ✅ done |
 
-### CRM-UX-1 следующие фазы
+### Comisio 2.0 — визуальный rollout по страницам (выполнено 2026-05-31)
 
-- MOBILE-PASS-1: финальный мобильный пас — все ключевые экраны, bottom-nav clearance, tap targets
-- PAGE-POLISH-1: полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки)
-- Финальный staging-тест → merge в main только после explicit approval владельца продукта
+| Код | Страница | Что сделано | Статус |
+|---|---|---|---|
+| VISUAL-STANDARD-1 | App shell | Founder-approved purple/indigo ambient gradient → `.app-ambient-canvas` на DashboardLayout `<main>`; header/nav визуально соединён с фоном страницы | ✅ done |
+| PAGE-POLISH-1A | `/app/deals` | Premium page-head, KPI cubes, AI banner, glass control cluster, liquid kanban/list; long AI-parsed notes clamped в list rows; DealQuickView/CreateDealModal/drag-drop сохранены | ✅ done |
+| PAGE-POLISH-1B | `/app/clients` | KPI cubes, AI banner, glass controls, liquid client cards; ClientQuickView, поиск/фильтр/сортировка сохранены | ✅ done |
+| PAGE-POLISH-1C | `/app/tasks` | Task KPI cubes, AI banner, grouped task rows, soft overdue treatment; TaskQuickView, status update, CreateTaskPanel сохранены | ✅ done |
+| PAGE-POLISH-1D | `/app/integrations` | KPI/status cubes, glass integration cards, категории; Telegram (token reveal) и Avito (OAuth/import/disconnect) поведение сохранено; никаких фейковых интеграций не добавлено | ✅ done |
+| PAGE-POLISH-1E | `/app/properties` | KPI cubes, AI banner, grid/list views, property cards с фото/ценой/статусом; CreatePropertyModal, Avito импорт, edit/delete/search/category/status фильтры сохранены | ✅ done |
+| PAGE-POLISH-1F | `/app/calendar` | Month/week views сохранены; event chips затокенизированы по type/status; tasks/deals/showings event-loading, CreateEventModal, GoogleSyncModal сохранены; locked white layout → natural scroll | ✅ done |
+| PAGE-POLISH-1G | `/app/settings` | 7 табов (profile/security/notifications/modules/team/billing/api) сохранены; Save/password/notifications/modules/team/API key хендлеры сохранены; Telegram token reveal preserved; sensitive token behavior preserved | ✅ done |
+
+**Что унифицировано:** `.app-ambient-canvas` (фон), `dk-page-head` (crumbs + h1 + subtitle), `dk-ctrl-row` (glass action cluster), `dk-kpi-strip` + `dk-kpi-card` (KPI/status cubes), `dk-ai-banner` (insight banner), liquid карточки/строки. Подробности — в `completed-work.md` раздел «Comisio 2.0 Main App Visual Rollout».
+
+### CRM-UX-1 следующие шаги
+
+- Финальный staging-тест Comisio 2.0 → merge в main только после explicit approval владельца продукта
+- MOBILE-PASS-1: финальный мобильный пас на новых страницах (BL-093) — после ARCH-REFACTOR-1A
+- PROPERTY-QUICKVIEW-1: Property quick-view модал (BL-090) — modal-first для последней сущности
 
 ### После CRM-UX-1 core — обязательно перед крупным main rollout
 

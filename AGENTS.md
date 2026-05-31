@@ -296,6 +296,61 @@ Light/dark design tokens are in `index.css` `:root` / `[data-theme="dark"]` bloc
 
 ---
 
+## COMISIO 2.0 VISUAL STANDARD — Authenticated app shell
+
+**Status: rolled out across Deals, Clients, Tasks, Integrations, Properties, Calendar, Settings (2026-05-31).**
+
+The Comisio 2.0 visual standard is mandatory for every authenticated `/app/*` page.
+
+### Core rules
+
+- **Ambient canvas is shared.** `.app-ambient-canvas` (founder-approved purple/indigo gradient) lives on `DashboardLayout <main>`. **Do not duplicate** the gradient inside pages and **do not** reintroduce flat `bg-white` / `bg-black` page backgrounds. Page roots must be transparent.
+- **Token-based surfaces only.** Use design tokens (`--c-glass`, `--c-glass-hi`, `--c-line`, `--c-line-2`, `--c-accent`, `--c-accent-soft`, `--c-rose-soft`, `--c-amber-soft`, `--c-green-soft`, `--c-muted`, `--c-muted-2`). No hardcoded `#2D5BFF` / `bg-slate-100` / `bg-emerald-50` blocks for state — use `*-soft` tokens.
+- **Liquid cards/lists, not admin tables.** Prefer the existing pattern systems (`dk-*` for kanban/page-head/KPI/AI banner, `cl-*` for liquid cards, `tk-*` for task rows, `pr-*` for property tiles, `cal-*` for calendar shells, `st-*` for settings, `in-*` for integrations). Use `<table>` only if it actually is tabular data with sortable columns — even then keep glass tokens.
+- **Clamp parsed text.** Long AI-/Telegram-parsed strings (notes, descriptions, addresses, lead text) **must be clamped** in list/card previews (`-webkit-line-clamp` 1–2). The full raw text belongs inside `QuickView` / detail surfaces, never in a compact row that can blow up the layout.
+- **Status color semantics.** Overdue/cancelled = soft rose (`--c-rose-soft`), warning/amber = `--c-amber-soft`, success/done = `--c-green-soft`, primary/active = `--c-accent` / `--c-accent-soft`. Never use a full saturated red block for overdue.
+- **Dark mode parity.** Every new glass surface must define a `[data-theme="dark"] .your-class { background: var(--c-glass-2); ... }` rule. Don't ship light-only styles.
+
+### Warning for agents
+
+- Do not revert any `/app/*` page to flat white/black page chrome — `.app-ambient-canvas` is the shared background.
+- Do not introduce per-page accent colors (legacy `#2D5BFF`, teal `#0F9F8E`, orange `#F4510B`) for primary buttons — use `--c-accent`.
+- Do not add new top-level CSS prefixes when an existing `dk-/cl-/tk-/pr-/cal-/st-/in-` class fits. Reuse first, extend second.
+- Do not delete the `.dk-page-head` / `.dk-kpi-strip` / `.dk-ai-banner` / `.dk-ctrl-row` pattern from any of the rolled-out pages.
+
+---
+
+## PAGE POLISH STANDARD — Standard page pattern
+
+Every authenticated `/app/*` page should follow this top-to-bottom anatomy (skipping a slot is fine if there's nothing meaningful to show):
+
+1. **Page-head** — breadcrumbs (`dk-page-crumbs` "CRM › <Раздел>"), `h1` (`dk-page-h1`), short subtitle.
+2. **Glass control cluster** (`dk-ctrl-row`) — search · icon-buttons (refresh, secondary actions) · single primary `dk-primary-btn`. Compact, premium, not a row of loose buttons.
+3. **KPI / status cubes** (`dk-kpi-strip` × 4 `dk-kpi-card`) — only when metrics are meaningful and derived from live data. Use `—` as the safe fallback. Never invent numbers.
+4. **AI / system insight banner** (`dk-ai-banner`) — static visual; copy can react to current state; pills may filter/scroll/open. **Do not call an LLM** from this banner — it's UX framing, not an AI call.
+5. **Filters / tabs** — `dk-type-tabs`, `cl-status-tabs`, `dk-view-switch`. Tokenized, not Tailwind white/slate.
+6. **Liquid cards / list** — `cl-*`, `tk-*`, `pr-*`, `in-*`, glass surfaces with soft borders and inner highlight. Inline empty state uses dashed-border glass; full empty state uses the existing `EmptyState` component.
+7. **Mobile** — page-head wraps cleanly, KPI cubes drop to 2×2, lists collapse to 1 column, BottomNav clearance preserved, no horizontal page-level overflow.
+
+### Modal-first preserved
+
+Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`) must keep that interaction in the new layout. Card click opens the QuickView; inline action buttons (edit/delete) must `stopPropagation`. Don't replace QuickViews with full-page navigation when the modal flow already exists.
+
+### Source-of-truth and references
+
+- HTML vision files in `ai-workspace/...` (Comisio Objects.html, Calendar.html, Settings.html, etc.) are **visual references only**.
+- **Do not copy-paste** static HTML into React. Re-build the structure in React using the existing class system above.
+- **Do not create fake working integrations / fake data** to fill the layout. If a metric isn't backed by live data, show `—`. If an integration isn't real, don't render a clickable "Connect" button.
+
+### Warning for agents
+
+- Don't add a 5th page in a per-page accent color — accent is `--c-accent`, page identity comes from copy + KPI selection, not custom palettes.
+- Don't add a KPI cube that displays `0` from an empty array — fallback to `—`.
+- Don't add a banner that calls `claude.service.ts` or `ai-gateway`. The banner is presentation only.
+- Don't bypass the standard pattern to "ship faster." Future ARCH-REFACTOR-1A will extract these into shared React primitives — keep them consistent now so that refactor is mechanical.
+
+---
+
 ## DO NOT TRUST PAYLOAD ALONE — Full API field checklist
 
 When adding a new field to any entity (e.g. `clientId` on a task):
