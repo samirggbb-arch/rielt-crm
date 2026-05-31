@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { telegramApi, type TelegramConnectionStatus, type TelegramLinkToken } from '@/api/telegram'
 import { avitoApi } from '@/api/avito'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+} from '@/components/comisio'
 import type { AvitoAccountStatus } from '@/types/avito'
 
 function dateTimeRu(value: string) {
@@ -192,16 +199,12 @@ export default function IntegrationsPage() {
   return (
     <div className="in-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Интеграции</div>
-        <div className="dk-page-title-row">
-          <div>
-            <h1 className="dk-page-h1">Интеграции</h1>
-            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
-              Подключайте источники лидов, мессенджеры и сервисы автоматизации.
-            </p>
-          </div>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Интеграции"
+        title="Интеграции"
+        subtitle="Подключайте источники лидов, мессенджеры и сервисы автоматизации."
+        actions={
+          <GlassControlCluster>
             <button
               type="button"
               onClick={refreshAll}
@@ -231,65 +234,62 @@ export default function IntegrationsPage() {
               <Icon><path d="M12 5v14M5 12h14" /></Icon>
               {tgConnected ? 'К Telegram' : 'Подключить Telegram'}
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── KPI strip ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Подключено</div>
-          <div className="dk-kpi-val">{stats.connected}<span className="dk-kpi-unit">/ {stats.totalReal}</span></div>
-          <div className="dk-kpi-delta neutral">активных интеграций</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Источники лидов</div>
-          <div className="dk-kpi-val">{stats.leadSources > 0 ? stats.leadSources : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.leadSources > 0 ? 'каналов работает' : 'нет подключённых'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Автоматизация</div>
-          <div className="dk-kpi-val">{tgConnected ? 'TG' : '—'}</div>
-          <div className="dk-kpi-delta neutral">{tgConnected ? 'бот принимает /lead' : 'нет автозахвата'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Требуют внимания</div>
-          <div className="dk-kpi-val">{stats.needAttention > 0 ? stats.needAttention : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.warnings > 0 ? 'есть предупреждения' : stats.needAttention > 0 ? 'не подключены' : 'всё в норме'}</div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Подключено"
+          value={stats.connected}
+          unit={`/ ${stats.totalReal}`}
+          delta="активных интеграций"
+        />
+        <KpiCube
+          label="Источники лидов"
+          value={stats.leadSources > 0 ? stats.leadSources : '—'}
+          delta={stats.leadSources > 0 ? 'каналов работает' : 'нет подключённых'}
+        />
+        <KpiCube
+          label="Автоматизация"
+          value={tgConnected ? 'TG' : '—'}
+          delta={tgConnected ? 'бот принимает /lead' : 'нет автозахвата'}
+        />
+        <KpiCube
+          label="Требуют внимания"
+          value={stats.needAttention > 0 ? stats.needAttention : '—'}
+          delta={stats.warnings > 0 ? 'есть предупреждения' : stats.needAttention > 0 ? 'не подключены' : 'всё в норме'}
+        />
+      </KpiStrip>
 
       {/* ── AI banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>AI ·</strong> {aiText}
-        </span>
-        <div className="dk-ai-pills">
-          {!tgConnected ? (
-            <button
-              type="button"
-              className="dk-ai-pill"
-              onClick={() => document.getElementById('int-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            >
-              Telegram →
-            </button>
-          ) : null}
-          {!avConnected ? (
-            <button
-              type="button"
-              className="dk-ai-pill"
-              onClick={() => document.getElementById('int-avito')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            >
-              Авито →
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <InsightBanner
+        actions={
+          <>
+            {!tgConnected ? (
+              <button
+                type="button"
+                className="dk-ai-pill"
+                onClick={() => document.getElementById('int-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                Telegram →
+              </button>
+            ) : null}
+            {!avConnected ? (
+              <button
+                type="button"
+                className="dk-ai-pill"
+                onClick={() => document.getElementById('int-avito')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                Авито →
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        {aiText}
+      </InsightBanner>
 
       {/* ── Inline banners ── */}
       {(error || notice) ? (
