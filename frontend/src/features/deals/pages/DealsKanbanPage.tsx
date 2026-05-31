@@ -46,19 +46,20 @@ const STATUS_LABELS: Record<DealStatus, string> = {
   cancelled: 'Отменена',
 }
 
-const STATUS_PILLS: Record<DealStatus, string> = {
-  inquiry: 'bg-slate-100 text-slate-600',
-  viewing: 'bg-amber-100 text-amber-700',
-  offer: 'bg-blue-100 text-blue-700',
-  closed: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-rose-100 text-rose-700',
-}
 
 const DEAL_TYPE_LABELS: Record<DealType, string> = {
   purchase: 'Покупка',
   sale: 'Продажа',
   rent: 'Аренда',
   commercial: 'Коммерция',
+}
+
+const LIST_STATUS_CLASS: Record<DealStatus, string> = {
+  inquiry: 'dk-badge dk-badge-area',
+  viewing: 'dk-badge dk-badge-prob',
+  offer: 'dk-badge dk-badge-prob',
+  closed: 'dk-badge dk-badge-green',
+  cancelled: 'dk-badge dk-badge-area',
 }
 
 const STAGE_LABELS: Record<DealStage, string> = {
@@ -887,7 +888,6 @@ export default function DealsKanbanPage() {
               title="Экспорт CSV"
             >
               <Icon className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-              CSV
             </button>
             <button
               type="button"
@@ -1136,50 +1136,43 @@ export default function DealsKanbanPage() {
             })}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50">
-                  <tr>
-                    {['Сделка', 'Клиент', 'Статус', 'Дата', 'Комиссия', 'Сумма', ''].map((head) => (
-                      <th key={head} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                        {head}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredDeals.map((deal) => (
-                    <tr key={deal.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <div className="font-extrabold text-slate-950">{deal.title || deal.property?.address || 'Объект не указан'}</div>
-                        <div className="mt-1 text-xs font-medium text-slate-400">{deal.notes || 'Без заметок'}</div>
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-600">{deal.client?.fullName ?? 'Без клиента'}</td>
-                      <td className="px-4 py-3">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_PILLS[deal.status]}`}>
-                          {STATUS_LABELS[deal.status]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-500">{formatDate(deal.expectedCloseDate)}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-500">
-                        {deal.commissionPercent !== null ? `${deal.commissionPercent}%` : '—'}
-                      </td>
-                      <td className="px-4 py-3 font-extrabold text-slate-950">{formatAmount(deal.amount)}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setQuickViewDeal(deal)}
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-blue-600 hover:bg-blue-50"
-                        >
-                          Открыть
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="dk-list-wrap">
+            <div className="dk-list-header">
+              <div>Сделка</div>
+              <div>Клиент</div>
+              <div>Статус</div>
+              <div>Сумма</div>
+              <div />
             </div>
+            {filteredDeals.map((deal) => (
+              <div
+                key={deal.id}
+                className="dk-list-row"
+                onClick={() => setQuickViewDeal(deal)}
+              >
+                <div>
+                  <div className="dk-list-title">{deal.title || deal.property?.address || 'Объект не указан'}</div>
+                  <div className="dk-list-sub">{deal.notes || formatDate(deal.expectedCloseDate)}</div>
+                </div>
+                <div className="dk-list-client">{deal.client?.fullName ?? 'Без клиента'}</div>
+                <div>
+                  <span className={LIST_STATUS_CLASS[deal.status]}>
+                    {STATUS_LABELS[deal.status]}
+                  </span>
+                </div>
+                <div className="dk-list-money">{formatAmount(deal.amount)}</div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setQuickViewDeal(deal) }}
+                    className="dk-list-open"
+                    title="Открыть"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </main>
