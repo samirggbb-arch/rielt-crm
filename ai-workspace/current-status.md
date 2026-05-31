@@ -174,8 +174,9 @@ p.aiUsageLedger.findFirst({
 
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — Schedule Showing modal, страницы, мобильный пас** | **до June 1** |
+| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — SHOWING-QUICKVIEW-1, страницы, мобильный пас** | **до June 1** |
 | **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti** | **после CRM-UX-1 core, до крупного main rollout** |
+| ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
 | **P1** | **CLIENT-QUICKVIEW-1** | **Client quick-view modal — MODAL-FIRST принцип (BL-087)** | **после CRM-UX-1 core** |
 | **P1** | **TASK-QUICKVIEW-1** | **Task quick-view/edit modal — MODAL-FIRST принцип (BL-088)** | **после CRM-UX-1 core** |

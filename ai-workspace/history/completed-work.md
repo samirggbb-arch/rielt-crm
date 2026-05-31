@@ -836,3 +836,59 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 **CSS runtime механизм:** JS устанавливает `--founder-*` CSS custom properties на `document.documentElement`; `[data-founder-lab="on"]` правила в index.css читают их через `var()`. Нормальные пользователи не получают атрибут и не видят overrides.
 
 **Изолирован от prod:** компонент возвращает `null` для всех не-founders; атрибут на `<html>` не устанавливается.
+
+---
+
+## CRM-UX-1 P0 Audit Fixes ✅ 2026-05-31
+
+Полный аудит кодовой базы (14 разделов) выявил три P0-проблемы, все закрыты на dev/staging.
+
+---
+
+### P0-1 — Task-client relation (задача не линковалась с клиентом)
+
+**Корневая причина — три слоя:**
+1. `DealTask` Prisma-модель не имела поля `clientId` — добавлено через миграцию
+2. `tasks.controller.ts` не читал `clientId` из тела запроса — обновлён
+3. `validate(CreateTaskSchema)` **молча удалял `clientId`** из тела, потому что поля не было в схеме — исправлено
+
+**Диагностический урок:** Zod `.safeParse()` в middleware перезаписывает `req.body = result.data`. Любое поле, не объявленное в схеме, тихо исчезает до контроллера. При отладке «поле приходит в payload но не сохраняется в БД» — проверяй всю цепочку:
+`frontend payload → Zod schema → controller → Prisma data → DB → API response → UI filter`
+
+**Изменения:**
+
+| Компонент | Изменение |
+|---|---|
+| `backend/prisma/schema.prisma` | `clientId String?` + `client Client? @relation` + `@@index([clientId])` на `DealTask`; `tasks DealTask[]` на `Client` |
+| `backend/prisma/migrations/20260531062404_add_task_client_id/migration.sql` | `ALTER TABLE "deal_tasks" ADD COLUMN "clientId" TEXT` + index + FK (`ON DELETE SET NULL`) |
+| `backend/src/validators/schemas.ts` | `clientId: z.string().optional().nullable()` добавлен в `CreateTaskSchema` |
+| `backend/src/controllers/tasks.controller.ts` | `mapTask()` читает `clientId`/`client` из DB; `create()` сохраняет `clientId`; все три операции включают `client` в Prisma include |
+| `backend/test/tasks.controller.test.ts` | 21 тест: маппинг clientId/client, deal-linked, оба вместе, schema regression (5 тестов на CreateTaskSchema) |
+
+**Итог:** Backend tests 214/214 ✅. `ClientQuickView → Задача` → задача появляется под клиентом после перезагрузки.
+
+**Правила безопасности миграции** (применены, нарушений нет):
+- `ALTER TABLE ADD COLUMN` только nullable — без дефолта, без backfill
+- `ON DELETE SET NULL` — клиент можно удалить, задачи не теряются
+- Никакого `prisma migrate reset`, никакого `db push` на staging/prod
+- Staging: `npx prisma migrate deploy` внутри backend-контейнера
+
+---
+
+### P0-2 — Spotlight tg: privacy leak (технический ID Telegram был виден в поиске)
+
+**Корневая причина:** `formatClientSubtitle()` в `SpotlightSearch.tsx` передавал `tg:123456789` в `formatPhoneForDisplay()`, который удалял нецифровые символы → видимая строка `123456789` в результатах поиска для всех пользователей.
+
+**Изменение:** `frontend/src/components/SpotlightSearch.tsx` — `formatClientSubtitle` теперь проверяет `phone.startsWith('tg:')`: если `tg:` — показывает `'Telegram'` как метку (координируется с email-ветвью, чтобы не дублировать), реальный номер не извлекается.
+
+---
+
+### P0-3 — CreateDealModal не закрывался по Escape/backdrop
+
+**Корневая причина:** В `DealsKanbanPage.tsx::CreateDealModal` отсутствовали: `useEffect` с `keydown/Escape` и `onClick={onClose}` на overlay. `ClientQuickView`, `TaskQuickView`, `DealQuickView` — все реализовали оба паттерна, `CreateDealModal` — нет.
+
+**Изменение:** `frontend/src/features/deals/pages/DealsKanbanPage.tsx`:
+- `useEffect` с `keydown` listener → `onClose()` по Escape, cleanup при unmount
+- `onClick={onClose}` на `.deal-modal-overlay`
+- `onClick={e => e.stopPropagation()}` на `.deal-modal` — клик внутри панели не закрывает
+- Поведение при стеке: `CreateDealModal` поверх `ClientQuickView` — Escape закрывает верхний слой первым

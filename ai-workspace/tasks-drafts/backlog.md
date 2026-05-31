@@ -162,10 +162,15 @@ AI-assisted разработка на `dev` допустима и полезна
 - [ ] Аудит: AppShell, DashboardLayout, dashboard components, deals, clients, tasks/showings, SpotlightSearch, modal system
 - [ ] Извлечь shared UI primitives в `frontend/src/components/ui/`: ComisioButton, ComisioCard, ComisioBadge, ComisioModal / ModalShell, ComisioInput, ComisioSelect, EmptyState, SectionHeader
 - [ ] Feature components → `frontend/src/features/<feature>/components/`
+- [ ] **Извлечь `CreateDealModal` из `DealsKanbanPage.tsx`** → `frontend/src/features/deals/components/CreateDealModal.tsx` (сейчас импортируется из page-файла в 3 других компонента)
+- [ ] **Shared `<ModalShell>`** — объединить паттерн overlay/backdrop/Escape/stopPropagation, который сейчас дублирован в 5+ модалах (`DealQuickView`, `ClientQuickView`, `TaskQuickView`, `CreateDealModal`, `CreateTaskModal`)
+- [ ] **`formatMoney`** — создать `frontend/src/utils/formatMoney.ts`; удалить 6+ inline копий
+- [ ] **`isTechnicalEmail`** — удалить локальные копии в `ClientEditPage.tsx` и `SpotlightSearch.tsx`; использовать `formatContact.ts`
 - [ ] Formatting helpers → `frontend/src/utils/` (formatMoney, formatPhone, timeAgo — не inline в page файлах)
 - [ ] `index.css` — только токены, global utilities, app-level primitives. Убрать feature-specific стили в scoped modules
-- [ ] Нет файлов >400-500 строк с mixed concerns. Разбить где нужно
+- [ ] Нет файлов >400-500 строк с mixed concerns. Разбить где нужно (`DealsKanbanPage` 1151 строк, `DashboardPage` 1107 строк — первоочередные)
 - [ ] Новые модалы используют shared ModalShell/ComisioModal — не copy-paste
+- [ ] **Backend validators / API contract drift** — добавить комментарий в каждый Zod schema файл указывающий связанные frontend типы; никогда не менять одну сторону без другой
 
 **Область #2 — Backend:**
 - [ ] Routes: thin — только чтение req + вызов сервиса + mapping ошибок

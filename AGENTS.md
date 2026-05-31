@@ -295,7 +295,42 @@ Light/dark design tokens are in `index.css` `:root` / `[data-theme="dark"]` bloc
 
 ---
 
+## DO NOT TRUST PAYLOAD ALONE — Full API field checklist
+
+When adding a new field to any entity (e.g. `clientId` on a task):
+
+**Every layer in this chain must be updated. Missing any one layer silently breaks the feature.**
+
+| Layer | What to check |
+|---|---|
+| 1. Frontend payload | Does the API client send the field? Check `frontend/src/api/*.ts` |
+| 2. Frontend type | Is the field in the TS type (`types/*.ts`)? Does it match the API response? |
+| 3. Zod schema (backend) | Is the field in the Zod schema used by `validate()` middleware? **Zod silently strips unknown fields.** |
+| 4. Controller / service | Does the controller read the field from `req.body`? Does it write to Prisma? |
+| 5. Prisma model + migration | Does the DB column exist? Run `--create-only` to preview SQL before applying. |
+| 6. Response mapper | Does `mapTask()` / `mapDeal()` / etc. read the field from DB and include it in the response? |
+| 7. Prisma `include` | Is the relation included in `findMany` / `create` / `update` queries? |
+| 8. Frontend render/filter | Does the UI read `.clientId` or `.client`? Does it filter/display correctly? |
+| 9. Tests | Test schema pass-through, mapper output, and the UI filter logic. |
+
+**Root cause of P0-1 (2026-05-31):** `clientId` was present in browser payload, Prisma migration was correct, controller was correct — but `validate(CreateTaskSchema)` stripped `clientId` before the controller saw it because `CreateTaskSchema` did not declare the field. The symptom was "field sent from UI, not saved in DB" — traced to Zod middleware, not the DB layer.
+
+---
+
 ## Hard rules — migrations
+
+### Staging/production migration command
+
+**Only use `migrate deploy` for staging and production — never `migrate dev`, never `db push`.**
+
+```bash
+# Inside backend container (staging/prod):
+npx prisma migrate deploy
+```
+
+`migrate deploy` applies pending migrations without generating new ones. It is non-interactive and safe for CI/Coolify. `migrate dev` is for local development only — it may prompt for schema drift and create unintended migrations.
+
+### Never run destructive commands
 
 These are mandatory. No exceptions without explicit written product owner approval.
 

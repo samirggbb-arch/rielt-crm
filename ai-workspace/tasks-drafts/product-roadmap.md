@@ -337,36 +337,17 @@
 
 ---
 
-## P4.8 — FOUNDER-LAB-1: Founder-only visual sandbox
+## P4.8 — FOUNDER-LAB-v0.1: Founder-only visual sandbox
 
-> ⚠️ **Planned future tool. Do NOT implement during normal UI polish.** This stays planned until explicitly requested by product owner.
-
-**Статус: 💡 idea — после стабилизации CRM-UX-1**
+**Статус: ✅ v0.1 реализован (2026-05-30)**
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| FOUNDER-LAB-1 | Founder-only visual sandbox (me@samirgb.ru) | implementation | Later | idea | BL-086; после CRM-UX-1 visual direction определена |
+| FOUNDER-LAB-v0.1 | Founder-only visual sandbox (me@samirgb.ru) | implementation | Later | ✅ done | BL-086; реализован 2026-05-30 |
 
-**Миссия:** после того как основное визуальное направление CRM-UX-1 стабилизируется — приватный sandbox для Samir чтобы экспериментировать вживую с Comisio look & feel: шрифты, цвета, акцентный оттенок, card radius, surface opacity, glass intensity, тени, glow, density, spacing, dashboard width, KPI card feel, AI-card glow, motion.
+Реализовано: `frontend/src/components/internal/FounderVisualSandbox.tsx`. 8 ползунков (card radius, glass opacity, blur, border, shadow, density, font scale, risk softness). Гейты: `VITE_ENABLE_FOUNDER_LAB=true` + email `me@samirgb.ru`. ⌘⇧D shortcut. localStorage auto-save. CSS `[data-founder-lab="on"]` overrides в `index.css`.
 
-**Это НЕ:** фича для пользователей / настройки для adminов / тема-маркетплейс / billing фича.
-
-**Это ДА:** приватный инструмент основателя — только `me@samirgb.ru` — local localStorage-only — env-флаг.
-
-**Доступ (будущий, все условия обязательны):**
-- `VITE_ENABLE_FOUNDER_LAB=true`
-- Аутентифицирован как `me@samirgb.ru`
-
-**Будущая реализация (кратко):**
-- Frontend-only. Без backend. Без DB.
-- localStorage: `comisio.founderVisualSandbox.v1`
-- Hidden shortcut: `Cmd/Ctrl + Shift + D`
-- Copy JSON → экспорт токенов. Reset → дефолты.
-- Не влияет на обычных пользователей. Легко удалить.
-
-**Timing:** после CRM-UX-1 + опционально до/после ARCH-REFACTOR-1. Не блокирует ничего.
-
-**Зависимости:** CRM-UX-1 (BL-081) основные фазы → FOUNDER-LAB-1
+**Зависимости:** CRM-UX-1 (BL-081) основные фазы → FOUNDER-LAB-v0.1 ✅
 
 ---
 

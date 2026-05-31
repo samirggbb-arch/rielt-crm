@@ -20,6 +20,15 @@
 
 ---
 
+## Завершено 2026-05-31
+
+| Код | Задача | Статус |
+|---|---|---|
+| P0-AUDIT-1 | Полный аудит кодовой базы — 14 разделов (git, build, routing, modal-first, API, privacy, founder lab, SW, CSS, perf, arch, security) | ✅ done |
+| P0-1 | task-client relation: Prisma migration `20260531062404_add_task_client_id` + controller clientId + CreateTaskSchema clientId + 21 тест | ✅ done |
+| P0-2 | Spotlight `tg:` privacy leak — `formatClientSubtitle` guards `tg:` prefix, показывает «Telegram» вместо цифр | ✅ done |
+| P0-3 | `CreateDealModal` Escape + backdrop close — `useEffect` keydown + `onClick={onClose}` overlay + `stopPropagation` panel | ✅ done |
+
 ## Завершено 2026-05-30
 
 | Код | Задача | Статус |
