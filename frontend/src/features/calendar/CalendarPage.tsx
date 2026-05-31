@@ -9,8 +9,22 @@ import type { CalendarEvent } from './utils'
 import { addDays, startOfWeek, MONTH_NAMES } from './utils'
 import { localYMD } from '@/utils/date'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  ViewSwitch,
+  type ViewSwitchOption,
+} from '@/components/comisio'
 
 type ViewMode = 'month' | 'week'
+
+const VIEW_MODE_OPTIONS: ViewSwitchOption<ViewMode>[] = [
+  { id: 'month', label: 'Месяц' },
+  { id: 'week', label: 'Неделя' },
+]
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -190,16 +204,12 @@ export default function CalendarPage() {
   return (
     <div className="cal-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Календарь</div>
-        <div className="dk-page-title-row">
-          <div>
-            <h1 className="dk-page-h1">Календарь</h1>
-            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
-              Показы, задачи и важные события по сделкам.
-            </p>
-          </div>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Календарь"
+        title="Календарь"
+        subtitle="Показы, задачи и важные события по сделкам."
+        actions={
+          <GlassControlCluster>
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
@@ -225,52 +235,46 @@ export default function CalendarPage() {
               <Icon><path d="M12 5v14M5 12h14" /></Icon>
               Событие
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── KPI strip ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Сегодня</div>
-          <div className="dk-kpi-val">{stats.todayCount > 0 ? stats.todayCount : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.todayCount > 0 ? 'событий в дне' : 'свободный день'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">На неделе</div>
-          <div className="dk-kpi-val">{stats.weekCount > 0 ? stats.weekCount : '—'}</div>
-          <div className="dk-kpi-delta neutral">показов и задач</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Показов всего</div>
-          <div className="dk-kpi-val">{stats.totalShowings > 0 ? stats.totalShowings : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.doneShowings > 0 ? `${stats.doneShowings} результативных` : 'в выдаче'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Требуют внимания</div>
-          <div className="dk-kpi-val">{stats.cancelledOrRejected > 0 ? stats.cancelledOrRejected : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.cancelledOrRejected > 0 ? 'отмены / отказы' : 'отмен нет'}</div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Сегодня"
+          value={stats.todayCount > 0 ? stats.todayCount : '—'}
+          delta={stats.todayCount > 0 ? 'событий в дне' : 'свободный день'}
+        />
+        <KpiCube
+          label="На неделе"
+          value={stats.weekCount > 0 ? stats.weekCount : '—'}
+          delta="показов и задач"
+        />
+        <KpiCube
+          label="Показов всего"
+          value={stats.totalShowings > 0 ? stats.totalShowings : '—'}
+          delta={stats.doneShowings > 0 ? `${stats.doneShowings} результативных` : 'в выдаче'}
+        />
+        <KpiCube
+          label="Требуют внимания"
+          value={stats.cancelledOrRejected > 0 ? stats.cancelledOrRejected : '—'}
+          delta={stats.cancelledOrRejected > 0 ? 'отмены / отказы' : 'отмен нет'}
+        />
+      </KpiStrip>
 
       {/* ── AI banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>AI ·</strong> {aiText}
-        </span>
-        <div className="dk-ai-pills">
-          {stats.todayCount > 0 ? (
+      <InsightBanner
+        actions={
+          stats.todayCount > 0 ? (
             <button type="button" className="dk-ai-pill" onClick={goToday}>
               К сегодня →
             </button>
-          ) : null}
-        </div>
-      </div>
+          ) : null
+        }
+      >
+        {aiText}
+      </InsightBanner>
 
       {/* ── Calendar toolbar ── */}
       <div className="cal-toolbar">
@@ -297,18 +301,11 @@ export default function CalendarPage() {
           <span className="cal-leg"><span className="cal-leg-dot type-deal" />Сделки</span>
         </div>
 
-        <div className="dk-view-switch">
-          {(['month', 'week'] as ViewMode[]).map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => switchView(v)}
-              className={`dk-view-btn${view === v ? ' active' : ''}`}
-            >
-              {v === 'month' ? 'Месяц' : 'Неделя'}
-            </button>
-          ))}
-        </div>
+        <ViewSwitch<ViewMode>
+          value={view}
+          onChange={switchView}
+          options={VIEW_MODE_OPTIONS}
+        />
       </div>
 
       {/* ── View ── */}
