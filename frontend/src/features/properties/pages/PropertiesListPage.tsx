@@ -18,42 +18,34 @@ const LIMIT = 24
 const CATEGORY_CONFIG: Record<ListingCategory, {
   title: string
   shortTitle: string
-  countLabel: string
   subtitle: string
   addLabel: string
-  accent: string
-  activeTab: string
-  statLabels: [string, string, string, string]
+  toneClass: string
+  rentLike: boolean
 }> = {
   residential: {
     title: 'Жилая недвижимость',
-    shortTitle: 'Жилая недвижимость',
-    countLabel: 'объекта',
+    shortTitle: 'Жилая',
     subtitle: 'квартиры, дома, студии, пентхаусы',
     addLabel: 'Добавить жильё',
-    accent: '#2D5BFF',
-    activeTab: 'border-[#2D5BFF] text-[#2D5BFF]',
-    statLabels: ['Всего объектов', 'Продаётся', 'Средн. цена за м²', 'Закрыто в этом мес.'],
+    toneClass: '',
+    rentLike: false,
   },
   rent: {
     title: 'Аренда',
     shortTitle: 'Аренда',
-    countLabel: 'объект',
     subtitle: 'долгосрочная, посуточная, краткосрочная',
     addLabel: 'Добавить аренду',
-    accent: '#0F9F8E',
-    activeTab: 'border-teal-500 text-teal-600',
-    statLabels: ['Арендных объектов', 'Сдаётся', 'Освобождается', 'Средн. ставка/мес'],
+    toneClass: 'tone-rent',
+    rentLike: true,
   },
   commercial: {
     title: 'Коммерческая недвижимость',
     shortTitle: 'Коммерция',
-    countLabel: 'объектов',
     subtitle: 'офисы, ретейл, склады, производство',
     addLabel: 'Добавить объект',
-    accent: '#F4510B',
-    activeTab: 'border-orange-500 text-orange-600',
-    statLabels: ['Коммерч. объектов', 'В аренде', 'Ср. ставка м²/год', 'Общая площадь'],
+    toneClass: 'tone-commercial',
+    rentLike: false,
   },
 }
 
@@ -81,25 +73,7 @@ const TYPE_OPTIONS: { value: PropertyType; label: string }[] = [
   { value: 'land', label: 'Участок' },
 ]
 
-const HERO_BACKGROUNDS: Record<ListingCategory, string[]> = {
-  residential: [
-    'from-blue-100 via-blue-200 to-indigo-100',
-    'from-rose-100 via-fuchsia-100 to-violet-200',
-    'from-emerald-100 via-teal-100 to-green-200',
-  ],
-  rent: [
-    'from-teal-100 via-cyan-100 to-emerald-200',
-    'from-emerald-200 via-green-200 to-teal-300',
-    'from-yellow-100 via-amber-100 to-orange-200',
-  ],
-  commercial: [
-    'from-orange-100 via-amber-100 to-yellow-100',
-    'from-orange-200 via-amber-200 to-yellow-200',
-    'from-indigo-100 via-blue-100 to-slate-200',
-  ],
-}
-
-function Icon({ children, className = 'h-5 w-5' }: { children: React.ReactNode; className?: string }) {
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
       {children}
@@ -111,9 +85,10 @@ function formatPrice(value: number) {
   return new Intl.NumberFormat('ru-RU').format(value) + ' ₽'
 }
 
-function formatShort(value: number) {
-  if (value >= 1_000_000) return `${Math.round(value / 1_000_000)} млн ₽`
-  return formatPrice(value)
+function fmtKpi(value: number): string {
+  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
+  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
+  return String(value)
 }
 
 function parseNumberInput(value: string) {
@@ -126,7 +101,7 @@ function getCategory(property: Property): ListingCategory {
 }
 
 function getRooms(property: Property) {
-  if (getCategory(property) === 'commercial') return property.propertyType === 'land' ? 'Участок' : 'Офис'
+  if (getCategory(property) === 'commercial') return property.propertyType === 'land' ? 'Участок' : 'Коммерция'
   if (!property.bedrooms) return property.propertyType === 'apartment' ? 'Студия' : TYPE_LABELS[property.propertyType]
   return `${property.bedrooms}-комн.`
 }
@@ -136,146 +111,98 @@ function getPricePerMeter(property: Property) {
   return Math.round(property.price / property.area)
 }
 
-function StatusTabs({
-  value,
-  onChange,
-  category,
-}: {
-  value: PropertyStatus | ''
-  onChange: (value: PropertyStatus | '') => void
-  category: ListingCategory
-}) {
-  const tabs =
-    category === 'rent'
-      ? [
-          { value: '', label: 'Все' },
-          { value: 'active', label: 'Свободно' },
-          { value: 'reserved', label: 'Занято' },
-          { value: 'sold', label: 'Освобождается' },
-        ]
-      : [
-          { value: '', label: 'Все' },
-          { value: 'active', label: category === 'commercial' ? 'Офисы' : 'Продажа' },
-          { value: 'reserved', label: category === 'commercial' ? 'Ретейл' : 'Куплено' },
-          { value: 'sold', label: category === 'commercial' ? 'Склады' : 'Продан' },
-        ]
-
-  return (
-    <div className="flex rounded-xl bg-[#F3F5FA] p-1">
-      {tabs.map((tab) => (
-        <button
-          key={tab.value || 'all'}
-          type="button"
-          onClick={() => onChange(tab.value as PropertyStatus | '')}
-          className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
-            value === tab.value ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  )
+function statusLabel(property: Property, rentLike: boolean) {
+  if (rentLike && property.status === 'active') return 'Сдаётся'
+  if (rentLike && property.status === 'reserved') return 'Занято'
+  if (rentLike && property.status === 'sold') return 'Освобождается'
+  return STATUS_LABELS[property.status]
 }
 
 function PropertyCard({
   property,
-  index,
+  rentLike,
+  toneClass,
   onOpen,
   onDelete,
   deleting,
 }: {
   property: Property
-  index: number
+  rentLike: boolean
+  toneClass: string
   onOpen: () => void
   onDelete: () => void
   deleting: boolean
 }) {
-  const category = getCategory(property)
   const pricePerMeter = getPricePerMeter(property)
   const photoCount = property.photos.length
-  const gradients = HERO_BACKGROUNDS[category]
-  const isRent = category === 'rent'
-  const isCommercial = category === 'commercial'
 
   return (
-    <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg">
-      <button type="button" onClick={onOpen} className={`relative block h-44 w-full bg-gradient-to-br text-left 2xl:h-48 ${gradients[index % gradients.length]}`}>
-        {property.thumbnail ? <img src={property.thumbnail} alt="" className="h-full w-full object-cover" /> : null}
-        <span className={`absolute left-4 top-4 rounded-md border px-3 py-1 text-xs font-extrabold ${
-          property.status === 'sold'
-            ? 'border-slate-300 bg-slate-200 text-slate-600'
-            : isCommercial
-              ? 'border-orange-300 bg-orange-50 text-orange-700'
-              : isRent
-                ? 'border-teal-300 bg-teal-50 text-teal-700'
-                : 'border-emerald-300 bg-emerald-50 text-emerald-700'
-        }`}>
-          {isRent && property.status === 'active' ? 'Сдаётся' : STATUS_LABELS[property.status]}
+    <article className="pr-card">
+      <button type="button" onClick={onOpen} className={`pr-hero ${toneClass}`} aria-label={`Открыть ${property.address}`}>
+        {property.thumbnail ? (
+          <img src={property.thumbnail} alt="" />
+        ) : (
+          <span className="pr-hero-empty" aria-hidden="true">
+            <Icon><path d="M3 21V8l9-5 9 5v13" /><path d="M9 21V12h6v9" /></Icon>
+          </span>
+        )}
+        <span className={`pr-hero-status is-${property.status}`}>
+          <span className="pr-dot" />
+          {statusLabel(property, rentLike)}
         </span>
-        <span className="absolute right-4 top-4 rounded-md bg-slate-700/85 px-3 py-1 text-xs font-extrabold text-white">
-          {getRooms(property)}
-        </span>
-        <span className="absolute bottom-4 right-4 inline-flex items-center gap-1 rounded-md bg-slate-700/85 px-2.5 py-1 text-xs font-bold text-white">
-          <Icon className="h-4 w-4"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 15-5-5L5 21" /></Icon>
-          {photoCount}
-        </span>
+        <span className="pr-hero-rooms">{getRooms(property)}</span>
+        {photoCount > 0 ? (
+          <span className="pr-hero-photos">
+            <Icon><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 15-5-5L5 21" /></Icon>
+            {photoCount}
+          </span>
+        ) : null}
       </button>
 
-      <div className="p-3.5">
-        <div className="flex flex-wrap gap-2">
-          {pricePerMeter ? (
-            <span className={`rounded-md border px-2.5 py-1 text-xs font-extrabold ${
-              isCommercial ? 'border-orange-200 bg-orange-50 text-orange-600' : 'border-blue-200 bg-blue-50 text-blue-600'
-            }`}>
-              {formatShort(pricePerMeter)}{isCommercial ? '/м²' : '/м²'}
-            </span>
-          ) : null}
-          <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-400">
-            {isRent ? 'Меблирована' : isCommercial ? 'OPEX включен' : 'Новостройка'}
-          </span>
-        </div>
-
-        <div className="mt-3 font-display text-xl font-extrabold tracking-normal text-slate-950">
-          {formatPrice(property.price)}
-          {isRent ? <span className="ml-1 text-sm font-bold text-slate-400">/ мес</span> : null}
-        </div>
-        <div className="mt-1.5 line-clamp-1 text-sm font-semibold text-slate-500">{property.address}</div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-100 pt-3 text-xs font-bold text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <Icon className="h-4 w-4"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
-            {property.bedrooms ? `${property.bedrooms} комн.` : TYPE_LABELS[property.propertyType]}
-          </span>
-          <span>{property.area ? `${property.area} м²` : 'площадь не указана'}</span>
-          <span>{property.bathrooms ? `${property.bathrooms} сануз.` : isCommercial ? 'паркинг' : 'этаж не указан'}</span>
-          {pricePerMeter ? <span>{formatShort(pricePerMeter)}/м²</span> : null}
-        </div>
-
-        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-xs font-extrabold text-slate-600">
-              CRM
-            </span>
-            <span className="text-sm font-bold text-slate-500">Обновлено {new Date(property.updatedAt).toLocaleDateString('ru-RU')}</span>
+      <div className="pr-body">
+        <div className="pr-price-row">
+          <div className="pr-price">
+            {formatPrice(property.price)}
+            {rentLike ? <span className="pr-price-unit">/ мес</span> : null}
           </div>
-          <div className="flex gap-2">
+          {pricePerMeter ? <span className="pr-ppm">{fmtKpi(pricePerMeter)} ₽/м²</span> : null}
+        </div>
+
+        <div className="pr-addr">{property.address}</div>
+
+        <div className="pr-meta">
+          <span className="pr-mchip">
+            <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
+            {TYPE_LABELS[property.propertyType]}
+          </span>
+          {property.area ? <span className="pr-mchip">{property.area} м²</span> : null}
+          {property.bedrooms ? <span className="pr-mchip">{property.bedrooms} комн.</span> : null}
+          {property.bathrooms ? <span className="pr-mchip">{property.bathrooms} сан.</span> : null}
+        </div>
+
+        <div className="pr-foot">
+          <span className="pr-foot-date">
+            Обновлено {new Date(property.updatedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}
+          </span>
+          <div className="pr-actions">
             <Link
               to={`/app/properties/${property.id}`}
               onClick={(event) => event.stopPropagation()}
-              className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+              className="pr-act-btn"
               title="Редактировать"
+              aria-label="Редактировать"
             >
-              <Icon className="h-4 w-4"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+              <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
             </Link>
             <button
               type="button"
-              onClick={onDelete}
+              onClick={(e) => { e.stopPropagation(); onDelete() }}
               disabled={deleting}
-              className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              className="pr-act-btn danger"
               title="Удалить"
+              aria-label="Удалить"
             >
-              <Icon className="h-4 w-4"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 15h10l1-15" /></Icon>
+              <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 15h10l1-15" /></Icon>
             </button>
           </div>
         </div>
@@ -444,7 +371,7 @@ function CreatePropertyModal({
 
             <div className="flex justify-end gap-3 border-t border-slate-100 bg-white px-7 py-5">
               <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
-              <Button type="submit" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25" style={{ backgroundColor: config.accent }}>
+              <Button type="submit" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
                 <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
                 Сохранить объект
               </Button>
@@ -599,239 +526,315 @@ export default function PropertiesListPage() {
     const avgPrice = properties.length
       ? Math.round(properties.reduce((sum, property) => sum + property.price, 0) / properties.length)
       : 0
+    const incomplete = properties.filter((p) => !p.area || !p.thumbnail).length
 
-    if (category === 'commercial') {
-      return [
-        { label: config.statLabels[0], value: String(total), tone: 'orange' },
-        { label: config.statLabels[1], value: String(active), tone: 'green' },
-        { label: config.statLabels[2], value: avgMeter ? formatPrice(avgMeter) : '0 ₽', tone: 'amber' },
-        { label: config.statLabels[3], value: `${Math.round(totalArea)} м²`, tone: 'violet' },
-      ]
-    }
-
-    if (category === 'rent') {
-      return [
-        { label: config.statLabels[0], value: String(total), tone: 'teal' },
-        { label: config.statLabels[1], value: String(active), tone: 'green' },
-        { label: config.statLabels[2], value: String(sold), tone: 'amber' },
-        { label: config.statLabels[3], value: avgPrice ? formatPrice(avgPrice) : '0 ₽', tone: 'teal' },
-      ]
-    }
-
-    return [
-      { label: config.statLabels[0], value: String(total), tone: 'blue' },
-      { label: config.statLabels[1], value: String(active), tone: 'green' },
-      { label: config.statLabels[2], value: avgMeter ? formatPrice(avgMeter) : '0 ₽', tone: 'amber' },
-      { label: config.statLabels[3], value: String(sold), tone: 'rose' },
-    ]
-  }, [category, config.statLabels, properties, total])
+    return { total, active, sold, totalArea, avgMeter, avgPrice, incomplete }
+  }, [properties, total])
 
   const totalPages = Math.ceil(total / LIMIT)
 
+  const statusTabs = config.rentLike
+    ? [
+        { value: '' as const, label: 'Все' },
+        { value: 'active' as const, label: 'Свободно' },
+        { value: 'reserved' as const, label: 'Занято' },
+        { value: 'sold' as const, label: 'Освобождается' },
+      ]
+    : [
+        { value: '' as const, label: 'Все' },
+        { value: 'active' as const, label: 'Продаётся' },
+        { value: 'reserved' as const, label: 'Бронь' },
+        { value: 'sold' as const, label: 'Продан' },
+        { value: 'archived' as const, label: 'Архив' },
+      ]
+
+  const aiText = stats.total === 0
+    ? 'Добавьте объект — AI сможет подбирать клиентов по адресу и параметрам'
+    : stats.incomplete > 0
+      ? `${stats.incomplete} объект${stats.incomplete === 1 ? '' : 'ов'} без фото или площади — заполните для точного AI-подбора`
+      : 'Параметры заполнены — AI-подбор работает по адресу, цене и площади'
+
   return (
-    <div className="min-h-screen bg-white">
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:px-6 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <span className="text-slate-500">CRM</span>
-          <span className="text-slate-300">›</span>
-          <span className="text-slate-950">{config.title}</span>
-        </div>
-        <div className="flex flex-1 flex-col gap-3 sm:flex-row xl:max-w-4xl">
-          <div className="relative flex-1">
-            <Icon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </Icon>
-            <input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Поиск по адресу, цене, типу..."
-              className="h-12 w-full rounded-xl border border-slate-200 bg-[#F4F6FB] pl-11 pr-4 text-sm font-medium text-slate-700 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-50"
-            />
+    <div className="pr-page">
+      {/* ── Page head ── */}
+      <div className="dk-page-head">
+        <div className="dk-page-crumbs">CRM › Объекты</div>
+        <div className="dk-page-title-row">
+          <div>
+            <h1 className="dk-page-h1">Объекты</h1>
+            <p style={{ marginTop: 6, fontSize: 13, color: 'var(--c-muted)', maxWidth: 520 }}>
+              Управляйте объектами, подборками и базой недвижимости.
+            </p>
           </div>
-          <button type="button" className="relative grid h-12 w-12 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm" title="Уведомления">
-            <Icon><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7" /><path d="M10 21h4" /></Icon>
-            <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-          </button>
-          <Button type="button" variant="secondary" onClick={() => void handleAvitoImport()} loading={importingAvito} className="h-12 rounded-xl px-5 text-sm">
-            <Icon className="h-5 w-5"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-            Импорт с Авито
-          </Button>
-          <Button type="button" onClick={() => setCreateOpen(true)} className="h-12 rounded-xl px-5 text-sm shadow-lg" style={{ backgroundColor: config.accent }}>
-            <Icon className="h-5 w-5"><path d="M12 5v14M5 12h14" /></Icon>
-            {config.addLabel}
-          </Button>
+          <div className="dk-ctrl-row">
+            <div className="dk-search">
+              <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                className="dk-search-input"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Адрес, цена, тип..."
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleAvitoImport()}
+              disabled={importingAvito}
+              className="dk-icon-btn"
+              title="Импорт с Авито"
+            >
+              <Icon><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              disabled={loading}
+              className="dk-icon-btn"
+              title="Обновить"
+            >
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="dk-primary-btn"
+            >
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              Новый объект
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="border-b border-slate-100 px-4 md:px-6">
-        <div className="flex gap-2 overflow-x-auto">
+      {/* ── KPI strip ── */}
+      <div className="dk-kpi-strip">
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">Всего объектов</div>
+          <div className="dk-kpi-val">{stats.total > 0 ? stats.total : '—'}</div>
+          <div className="dk-kpi-delta neutral">{config.shortTitle.toLowerCase()}</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">{config.rentLike ? 'Сдаётся' : 'Продаётся'}</div>
+          <div className="dk-kpi-val">{stats.active > 0 ? stats.active : '—'}</div>
+          <div className="dk-kpi-delta neutral">из {properties.length} в выдаче</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">{config.rentLike ? 'Средн. ставка' : 'Средн. ₽/м²'}</div>
+          <div className="dk-kpi-val">
+            {config.rentLike
+              ? (stats.avgPrice > 0 ? <>{fmtKpi(stats.avgPrice)}<span className="dk-kpi-unit">₽</span></> : '—')
+              : (stats.avgMeter > 0 ? <>{fmtKpi(stats.avgMeter)}<span className="dk-kpi-unit">₽</span></> : '—')}
+          </div>
+          <div className="dk-kpi-delta neutral">по выдаче</div>
+        </div>
+        <div className="dk-kpi-card">
+          <div className="dk-kpi-label">{config.rentLike ? 'Освобождается' : 'Закрыто'}</div>
+          <div className="dk-kpi-val">{stats.sold > 0 ? stats.sold : '—'}</div>
+          <div className="dk-kpi-delta neutral">
+            {stats.totalArea > 0 ? `${Math.round(stats.totalArea)} м² всего` : 'нет данных'}
+          </div>
+        </div>
+      </div>
+
+      {/* ── AI banner ── */}
+      <div className="dk-ai-banner">
+        <span className="dk-ai-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+        </span>
+        <span className="dk-ai-text">
+          <strong>AI-подбор</strong> {aiText}
+        </span>
+        <div className="dk-ai-pills">
+          {stats.total === 0 ? (
+            <button type="button" className="dk-ai-pill" onClick={() => setCreateOpen(true)}>
+              Добавить объект →
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ── Category tabs ── */}
+      <div className="dk-controls">
+        <div className="dk-type-tabs">
           {CATEGORY_ORDER.map((item) => {
-            const itemConfig = CATEGORY_CONFIG[item]
-            const isActive = item === category
+            const cfg = CATEGORY_CONFIG[item]
             return (
               <button
                 key={item}
                 type="button"
                 onClick={() => changeCategory(item)}
-                className={`flex min-w-max items-center gap-2.5 border-b-3 px-4 py-3 text-sm font-extrabold transition ${
-                  isActive ? itemConfig.activeTab : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                className={`dk-type-tab${item === category ? ' active' : ''}`}
               >
-                <span className={`grid h-8 w-8 place-items-center rounded-lg ${
-                  item === 'residential' ? 'bg-blue-100 text-blue-600' : item === 'rent' ? 'bg-teal-100 text-teal-600' : 'bg-orange-100 text-orange-600'
-                }`}>
-                  <Icon className="h-4 w-4">
-                    {item === 'residential' ? <path d="M3 10.5 12 3l9 7.5M5 9.5V20h14V9.5M9 20v-6h6v6" /> : item === 'rent' ? <path d="M3 7h12v9H3zM15 10h3l3 3v3h-6zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /> : <path d="M4 7h16M6 7v12h12V7M9 7V5h6v2" />}
-                  </Icon>
-                </span>
-                {itemConfig.shortTitle}
-                <span className={`rounded-md px-2 py-0.5 text-xs ${isActive ? 'bg-current/10' : 'bg-slate-100'}`}>
-                  {categoryCounts[item]}
-                </span>
+                {cfg.shortTitle}
+                <span className="dk-tab-cnt">{categoryCounts[item]}</span>
               </button>
             )
           })}
         </div>
+        <div className="dk-view-switch">
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            className={`dk-view-btn${viewMode === 'grid' ? ' active' : ''}`}
+          >
+            Сетка
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`dk-view-btn${viewMode === 'list' ? ' active' : ''}`}
+          >
+            Список
+          </button>
+        </div>
       </div>
 
-      <main className="px-4 py-5 md:px-6">
-        <section>
-          <h1 className="font-display text-3xl font-extrabold tracking-normal text-slate-950">{config.title}</h1>
-          <p className="mt-1.5 text-sm font-medium text-slate-500">{total} {config.countLabel} · {config.subtitle}</p>
-        </section>
-
-        <section className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map((item, index) => (
-            <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-3">
-                <div className={`grid h-12 w-12 place-items-center rounded-xl ${
-                  item.tone === 'blue' ? 'bg-blue-100 text-blue-600' :
-                  item.tone === 'green' ? 'bg-emerald-100 text-emerald-600' :
-                  item.tone === 'teal' ? 'bg-teal-100 text-teal-600' :
-                  item.tone === 'orange' ? 'bg-orange-100 text-orange-600' :
-                  item.tone === 'violet' ? 'bg-violet-100 text-violet-600' :
-                  item.tone === 'rose' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
-                }`}>
-                  {index === 2 ? (
-                    <span className="text-sm font-extrabold">м²</span>
-                  ) : (
-                    <Icon>
-                      {index === 0 ? (
-                        <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /><path d="M9 20v-6h6v6" /></>
-                      ) : index === 1 ? (
-                        <><path d="M20.6 13.1 13.1 20.6a2 2 0 0 1-2.8 0L3 13.3V3h10.3l7.3 7.3a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>
-                      ) : (
-                        <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>
-                      )}
-                    </Icon>
-                  )}
-                </div>
-                <div>
-                  <div className="font-display text-2xl font-extrabold tracking-normal text-slate-950">{item.value}</div>
-                  <div className="text-sm font-semibold text-slate-500">{item.label}</div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </section>
-
-        {(notice || error) && (
-          <div className={`mt-6 rounded-xl border px-4 py-3 text-sm font-semibold ${
-            error ? 'border-red-200 bg-red-50 text-red-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          }`}>
-            {error || notice}
-            {error ? <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="ml-3 underline">Повторить</button> : null}
-          </div>
-        )}
-
-        <section className="mt-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap gap-2">
-            <StatusTabs value={status} category={category} onChange={(value) => { setStatus(value); setPage(1) }} />
-            <button className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700">
-              Тип <span className="ml-2 rounded bg-blue-50 px-2 py-0.5 text-blue-600">{category === 'commercial' ? 'Класс A' : 'Квартира, Дом'}</span>
-            </button>
-            <button className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700">
-              {category === 'rent' ? 'Дата освобождения' : category === 'commercial' ? 'Площадь от/до' : 'Комнат'}
-            </button>
+      {/* ── Status filter row ── */}
+      <div className="cl-controls">
+        <div className="cl-status-tabs">
+          {statusTabs.map((tab) => (
             <button
+              key={tab.value || 'all'}
               type="button"
-              onClick={() => {
-                setSearchInput('')
-                setSearch('')
-                setStatus('')
-                setPage(1)
-              }}
-              className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-500 hover:bg-slate-50"
+              className={`cl-status-tab${status === tab.value ? ' active' : ''}`}
+              onClick={() => { setStatus(tab.value); setPage(1) }}
             >
-              Сбросить
+              {tab.label}
             </button>
-          </div>
+          ))}
+        </div>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+          <button
+            type="button"
+            className="cl-sort-btn"
+            onClick={() => {
+              setSearchInput('')
+              setSearch('')
+              setStatus('')
+              setPage(1)
+            }}
+          >
+            Сбросить
+          </button>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-3">
-            <button className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700">
-              {category === 'residential' ? 'По дате' : 'По ставке ↓'}
-            </button>
-            <div className="flex overflow-hidden rounded-xl border border-slate-200">
-              <button type="button" onClick={() => setViewMode('grid')} className={`grid h-11 w-12 place-items-center ${viewMode === 'grid' ? 'bg-blue-100 text-blue-600' : 'bg-white text-slate-400'}`} title="Сетка">
-                <Icon className="h-5 w-5"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></Icon>
-              </button>
-              <button type="button" onClick={() => setViewMode('list')} className={`grid h-11 w-12 place-items-center ${viewMode === 'list' ? 'bg-blue-100 text-blue-600' : 'bg-white text-slate-400'}`} title="Список">
-                <Icon className="h-5 w-5"><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></Icon>
-              </button>
+      {/* ── Inline banners ── */}
+      {notice ? (
+        <div className="cl-notice cl-notice-ok">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="cl-notice cl-notice-err">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
+          >
+            Повторить
+          </button>
+        </div>
+      ) : null}
+
+      {/* ── Content ── */}
+      <main className="pr-main">
+        {loading ? (
+          <div className="pr-inline-empty">Загружаем объекты…</div>
+        ) : properties.length === 0 ? (
+          search || status ? (
+            <div className="pr-inline-empty">
+              По текущему фильтру объектов нет
             </div>
-          </div>
-        </section>
-
-        <section className="mt-5">
-          {loading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm font-semibold text-slate-400">Загрузка объектов...</div>
-          ) : properties.length === 0 ? (
+          ) : (
             <EmptyState
               icon={EmptyIcons.properties}
               title="Нет объектов"
               text="Добавьте первый объект недвижимости"
-              buttonText={`+ ${config.addLabel}`}
+              buttonText="+ Добавить объект"
               onButtonClick={() => setCreateOpen(true)}
             />
-          ) : viewMode === 'grid' ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {properties.map((property, index) => (
-                <PropertyCard
-                  key={property.id}
-                  property={property}
-                  index={index}
-                  deleting={deletingId === property.id}
-                  onOpen={() => navigate(`/app/properties/${property.id}`)}
-                  onDelete={() => void handleDelete(property.id)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              {properties.map((property) => (
-                <button key={property.id} type="button" onClick={() => navigate(`/app/properties/${property.id}`)} className="grid w-full grid-cols-[72px_1fr_auto] items-center gap-4 border-b border-slate-100 p-4 text-left last:border-b-0 hover:bg-slate-50">
-                  <div className="h-14 w-14 overflow-hidden rounded-lg bg-slate-100">{property.thumbnail ? <img src={property.thumbnail} alt="" className="h-full w-full object-cover" /> : null}</div>
-                  <div>
-                    <div className="font-bold text-slate-900">{property.address}</div>
-                    <div className="mt-1 text-sm font-medium text-slate-500">{TYPE_LABELS[property.propertyType]} · {property.area ? `${property.area} м²` : 'без площади'} · {STATUS_LABELS[property.status]}</div>
+          )
+        ) : viewMode === 'grid' ? (
+          <div className="pr-grid">
+            {properties.map((property) => (
+              <PropertyCard
+                key={property.id}
+                property={property}
+                rentLike={config.rentLike}
+                toneClass={config.toneClass}
+                deleting={deletingId === property.id}
+                onOpen={() => navigate(`/app/properties/${property.id}`)}
+                onDelete={() => void handleDelete(property.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="pr-list">
+            {properties.map((property) => (
+              <button
+                key={property.id}
+                type="button"
+                onClick={() => navigate(`/app/properties/${property.id}`)}
+                className="pr-row"
+              >
+                <div className="pr-row-thumb">
+                  {property.thumbnail ? (
+                    <img src={property.thumbnail} alt="" />
+                  ) : (
+                    <Icon className="h-5 w-5"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
+                  )}
+                </div>
+                <div className="pr-row-main">
+                  <div className="pr-row-title">{property.address}</div>
+                  <div className="pr-row-sub">
+                    {TYPE_LABELS[property.propertyType]} · {property.area ? `${property.area} м²` : 'без площади'} · {statusLabel(property, config.rentLike)}
                   </div>
-                  <div className="text-lg font-extrabold text-slate-950">{formatPrice(property.price)}</div>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+                </div>
+                <div className="pr-row-price">
+                  {formatPrice(property.price)}
+                  {config.rentLike ? <span className="pr-price-unit"> /мес</span> : null}
+                </div>
+                <div className="pr-row-actions">
+                  <Link
+                    to={`/app/properties/${property.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="pr-act-btn"
+                    title="Редактировать"
+                  >
+                    <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); void handleDelete(property.id) }}
+                    disabled={deletingId === property.id}
+                    className="pr-act-btn danger"
+                    title="Удалить"
+                  >
+                    <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 15h10l1-15" /></Icon>
+                  </button>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
 
-        {totalPages > 1 && (
-          <div className="mt-6 flex items-center justify-between text-sm font-semibold text-slate-500">
-            <span>Показано {properties.length} из {total}</span>
-            <div className="flex items-center gap-2">
+        {totalPages > 1 ? (
+          <div className="pr-pagination">
+            <span>Показано <b>{properties.length}</b> из <b>{total}</b></span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Button variant="secondary" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Назад</Button>
-              <span className="px-3">{page} / {totalPages}</span>
+              <span style={{ padding: '0 8px' }}>{page} / {totalPages}</span>
               <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Дальше</Button>
             </div>
           </div>
-        )}
+        ) : null}
       </main>
 
       {createOpen ? <CreatePropertyModal category={category} onClose={() => setCreateOpen(false)} onCreated={handleCreated} /> : null}
