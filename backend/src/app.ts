@@ -33,10 +33,8 @@ const HOST = process.env.HOST || '127.0.0.1'
 
 // ── Security headers ──────────────────────────────────────────────────────────
 const extraOrigin = process.env.FRONTEND_URL
-const connectSrc = [
-  "'self'",
-  "https://*.evometr.ru",
-]
+const aiGatewayOrigin = process.env.AI_GATEWAY_ORIGIN ?? "https://*.evometr.ru"
+const connectSrc = ["'self'", aiGatewayOrigin]
 if (extraOrigin && extraOrigin.startsWith('http')) {
   connectSrc.push(extraOrigin)
 }
