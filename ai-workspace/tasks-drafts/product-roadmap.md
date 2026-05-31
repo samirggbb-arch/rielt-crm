@@ -353,7 +353,7 @@
 
 ## P4.9 — MODAL-FIRST COMMAND CENTER
 
-**Статус: 📋 planned — core CRM UX follow-up после стабилизации CRM-UX-1**
+**Статус: 🔄 in progress — Deal/Client/Task/Showing quickviews ✅; PROPERTY-QUICKVIEW-1 📋 planned**
 
 > **Основной продуктовый принцип Comisio.** Не отдельная фича — это системное направление, которое определяет UX всех CRM-сущностей.
 
@@ -397,19 +397,19 @@ Comisio — command center, а не набор страниц:
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| ~~DEAL-QUICKVIEW-1~~ | ~~Deal Quick View модал~~ | implementation | P0 | in scope CRM-UX-1 | Часть CRM-UX-1 фаз — не отдельная задача |
-| CLIENT-QUICKVIEW-1 | Client quick-view модал | implementation | P1 | planned | BL-087; после CRM-UX-1 core |
-| TASK-QUICKVIEW-1 | Task quick-view/edit модал | implementation | P1 | planned | BL-088; после CRM-UX-1 core |
-| SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал | implementation | P1 | planned | BL-089; после CRM-UX-1 core |
-| PROPERTY-QUICKVIEW-1 | Property quick-view модал | implementation | P2 | planned | BL-090; после CLIENT/TASK quickview |
+| ~~DEAL-QUICKVIEW-1~~ | ~~Deal Quick View модал~~ | implementation | P0 | done | Часть CRM-UX-1 LIQUID-GLASS-1, 2026-05-30 |
+| CLIENT-QUICKVIEW-1 | Client quick-view модал | implementation | P1 | done | BL-087; реализован 2026-05-30 (LIQUID-GLASS-1) |
+| TASK-QUICKVIEW-1 | Task quick-view/edit модал | implementation | P1 | done | BL-088; реализован 2026-05-30 (LIQUID-GLASS-1) |
+| SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал | implementation | P1 | done | BL-089; реализован 2026-05-31 |
+| PROPERTY-QUICKVIEW-1 | Property quick-view модал | implementation | P2 | planned | BL-090; следующий |
 
 ### Порядок реализации
 
-1. Deal Quick View — в рамках CRM-UX-1 (уже запланировано)
-2. CLIENT-QUICKVIEW-1 — первый отдельный quickview после CRM-UX-1
-3. TASK-QUICKVIEW-1 — следом, высокая ежедневная частота
-4. SHOWING-QUICKVIEW-1 — следом
-5. PROPERTY-QUICKVIEW-1 — последним (меньше ежедневных кликов)
+1. ~~Deal Quick View~~ — ✅ done (CRM-UX-1, 2026-05-30)
+2. ~~CLIENT-QUICKVIEW-1~~ — ✅ done (2026-05-30)
+3. ~~TASK-QUICKVIEW-1~~ — ✅ done (2026-05-30)
+4. ~~SHOWING-QUICKVIEW-1~~ — ✅ done (2026-05-31)
+5. PROPERTY-QUICKVIEW-1 — следующий (меньше ежедневных кликов)
 
 Не реализовывать все сразу. Один за другим — убедиться что shared ModalShell достаточно гибкий.
 
@@ -417,7 +417,7 @@ Comisio — command center, а не набор страниц:
 
 Не заменять каждую полную страницу на модал. Страницы остаются важными. Принцип: **modal-first для быстрых ежедневных действий, page-second для глубоких workflows**. Не удалять полные страницы «для простоты» — вместо этого обеспечить что quick-view modal закрывает 80% случаев.
 
-**Зависимости:** CRM-UX-1 (BL-081) core фазы завершены → Deal Quick View (в CRM-UX-1) → CLIENT-QUICKVIEW-1 → TASK-QUICKVIEW-1 → SHOWING-QUICKVIEW-1 → PROPERTY-QUICKVIEW-1
+**Зависимости:** CRM-UX-1 (BL-081) core → Deal QV ✅ → CLIENT-QUICKVIEW-1 ✅ → TASK-QUICKVIEW-1 ✅ → SHOWING-QUICKVIEW-1 ✅ → PROPERTY-QUICKVIEW-1 (next)
 
 ---
 

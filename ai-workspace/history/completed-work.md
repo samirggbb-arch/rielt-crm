@@ -1,7 +1,7 @@
 # Выполненные задачи — Comisio / RieltCRM
 
 **Назначение:** архив завершённых задач. Не редактировать — только читать и дополнять.  
-**Обновлён:** 2026-05-30  
+**Обновлён:** 2026-05-31  
 **Язык:** русский
 
 > Этот файл не является task-файлом. Это исторический лог, собранный из roadmap-обзора.
@@ -892,3 +892,57 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 - `onClick={onClose}` на `.deal-modal-overlay`
 - `onClick={e => e.stopPropagation()}` на `.deal-modal` — клик внутри панели не закрывает
 - Поведение при стеке: `CreateDealModal` поверх `ClientQuickView` — Escape закрывает верхний слой первым
+
+---
+
+## SHOWING-QUICKVIEW-1 + DASHBOARD-COMPACT-1 + APP-FOOTER-1 ✅ 2026-05-31
+
+### SHOWING-QUICKVIEW-1 — Showing Quick View modal
+
+Новый компонент `frontend/src/features/deals/components/ShowingQuickView.tsx`.
+
+| Компонент / файл | Что сделано |
+|---|---|
+| `frontend/src/types/deal.ts` | Добавлен `DealShowingUpdateStatus = 'planned' \| 'completed' \| 'cancelled'` (отдельно от `DealShowingResult` для display) |
+| `frontend/src/api/deals.ts` | Добавлен `dealsApi.updateShowing(dealId, showingId, result)` — `PATCH /deals/:id/showings/:showingId` |
+| `frontend/src/features/deals/components/ShowingQuickView.tsx` | Новый компонент: Liquid Glass modal, дата/время, сделка/клиент/объект, текущий статус-бейдж, выбор нового статуса (3 кнопки-пилюли), «К сделке →», Escape/backdrop close |
+| `frontend/src/features/dashboard/DashboardPage.tsx` | `ShowingsCard` — `<Link>` → `<button onOpen>`, `quickViewShowing` state, `<ShowingQuickView>` рендер |
+
+**Ключевые решения:**
+- `DealShowingUpdateStatus` для backend (только 3 значения) vs `DealShowingResult` для отображения (7 значений) — отдельные типы предотвращают несоответствие
+- `.dlr dlr-showing` rows через `<button style={{ border: 'none' }}` — переопределяет CSS border, сохраняет visual
+- `ExtendedShowing = DealShowing & { deal: Deal }` — тип для показов с контекстом сделки на дашборде
+
+**Build:** ✅ 263 modules, 0 TS errors; backend 214/214 тестов pass
+
+---
+
+### DASHBOARD-COMPACT-1 — Compact lower dashboard row
+
+Переструктурирован нижний ряд дашборда: три карточки (Новые лиды / Ближайшие показы / Недавние сделки) в одну десктопную строку.
+
+| Изменение | Детали |
+|---|---|
+| `BLOCK_SPANS` | `leads: lg:col-span-4`, `showings: lg:col-span-3`, `recent: lg:col-span-5` (итого 12) |
+| Лимиты строк | `recentDeals.slice(0,4)`, `recentClients.slice(0,4)`, `ShowingsCard.slice(0,4)`. `upcomingShowings.slice(0,6)` — не тронут (AI strip нужен полный счёт) |
+| `RecentDealsCard` | `<Link>` → `<button onOpen>` с `onOpen: (deal: Deal) => void` prop |
+| `ShowingsCard` | `<Link>` → `<button onOpen>` с `onOpen: (s: ExtendedShowing) => void` prop |
+| CEmpty padding | `py-8` → `py-5` для более компактных пустых состояний |
+
+**Build:** ✅ clean; drag-drop порядок и modal-first поведение не нарушены
+
+---
+
+### APP-FOOTER-1 — Premium Liquid Glass footer
+
+Новый компонент `frontend/src/components/layout/AppFooter.tsx`, встроен в `DashboardLayout` — покрывает все `/app/*` страницы.
+
+| Компонент / файл | Что сделано |
+|---|---|
+| `frontend/src/components/layout/AppFooter.tsx` | `SmallRosette` SVG (rosG-footer gradient), wordmark «comisio», «CRM для риэлторов», «© 2026», nav-ссылки (Настройки / Интеграции), «Поддержка» (статичный текст, не ссылка), scroll-to-top кнопка |
+| `frontend/src/components/layout/DashboardLayout.tsx` | `import { AppFooter }` + `<AppFooter />` в main после mobile-outlet |
+| `frontend/src/index.css` | Блок `app-footer`: liquid-glass capsule — `backdrop-filter: blur(20px) saturate(150%)`, `background: var(--c-glass)`, bevel `inset 0 1px 0 var(--c-glass-hi)`, dark rim shadow `0 0 0 1px rgba(0,0,0,0.50)`, `border-radius: 20px`; мобильный clearance `padding-bottom: calc(64px + env(safe-area-inset-bottom) + 20px)` при `max-width: 1023px` |
+
+**Дизайн-итерация:** первая версия (flat grey strip) была отвергнута как «слабая». Финальный вид — liquid-glass capsule (APP-FOOTER-1 POLISH).
+
+**Build:** ✅ 264 modules; CSS вырос с 134KB до 136KB (footer блок добавлен)

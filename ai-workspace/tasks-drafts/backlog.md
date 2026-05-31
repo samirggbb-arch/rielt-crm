@@ -2,7 +2,7 @@
 
 **Назначение:** хранить идеи и задачи до того как они превратятся в task-файлы в `/tasks/`.  
 **Язык:** русский.  
-**Обновлён:** 2026-05-30  
+**Обновлён:** 2026-05-31  
 
 > Этот файл — не план спринта. Это место где задачи ждут своей очереди.  
 > Когда задача «готова к реализации» — создаётся файл в `/tasks/` по шаблону
@@ -128,16 +128,20 @@
 | BL-078 | SEC-LEGAL-1: AI/privacy/cross-border personal data review checklist | legal | P1 | 📋 planned |
 | BL-079 | ADMIN-AI-FINANCE-1: Admin AI Finance dashboard + CSV export (AI-FINANCE-3..6) | implementation | P1 | ✔️ done |
 | BL-080 | PROD-ROLLOUT-1: Production rollout checklist | deployment | P1 | ✔️ done |
-| BL-081 | CRM-UX-1: CRM UX polish — Phase 1-4D ✅; Deal quick-view, Showing modal, страницы, мобильный пас — следующие | implementation | P0 | 🔄 in progress |
+| BL-081 | CRM-UX-1: CRM UX polish — Phase 1-4D + Quickviews + Compact dashboard + Footer ✅; MOBILE-PASS-1, PAGE-POLISH-1 — следующие | implementation | P0 | 🔄 in progress |
 | BL-082 | CRM-AI-1: AI inside CRM — smart recommendations in client/deal cards | implementation | P2 | 💡 idea |
 | BL-083 | BETA-ONBOARDING-1: Empty states + demo data + onboarding flow | implementation | P1 | 📋 planned |
 | BL-084 | CHANNELS-1: Avito/Cian source architecture + adapter skeleton | architecture | P2 | 📋 planned |
 | BL-085 | ARCH-REFACTOR-1: Global architecture cleanup + maintainability checkpoint (all layers) | architecture | P1 | 📋 planned |
 | BL-086 | FOUNDER-LAB-v0.1: Founder-only visual sandbox (me@samirgb.ru) — 8 sliders, ⌘⇧D, CSS vars | implementation | Later | ✅ done (2026-05-30) |
-| BL-087 | CLIENT-QUICKVIEW-1: Client quick-view модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
-| BL-088 | TASK-QUICKVIEW-1: Task quick-view/edit модал — MODAL-FIRST принцип | implementation | P1 | 📋 planned |
-| BL-089 | SHOWING-QUICKVIEW-1: Showing quick-view/edit модал | implementation | P1 | 📋 planned |
+| BL-087 | CLIENT-QUICKVIEW-1: Client quick-view модал — MODAL-FIRST принцип | implementation | P1 | ✔️ done (2026-05-30, LIQUID-GLASS-1) |
+| BL-088 | TASK-QUICKVIEW-1: Task quick-view/edit модал — MODAL-FIRST принцип | implementation | P1 | ✔️ done (2026-05-30, LIQUID-GLASS-1) |
+| BL-089 | SHOWING-QUICKVIEW-1: Showing quick-view/edit модал | implementation | P1 | ✔️ done (2026-05-31) |
 | BL-090 | PROPERTY-QUICKVIEW-1: Property quick-view модал | implementation | P2 | 📋 planned |
+| BL-091 | DASHBOARD-COMPACT-1: Compact lower dashboard row — leads/showings/recent в одну строку | implementation | P1 | ✔️ done (2026-05-31) |
+| BL-092 | APP-FOOTER-1: Premium liquid-glass footer across all /app/* pages | implementation | P1 | ✔️ done (2026-05-31) |
+| BL-093 | MOBILE-PASS-1: Финальный мобильный пас — все ключевые экраны, tap targets, bottom-nav clearance | implementation | P1 | 📋 planned |
+| BL-094 | PAGE-POLISH-1: Полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки) | implementation | P1 | 📋 planned |
 
 ---
 

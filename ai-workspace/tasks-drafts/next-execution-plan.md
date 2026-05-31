@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-30  
+**Обновлён:** 2026-05-31  
 **Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** PROD-ROLLOUT-1 ✅ → CRM-UX-1 Phase 1 ✅ → продолжение CRM-UX-1
+**Источник порядка:** CRM-UX-1 quickviews ✅ → compact dashboard ✅ → footer ✅ → MOBILE-PASS-1 → PAGE-POLISH-1
 
 > Этот файл фокусируется на 3-5 ближайших задачах.  
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -28,6 +28,9 @@
 | P0-1 | task-client relation: Prisma migration `20260531062404_add_task_client_id` + controller clientId + CreateTaskSchema clientId + 21 тест | ✅ done |
 | P0-2 | Spotlight `tg:` privacy leak — `formatClientSubtitle` guards `tg:` prefix, показывает «Telegram» вместо цифр | ✅ done |
 | P0-3 | `CreateDealModal` Escape + backdrop close — `useEffect` keydown + `onClick={onClose}` overlay + `stopPropagation` panel | ✅ done |
+| SHOWING-QUICKVIEW-1 | `ShowingQuickView.tsx` modal — клик на показ с дашборда, статус update (planned/completed/cancelled), К сделке →, Escape/backdrop (BL-089) | ✅ done |
+| DASHBOARD-COMPACT-1 | Compact lower row: leads(4cols) + showings(3cols) + recent(5cols) = 12; slice to 4 rows; modal-first buttons | ✅ done |
+| APP-FOOTER-1 | `AppFooter.tsx` liquid-glass capsule in DashboardLayout — Comisio brand, nav links, scroll-to-top, mobile clearance | ✅ done |
 
 ## Завершено 2026-05-30
 
@@ -145,22 +148,18 @@
 - ✅ Spotlight privacy fix (isTechnicalEmail / formatPhoneForDisplay / formatClientSubtitle)
 - ✅ Phase 4C: New Deal modal redesign (Comisio glass, spring animation, z-index 200)
 - ✅ Phase 4D: Motion, depth, premium visual polish (tokens, card system, micro-interactions, motion guard)
-- ✅ LIQUID-GLASS-1: Deal Quick View modal — glass shell, ClientQuickView, TaskQuickView, modal design system (.dm-*)
+- ✅ LIQUID-GLASS-1: Deal Quick View + ClientQuickView + TaskQuickView — modal design system (.dm-*)
 - ✅ LIQUID-GLASS-2: Dashboard glass — comisio-card dark mode, mk-col/mk-card upgrade, nlc/rdc cards glass, showing-row
 - ✅ LIQUID-GLASS-3: Hard visual pass — `.dash-liquid-card`, `.dlr`/`.dlr-list` cell row system, all 5 blocks, overdue rail
+- ✅ SHOWING-QUICKVIEW-1: ShowingQuickView modal — клик на показ с дашборда, статус update, BL-089
+- ✅ DASHBOARD-COMPACT-1: Compact lower row leads(4)+showings(3)+recent(5)=12; modal-first buttons
+- ✅ APP-FOOTER-1: Liquid-glass footer в DashboardLayout — все /app/* страницы
 
 **Следующие фазы (в порядке приоритета):**
-- Schedule Showing modal (SHOWING-QUICKVIEW-1)
-- Полировка страниц: Сделки, Клиенты, Задачи, Показы (фильтры, пустые состояния, карточки)
-- Финальный мобильный пас (все ключевые экраны)
+- MOBILE-PASS-1: финальный мобильный пас — все ключевые экраны, tap targets, bottom-nav clearance (BL-093)
+- PAGE-POLISH-1: полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки) (BL-094)
+- PROPERTY-QUICKVIEW-1 — Property quick-view модал (BL-090)
 - Финальный staging-тест → merge в main только после explicit approval
-
-**После CRM-UX-1 core — MODAL-FIRST quickview задачи (BL-087..090):**
-- CLIENT-QUICKVIEW-1 — Client quick-view модал
-- TASK-QUICKVIEW-1 — Task quick-view/edit модал
-- SHOWING-QUICKVIEW-1 — Showing quick-view/edit модал
-- PROPERTY-QUICKVIEW-1 — Property quick-view модал
-_(По одному, инкрементально. Принцип в AGENTS.md секция «MODAL-FIRST COMMAND CENTER».)_
 
 **После CRM-UX-1 core → обязательно ARCH-REFACTOR-1 перед крупным main rollout** (BL-085)
 
@@ -274,10 +273,14 @@ _(По одному, инкрементально. Принцип в AGENTS.md �
 | AI-GATEWAY-STRUCTURED | Structured /ai/lead-parse endpoint (BL-073) | implementation | P2 | ⬜ todo |
 | SEC-GATEWAY-3 | mTLS research (BL-075) | research | P3 | 💡 idea |
 | **FOUNDER-LAB-1** | **Founder-only visual sandbox (me@samirgb.ru) — шрифты, цвета, glow, radius (BL-086)** | **implementation** | **Later** | **💡 idea — не реализовывать в рамках обычных задач** |
-| CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST принцип (BL-087) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
-| TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST принцип (BL-088) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
-| SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 — после CRM-UX-1 core | 📋 planned |
-| PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 — после CLIENT/TASK quickview | 📋 planned |
+| CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST принцип (BL-087) | implementation | P1 | ✅ done (2026-05-30, LIQUID-GLASS-1) |
+| TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST принцип (BL-088) | implementation | P1 | ✅ done (2026-05-30, LIQUID-GLASS-1) |
+| SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 | ✅ done (2026-05-31) |
+| DASHBOARD-COMPACT-1 | Compact lower dashboard row (BL-091) | implementation | P1 | ✅ done (2026-05-31) |
+| APP-FOOTER-1 | Premium liquid-glass footer (BL-092) | implementation | P1 | ✅ done (2026-05-31) |
+| MOBILE-PASS-1 | Финальный мобильный пас (BL-093) | implementation | P1 | 📋 planned |
+| PAGE-POLISH-1 | Полировка страниц: Сделки/Клиенты/Задачи/Показы (BL-094) | implementation | P1 | 📋 planned |
+| PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 — после MOBILE-PASS-1 | 📋 planned |
 
 ---
 
@@ -285,7 +288,7 @@ _(По одному, инкрементально. Принцип в AGENTS.md �
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI — модалки, страницы, мобильный пас (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
+| **P0** | **CRM-UX-1** | **Beta-ready UI — MOBILE-PASS-1, PAGE-POLISH-1 (BL-081)** | **implementation** | **P0** | **🔄 in progress** |
 | **2** | **ARCH-REFACTOR-1** | **Global architecture checkpoint — после CRM-UX-1 core, до main rollout (BL-085)** | **architecture** | **P1** | **⬜ todo** |
 | 3 | AI-REDACTION-1 | PII redaction перед EU gateway (BL-071) | implementation | P1 | ⬜ todo |
 | 4 | SEC-GATEWAY-2 | IP allowlist + firewall + SSH hardening EU VPS (BL-074) | security | P1 | ⬜ todo |
@@ -309,10 +312,14 @@ _(По одному, инкрементально. Принцип в AGENTS.md �
 | Later | AI-INTAKE-2 | Intake Router — скриншот / vision parse (BL-041) | implementation | P2 | ⬜ todo |
 | Later | BILLING-CREDITS-1 | Top-up пакеты + YooKassa webhook (BL-054) | implementation | P2 | ⬜ todo |
 | Later | FOUNDER-LAB-1 | Founder-only visual sandbox me@samirgb.ru — шрифты/цвета/glow/radius (BL-086) | implementation | Later | 💡 idea — после стабилизации CRM-UX-1 |
-| Later | CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST (BL-087) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
-| Later | TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST (BL-088) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
-| Later | SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 | 📋 planned — после CRM-UX-1 core |
-| Later | PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 | 📋 planned — после CLIENT/TASK quickview |
+| — | CLIENT-QUICKVIEW-1 | Client quick-view модал — MODAL-FIRST (BL-087) | implementation | P1 | ✅ done 2026-05-30 |
+| — | TASK-QUICKVIEW-1 | Task quick-view/edit модал — MODAL-FIRST (BL-088) | implementation | P1 | ✅ done 2026-05-30 |
+| — | SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал (BL-089) | implementation | P1 | ✅ done 2026-05-31 |
+| — | DASHBOARD-COMPACT-1 | Compact lower dashboard row (BL-091) | implementation | P1 | ✅ done 2026-05-31 |
+| — | APP-FOOTER-1 | Premium liquid-glass footer (BL-092) | implementation | P1 | ✅ done 2026-05-31 |
+| Next | MOBILE-PASS-1 | Финальный мобильный пас (BL-093) | implementation | P1 | 📋 planned |
+| Next | PAGE-POLISH-1 | Полировка страниц: Сделки/Клиенты/Задачи/Показы (BL-094) | implementation | P1 | 📋 planned |
+| Later | PROPERTY-QUICKVIEW-1 | Property quick-view модал (BL-090) | implementation | P2 | 📋 planned |
 
 ---
 

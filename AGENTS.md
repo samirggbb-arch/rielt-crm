@@ -232,16 +232,17 @@ Comisio's product concept is a **command center**:
 
 This reduces navigation friction for daily tasks. A realtor shouldn't need to leave the dashboard to mark a task done, reschedule a showing, or see a client's key info.
 
-### Future planned tasks
+### Quickview implementation status
 
-| Код | Задача | Приоритет | BL |
-|---|---|---|---|
-| CLIENT-QUICKVIEW-1 | Client quick-view modal | P1 — после CRM-UX-1 core | BL-087 |
-| TASK-QUICKVIEW-1 | Task quick-view/edit modal | P1 — после CRM-UX-1 core | BL-088 |
-| SHOWING-QUICKVIEW-1 | Showing quick-view/edit modal | P1 — после CRM-UX-1 core | BL-089 |
-| PROPERTY-QUICKVIEW-1 | Property quick-view modal | P2 — после CLIENT/TASK | BL-090 |
+| Код | Задача | Приоритет | BL | Статус |
+|---|---|---|---|---|
+| ~~DEAL-QUICKVIEW-1~~ | ~~Deal Quick View modal~~ | P0 — CRM-UX-1 | BL-081 | ✔️ done (LIQUID-GLASS-1, 2026-05-30) |
+| CLIENT-QUICKVIEW-1 | Client quick-view modal | P1 | BL-087 | ✔️ done (LIQUID-GLASS-1, 2026-05-30) |
+| TASK-QUICKVIEW-1 | Task quick-view/edit modal | P1 | BL-088 | ✔️ done (LIQUID-GLASS-1, 2026-05-30) |
+| SHOWING-QUICKVIEW-1 | Showing quick-view/edit modal | P1 | BL-089 | ✔️ done (SHOWING-QUICKVIEW-1, 2026-05-31) |
+| PROPERTY-QUICKVIEW-1 | Property quick-view modal | P2 — после CLIENT/TASK | BL-090 | 📋 planned |
 
-Deal Quick View is already part of CRM-UX-1 scope. Implement all others incrementally — one entity at a time. Do not ship all four modals at once.
+Implement all remaining entities incrementally — one at a time. Do not ship all at once.
 
 ### Warning for all agents
 
@@ -498,6 +499,6 @@ npm run build --workspace backend
 npm run build --workspace frontend
 ```
 
-Test count baseline: 187 tests as of 2026-05-28. Never merge if count decreases without explanation.
+Test count baseline: 214 tests as of 2026-05-31. Never merge if count decreases without explanation.
 
 Write source-scan tests for invariants (e.g., "this file must call spendAiCredits with callStatus"). These catch silent regressions across two code paths.

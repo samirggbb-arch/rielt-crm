@@ -1,6 +1,6 @@
 # Текущий статус — Comisio (RieltCRM)
 
-**Снимок:** 2026-05-30  
+**Снимок:** 2026-05-31  
 **Назначение:** быстрый старт для нового агента — всё важное в одном месте.
 
 ---
@@ -9,7 +9,7 @@
 
 **Production (`main` → `comisio.ru`):** LIVE ✅  
 **Staging (`dev` → `test.evometr.ru`):** работает параллельно.  
-**Тесты:** 193/193 pass. Builds: backend ✅, frontend ✅.  
+**Тесты:** 214/214 pass. Builds: backend ✅, frontend ✅.  
 **Текущая ветка разработки:** `dev`
 
 ---
@@ -174,14 +174,18 @@ p.aiUsageLedger.findFirst({
 
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
-| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — SHOWING-QUICKVIEW-1, страницы, мобильный пас** | **до June 1** |
+| **P0** | **CRM-UX-1** | **Beta-ready UI: продолжение — MOBILE-PASS-1, PAGE-POLISH-1, страницы** | **ближайший sprint** |
 | **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti** | **после CRM-UX-1 core, до крупного main rollout** |
 | ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
-| **P1** | **CLIENT-QUICKVIEW-1** | **Client quick-view modal — MODAL-FIRST принцип (BL-087)** | **после CRM-UX-1 core** |
-| **P1** | **TASK-QUICKVIEW-1** | **Task quick-view/edit modal — MODAL-FIRST принцип (BL-088)** | **после CRM-UX-1 core** |
-| **P1** | **SHOWING-QUICKVIEW-1** | **Showing quick-view/edit modal (BL-089)** | **после CRM-UX-1 core** |
-| **P2** | **PROPERTY-QUICKVIEW-1** | **Property quick-view modal (BL-090)** | **после CLIENT/TASK quickview** |
+| ✅ done | CLIENT-QUICKVIEW-1 | Client quick-view modal — MODAL-FIRST (BL-087) | реализован 2026-05-30 (LIQUID-GLASS-1) |
+| ✅ done | TASK-QUICKVIEW-1 | Task quick-view/edit modal — MODAL-FIRST (BL-088) | реализован 2026-05-30 (LIQUID-GLASS-1) |
+| ✅ done | SHOWING-QUICKVIEW-1 | Showing quick-view/edit modal (BL-089) | реализован 2026-05-31 |
+| ✅ done | DASHBOARD-COMPACT-1 | Compact lower dashboard row — leads/showings/recent в одну строку | реализован 2026-05-31 |
+| ✅ done | APP-FOOTER-1 | Premium liquid-glass footer across all /app/* pages | реализован 2026-05-31 |
+| **P1** | **MOBILE-PASS-1** | **Финальный мобильный пас — все ключевые экраны** | **ближайший sprint** |
+| **P1** | **PAGE-POLISH-1** | **Полировка страниц: Сделки, Клиенты, Задачи, Показы** | **ближайший sprint** |
+| **P2** | **PROPERTY-QUICKVIEW-1** | **Property quick-view modal (BL-090)** | **после MOBILE-PASS-1** |
 | P1 | BETA-ONBOARDING-1 | Empty states, demo data, onboarding flow | после CRM-UX-1 |
 | P1 | CRM-AI-1 | AI summaries / next actions внутри карточек CRM | после CRM-UX-1 |
 | P1 | AI-REDACTION-1 | PII redaction перед EU gateway (152-ФЗ) | до high-volume prod |
@@ -200,14 +204,23 @@ p.aiUsageLedger.findFirst({
 | Phase 4B-1: Hero | Компактный header дашборда: дата + приветствие + subtitle + Обновить/+Новая сделка справа; чипы `HeroChip` (overdue=rose, tasks=neutral, showings=blue, deals=neutral, stale=amber, pipeline=neutral); `summaryText` из реальных данных | ✅ done |
 | Spotlight privacy fix | `isTechnicalEmail`, `formatPhoneForDisplay`, `formatClientSubtitle` в SpotlightSearch.tsx; телефон форматируется +7 XXX XXX-XX-XX; `telegram-...@rieltcrm.local` → «Telegram»; @rieltcrm.local без telegram- скрывается | ✅ done |
 
-### CRM-UX-1 следующие фазы (ещё не начаты)
+### CRM-UX-1 дополнительные фазы (выполнено 2026-05-31)
 
-- Phase 4C: Модал «Новая сделка» — редизайн из Comisio Modals.html ✅ done (2026-05-30)
-- Phase 4D: Motion, depth, premium visual polish ✅ done (2026-05-30)
-- Deal quick view modal (просмотр сделки без перехода на страницу)
-- Schedule Showing modal
-- Полировка страниц: Сделки, Клиенты, Задачи, Показы
-- Финальный мобильный пас
+| Фаза | Что сделано | Статус |
+|---|---|---|
+| Phase 4C: New Deal modal | Редизайн модала «+Новая сделка» — Comisio glass, spring animation, z-index 200 | ✅ done |
+| Phase 4D: Motion/depth polish | CSS токены, card system, micro-interactions, prefers-reduced-motion guard | ✅ done |
+| LIQUID-GLASS-1: Quickviews | Deal Quick View + `ClientQuickView.tsx` + `TaskQuickView.tsx` — modal design system (.dm-*) | ✅ done |
+| LIQUID-GLASS-2: Dashboard glass | comisio-card dark mode, mk-col/mk-card, nlc-card/rdc-card glass, showing-row dark | ✅ done |
+| LIQUID-GLASS-3: Hard visual pass | `.dash-liquid-card`, `.dlr`/`.dlr-list` cell row system, все 5 блоков, overdue rail | ✅ done |
+| SHOWING-QUICKVIEW-1 | `ShowingQuickView.tsx` modal — клик на показ с дашборда, статус update, К сделке → | ✅ done |
+| DASHBOARD-COMPACT-1 | Компактная нижняя строка: leads(4) + showings(3) + recent(5) = 12 cols; modal-first кнопки | ✅ done |
+| APP-FOOTER-1 | Shared `AppFooter` в DashboardLayout — liquid-glass capsule, Comisio brand, scroll-to-top | ✅ done |
+
+### CRM-UX-1 следующие фазы
+
+- MOBILE-PASS-1: финальный мобильный пас — все ключевые экраны, bottom-nav clearance, tap targets
+- PAGE-POLISH-1: полировка страниц Сделки / Клиенты / Задачи / Показы (фильтры, empty states, карточки)
 - Финальный staging-тест → merge в main только после explicit approval владельца продукта
 
 ### После CRM-UX-1 core — обязательно перед крупным main rollout
@@ -216,7 +229,7 @@ p.aiUsageLedger.findFirst({
 
 **FOUNDER-LAB-1** — будущий приватный визуальный sandbox исключительно для me@samirgb.ru. Позволит экспериментировать с визуальным ощущением Comisio (шрифты, цвета, акцент, radius, glow, плотность) без влияния на обычных пользователей. Frontend-only, localStorage, env-флаг `VITE_ENABLE_FOUNDER_LAB=true`. **Не реализовывать в рамках обычных UI-задач.** Планируется после стабилизации CRM-UX-1. BL-086.
 
-**MODAL-FIRST COMMAND CENTER** — основной продуктовый принцип Comisio: клик по сущности → контекстный quick-view/edit модал → действие → остаться в контексте. Полные страницы вторичны: для глубокого редактирования, bulk-управления, аналитики. После CRM-UX-1 core реализовывать инкрементально: CLIENT-QUICKVIEW-1 → TASK-QUICKVIEW-1 → SHOWING-QUICKVIEW-1 → PROPERTY-QUICKVIEW-1. Deal Quick View уже в scope CRM-UX-1. Полный принцип документирован в AGENTS.md секция «MODAL-FIRST COMMAND CENTER».
+**MODAL-FIRST COMMAND CENTER** — основной продуктовый принцип Comisio: клик по сущности → контекстный quick-view/edit модал → действие → остаться в контексте. Полные страницы вторичны: для глубокого редактирования, bulk-управления, аналитики. Реализованы: Deal Quick View ✅, ClientQuickView ✅, TaskQuickView ✅, ShowingQuickView ✅. Остаётся: PROPERTY-QUICKVIEW-1 (📋 planned). Полный принцип документирован в AGENTS.md секция «MODAL-FIRST COMMAND CENTER».
 
 ---
 
