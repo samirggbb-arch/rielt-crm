@@ -2366,36 +2366,155 @@ textarea.dm-input {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   App Footer (APP-FOOTER-1)
+   App Footer (APP-FOOTER-1) — liquid-glass capsule
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* Outer wrapper — spacing + mobile clearance */
 .app-footer {
-  margin-top: 32px;
-  padding-top: 16px;
-  padding-bottom: 20px;
-  border-top: 1px solid var(--c-line);
+  padding: 20px 16px 24px;
 }
 
-/* Below lg (1024px) — BottomNav is visible, add clearance */
+@media (min-width: 768px) {
+  .app-footer { padding-left: 24px; padding-right: 24px; }
+}
+
+/* Below lg (1024px) — BottomNav (lg:hidden) is visible, add clearance */
 @media (max-width: 1023px) {
-  .app-footer {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom) + 20px);
-  }
+  .app-footer { padding-bottom: calc(64px + env(safe-area-inset-bottom) + 20px); }
 }
 
+/* Glass capsule */
+.app-footer-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-glass);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 var(--c-glass-hi),
+    var(--c-shadow-sm);
+}
+
+[data-theme="dark"] .app-footer-shell {
+  box-shadow:
+    inset 0 1px 0 var(--c-glass-hi),
+    0 0 0 1px rgba(0, 0, 0, 0.50),
+    var(--c-shadow-md);
+}
+
+/* Brand block */
+.app-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.app-footer-wordmark {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--c-ink-2);
+}
+
+.app-footer-sep {
+  font-size: 11px;
+  color: var(--c-muted-2);
+  opacity: 0.45;
+  user-select: none;
+}
+
+.app-footer-descriptor {
+  font-size: 11px;
+  color: var(--c-muted-2);
+}
+
+/* Right side */
+.app-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-footer-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Nav links — pill hover */
 .app-footer-link {
+  font-size: 11px;
+  color: var(--c-muted-2);
   text-decoration: none;
-  transition: color 0.15s;
+  padding: 3px 7px;
+  border-radius: 6px;
+  transition: background 0.13s, color 0.13s;
 }
 
 .app-footer-link:hover {
+  background: var(--c-surface-2);
   color: var(--c-ink) !important;
 }
 
 .app-footer-link:focus-visible {
   outline: 2px solid var(--c-accent);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+/* Static non-link text */
+.app-footer-static {
+  font-size: 11px;
+  color: var(--c-muted-2);
+  opacity: 0.5;
+  padding: 3px 7px;
+  cursor: default;
+  user-select: none;
+}
+
+/* Vertical divider between nav and scroll-to-top */
+.app-footer-vdivider {
+  width: 1px;
+  height: 14px;
+  background: var(--c-line-2);
+  border-radius: 1px;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* Scroll-to-top icon button */
+.app-footer-top-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--c-line-2);
+  background: transparent;
+  color: var(--c-muted-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.13s, border-color 0.13s, color 0.13s;
+}
+
+.app-footer-top-btn:hover {
+  background: var(--c-surface-2);
+  border-color: var(--c-line-strong);
+  color: var(--c-ink);
+}
+
+.app-footer-top-btn:focus-visible {
+  outline: 2px solid var(--c-accent);
   outline-offset: 2px;
-  border-radius: 3px;
 }
 
 /* ── Founder Visual Sandbox — dev-only, me@samirgb.ru ───────────────────── */
