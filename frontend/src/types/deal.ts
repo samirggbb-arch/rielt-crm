@@ -3,6 +3,7 @@ export type DealType = 'purchase' | 'sale' | 'rent' | 'commercial'
 export type DealStage = DealStatus | 'new_lead' | 'call' | 'thinking' | 'documents' | 'contract' | 'move_in' | 'rejected'
 export type DealTaskPriority = 'low' | 'normal' | 'high'
 export type DealShowingResult = 'planned' | 'liked' | 'not_liked' | 'thinking' | 'offer'
+export type DealShowingUpdateStatus = 'planned' | 'completed' | 'cancelled'
 export type RentAction = 'schedule_showing' | 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 
 export interface DealClient {

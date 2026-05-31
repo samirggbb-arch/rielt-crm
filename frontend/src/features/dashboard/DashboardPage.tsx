@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import DealQuickView from '@/features/deals/components/DealQuickView'
+import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import { useAuthStore } from '@/store/authStore'
@@ -596,7 +597,7 @@ function CTasksList({ tasks, onToggle, onOpen }: {
 }
 
 // ── Showings Card ──────────────────────────────────────────────────────────
-function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
+function ShowingsCard({ showings, onOpen }: { showings: ExtendedShowing[]; onOpen: (s: ExtendedShowing) => void }) {
   const todayS = showings.filter(s => isToday(s.scheduledAt))
   const tomS = showings.filter(s => isTomorrow(s.scheduledAt))
   const all = [...todayS, ...tomS].slice(0, 5)
@@ -623,7 +624,13 @@ function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
             const isTodays = isToday(showing.scheduledAt)
             const timeStr = new Date(showing.scheduledAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
             return (
-              <Link key={showing.id} to={`/app/deals/${showing.deal.id}`} className="dlr dlr-showing">
+              <button
+                key={showing.id}
+                type="button"
+                onClick={() => onOpen(showing)}
+                className="dlr dlr-showing"
+                style={{ border: 'none', textAlign: 'left', width: '100%' }}
+              >
                 <div className="rounded-[7px] py-1.5 px-2 text-center" style={{ background: 'var(--c-accent-soft)' }}>
                   <div className="num text-[13.5px] font-bold leading-none" style={{ color: 'var(--c-accent)' }}>{timeStr}</div>
                   <div className="mt-0.5 font-mono-ui text-[9px] uppercase tracking-[0.06em]" style={{ color: 'var(--c-accent)' }}>
@@ -644,7 +651,7 @@ function ShowingsCard({ showings }: { showings: ExtendedShowing[] }) {
                   <span className="h-[4.5px] w-[4.5px] rounded-full bg-current" />
                   {DEAL_STATUS_LABELS[showing.deal.status]}
                 </CBadge>
-              </Link>
+              </button>
             )
           })}
         </div>
@@ -842,6 +849,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
+  const [quickViewShowing, setQuickViewShowing] = useState<ExtendedShowing | null>(null)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
   const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
   const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
@@ -1057,7 +1065,7 @@ export default function DashboardPage() {
                     )}
                     {id === 'leads' && <NewLeadsCard clients={recentClients} onOpenClient={setQuickViewClient} />}
                     {id === 'recent' && <RecentDealsCard deals={recentDeals} />}
-                    {id === 'showings' && <ShowingsCard showings={upcomingShowings} />}
+                    {id === 'showings' && <ShowingsCard showings={upcomingShowings} onOpen={setQuickViewShowing} />}
                   </div>
                 )
               })}
@@ -1082,6 +1090,14 @@ export default function DashboardPage() {
         <DealQuickView
           deal={quickViewDeal}
           onClose={() => setQuickViewDeal(null)}
+        />
+      )}
+
+      {quickViewShowing && (
+        <ShowingQuickView
+          showing={quickViewShowing}
+          onClose={() => setQuickViewShowing(null)}
+          onUpdated={() => { setQuickViewShowing(null); void loadDashboard() }}
         />
       )}
 

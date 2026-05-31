@@ -1,5 +1,5 @@
 import { api } from './axios'
-import type { Deal, DealFormData, DealShowing, DealShowingFormData, DealTask, DealTaskFormData, PropertySelectOption, RentActionFormData } from '@/types/deal'
+import type { Deal, DealFormData, DealShowing, DealShowingFormData, DealShowingUpdateStatus, DealTask, DealTaskFormData, PropertySelectOption, RentActionFormData } from '@/types/deal'
 import type { Client } from '@/types/client'
 
 export const dealsApi = {
@@ -15,6 +15,8 @@ export const dealsApi = {
   createTask: (dealId: string, data: DealTaskFormData) => api.post<DealTask>(`/deals/${dealId}/tasks`, data),
   completeTask: (dealId: string, taskId: string) => api.patch<DealTask>(`/deals/${dealId}/tasks/${taskId}/complete`),
   createShowing: (dealId: string, data: DealShowingFormData) => api.post<DealShowing>(`/deals/${dealId}/showings`, data),
+  updateShowing: (dealId: string, showingId: string, result: DealShowingUpdateStatus) =>
+    api.patch<DealShowing>(`/deals/${dealId}/showings/${showingId}`, { result }),
   propertiesForSelect: () => api.get<PropertySelectOption[]>('/deals/properties-select'),
   clientsForSelect: () =>
     api.get<{ data: Client[] }>('/clients', {
