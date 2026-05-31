@@ -5,6 +5,15 @@ import { getApiErrorMessage } from '@/api/errors'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  FilterTabs,
+  type FilterTabItem,
+} from '@/components/comisio'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
@@ -53,11 +62,6 @@ function Icon({ children, className = 'h-4 w-4' }: { children: ReactNode; classN
       {children}
     </svg>
   )
-}
-
-function parseClientStatus(value: string): StatusFilter {
-  if (value === 'Hot' || value === 'Warm' || value === 'Cold' || value === 'Closed') return value
-  return ''
 }
 
 function fmtNum(value: number): string {
@@ -160,6 +164,14 @@ export default function ClientsListPage() {
     ? Math.round(budgetClients.reduce((s, c) => s + (c.budget ?? 0), 0) / budgetClients.length)
     : 0
 
+  const statusTabItems: FilterTabItem<StatusFilter>[] = useMemo(() => [
+    { id: '', label: 'Все', count: total },
+    { id: 'Hot',    label: STATUS_LABELS.Hot,    count: statusCounts.Hot },
+    { id: 'Warm',   label: STATUS_LABELS.Warm,   count: statusCounts.Warm },
+    { id: 'Cold',   label: STATUS_LABELS.Cold,   count: statusCounts.Cold },
+    { id: 'Closed', label: STATUS_LABELS.Closed, count: statusCounts.Closed },
+  ], [total, statusCounts])
+
   function handleSort(nextSortBy: ClientSortBy) {
     setPage(1)
     if (nextSortBy === sortBy) {
@@ -193,11 +205,11 @@ export default function ClientsListPage() {
       <div className="cl-page">
 
         {/* ── Page head ──────────────────────────────────────────────────── */}
-        <div className="cl-page-head">
-          <div className="cl-page-crumbs">CRM › Клиенты</div>
-          <div className="cl-page-title-row">
-            <h1 className="cl-page-h1">Клиенты</h1>
-            <div className="dk-ctrl-row">
+        <PageHead
+          crumbs="CRM › Клиенты"
+          title="Клиенты"
+          actions={
+            <GlassControlCluster>
               <div className="dk-search">
                 <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -213,98 +225,70 @@ export default function ClientsListPage() {
                 <Icon className="h-3.5 w-3.5"><path d="M12 5v14M5 12h14" /></Icon>
                 Новый клиент
               </Link>
-            </div>
-          </div>
-        </div>
+            </GlassControlCluster>
+          }
+        />
 
         {/* ── KPI strip ──────────────────────────────────────────────────── */}
-        <div className="dk-kpi-strip">
-          <div className="dk-kpi-card">
-            <div className="dk-kpi-label">Всего клиентов</div>
-            <div className="dk-kpi-val">{total.toLocaleString('ru-RU')}</div>
-            <div className="dk-kpi-delta neutral">
-              {pageStart > 0 ? `показано ${pageEnd}` : 'загрузка…'}
-            </div>
-          </div>
-          <div className="dk-kpi-card">
-            <div className="dk-kpi-label">Горячих лидов</div>
-            <div className="dk-kpi-val">{hotCount > 0 ? hotCount : '—'}</div>
-            <div className="dk-kpi-delta neutral">
-              {hotCount > 0 ? 'требуют внимания' : 'нет горячих'}
-            </div>
-          </div>
-          <div className="dk-kpi-card">
-            <div className="dk-kpi-label">Средний бюджет</div>
-            <div className="dk-kpi-val">
-              {avgBudget > 0
-                ? <>{fmtNum(avgBudget)}<span className="dk-kpi-unit">₽</span></>
-                : '—'}
-            </div>
-            <div className="dk-kpi-delta neutral">
-              {budgetClients.length > 0 ? `${budgetClients.length} с бюджетом` : 'нет данных'}
-            </div>
-          </div>
-          <div className="dk-kpi-card">
-            <div className="dk-kpi-label">Активных лидов</div>
-            <div className="dk-kpi-val">{activeCount > 0 ? activeCount : '—'}</div>
-            <div className="dk-kpi-delta neutral">горячих + тёплых</div>
-          </div>
-        </div>
+        <KpiStrip>
+          <KpiCube
+            label="Всего клиентов"
+            value={total.toLocaleString('ru-RU')}
+            delta={pageStart > 0 ? `показано ${pageEnd}` : 'загрузка…'}
+          />
+          <KpiCube
+            label="Горячих лидов"
+            value={hotCount > 0 ? hotCount : '—'}
+            delta={hotCount > 0 ? 'требуют внимания' : 'нет горячих'}
+          />
+          <KpiCube
+            label="Средний бюджет"
+            value={avgBudget > 0 ? fmtNum(avgBudget) : '—'}
+            unit={avgBudget > 0 ? '₽' : undefined}
+            delta={budgetClients.length > 0 ? `${budgetClients.length} с бюджетом` : 'нет данных'}
+          />
+          <KpiCube
+            label="Активных лидов"
+            value={activeCount > 0 ? activeCount : '—'}
+            delta="горячих + тёплых"
+          />
+        </KpiStrip>
 
         {/* ── AI banner ──────────────────────────────────────────────────── */}
-        <div className="dk-ai-banner">
-          <span className="dk-ai-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-            </svg>
-          </span>
-          <span className="dk-ai-text">
-            <strong>AI ·</strong>{' '}
-            {hotCount > 0
-              ? `${hotCount} горячих клиент${hotCount === 1 ? 'а' : 'ов'} — следующий шаг`
-              : 'Клиенты без активной сделки нуждаются в касании'}
-          </span>
-          <div className="dk-ai-pills">
-            {hotCount > 0 && (
+        <InsightBanner
+          actions={
+            <>
+              {hotCount > 0 ? (
+                <button
+                  type="button"
+                  className="dk-ai-pill"
+                  onClick={() => { setStatus('Hot'); setPage(1) }}
+                >
+                  Горячие →
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="dk-ai-pill"
-                onClick={() => { setStatus('Hot'); setPage(1) }}
+                onClick={() => { setStatus(''); setSearchInput(''); setSearch(''); setPage(1) }}
               >
-                Горячие →
+                Все клиенты
               </button>
-            )}
-            <button
-              type="button"
-              className="dk-ai-pill"
-              onClick={() => { setStatus(''); setSearchInput(''); setSearch(''); setPage(1) }}
-            >
-              Все клиенты
-            </button>
-          </div>
-        </div>
+            </>
+          }
+        >
+          {hotCount > 0
+            ? `${hotCount} горячих клиент${hotCount === 1 ? 'а' : 'ов'} — следующий шаг`
+            : 'Клиенты без активной сделки нуждаются в касании'}
+        </InsightBanner>
 
         {/* ── Controls / filters ─────────────────────────────────────────── */}
         <div className="cl-controls">
-          <div className="cl-status-tabs">
-            <button
-              type="button"
-              className={`cl-status-tab${status === '' ? ' active' : ''}`}
-              onClick={() => { setStatus(''); setPage(1) }}
-            >
-              Все <span className="cl-count">{total}</span>
-            </button>
-            {(['Hot', 'Warm', 'Cold', 'Closed'] as ClientStatus[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={`cl-status-tab${status === s ? ' active' : ''}`}
-                onClick={() => { setStatus(parseClientStatus(s)); setPage(1) }}
-              >
-                {STATUS_LABELS[s]} <span className="cl-count">{statusCounts[s]}</span>
-              </button>
-            ))}
-          </div>
+          <FilterTabs<StatusFilter>
+            value={status}
+            onChange={(next) => { setStatus(next); setPage(1) }}
+            items={statusTabItems}
+          />
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
             {(['fullName', 'createdAt', 'budget'] as ClientSortBy[]).map((key) => (
               <button
