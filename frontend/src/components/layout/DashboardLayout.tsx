@@ -252,6 +252,100 @@ const PRIMARY_DESKTOP_NAV: Array<{
   { to: '/app/tasks', label: 'Задачи', mod: 'tasks' },
 ]
 
+type MobileMoreSheetProps = {
+  open: boolean
+  onClose: () => void
+  onSearch: () => void
+  modules: AppModules
+  initials: string
+  avatarUrl?: string
+  displayName: string
+  email: string
+  onLogout: () => void
+}
+
+function MobileMoreSheet({ open, onClose, onSearch, modules, initials, avatarUrl, displayName, email, onLogout }: MobileMoreSheetProps) {
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [open, onClose])
+
+  if (!open) return null
+
+  return (
+    <>
+      <div className="mms-backdrop lg:hidden" onClick={onClose} aria-hidden="true" />
+      <div className="mms-sheet lg:hidden" role="dialog" aria-modal="true" aria-label="Дополнительное меню">
+        <div className="mms-handle" />
+        <div className="mms-grid">
+          {modules.properties && (
+            <NavLink to="/app/properties" onClick={onClose} className={({ isActive }) => isActive ? 'mms-tile active' : 'mms-tile'}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+                <path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z" />
+              </svg>
+              <span className="mms-tile-label">Объекты</span>
+            </NavLink>
+          )}
+          {modules.calendar && (
+            <NavLink to="/app/calendar" onClick={onClose} className={({ isActive }) => isActive ? 'mms-tile active' : 'mms-tile'}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2" />
+                <path d="M3 9h18M8 2v4M16 2v4" />
+              </svg>
+              <span className="mms-tile-label">Календарь</span>
+            </NavLink>
+          )}
+          {modules.reports && (
+            <NavLink to="/app/reports" onClick={onClose} className={({ isActive }) => isActive ? 'mms-tile active' : 'mms-tile'}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+                <path d="M3 17l6-6 4 4 8-9" />
+                <path d="M14 6h7v7" />
+              </svg>
+              <span className="mms-tile-label">Отчёты</span>
+            </NavLink>
+          )}
+          {modules.integrations && (
+            <NavLink to="/app/integrations" onClick={onClose} className={({ isActive }) => isActive ? 'mms-tile active' : 'mms-tile'}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+                <path d="M21 4L3 11l7 3 3 7 8-17z" />
+              </svg>
+              <span className="mms-tile-label">Интеграции</span>
+            </NavLink>
+          )}
+          <NavLink to="/app/settings" onClick={onClose} className={({ isActive }) => isActive ? 'mms-tile active' : 'mms-tile'}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+            </svg>
+            <span className="mms-tile-label">Настройки</span>
+          </NavLink>
+          <button type="button" onClick={() => { onClose(); onSearch() }} className="mms-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mms-tile-icon" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <span className="mms-tile-label">Поиск</span>
+          </button>
+        </div>
+        <div className="mms-user-row">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="mms-avatar-img" />
+          ) : (
+            <span className="mms-avatar">{initials}</span>
+          )}
+          <div className="mms-user-info">
+            <strong className="mms-user-name">{displayName}</strong>
+            <span className="mms-user-email">{email}</span>
+          </div>
+          <button type="button" onClick={onLogout} className="mms-logout-btn">Выйти</button>
+        </div>
+      </div>
+    </>
+  )
+}
+
 export default function DashboardLayout() {
   const { t } = useTranslation()
   const { user, logout } = useAuthStore()
@@ -268,6 +362,7 @@ export default function DashboardLayout() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [spotlightOpen, setSpotlightOpen] = useState(false)
   const [createDealOpen, setCreateDealOpen] = useState(false)
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false)
   const [headerTime, setHeaderTime] = useState(() => formatHeaderDateTime())
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -283,6 +378,7 @@ export default function DashboardLayout() {
     setSidebarOpen(false)
     setMoreMenuOpen(false)
     setUserMenuOpen(false)
+    setMoreSheetOpen(false)
   }, [location.pathname])
 
   // ⌘K / Ctrl+K global shortcut to open spotlight
@@ -785,6 +881,17 @@ export default function DashboardLayout() {
           <div className="relative z-10 flex items-center gap-1">
             <button
               type="button"
+              onClick={() => setSpotlightOpen(true)}
+              className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
+              aria-label="Поиск"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+            </button>
+            <button
+              type="button"
               onClick={() => navigate('/app/notifications')}
               className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
               aria-label="Уведомления"
@@ -831,7 +938,7 @@ export default function DashboardLayout() {
         <AppFooter />
 
         {/* Bottom navigation — mobile/tablet only */}
-        <BottomNav onMoreClick={() => setSidebarOpen(true)} />
+        <BottomNav onMoreClick={() => setMoreSheetOpen(true)} />
 
         {/* Floating action button — mobile/tablet only */}
         <FloatingActionButton onCreateDeal={() => setCreateDealOpen(true)} />
@@ -843,6 +950,18 @@ export default function DashboardLayout() {
           onCreated={() => setCreateDealOpen(false)}
         />
       )}
+
+      <MobileMoreSheet
+        open={moreSheetOpen}
+        onClose={() => setMoreSheetOpen(false)}
+        onSearch={() => setSpotlightOpen(true)}
+        modules={modules}
+        initials={initials}
+        avatarUrl={user?.avatarUrl}
+        displayName={displayName}
+        email={user?.email || ''}
+        onLogout={handleLogout}
+      />
 
       <FounderVisualSandbox />
     </div>

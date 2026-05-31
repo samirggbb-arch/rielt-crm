@@ -1434,6 +1434,206 @@ body {
   border-top-color: rgba(255, 255, 255, 0.06) !important;
 }
 
+/* ── Mobile More Sheet (mms) ────────────────────────────────────────────── */
+.mms-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 299;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.mms-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 300;
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    0 -1px 0 rgba(0, 0, 0, 0.06),
+    0 -24px 56px -8px rgba(0, 0, 0, 0.22);
+  animation: mms-slide-up 0.24s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes mms-slide-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+[data-theme="dark"] .mms-sheet {
+  background: rgba(22, 24, 30, 0.97);
+  box-shadow:
+    0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 -24px 56px -8px rgba(0, 0, 0, 0.55);
+}
+
+.mms-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.14);
+  margin: 10px auto 4px;
+}
+
+[data-theme="dark"] .mms-handle {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.mms-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 12px 16px 8px;
+}
+
+.mms-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 14px 8px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.04);
+  border: none;
+  cursor: pointer;
+  color: var(--c-ink);
+  text-decoration: none;
+  transition: background 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mms-tile:active {
+  background: rgba(0, 0, 0, 0.09);
+}
+
+.mms-tile.active {
+  background: rgba(45, 91, 255, 0.1);
+}
+
+[data-theme="dark"] .mms-tile {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .mms-tile:active {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+[data-theme="dark"] .mms-tile.active {
+  background: rgba(99, 102, 241, 0.18);
+}
+
+.mms-tile-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--c-ink-2);
+}
+
+.mms-tile.active .mms-tile-icon {
+  color: var(--c-accent);
+}
+
+.mms-tile-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--c-ink-2);
+}
+
+.mms-tile.active .mms-tile-label {
+  color: var(--c-accent);
+  font-weight: 600;
+}
+
+.mms-user-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .mms-user-row {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
+.mms-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #C4CDF5, #2D5BFF);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+}
+
+.mms-avatar-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mms-user-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mms-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mms-user-email {
+  font-size: 11px;
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mms-logout-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--c-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mms-logout-btn:active {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="dark"] .mms-logout-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--c-ink-2);
+}
+
 /* ── Mobile micro-interactions ──────────────────────────────────────────── */
 @media (max-width: 767px) {
   /* Content padding so bottom nav doesn't cover page content */
@@ -1970,6 +2170,7 @@ textarea.dm-input {
     to   { transform: translateY(0); opacity: 1; }
   }
   .dm-body { max-height: 72svh; }
+  .dm-footer { padding-bottom: max(14px, calc(env(safe-area-inset-bottom) + 12px)); }
 }
 
 /* ── Schedule Showing modal ──────────────────────────────────────────────── */
