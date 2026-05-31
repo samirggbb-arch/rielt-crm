@@ -22,18 +22,11 @@ const STATUS_LABELS: Record<ClientStatus, string> = {
   Closed: 'Закрыт',
 }
 
-const STATUS_TONE: Record<ClientStatus, string> = {
-  Hot: 'bg-rose-100 text-rose-700',
-  Warm: 'bg-amber-100 text-amber-700',
-  Cold: 'bg-slate-100 text-slate-600',
-  Closed: 'bg-emerald-100 text-emerald-700',
-}
-
-const STATUS_DOT: Record<ClientStatus, string> = {
-  Hot: 'bg-rose-500',
-  Warm: 'bg-amber-600',
-  Cold: 'bg-slate-500',
-  Closed: 'bg-emerald-600',
+const STATUS_BADGE_CLASS: Record<ClientStatus, string> = {
+  Hot: 'cl-badge cl-badge-hot',
+  Warm: 'cl-badge cl-badge-warm',
+  Cold: 'cl-badge cl-badge-cold',
+  Closed: 'cl-badge cl-badge-closed',
 }
 
 const AVATAR_TONES = [
@@ -42,14 +35,6 @@ const AVATAR_TONES = [
   'from-[#8BE0C1] to-[#3BC889]',
   'from-[#FDE68A] to-[#F59E0B]',
   'from-[#B8C8FF] to-[#6382FF]',
-]
-
-const SOURCE_TONES = [
-  'border-sky-200 bg-sky-50 text-sky-700',
-  'border-amber-200 bg-amber-50 text-amber-700',
-  'border-emerald-200 bg-emerald-50 text-emerald-700',
-  'border-violet-200 bg-violet-50 text-violet-700',
-  'border-slate-200 bg-slate-50 text-slate-600',
 ]
 
 function Icon({ children, className = 'h-4 w-4' }: { children: ReactNode; className?: string }) {
@@ -74,75 +59,33 @@ function parseClientStatus(value: string): StatusFilter {
   return ''
 }
 
-function formatBudget(value?: number) {
-  if (value === undefined) return '—'
-  if (value >= 1_000_000) return `${Math.round(value / 1_000_000).toLocaleString('ru-RU')} млн ₽`
-  return `${Math.round(value).toLocaleString('ru-RU')} ₽`
+function fmtNum(value: number): string {
+  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
+  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
+  return String(value)
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' }).format(new Date(value)).replace('.', '')
+  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' })
+    .format(new Date(value))
+    .replace('.', '')
 }
 
 function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || 'К'
-}
-
-function sourceFor(client: Client, index: number) {
-  const text = client.notes?.toLowerCase() ?? ''
-  if (text.includes('циан')) return { label: '🏠 ЦИАН', tone: SOURCE_TONES[0] }
-  if (text.includes('рекомен')) return { label: '🤝 Рекомендация', tone: SOURCE_TONES[1] }
-  if (text.includes('сайт')) return { label: '🌐 Сайт агентства', tone: SOURCE_TONES[2] }
-  if (text.includes('звон')) return { label: '📞 Входящий звонок', tone: SOURCE_TONES[3] }
-  if (text.includes('авито')) return { label: '📋 Авито', tone: SOURCE_TONES[0] }
-
-  const fallback = [
-    { label: '🏠 ЦИАН', tone: SOURCE_TONES[0] },
-    { label: '🤝 Рекомендация', tone: SOURCE_TONES[1] },
-    { label: '🌐 Сайт агентства', tone: SOURCE_TONES[2] },
-    { label: '📞 Входящий звонок', tone: SOURCE_TONES[3] },
-    { label: '📋 Авито', tone: SOURCE_TONES[0] },
-    { label: '—', tone: SOURCE_TONES[4] },
-  ]
-  return fallback[index % fallback.length]
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'К'
+  )
 }
 
 function clientSubtitle(client: Client) {
-  if (client.budget) return `до ${client.budget.toLocaleString('ru-RU')} ₽`
-  if (client.notes) return client.notes.length > 40 ? client.notes.slice(0, 40) + '…' : client.notes
+  if (client.budget && client.budget > 0) return `до ${client.budget.toLocaleString('ru-RU')} ₽`
+  if (client.notes) return client.notes.length > 50 ? client.notes.slice(0, 50) + '…' : client.notes
   return ''
-}
-
-function PageButton({
-  children,
-  active,
-  disabled,
-  onClick,
-}: {
-  children: ReactNode
-  active?: boolean
-  disabled?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`grid h-9 min-w-9 place-items-center rounded-lg border px-3 text-sm font-extrabold transition ${
-        active
-          ? 'border-[#2D5BFF] bg-[#2D5BFF] text-white shadow-[0_8px_18px_-10px_rgba(45,91,255,0.9)]'
-          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 disabled:text-slate-300'
-      }`}
-    >
-      {children}
-    </button>
-  )
 }
 
 export default function ClientsListPage() {
@@ -161,14 +104,12 @@ export default function ClientsListPage() {
   const [deleteError, setDeleteError] = useState('')
   const [notice, setNotice] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [reloadKey, setReloadKey] = useState(0)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
 
   useEffect(() => {
     const state = location.state as ClientsLocationState | null
     if (!state?.notice) return
-
     setNotice(state.notice)
     navigate(location.pathname, { replace: true, state: null })
   }, [location.pathname, location.state, navigate])
@@ -178,7 +119,6 @@ export default function ClientsListPage() {
       setSearch(searchInput.trim())
       setPage(1)
     }, 300)
-
     return () => window.clearTimeout(timeout)
   }, [searchInput])
 
@@ -191,7 +131,6 @@ export default function ClientsListPage() {
         const res = await clientsApi.getAll(params)
         setClients(res.data.data)
         setTotal(res.data.pagination.total)
-        setSelectedIds(new Set())
       } catch (loadError) {
         setClients([])
         setTotal(0)
@@ -200,22 +139,25 @@ export default function ClientsListPage() {
         setLoading(false)
       }
     }
-
     void load()
   }, [page, search, status, sortBy, sortOrder, reloadKey])
 
   const totalPages = Math.max(1, Math.ceil(total / LIMIT))
   const pageStart = total === 0 ? 0 : (page - 1) * LIMIT + 1
   const pageEnd = Math.min(page * LIMIT, total)
-  const activeDealsCount = clients.filter((client) => client.status === 'Hot' || client.status === 'Warm').length
 
   const statusCounts = useMemo(() => {
     const counts: Record<ClientStatus, number> = { Hot: 0, Warm: 0, Cold: 0, Closed: 0 }
-    clients.forEach((client) => {
-      counts[client.status] += 1
-    })
+    clients.forEach((client) => { counts[client.status] += 1 })
     return counts
   }, [clients])
+
+  const hotCount = statusCounts.Hot
+  const activeCount = statusCounts.Hot + statusCounts.Warm
+  const budgetClients = clients.filter((c) => c.budget && c.budget > 0)
+  const avgBudget = budgetClients.length > 0
+    ? Math.round(budgetClients.reduce((s, c) => s + (c.budget ?? 0), 0) / budgetClients.length)
+    : 0
 
   function handleSort(nextSortBy: ClientSortBy) {
     setPage(1)
@@ -227,32 +169,15 @@ export default function ClientsListPage() {
     setSortOrder(nextSortBy === 'fullName' ? 'asc' : 'desc')
   }
 
-  function toggleSelected(id: string) {
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  function toggleAll() {
-    setSelectedIds((current) => {
-      if (current.size === clients.length) return new Set()
-      return new Set(clients.map((client) => client.id))
-    })
-  }
-
   async function handleDelete(id: string) {
     if (!confirm('Удалить клиента?')) return
-
     setDeleteError('')
     setDeletingId(id)
     try {
       await clientsApi.delete(id)
-      const nextClients = clients.filter((client) => client.id !== id)
+      const nextClients = clients.filter((c) => c.id !== id)
       setClients(nextClients)
-      setNotice('Клиент удален')
+      setNotice('Клиент удалён')
       setTotal((prev) => Math.max(0, prev - 1))
       if (nextClients.length === 0 && page > 1) setPage(page - 1)
     } catch (deleteRequestError) {
@@ -264,341 +189,345 @@ export default function ClientsListPage() {
 
   return (
     <>
-    <div className="px-4 py-7 md:px-8 md:py-8">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[26px] font-extrabold tracking-normal text-[#0B1020] sm:text-[30px]">
-            Клиенты
-          </h1>
-          <p className="mt-2 text-sm font-semibold text-slate-500">
-            {total.toLocaleString('ru-RU')} клиентов{activeDealsCount > 0 ? ` · ${activeDealsCount} горячих / тёплых` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50 sm:h-11 sm:px-4"
-          >
-            <Icon><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-            <span className="hidden xs:inline">Импорт CSV</span>
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50 sm:h-11 sm:px-4"
-          >
-            <Icon><path d="M12 21V9" /><path d="m7 14 5-5 5 5" /><path d="M5 3h14" /></Icon>
-            <span className="hidden xs:inline">Экспорт</span>
-          </button>
-          <Link
-            to="/app/dashboard/clients/new"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2D5BFF] px-4 text-sm font-extrabold text-white shadow-[0_10px_22px_-10px_rgba(45,91,255,0.9)] transition hover:bg-[#234CE5] sm:h-11 sm:px-5"
-          >
-            <Icon><path d="M12 5v14M5 12h14" /></Icon>
-            <span>Добавить клиента</span>
-          </Link>
-        </div>
-      </div>
+      <div className="cl-page">
 
-      {notice ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
-          <span>{notice}</span>
-          <button type="button" className="hover:underline" onClick={() => setNotice('')}>
-            Скрыть
-          </button>
-        </div>
-      ) : null}
-
-      {deleteError ? (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-600">
-          {deleteError}
-        </div>
-      ) : null}
-
-      <section className="mb-4 rounded-[14px] border border-slate-100 bg-white p-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-          <div className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-lg border border-slate-200 bg-[#F4F6FB] px-4 text-sm focus-within:border-[#2D5BFF] focus-within:ring-2 focus-within:ring-[#E6ECFF]">
-            <Icon className="h-4 w-4 shrink-0 text-slate-400"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></Icon>
-            <input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Поиск по имени или email..."
-              className="min-w-0 flex-1 bg-transparent font-semibold text-slate-900 outline-none placeholder:text-slate-400"
-            />
+        {/* ── Page head ──────────────────────────────────────────────────── */}
+        <div className="cl-page-head">
+          <div className="cl-page-crumbs">CRM › Клиенты</div>
+          <div className="cl-page-title-row">
+            <h1 className="cl-page-h1">Клиенты</h1>
+            <div className="dk-ctrl-row">
+              <div className="dk-search">
+                <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  className="dk-search-input"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Поиск клиентов..."
+                />
+              </div>
+              <Link to="/app/dashboard/clients/new" className="dk-primary-btn">
+                <Icon className="h-3.5 w-3.5"><path d="M12 5v14M5 12h14" /></Icon>
+                Новый клиент
+              </Link>
+            </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusChip active={status === ''} label="Все" count={total || clients.length} onClick={() => { setStatus(''); setPage(1) }} />
-            {(['Hot', 'Warm', 'Cold', 'Closed'] as ClientStatus[]).map((item) => (
-              <StatusChip
-                key={item}
-                active={status === item}
-                label={STATUS_LABELS[item]}
-                count={statusCounts[item]}
-                onClick={() => {
-                  setStatus(parseClientStatus(item))
-                  setPage(1)
-                }}
-              />
-            ))}
+        {/* ── KPI strip ──────────────────────────────────────────────────── */}
+        <div className="dk-kpi-strip">
+          <div className="dk-kpi-card">
+            <div className="dk-kpi-label">Всего клиентов</div>
+            <div className="dk-kpi-val">{total.toLocaleString('ru-RU')}</div>
+            <div className="dk-kpi-delta neutral">
+              {pageStart > 0 ? `показано ${pageEnd}` : 'загрузка…'}
+            </div>
+          </div>
+          <div className="dk-kpi-card">
+            <div className="dk-kpi-label">Горячих лидов</div>
+            <div className="dk-kpi-val">{hotCount > 0 ? hotCount : '—'}</div>
+            <div className="dk-kpi-delta neutral">
+              {hotCount > 0 ? 'требуют внимания' : 'нет горячих'}
+            </div>
+          </div>
+          <div className="dk-kpi-card">
+            <div className="dk-kpi-label">Средний бюджет</div>
+            <div className="dk-kpi-val">
+              {avgBudget > 0
+                ? <>{fmtNum(avgBudget)}<span className="dk-kpi-unit">₽</span></>
+                : '—'}
+            </div>
+            <div className="dk-kpi-delta neutral">
+              {budgetClients.length > 0 ? `${budgetClients.length} с бюджетом` : 'нет данных'}
+            </div>
+          </div>
+          <div className="dk-kpi-card">
+            <div className="dk-kpi-label">Активных лидов</div>
+            <div className="dk-kpi-val">{activeCount > 0 ? activeCount : '—'}</div>
+            <div className="dk-kpi-delta neutral">горячих + тёплых</div>
+          </div>
+        </div>
+
+        {/* ── AI banner ──────────────────────────────────────────────────── */}
+        <div className="dk-ai-banner">
+          <span className="dk-ai-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+            </svg>
+          </span>
+          <span className="dk-ai-text">
+            <strong>AI-ассистент</strong>{' '}
+            {hotCount > 0
+              ? `${hotCount} горячих клиент${hotCount === 1 ? 'а' : 'ов'} — проверьте следующий шаг`
+              : 'проверьте клиентов без активной сделки'}
+          </span>
+          <div className="dk-ai-pills">
+            {hotCount > 0 && (
+              <button
+                type="button"
+                className="dk-ai-pill"
+                onClick={() => { setStatus('Hot'); setPage(1) }}
+              >
+                Горячие →
+              </button>
+            )}
             <button
               type="button"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50"
+              className="dk-ai-pill"
+              onClick={() => { setStatus(''); setSearchInput(''); setSearch(''); setPage(1) }}
             >
-              <Icon><path d="M4 6h16" /><path d="M8 12h8" /><path d="M11 18h2" /></Icon>
-              Фильтры
+              Все клиенты
             </button>
           </div>
         </div>
-      </section>
 
-      {error ? (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-600">
-          <div>{error}</div>
-          <button
-            type="button"
-            onClick={() => setReloadKey((value) => value + 1)}
-            className="mt-2 hover:underline"
-          >
-            Попробовать снова
-          </button>
+        {/* ── Controls / filters ─────────────────────────────────────────── */}
+        <div className="cl-controls">
+          <div className="cl-status-tabs">
+            <button
+              type="button"
+              className={`cl-status-tab${status === '' ? ' active' : ''}`}
+              onClick={() => { setStatus(''); setPage(1) }}
+            >
+              Все <span className="cl-count">{total}</span>
+            </button>
+            {(['Hot', 'Warm', 'Cold', 'Closed'] as ClientStatus[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`cl-status-tab${status === s ? ' active' : ''}`}
+                onClick={() => { setStatus(parseClientStatus(s)); setPage(1) }}
+              >
+                {STATUS_LABELS[s]} <span className="cl-count">{statusCounts[s]}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+            {(['fullName', 'createdAt', 'budget'] as ClientSortBy[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`cl-sort-btn${sortBy === key ? ' active' : ''}`}
+                onClick={() => handleSort(key)}
+              >
+                {key === 'fullName' ? 'Имя' : key === 'createdAt' ? 'Дата' : 'Бюджет'}
+                {sortBy === key ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
+              </button>
+            ))}
+          </div>
         </div>
-      ) : null}
 
-      <section className="overflow-hidden rounded-[14px] border border-slate-100 bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50/80">
-              <tr>
-                <th className="w-12 px-4 py-3 text-left">
-                  <button
-                    type="button"
-                    onClick={toggleAll}
-                    className={`grid h-5 w-5 place-items-center rounded-md border transition ${
-                      selectedIds.size === clients.length && clients.length > 0
-                        ? 'border-[#2D5BFF] bg-[#2D5BFF] text-white'
-                        : 'border-slate-200 bg-white text-transparent'
-                    }`}
-                    aria-label="Выбрать всех"
-                  >
-                    <Icon className="h-3.5 w-3.5"><path d="M20 6 9 17l-5-5" /></Icon>
-                  </button>
-                </th>
-                <Th onClick={() => handleSort('fullName')} active={sortBy === 'fullName'} ascending={sortOrder === 'asc'}>Имя</Th>
-                <Th>Телефон</Th>
-                <Th>Email</Th>
-                <Th onClick={() => handleSort('budget')} active={sortBy === 'budget'} ascending={sortOrder === 'asc'}>Бюджет</Th>
-                <Th>Источник</Th>
-                <Th onClick={() => handleSort('status')} active={sortBy === 'status'} ascending={sortOrder === 'asc'}>Статус</Th>
-                <Th onClick={() => handleSort('createdAt')} active={sortBy === 'createdAt'} ascending={sortOrder === 'asc'}>Создан</Th>
-                <Th>Действия</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-16 text-center text-sm font-bold text-slate-400">
-                    Загружаем клиентов...
-                  </td>
-                </tr>
-              ) : clients.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8">
-                    {search || status ? (
-                      <div className="text-center text-sm font-semibold text-slate-400">
-                        Измените фильтр или очистите поиск.
-                      </div>
-                    ) : (
-                      <EmptyState
-                        icon={EmptyIcons.clients}
-                        title="Нет клиентов"
-                        text="Добавьте первого клиента и начните работу"
-                        buttonText="+ Добавить клиента"
-                        onButtonClick={() => navigate('/app/dashboard/clients/new')}
-                      />
-                    )}
-                  </td>
-                </tr>
-              ) : clients.map((client, index) => {
-                const selected = selectedIds.has(client.id)
-                const source = sourceFor(client, index)
+        {/* ── Inline banners ─────────────────────────────────────────────── */}
+        {notice ? (
+          <div className="cl-notice cl-notice-ok">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+          </div>
+        ) : null}
+        {deleteError ? (
+          <div className="cl-notice cl-notice-err">
+            <span>{deleteError}</span>
+          </div>
+        ) : null}
+        {error ? (
+          <div className="cl-notice cl-notice-err">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setReloadKey((v) => v + 1)}
+              style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
+            >
+              Повторить
+            </button>
+          </div>
+        ) : null}
+
+        {/* ── Content ────────────────────────────────────────────────────── */}
+        <main className="cl-main">
+          {loading ? (
+            <div style={{ padding: '60px 0', textAlign: 'center', fontSize: 13, fontWeight: 600, color: 'var(--c-muted-2)' }}>
+              Загружаем клиентов…
+            </div>
+          ) : clients.length === 0 ? (
+            search || status ? (
+              <div style={{ padding: '40px 0', textAlign: 'center', fontSize: 13, fontWeight: 600, color: 'var(--c-muted-2)' }}>
+                Нет клиентов по фильтру.{' '}
+                <button
+                  type="button"
+                  style={{ color: 'var(--c-accent)', textDecoration: 'underline', cursor: 'pointer' }}
+                  onClick={() => { setStatus(''); setSearch(''); setSearchInput(''); setPage(1) }}
+                >
+                  Сбросить фильтр
+                </button>
+              </div>
+            ) : (
+              <EmptyState
+                icon={EmptyIcons.clients}
+                title="Нет клиентов"
+                text="Добавьте первого клиента и начните работу"
+                buttonText="+ Добавить клиента"
+                onButtonClick={() => navigate('/app/dashboard/clients/new')}
+              />
+            )
+          ) : (
+            <div className="cl-clients-grid">
+              {clients.map((client, index) => {
+                const phone = formatPhone(client.phone)
+                const email = formatEmail(client.email)
+                const tgId = getTelegramId(client.phone, client.email)
                 return (
-                  <tr key={client.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/60">
-                    <td className="px-4 py-4">
-                      <button
-                        type="button"
-                        onClick={() => toggleSelected(client.id)}
-                        className={`grid h-5 w-5 place-items-center rounded-md border transition ${
-                          selected ? 'border-[#2D5BFF] bg-[#2D5BFF] text-white' : 'border-slate-200 bg-white text-transparent'
-                        }`}
-                        aria-label="Выбрать клиента"
-                      >
-                        <Icon className="h-3.5 w-3.5"><path d="M20 6 9 17l-5-5" /></Icon>
-                      </button>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setQuickViewClient(client)}
-                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]} font-display text-sm font-extrabold text-white`}
-                        >
-                          {initials(client.fullName)}
-                        </button>
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => setQuickViewClient(client)}
-                            className="font-display text-[15px] font-extrabold text-slate-900 hover:text-[#2D5BFF] text-left"
-                          >
-                            {client.fullName}
-                          </button>
-                          <div className="mt-0.5 text-xs font-semibold text-slate-400">
-                            {clientSubtitle(client)}
-                          </div>
-                        </div>
+                  <div
+                    key={client.id}
+                    className={`cl-card${client.status === 'Hot' ? ' cl-card-hot' : ''}`}
+                    onClick={() => setQuickViewClient(client)}
+                  >
+                    {/* Head */}
+                    <div className="cl-card-head">
+                      <div className={`cl-avatar bg-gradient-to-br ${AVATAR_TONES[index % AVATAR_TONES.length]}`}>
+                        {initials(client.fullName)}
                       </div>
-                    </td>
-                    <td className="px-4 py-4 font-mono text-[13px] font-bold text-slate-700">
-                      {formatPhone(client.phone) ? (
-                        <span>{formatPhone(client.phone)}</span>
-                      ) : getTelegramId(client.phone, client.email) ? (
-                        <a href={`tg://user?id=${getTelegramId(client.phone, client.email)}`} className="tg-link inline-flex items-center gap-1.5 font-bold text-[#2D5BFF]">
-                          <Icon className="h-3.5 w-3.5"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></Icon>
-                          Написать в TG
-                        </a>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-4 font-semibold text-slate-700">
-                      {formatEmail(client.email) ? (
-                        <span>{formatEmail(client.email)}</span>
-                      ) : getTelegramId(client.phone, client.email) ? (
-                        <span className="badge-tg">через Telegram</span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-4 font-extrabold text-slate-800">{formatBudget(client.budget)}</td>
-                    <td className="px-4 py-4">
-                      <span className={`inline-flex rounded-md border px-2.5 py-1 text-xs font-extrabold ${source.tone}`}>
-                        {source.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-extrabold ${STATUS_TONE[client.status]}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[client.status]}`} />
+                      <div className="cl-card-info">
+                        <div className="cl-card-name">{client.fullName}</div>
+                        <div className="cl-card-sub">{clientSubtitle(client)}</div>
+                      </div>
+                    </div>
+
+                    {/* Contact */}
+                    {(phone || tgId) ? (
+                      <div className="cl-card-row">
+                        <Icon className="h-3 w-3">
+                          <path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 2 5.18 2 2 0 0 1 4 3h3a2 2 0 0 1 2 1.72c.09.67.27 1.32.51 1.95a2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 7.18 7.18l1.13-1.13a2 2 0 0 1 2.11-.45c.63.24 1.28.42 1.95.51A2 2 0 0 1 22 17z" />
+                        </Icon>
+                        <span>{phone || 'Telegram'}</span>
+                      </div>
+                    ) : null}
+                    {email ? (
+                      <div className="cl-card-row">
+                        <Icon className="h-3 w-3">
+                          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                          <polyline points="22,6 12,13 2,6" />
+                        </Icon>
+                        <span>{email}</span>
+                      </div>
+                    ) : null}
+
+                    {/* Badges */}
+                    <div className="cl-card-badges">
+                      <span className={STATUS_BADGE_CLASS[client.status]}>
+                        <span className="cl-dot" />
                         {STATUS_LABELS[client.status]}
                       </span>
-                    </td>
-                    <td className="px-4 py-4 font-semibold text-slate-400">{formatDate(client.createdAt)}</td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
+                      {client.budget && client.budget > 0 ? (
+                        <span className="cl-badge">
+                          до {fmtNum(client.budget)} ₽
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Footer */}
+                    <div className="cl-card-footer" onClick={(e) => e.stopPropagation()}>
+                      <span className="cl-card-date">{formatDate(client.createdAt)}</span>
+                      <div className="cl-card-actions">
                         <Link
                           to={`/app/clients/${client.id}?mode=edit`}
-                          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-700 transition hover:border-[#2D5BFF] hover:text-[#2D5BFF]"
+                          className="cl-card-btn"
                           title="Редактировать"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+                          <Icon className="h-3 w-3">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                          </Icon>
                         </Link>
                         <button
                           type="button"
                           onClick={() => void handleDelete(client.id)}
                           disabled={deletingId === client.id}
-                          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-rose-500 transition hover:border-rose-200 hover:bg-rose-50 disabled:opacity-50"
+                          className="cl-card-btn danger"
                           title="Удалить"
                         >
-                          <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></Icon>
+                          <Icon className="h-3 w-3">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                          </Icon>
+                        </button>
+                        <button
+                          type="button"
+                          className="cl-card-btn accent"
+                          title="Открыть"
+                          onClick={() => setQuickViewClient(client)}
+                        >
+                          →
                         </button>
                       </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          )}
+        </main>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
-          <div className="text-sm font-semibold text-slate-500">
-            Показано <span className="font-extrabold text-slate-900">{pageStart}-{pageEnd}</span> из{' '}
-            <span className="font-extrabold text-slate-900">{total.toLocaleString('ru-RU')}</span>
+        {/* ── Pagination ─────────────────────────────────────────────────── */}
+        {total > LIMIT ? (
+          <div className="cl-pagination">
+            <div className="cl-pagination-info">
+              Показано <b>{pageStart}–{pageEnd}</b> из <b>{total.toLocaleString('ru-RU')}</b>
+            </div>
+            <div className="cl-page-btns">
+              <button
+                type="button"
+                className="cl-page-btn"
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              >
+                ‹
+              </button>
+              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`cl-page-btn${p === page ? ' active' : ''}`}
+                  onClick={() => setPage(p)}
+                >
+                  {p}
+                </button>
+              ))}
+              {totalPages > 5 ? (
+                <span style={{ fontSize: 12, color: 'var(--c-muted-2)', padding: '0 4px' }}>…</span>
+              ) : null}
+              {totalPages > 5 ? (
+                <button
+                  type="button"
+                  className={`cl-page-btn${page === totalPages ? ' active' : ''}`}
+                  onClick={() => setPage(totalPages)}
+                >
+                  {totalPages}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="cl-page-btn"
+                disabled={page >= totalPages}
+                onClick={() => setPage(page + 1)}
+              >
+                ›
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <PageButton disabled={page === 1} onClick={() => setPage(page - 1)}>‹</PageButton>
-            <PageButton active={page === 1} onClick={() => setPage(1)}>1</PageButton>
-            {totalPages >= 2 ? <PageButton active={page === 2} onClick={() => setPage(2)}>2</PageButton> : null}
-            {totalPages >= 3 ? <PageButton active={page === 3} onClick={() => setPage(3)}>3</PageButton> : null}
-            {totalPages > 4 ? <span className="px-2 text-sm font-bold text-slate-400">...</span> : null}
-            {totalPages > 3 ? <PageButton active={page === totalPages} onClick={() => setPage(totalPages)}>{totalPages}</PageButton> : null}
-            <PageButton disabled={page >= totalPages} onClick={() => setPage(page + 1)}>›</PageButton>
-          </div>
-        </div>
-      </section>
-    </div>
+        ) : null}
 
-    {quickViewClient && (
-      <ClientQuickView
-        client={quickViewClient}
-        onClose={() => setQuickViewClient(null)}
-      />
-    )}
+      </div>
+
+      {quickViewClient ? (
+        <ClientQuickView
+          client={quickViewClient}
+          onClose={() => setQuickViewClient(null)}
+        />
+      ) : null}
     </>
-  )
-}
-
-function StatusChip({
-  active,
-  label,
-  count,
-  onClick,
-}: {
-  active: boolean
-  label: string
-  count: number
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-extrabold transition ${
-        active ? 'bg-[#2D5BFF] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-      }`}
-    >
-      {label}
-      <span className={`rounded-full px-1.5 text-xs ${active ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}`}>
-        {count}
-      </span>
-    </button>
-  )
-}
-
-function Th({
-  children,
-  active,
-  ascending,
-  onClick,
-}: {
-  children: ReactNode
-  active?: boolean
-  ascending?: boolean
-  onClick?: () => void
-}) {
-  const content = (
-    <span className={`inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-[0.06em] ${active ? 'text-[#2D5BFF]' : 'text-slate-500'}`}>
-      {children}
-      {onClick ? <span className="text-[11px]">{active && ascending ? '▲' : '▼'}</span> : null}
-    </span>
-  )
-
-  return (
-    <th className="px-4 py-3 text-left">
-      {onClick ? (
-        <button type="button" onClick={onClick} className="hover:text-[#2D5BFF]">
-          {content}
-        </button>
-      ) : content}
-    </th>
   )
 }
