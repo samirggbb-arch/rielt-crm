@@ -71,8 +71,11 @@ export function FloatingActionButton({ onCreateDeal }: { onCreateDeal?: () => vo
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="grid h-14 w-14 place-items-center rounded-full bg-[#2D5BFF] text-white shadow-xl shadow-blue-500/40 transition-transform duration-200 active:scale-95"
-        style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
+        className="grid h-14 w-14 place-items-center rounded-full bg-[var(--c-accent)] text-white transition-transform duration-200 active:scale-95"
+        style={{
+          boxShadow: '0 12px 28px -8px var(--c-accent-glow), 0 4px 12px -2px var(--c-accent-glow)',
+          transform: open ? 'rotate(45deg)' : 'rotate(0deg)',
+        }}
         aria-label="Создать"
         aria-expanded={open}
       >

@@ -50,7 +50,7 @@ export default function ResetPasswordPage() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
       <div className="w-full max-w-sm bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
         <div className="text-center mb-6">
-          <span className="text-xl font-bold text-blue-600">RieltCRM</span>
+          <span className="font-display text-xl font-extrabold" style={{ color: 'var(--c-accent)', letterSpacing: '-0.04em' }}>comisio</span>
           <h1 className="text-lg font-semibold text-gray-900 mt-2">Сброс пароля</h1>
         </div>
 

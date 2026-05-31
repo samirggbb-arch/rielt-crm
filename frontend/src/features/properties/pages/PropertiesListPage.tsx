@@ -549,10 +549,10 @@ export default function PropertiesListPage() {
       ]
 
   const aiText = stats.total === 0
-    ? 'Добавьте объект — AI сможет подбирать клиентов по адресу и параметрам'
+    ? 'Добавьте объект — AI-подбор будет связывать клиентов и объекты по параметрам'
     : stats.incomplete > 0
-      ? `${stats.incomplete} объект${stats.incomplete === 1 ? '' : 'ов'} без фото или площади — заполните для точного AI-подбора`
-      : 'Параметры заполнены — AI-подбор работает по адресу, цене и площади'
+      ? `${stats.incomplete} объект${stats.incomplete === 1 ? '' : 'ов'} без фото или площади — заполните для точного подбора`
+      : 'Параметры заполнены — подбор готов работать по адресу, цене и площади'
 
   return (
     <div className="pr-page">
@@ -646,7 +646,7 @@ export default function PropertiesListPage() {
           </svg>
         </span>
         <span className="dk-ai-text">
-          <strong>AI-подбор</strong> {aiText}
+          <strong>AI ·</strong> {aiText}
         </span>
         <div className="dk-ai-pills">
           {stats.total === 0 ? (

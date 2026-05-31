@@ -619,7 +619,7 @@ export default function SettingsPage() {
                   ) : (
                     <>
                       <p style={{ fontSize: 12.5, color: 'var(--c-ink-2)', fontWeight: 600 }}>
-                        Подключите Telegram-бот для уведомлений о клиентах, напоминаний о показах и оповещений по сделкам.
+                        Подключите Telegram-бота для уведомлений о клиентах, напоминаний о показах и оповещений по сделкам.
                       </p>
                       {telegramToken ? (
                         <div style={{ marginTop: 10 }}>
@@ -787,7 +787,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="st-callout">
                   <div className="st-callout-title">Документация API</div>
-                  <p className="st-callout-text">Используйте API для интеграции RieltCRM с вашим сайтом или сторонними сервисами. Доступны endpoints для клиентов, сделок и объектов.</p>
+                  <p className="st-callout-text">Используйте API для интеграции Comisio с вашим сайтом или сторонними сервисами. Доступны endpoints для клиентов, сделок и объектов.</p>
                   <a href="/api/health" target="_blank" rel="noreferrer">Открыть документацию →</a>
                 </div>
               </Card>

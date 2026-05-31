@@ -4,6 +4,7 @@ import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
+import { SkeletonCard } from '@/components/ui/Skeleton'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
@@ -258,10 +259,10 @@ export default function ClientsListPage() {
             </svg>
           </span>
           <span className="dk-ai-text">
-            <strong>AI-ассистент</strong>{' '}
+            <strong>AI ·</strong>{' '}
             {hotCount > 0
-              ? `${hotCount} горячих клиент${hotCount === 1 ? 'а' : 'ов'} — проверьте следующий шаг`
-              : 'проверьте клиентов без активной сделки'}
+              ? `${hotCount} горячих клиент${hotCount === 1 ? 'а' : 'ов'} — следующий шаг`
+              : 'Клиенты без активной сделки нуждаются в касании'}
           </span>
           <div className="dk-ai-pills">
             {hotCount > 0 && (
@@ -347,8 +348,8 @@ export default function ClientsListPage() {
         {/* ── Content ────────────────────────────────────────────────────── */}
         <main className="cl-main">
           {loading ? (
-            <div style={{ padding: '60px 0', textAlign: 'center', fontSize: 13, fontWeight: 600, color: 'var(--c-muted-2)' }}>
-              Загружаем клиентов…
+            <div className="cl-clients-grid" aria-busy="true">
+              {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} lines={3} />)}
             </div>
           ) : clients.length === 0 ? (
             search || status ? (

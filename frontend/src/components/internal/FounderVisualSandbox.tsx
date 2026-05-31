@@ -79,9 +79,9 @@ export default function FounderVisualSandbox() {
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState<FounderValues>(loadValues)
 
-  // Debug trace — only fires when env flag is on, no secrets logged
+  // Debug trace — only fires when env flag is on AND in dev mode, no secrets logged
   useEffect(() => {
-    if (!ENABLED) return
+    if (!ENABLED || !import.meta.env.DEV) return
     // eslint-disable-next-line no-console
     console.debug('[FounderLab] env=true email=%s allowed=%s', user?.email ?? '(none)', isFounder)
   }, [user?.email, isFounder])

@@ -46,19 +46,19 @@ export default function LoginPage() {
   return (
     <div className="auth-layout">
       <aside className="auth-brand">
-        <div className="auth-logo">RieltCRM</div>
+        <div className="auth-logo">comisio</div>
         <h1>CRM для арендных риэлторов</h1>
         <ul className="auth-benefits">
           <li>Не теряй лидов пока на показе</li>
           <li>Напоминания и показы прямо в Telegram</li>
           <li>AI-матчинг клиент ↔ объект</li>
         </ul>
-        <div className="auth-social-proof">Уже 1 200+ риэлторов работают в RieltCRM</div>
+        <div className="auth-social-proof">Уже 1 200+ риэлторов работают в Comisio</div>
       </aside>
       <main className="auth-form">
       <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
         <div className="text-center mb-6">
-          <span className="text-xl font-bold text-blue-600">RieltCRM</span>
+          <span className="font-display text-xl font-extrabold" style={{ color: 'var(--c-accent)', letterSpacing: '-0.04em' }}>comisio</span>
           <h1 className="text-lg font-semibold text-gray-900 mt-2">Вход</h1>
         </div>
 

@@ -957,10 +957,10 @@ export default function DealsKanbanPage() {
           </svg>
         </span>
         <span className="dk-ai-text">
-          <strong>AI-ассистент</strong>{' '}
+          <strong>AI ·</strong>{' '}
           {stuckCount > 0
-            ? `обнаружил ${stuckCount} сделок${stuckCount === 1 ? 'у' : ''} без движения >5 дней`
-            : 'воронка в порядке — нет зависших сделок'}
+            ? `${stuckCount} сделок${stuckCount === 1 ? 'а' : ''} без движения >5 дней`
+            : 'Воронка в темпе — зависших сделок нет'}
         </span>
         <div className="dk-ai-pills">
           {stuckCount > 0 && (

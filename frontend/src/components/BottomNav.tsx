@@ -31,7 +31,7 @@ function NavIcon({ children, active }: { children: React.ReactNode; active: bool
 const tabs: TabItem[] = [
   {
     to: '/app/dashboard',
-    label: 'Главная',
+    label: 'Дашборд',
     end: true,
     icon: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
   },
@@ -66,7 +66,7 @@ export function BottomNav({ onMoreClick }: BottomNavProps) {
             end={tab.end}
             className={({ isActive }) =>
               `relative flex flex-1 flex-col items-center justify-center gap-[3px] pt-1 text-[10px] font-semibold transition-colors duration-150 ${
-                isActive ? 'text-[#2D5BFF]' : 'text-slate-400'
+                isActive ? 'text-[var(--c-accent)]' : 'text-[var(--c-muted-2)]'
               }`
             }
           >
@@ -75,7 +75,7 @@ export function BottomNav({ onMoreClick }: BottomNavProps) {
                 <NavIcon active={isActive}>{tab.icon}</NavIcon>
                 <span className="leading-none">{tab.label}</span>
                 <span
-                  className={`absolute bottom-1 h-[3px] w-5 rounded-full bg-[#2D5BFF] transition-opacity duration-150 ${
+                  className={`absolute bottom-1 h-[3px] w-5 rounded-full bg-[var(--c-accent)] transition-opacity duration-150 ${
                     isActive ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
@@ -87,7 +87,7 @@ export function BottomNav({ onMoreClick }: BottomNavProps) {
         <button
           type="button"
           onClick={onMoreClick}
-          className="relative flex flex-1 flex-col items-center justify-center gap-[3px] pt-1 text-[10px] font-semibold text-slate-400 transition-colors duration-150 active:text-slate-600"
+          className="relative flex flex-1 flex-col items-center justify-center gap-[3px] pt-1 text-[10px] font-semibold text-[var(--c-muted-2)] transition-colors duration-150 active:text-[var(--c-ink-2)]"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[22px] w-[22px]" aria-hidden="true">
             <circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" />

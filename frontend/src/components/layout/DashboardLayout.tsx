@@ -555,7 +555,7 @@ export default function DashboardLayout() {
   const avatarEl = user?.avatarUrl ? (
     <img src={user.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
   ) : (
-    <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+    <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[var(--c-accent-2)] to-[var(--c-accent)] font-display text-xs font-bold text-white">
       {initials}
     </span>
   )
@@ -858,7 +858,7 @@ export default function DashboardLayout() {
 
       {/* ── Mobile sticky header (< lg) ─────────────────────────────────── */}
       <header className="sticky top-0 z-30 lg:hidden">
-        <div className="mobile-app-header relative flex h-14 items-center justify-between border-b border-slate-100 bg-white/90 px-4 backdrop-blur-xl">
+        <div className="mobile-app-header relative flex h-14 items-center justify-between px-4">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -910,7 +910,7 @@ export default function DashboardLayout() {
               {user?.avatarUrl ? (
                 <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
               ) : (
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#C4CDF5] to-[#2D5BFF] font-display text-xs font-bold text-white">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--c-accent-2)] to-[var(--c-accent)] font-display text-xs font-bold text-white">
                   {initials}
                 </span>
               )}

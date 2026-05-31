@@ -267,7 +267,7 @@ export default function IntegrationsPage() {
           </svg>
         </span>
         <span className="dk-ai-text">
-          <strong>AI-ассистент</strong> {aiText}
+          <strong>AI ·</strong> {aiText}
         </span>
         <div className="dk-ai-pills">
           {!tgConnected ? (

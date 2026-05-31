@@ -12,7 +12,7 @@ const API_URL = runtimeUrlValid
   ? runtimeUrl
   : (import.meta.env.VITE_API_URL || '/api')
 
-if (import.meta.env.DEV || !runtimeUrlValid) {
+if (import.meta.env.DEV) {
   // eslint-disable-next-line no-console
   console.info('[api] baseURL:', API_URL, '| runtime env:', runtimeUrl ?? 'not set')
 }

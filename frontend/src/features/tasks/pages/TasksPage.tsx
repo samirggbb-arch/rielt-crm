@@ -6,6 +6,7 @@ import { tasksApi } from '@/api/tasks'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
+import { SkeletonList } from '@/components/ui/Skeleton'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
@@ -426,10 +427,10 @@ export default function TasksPage() {
   ]
 
   const aiText = stats.overdue > 0
-    ? `обнаружил ${stats.overdue} просроченн${stats.overdue === 1 ? 'ую задачу' : 'ых задач'} — нужен следующий шаг`
+    ? `${stats.overdue} задач${stats.overdue === 1 ? 'а' : ''} требуют follow-up`
     : stats.today > 0
-      ? `на сегодня ${stats.today} задач${stats.today === 1 ? 'а' : ''} — держим фокус`
-      : 'нет просрочек, день под контролем'
+      ? `На сегодня ${stats.today} задач${stats.today === 1 ? 'а' : ''} — держим фокус`
+      : 'Просрочек нет — день под контролем'
 
   return (
     <div className="tk-page">
@@ -507,7 +508,7 @@ export default function TasksPage() {
           </svg>
         </span>
         <span className="dk-ai-text">
-          <strong>AI-ассистент</strong> {aiText}
+          <strong>AI ·</strong> {aiText}
         </span>
         <div className="dk-ai-pills">
           {stats.overdue > 0 ? (
@@ -555,7 +556,7 @@ export default function TasksPage() {
       {/* ── Content ── */}
       <main className="tk-main">
         {loading ? (
-          <div className="tk-inline-empty">Загружаем задачи…</div>
+          <SkeletonList count={5} />
         ) : visibleTasks.length === 0 ? (
           search || filter === 'overdue' || filter === 'today' || filter === 'done' || filter === 'progress' ? (
             <div className="tk-inline-empty">

@@ -1,6 +1,6 @@
 {
-  "name": "RieltCRM",
-  "short_name": "RieltCRM",
+  "name": "Comisio",
+  "short_name": "Comisio",
   "description": "CRM для риэлторов",
   "start_url": "/app/dashboard",
   "display": "standalone",
