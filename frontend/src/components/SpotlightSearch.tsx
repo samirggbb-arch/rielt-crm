@@ -145,11 +145,20 @@ function formatPhoneForDisplay(phone: string): string {
 
 function formatClientSubtitle(client: Pick<Client, 'phone' | 'email'>): string {
   const parts: string[] = []
-  if (client.phone) parts.push(formatPhoneForDisplay(client.phone))
+  const hasTelegramEmail = client.email?.startsWith('telegram-') ?? false
+
+  if (client.phone) {
+    if (client.phone.startsWith('tg:')) {
+      // tg: pseudo-phone — show Telegram label only if email branch won't already add it
+      if (!hasTelegramEmail) parts.push('Telegram')
+    } else {
+      parts.push(formatPhoneForDisplay(client.phone))
+    }
+  }
   if (client.email) {
     if (isTechnicalEmail(client.email)) {
-      if (client.email.startsWith('telegram-')) parts.push('Telegram')
-      // other @rieltcrm.local / @comisio.local addresses are silently skipped
+      if (hasTelegramEmail) parts.push('Telegram')
+      // @rieltcrm.local / @comisio.local silently skipped
     } else {
       parts.push(client.email)
     }

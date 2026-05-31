@@ -328,6 +328,14 @@ export function CreateDealModal({
     if (!isRentDeal && commissionPercent === '50') setCommissionPercent('')
   }, [isRentDeal, commissionPercent])
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   function handlePropertyChange(id: string) {
     setPropertyId(id)
     const property = properties.find((item) => item.id === id)
@@ -382,8 +390,8 @@ export function CreateDealModal({
   }
 
   return (
-    <div className="deal-modal-overlay" role="dialog" aria-modal="true" aria-label="Новая сделка">
-      <div className="deal-modal">
+    <div className="deal-modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Новая сделка">
+      <div className="deal-modal" onClick={e => e.stopPropagation()}>
 
         {/* ── Header ── */}
         <div className="dm-header">
