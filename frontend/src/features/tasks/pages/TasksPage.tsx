@@ -7,6 +7,15 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import { SkeletonList } from '@/components/ui/Skeleton'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  FilterTabs,
+  type FilterTabItem,
+} from '@/components/comisio'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
@@ -449,13 +458,13 @@ export default function TasksPage() {
     }
   }
 
-  const filters: { value: Filter; label: string; count: number }[] = [
-    { value: 'active', label: 'Активные', count: stats.active },
-    { value: 'today', label: 'Сегодня', count: stats.today },
-    { value: 'overdue', label: 'Просрочено', count: stats.overdue },
-    { value: 'progress', label: 'В работе', count: stats.inProgress },
-    { value: 'done', label: 'Готово', count: stats.done },
-    { value: 'all', label: 'Все', count: tasks.length },
+  const filterTabItems: FilterTabItem<Filter>[] = [
+    { id: 'active',   label: 'Активные',  count: stats.active },
+    { id: 'today',    label: 'Сегодня',   count: stats.today },
+    { id: 'overdue',  label: 'Просрочено', count: stats.overdue },
+    { id: 'progress', label: 'В работе',  count: stats.inProgress },
+    { id: 'done',     label: 'Готово',    count: stats.done },
+    { id: 'all',      label: 'Все',       count: tasks.length },
   ]
 
   const aiText = stats.overdue > 0
@@ -467,11 +476,11 @@ export default function TasksPage() {
   return (
     <div className="tk-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Задачи</div>
-        <div className="dk-page-title-row">
-          <h1 className="dk-page-h1">Задачи</h1>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Задачи"
+        title="Задачи"
+        actions={
+          <GlassControlCluster>
             <div className="dk-search">
               <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -502,74 +511,61 @@ export default function TasksPage() {
               <Icon><path d="M12 5v14M5 12h14" /></Icon>
               Новая задача
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── KPI strip ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Активные</div>
-          <div className="dk-kpi-val">{stats.active > 0 ? stats.active : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.inProgress} в работе</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">На сегодня</div>
-          <div className="dk-kpi-val">{stats.today > 0 ? stats.today : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.today > 0 ? 'требуют внимания' : 'свободно'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Просрочено</div>
-          <div className="dk-kpi-val">{stats.overdue > 0 ? stats.overdue : '—'}</div>
-          <div className="dk-kpi-delta neutral">{stats.overdue > 0 ? 'нужен follow-up' : 'нет просрочек'}</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Выполнено</div>
-          <div className="dk-kpi-val">{stats.done > 0 ? stats.done : '—'}</div>
-          <div className="dk-kpi-delta neutral">
-            {tasks.length > 0 ? `${stats.completionRate}% завершено` : 'нет данных'}
-          </div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Активные"
+          value={stats.active > 0 ? stats.active : '—'}
+          delta={`${stats.inProgress} в работе`}
+        />
+        <KpiCube
+          label="На сегодня"
+          value={stats.today > 0 ? stats.today : '—'}
+          delta={stats.today > 0 ? 'требуют внимания' : 'свободно'}
+        />
+        <KpiCube
+          label="Просрочено"
+          value={stats.overdue > 0 ? stats.overdue : '—'}
+          delta={stats.overdue > 0 ? 'нужен follow-up' : 'нет просрочек'}
+        />
+        <KpiCube
+          label="Выполнено"
+          value={stats.done > 0 ? stats.done : '—'}
+          delta={tasks.length > 0 ? `${stats.completionRate}% завершено` : 'нет данных'}
+        />
+      </KpiStrip>
 
       {/* ── AI banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>AI ·</strong> {aiText}
-        </span>
-        <div className="dk-ai-pills">
-          {stats.overdue > 0 ? (
-            <button type="button" className="dk-ai-pill" onClick={() => setFilter('overdue')}>
-              Просроченные →
-            </button>
-          ) : null}
-          {stats.today > 0 ? (
-            <button type="button" className="dk-ai-pill" onClick={() => setFilter('today')}>
-              На сегодня →
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <InsightBanner
+        actions={
+          <>
+            {stats.overdue > 0 ? (
+              <button type="button" className="dk-ai-pill" onClick={() => setFilter('overdue')}>
+                Просроченные →
+              </button>
+            ) : null}
+            {stats.today > 0 ? (
+              <button type="button" className="dk-ai-pill" onClick={() => setFilter('today')}>
+                На сегодня →
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        {aiText}
+      </InsightBanner>
 
       {/* ── Controls / filters ── */}
       <div className="cl-controls">
-        <div className="cl-status-tabs">
-          {filters.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              className={`cl-status-tab${filter === item.value ? ' active' : ''}`}
-              onClick={() => setFilter(item.value)}
-            >
-              {item.label} <span className="cl-count">{item.count}</span>
-            </button>
-          ))}
-        </div>
+        <FilterTabs<Filter>
+          value={filter}
+          onChange={setFilter}
+          items={filterTabItems}
+        />
       </div>
 
       {/* ── Inline banners ── */}
