@@ -86,9 +86,11 @@ export function PhotoUpload({ photos, onChange, maxPhotos = MAX_PHOTOS, maxSizeM
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files) }}
         onClick={() => inputRef.current?.click()}
-        className={`cursor-pointer rounded-xl border-2 border-dashed px-6 py-8 text-center transition
-          ${dragOver ? 'border-blue-400 bg-blue-50' : 'border-gray-300 hover:border-blue-300 hover:bg-gray-50'}
-          ${uploading ? 'pointer-events-none opacity-60' : ''}`}
+        className={`cursor-pointer rounded-xl border-2 border-dashed px-6 py-8 text-center transition ${uploading ? 'pointer-events-none opacity-60' : ''}`}
+        style={{
+          borderColor: dragOver ? 'var(--c-accent)' : 'var(--c-line-2)',
+          background: dragOver ? 'var(--c-accent-soft)' : 'transparent',
+        }}
       >
         <input
           ref={inputRef}
@@ -99,7 +101,7 @@ export function PhotoUpload({ photos, onChange, maxPhotos = MAX_PHOTOS, maxSizeM
           onChange={(e) => handleFiles(e.target.files)}
         />
         {uploading ? (
-          <p className="text-sm text-blue-600">Загрузка...</p>
+          <p className="text-sm" style={{ color: 'var(--c-accent)' }}>Загрузка...</p>
         ) : (
           <>
             <p className="text-sm text-gray-600">Перетащи файлы или нажми для выбора</p>

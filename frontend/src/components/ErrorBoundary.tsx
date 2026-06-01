@@ -34,7 +34,8 @@ export class ErrorBoundary extends Component<Props, State> {
           <p className="max-w-md text-sm text-gray-500">{this.state.message}</p>
           <button
             onClick={this.handleReload}
-            className="rounded-lg bg-[#2D5BFF] px-4 py-2 text-sm font-medium text-white hover:bg-[#1a46e8]"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-white transition-colors"
+            style={{ background: 'var(--c-accent)' }}
           >
             Перезагрузить страницу
           </button>

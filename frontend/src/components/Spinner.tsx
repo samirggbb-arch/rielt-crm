@@ -12,7 +12,8 @@ const sizes = {
 export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
   return (
     <div
-      className={`animate-spin rounded-full border-gray-200 border-t-[#2D5BFF] ${sizes[size]} ${className}`}
+      className={`animate-spin rounded-full ${sizes[size]} ${className}`}
+      style={{ borderColor: 'var(--c-line-2)', borderTopColor: 'var(--c-accent)' }}
       role="status"
       aria-label="Загрузка"
     />

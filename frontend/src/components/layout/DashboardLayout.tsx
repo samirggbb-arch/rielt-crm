@@ -204,7 +204,7 @@ function NavGroup({
               className={({ isActive }) =>
                 `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] transition-colors ${
                   isActive
-                    ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]'
+                    ? 'cm-tone-accent font-semibold'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`
               }
@@ -213,11 +213,10 @@ function NavGroup({
               <span>{item.label}</span>
               {badge ? (
                 <span
-                  className={`ml-auto rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-                    item.to === '/app/tasks'
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-[#2D5BFF] text-white'
-                  }`}
+                  className="ml-auto rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white"
+                  style={{
+                    background: item.to === '/app/tasks' ? 'var(--c-rose)' : 'var(--c-accent)',
+                  }}
                 >
                   {badge}
                 </span>
@@ -496,19 +495,19 @@ export default function DashboardLayout() {
           <span style={{ fontSize: '11px', color: '#ef4444', fontWeight: 600 }}>AI временно отключён</span>
         ) : (
           <>
-            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--c-muted-2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               Comisio Coins
             </span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--c-ink)' }}>
               {coinsBalance.monthlyRemaining} / {coinsBalance.monthlyLimit}
             </span>
             {coinsBalance.purchasedBalance > 0 && (
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
                 Купленные: {coinsBalance.purchasedBalance}
               </span>
             )}
             {coinsBalance.resetInDays > 0 && (
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
                 Обновятся через {coinsBalance.resetInDays} дн.
               </span>
             )}
@@ -611,7 +610,7 @@ export default function DashboardLayout() {
           onClick={() => setSidebarOpen(false)}
           className={({ isActive }) =>
             `flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors ${
-              isActive ? 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]' : 'text-slate-700 hover:bg-slate-100'
+              isActive ? 'cm-tone-accent font-semibold' : 'text-slate-700 hover:bg-slate-100'
             }`
           }
         >
@@ -622,7 +621,10 @@ export default function DashboardLayout() {
           {t('nav.settings')}
         </NavLink>
         {!/pro/i.test(planName) ? (
-          <div className="mt-2 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a3fc7] to-[#2D5BFF] p-3.5 text-white">
+          <div
+            className="mt-2 overflow-hidden rounded-xl p-3.5 text-white"
+            style={{ background: 'linear-gradient(135deg, var(--c-accent-2) 0%, var(--c-accent) 100%)' }}
+          >
             <h4 className="font-display text-sm font-bold">Обновитесь до Pro</h4>
             <p className="mt-1 text-[11.5px] leading-5 text-white/80">
               Безлимит сделок, Telegram-бот и расширенная аналитика.
@@ -630,7 +632,8 @@ export default function DashboardLayout() {
             <NavLink
               to="/app/settings"
               onClick={() => setSidebarOpen(false)}
-              className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white px-3 text-xs font-semibold text-[#2D5BFF]"
+              className="mt-3 flex h-8 items-center justify-center rounded-lg bg-white px-3 text-xs font-semibold"
+              style={{ color: 'var(--c-accent)' }}
             >
               Перейти на Pro
             </NavLink>

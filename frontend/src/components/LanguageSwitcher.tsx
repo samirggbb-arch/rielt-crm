@@ -11,20 +11,32 @@ export function LanguageSwitcher() {
 
   return (
     <div className="flex gap-1.5">
-      {(['ru', 'en'] as const).map((lang) => (
-        <button
-          key={lang}
-          type="button"
-          onClick={() => setLang(lang)}
-          className={`h-9 w-14 rounded-lg border text-sm font-bold transition ${
-            current === lang
-              ? 'border-[#2D5BFF] bg-[#E6ECFF] text-[#2D5BFF]'
-              : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
-          }`}
-        >
-          {lang.toUpperCase()}
-        </button>
-      ))}
+      {(['ru', 'en'] as const).map((lang) => {
+        const active = current === lang
+        return (
+          <button
+            key={lang}
+            type="button"
+            onClick={() => setLang(lang)}
+            className="h-9 w-14 rounded-lg border text-sm font-bold transition"
+            style={
+              active
+                ? {
+                    borderColor: 'var(--c-accent)',
+                    background: 'var(--c-accent-soft)',
+                    color: 'var(--c-accent)',
+                  }
+                : {
+                    borderColor: 'var(--c-line)',
+                    background: 'var(--c-surface)',
+                    color: 'var(--c-muted)',
+                  }
+            }
+          >
+            {lang.toUpperCase()}
+          </button>
+        )
+      })}
     </div>
   )
 }

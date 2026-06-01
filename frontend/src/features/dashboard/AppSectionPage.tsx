@@ -55,7 +55,8 @@ export default function AppSectionPage({
               ) : null}
               <Link
                 to={primaryCta.to}
-                className="inline-flex h-10 items-center rounded-lg bg-[#2D5BFF] px-4 text-[13px] font-semibold text-white shadow-[0_8px_18px_-8px_rgba(45,91,255,0.55)]"
+                className="inline-flex h-10 items-center rounded-lg px-4 text-[13px] font-semibold text-white"
+                style={{ background: 'var(--c-accent)', boxShadow: 'var(--c-accent-glow, 0 8px 18px -8px rgba(45,91,255,0.55))' }}
               >
                 {primaryCta.label}
               </Link>

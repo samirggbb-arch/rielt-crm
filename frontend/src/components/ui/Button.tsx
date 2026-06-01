@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, CSSProperties } from 'react'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -7,10 +7,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses = {
-  primary: 'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300',
-  secondary: 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50',
-  ghost: 'text-gray-600 hover:bg-gray-100',
+  primary: 'text-white disabled:opacity-60',
+  secondary: 'border',
+  ghost: '',
   danger: 'bg-red-600 text-white hover:bg-red-700',
+}
+
+const variantStyles: Record<'primary' | 'secondary' | 'ghost' | 'danger', CSSProperties> = {
+  primary: { background: 'var(--c-accent)' },
+  secondary: {
+    background: 'var(--c-surface)',
+    color: 'var(--c-ink)',
+    borderColor: 'var(--c-line-2)',
+  },
+  ghost: { color: 'var(--c-muted)' },
+  danger: {},
 }
 
 const sizeClasses = {
@@ -26,11 +37,13 @@ export function Button({
   className = '',
   children,
   disabled,
+  style,
   ...props
 }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      style={{ ...variantStyles[variant], ...style }}
       disabled={disabled || loading}
       {...props}
     >
