@@ -6,6 +6,41 @@
 
 Architecture rules живут в [`comisio-frontend-architecture.md`](comisio-frontend-architecture.md). Этот файл — как практически работать с кодом.
 
+> **Backend coverage disclaimer.** Этот handbook сейчас перевешен в сторону **frontend** workflow — это отражает текущий focus проекта (PAGE-POLISH-1 + QUALITY-FIX-1A/B/C + ARCH-REFACTOR-1A only touched frontend; ARCH-REFACTOR-1B-1F тоже frontend). Backend разделы (Section 10, 11, 12) короче и описывают **существующие правила**, не подробный backend recipe book. Если backend layer становится приоритетным (BL-102 controllers/services split, AI endpoints, REFERRAL-FOUNDATION-1) — добавить отдельный **Backend Handbook** (`comisio-backend-handbook.md`) с deep dive в routes/controllers/services patterns, Prisma queries, ownership checks, scheduler jobs, EU gateway HMAC client. На сегодня — backend secrets, deploy, и safety covered здесь; deeper backend recipe work ждёт своей задачи.
+
+---
+
+## Quick Navigation
+
+**Чаще всего нужное:**
+- [Local setup](#5-local-setup) · [Environment variables](#6-environment-variables) · [Common Development Recipes](#23-common-development-recipes) · [Definition of Done](#24-definition-of-done)
+- [Debugging guide](#18-debugging-guide) · [Common pitfalls](#19-common-pitfalls) · [Manual QA checklist](#17-manual-qa-checklist)
+
+**Реже, но критично:**
+- [Branch and deployment workflow](#4-branch-and-deployment-workflow) · [Prisma / database safety](#11-prisma--database-safety) · [Git / commit workflow](#20-git--commit-workflow)
+- [Agent workflow](#21-agent-workflow) · [Backend / API workflow + Zod stripping warning](#10-backend--api-workflow)
+
+**По домену:**
+- Frontend: [Frontend dev workflow](#7-frontend-development-workflow) · [Feature folder](#8-feature-folder-workflow) · [Modal workflow](#9-modal-workflow)
+- AI / Coins: [AI dev workflow](#12-ai-development-workflow) · [Coins / pricing](#13-comisio-coins--pricing-workflow)
+- Integrations: [Telegram / Avito](#14-telegram--avito-workflow) · [SEO / public](#15-seo-and-public-pages-workflow)
+- Testing: [Testing and validation](#16-testing-and-validation)
+
+**Контекст и roadmap:**
+- [Product overview](#2-product-overview) · [Repository map](#3-repository-map) · [Next roadmap](#22-next-engineering-roadmap)
+
+### Status legend
+
+Разделы и подразделы помечены тегами, чтобы было ясно, что **уже работает**, что **должно стать целевой архитектурой**, и что **запланировано, но не сделано**.
+
+| Tag | Meaning |
+|---|---|
+| **CURRENT** | Реально существует в коде на 2026-06-01 — можно использовать сегодня |
+| **TARGET** | Целевая архитектура — куда движется проект; частично реализовано или ещё нет |
+| **PLANNED** | Запланировано (есть BL номер в backlog), но ещё не начато |
+
+Если расхождения между CURRENT и TARGET — это нормально; их закрывают ARCH-REFACTOR-1B-1G блоки. Не "чинить" CURRENT без задачи.
+
 ---
 
 ## 1. Purpose
@@ -47,6 +82,8 @@ Comisio (внутри код = RieltCRM, public brand = Comisio / comisio.ru) �
 ---
 
 ## 3. Repository map
+
+**Status:** **CURRENT** (как есть на 2026-06-01). Папки `components/comisio/{page,data,feedback,controls,modal}/` и `frontend/src/utils/{money,date,text,contact,numbers}.ts` — **TARGET** для ARCH-REFACTOR-1C/E/F, сейчас структура плоская.
 
 Монорепо с npm workspaces. Root `package.json` оркестрирует 4 workspace.
 
@@ -305,6 +342,8 @@ npm run test --workspace eu-gateway           # HMAC tests
 
 ## 7. Frontend development workflow
 
+**Status:** **CURRENT** — shared primitives под `@/components/comisio` уже работают на 7 страницах после ARCH-REFACTOR-1A. **TARGET** (1E) — добавятся `StatusBadge`, `LiquidCard`, `LiquidRow`, `NoticeBanner`, `EmptyInline`, `FormField`, `Toggle`, `Pagination`, `CopyableToken`.
+
 ### Добавляем новую `/app/*` страницу
 
 1. **Создай файл** `frontend/src/features/<feature>/pages/<Feature>Page.tsx`
@@ -393,6 +432,8 @@ export default function MyFeaturePage() {
 
 ## 8. Feature folder workflow
 
+**Status:** **TARGET** — это куда движется проект. **CURRENT:** некоторые features частично соответствуют (есть `pages/`, `components/`), но `constants.ts` / `utils.ts` пока не везде; status maps дублируются в QuickViews. Чистится в ARCH-REFACTOR-1C/1F.
+
 ```
 features/<feature>/
   pages/                ← page-level only (composeят primitives + feature components)
@@ -425,7 +466,9 @@ features/<feature>/
 
 ## 9. Modal workflow
 
-### Current state (после QUALITY-FIX-1C)
+**Status:** **CURRENT** — `cm-*` CSS layer и `dm-*` legacy layer работают параллельно (см. ниже). **PLANNED** — ModalShell + ConfirmDialog + ActionSheet React primitives, миграция 10 модалов (ARCH-REFACTOR-1B, BL-098, **next P0**).
+
+### Current state (после QUALITY-FIX-1C) — **CURRENT**
 - **CSS layer `cm-*`** существует в `frontend/src/index.css`:
   - `.cm-overlay`, `.cm-shell`, `.cm-shell-head`, `.cm-shell-body`, `.cm-shell-footer`, `.cm-shell-close`
   - `.cm-input`, `.cm-textarea`, `.cm-select`, `.cm-field`, `.cm-label`
@@ -436,7 +479,7 @@ features/<feature>/
 
 - **Legacy `dm-*`** остаётся для DealQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskModal, ScheduleShowingModal — тоже token-clean, переедет в 1B
 
-### Target (ARCH-REFACTOR-1B, **next P0**)
+### Target (ARCH-REFACTOR-1B, **next P0**) — **PLANNED**
 ```
 components/comisio/modal/
   ModalShell.tsx         ← shared overlay + ESC + backdrop + z-index + scroll lock + mobile sheet
@@ -489,6 +532,8 @@ if (ok) await tasksApi.delete(id)
 ---
 
 ## 10. Backend / API workflow
+
+**Status:** **CURRENT** — layered structure (routes/controllers/services/middleware/validators) уже соблюдается. Zod stripping warning относится к существующему `validate()` middleware. 9-layer API contract checklist выведен из реального P0-1 bug 2026-05-31. **Backend deeper recipe book — отдельный документ, ещё не написан (см. backend-handbook disclaimer в начале файла).**
 
 ### Layered structure
 ```
@@ -564,6 +609,8 @@ backend/src/
 
 ## 11. Prisma / database safety
 
+**Status:** **CURRENT** — все правила здесь активны. 15 миграций в `backend/prisma/migrations/`. Root `npm run db:push` script deliberately errors out as a safety net (verified в `package.json`).
+
 ⚠ **Prisma migrations are destructive-risk work.** Read this section before any schema change.
 
 ### Hard rules
@@ -626,7 +673,9 @@ backend/src/
 
 ## 12. AI development workflow
 
-### Current AI foundation (production-verified)
+**Status:** **CURRENT** AI foundation (gateway, ledger, Coins, two spend paths) — production-verified 2026-05-29. **PLANNED** (AI-FOUNDATION-1, AI-PRICING-1 — пока без BL номера) — `features/ai/`, AiSourceBadge, Parse Quality, Next Step, Follow-up Draft, Daily Focus, Property Match, Showing Summary.
+
+### Current AI foundation (production-verified) — **CURRENT**
 - **EU AI Gateway** (`ai-gateway.evometr.ru` staging, `ai-gateway.comisio.ru` prod pending) — Fastify + HMAC + TLS termination through Caddy
 - **Anti-replay**: `x-gateway-timestamp` 5-min window
 - **AiUsageLedger** (Prisma) с полями: `provider`, `model`, `inputTokens`, `outputTokens`, `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`
@@ -665,6 +714,8 @@ backend/src/
 
 ## 13. Comisio Coins / pricing workflow
 
+**Status:** **CURRENT** — Coin ledger + admin AI Finance работают; 1 Coin = 1 AI call; coin spend invariants enforced. **PLANNED** — admin-managed pricing table, paywall flow при insufficient coins (BILLING-CREDITS-1, BL-054), AI-PRICING-1.
+
 ### Foundation
 ```
 AI action → Coin cost → ledger entry → user balance updated → admin finance view
@@ -694,6 +745,8 @@ AI action → Coin cost → ledger entry → user balance updated → admin fina
 ---
 
 ## 14. Telegram / Avito workflow
+
+**Status:** **CURRENT** — обе интеграции production-verified (Telegram /lead AI-parsing + Avito OAuth/import). Production gotchas (CRM_API_URL `/api` suffix, NODE_OPTIONS DNS, drainPendingUpdates) — реальные и fragile. **Не трогать без explicit task scope.**
 
 ### Telegram
 
@@ -743,7 +796,9 @@ AI action → Coin cost → ledger entry → user balance updated → admin fina
 
 ## 15. SEO and public pages workflow
 
-### Future SEO foundation (см. backlog BL-105..108)
+**Status:** **PLANNED** — весь SEO/referral stack ещё не существует (BL-105..110). Single landing page существует на `/` (legacy RieltCRM branding, ждёт отдельного redesign pass). `/app/*` и `/admin/*` уже под auth gate; `noindex` policy будет enforced в SEO-BASE-1.
+
+### Future SEO foundation (см. backlog BL-105..108) — **PLANNED**
 
 **Order**
 1. **SEO-BASE-1** — meta tags, sitemap.xml, robots.txt, OG-теги, structured data, Yandex Metrica
@@ -973,6 +1028,71 @@ AI action → Coin cost → ledger entry → user balance updated → admin fina
 - Intentionally deferred items
 - Risk / manual QA needed
 
+### Commit message examples
+
+Берём из реальной истории `dev` branch — это форма, в которой репозиторий уже работает.
+
+**Feature (новый функционал):**
+```
+feat: polish properties page with Comisio 2.0 design
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+```
+
+**Refactor (без изменения поведения):**
+```
+refactor: migrate calendar page to Comisio primitives
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+```
+
+**Fix (баг):**
+```
+fix: clamp long parsed deal text in deals list
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+```
+
+**Docs (документация):**
+```
+docs: record Comisio 2.0 visual rollout
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+```
+
+**Multi-line с обоснованием (когда нужен контекст почему):**
+```
+refactor: extract DealCard out of DealsKanbanPage
+
+Page file dropped from 1219 to 920 lines. DealCard now lives in
+features/deals/components/DealCard.tsx; only the kanban grid logic
+remains in the page. No visual or behavior change.
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+```
+
+**Запрещённые формы:**
+- `wip` / `temp` / `fixes` без контекста — не информативны
+- `Update` / `Changes` / `Updated files` — мусор
+- All-caps shouting (`FIX CRITICAL BUG!!!`) — не нужен
+- Smiley/emoji кроме `✅/✔️` в плановых статус-заметках где этот стиль уже укоренился
+- Commit без Co-Authored-By trailer когда работает агент — нарушает CONTRIBUTING contract
+
+### How to write a commit message in a HEREDOC
+
+Для multi-line messages используй HEREDOC, чтобы избежать escaping mess:
+```bash
+git commit -m "$(cat <<'EOF'
+feat: add ModalShell primitive
+
+Migrate GoogleSyncModal as canary. Preserves Escape/backdrop/
+stopPropagation, no business logic change.
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+EOF
+)"
+```
+
 ---
 
 ## 21. Agent workflow
@@ -1049,6 +1169,259 @@ AI action → Coin cost → ledger entry → user balance updated → admin fina
     - SEO-PAGES-2 (expand to 30)
     - REFERRAL-FOUNDATION-1 (Prisma model + code generation)
     - REFERRAL-MVP-1 (UI + `/r/:code` + Coins start)
+
+---
+
+## 23. Common development recipes
+
+Практические рецепты на типичные задачи. Каждый рецепт — minimum viable workflow без лишних шагов; для глубокого rationale → architecture doc.
+
+### 23.1 Add a new field on an entity (e.g. `clientId` on task)
+
+Применять **9-layer API contract checklist** ([Section 10](#10-backend--api-workflow)). Минимальный набор изменений:
+
+```
+1. backend/prisma/schema.prisma                ← add column (nullable / default)
+2. cd backend && npx prisma migrate dev --create-only --name add_<field>_to_<entity>
+3. inspect generated SQL → if has DROP/ALTER COLUMN: STOP, ask
+4. npx prisma migrate dev                       ← apply locally
+5. backend/src/validators/<entity>.ts          ← add field to Zod schema (CRITICAL — Zod strips unknown silently)
+6. backend/src/controllers/<entity>.ts         ← read req.body.<field>, pass to service
+7. backend/src/services/<entity>.ts            ← write to Prisma create/update
+8. backend/src/utils/mappers.ts (or service)   ← include field in response shape
+9. frontend/src/types/<entity>.ts              ← add to TS type
+10. frontend/src/api/<entity>.ts               ← include in payload type
+11. frontend/src/features/<entity>/...         ← form / render / filter
+12. backend test                                ← assert schema accepts field + mapper returns it
+13. npm test --workspace backend
+14. npm run build --workspace frontend
+```
+
+**Watch:** если step 5 (Zod) пропущен — backend будет работать в dev (where validate may be permissive), но fail в prod silently. Test the schema pass-through explicitly.
+
+### 23.2 Add a new `/app/*` page
+
+```
+1. frontend/src/features/<feature>/pages/<Feature>Page.tsx ← new
+   - compose PageHead + GlassControlCluster + KpiStrip + InsightBanner + FilterTabs/ViewSwitch
+   - import from '@/components/comisio'
+   - page root: <div className="<feature>-page"> with min-height + transparent bg
+2. frontend/src/router/index.tsx               ← add { path: 'app/<feature>', element: <FeaturePage /> }
+3. (optional) frontend/src/components/layout/DashboardLayout.tsx ← add to nav if /app menu item
+4. npm run build --workspace frontend
+```
+
+Reference implementations: `ClientsListPage.tsx`, `TasksPage.tsx` — оба composите из primitives ровно по шаблону. См. также [Section 7](#7-frontend-development-workflow) для mini example.
+
+### 23.3 Add a new shared primitive
+
+Только если pattern повторяется в **3+** местах. Иначе оставить feature-local.
+
+```
+1. frontend/src/components/comisio/<Primitive>.tsx ← new
+   - typed props (no any)
+   - reuse existing CSS classes from index.css if possible
+2. frontend/src/components/comisio/index.ts    ← export from barrel
+3. (optional) frontend/src/components/comisio/index.ts comment ← note current/target status
+4. migrate 1-2 sites as canary
+5. document in this handbook section 7 if it's a page-level primitive
+```
+
+**Не делать:** компонент с 12 props "на вырост" перед первым реальным use case.
+
+### 23.4 Migrate a modal to ModalShell (when 1B lands)
+
+```
+1. import { ModalShell } from '@/components/comisio'
+2. Wrap existing inner form/body with <ModalShell open onClose title subtitle footer>
+3. Remove inline overlay div + Escape useEffect + stopPropagation handlers (ModalShell owns them)
+4. Move footer buttons into the footer prop slot
+5. Keep all form handlers and API calls UNTOUCHED
+6. Build + manual smoke (open/close/Escape/backdrop)
+7. Commit per-modal
+```
+
+**Order matters:** GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal. Stop after each, build, verify.
+
+### 23.5 Add an AI action (PLANNED, design-stage)
+
+After AI-FOUNDATION-1 ships:
+
+```
+1. backend/src/services/aiActions/<action>.service.ts ← new
+   - call EU gateway via existing HMAC client
+   - parse response with Zod
+   - call spendAiCredits with correct actionType + callStatus
+   - return result OR fallback
+2. backend/src/controllers/aiActions.controller.ts ← thin wrapper
+3. backend/src/routes/aiActions.ts ← POST /api/ai/actions/<action>
+4. backend/src/validators/aiActions.ts ← Zod schemas
+5. backend test ← cover success + fallback + error + Coin spend
+6. frontend/src/features/ai/api.ts ← typed wrapper
+7. frontend/src/features/ai/components/AiActionButton.tsx ← shows coin cost
+8. integrate into the relevant page/QuickView
+```
+
+**Invariants:**
+- Provider success → `aiUsed: true`, 1 Coin charged, `callStatus: 'success'`
+- No API key → `aiUsed: false`, 0 Coins, `callStatus: 'fallback'`
+- Provider exception → catch → fallback path → 0 Coins, `callStatus: 'error'`
+
+### 23.6 Add an admin-only endpoint
+
+```
+1. backend/src/routes/admin/<area>.ts          ← protected by isAdminMiddleware
+2. backend/src/controllers/admin/<area>.ts
+3. backend/src/services/admin<Area>.service.ts
+4. ADMIN_EMAILS env уже gates access; no runtime role table yet
+5. add tests with both admin + non-admin caller (expect 403 for non-admin)
+6. frontend/src/api/admin.ts wrapper
+7. frontend/src/features/admin/ component
+```
+
+### 23.7 Replace a Tailwind tonal block with token-based badge
+
+For 1D pass or when touching code that uses raw `bg-amber-100 text-amber-700`:
+
+```
+Before: className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold bg-amber-100 text-amber-700`}
+After:  className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold cm-tone-amber`}
+
+Mapping (cm-tone-*):
+  slate / gray  → cm-tone-slate
+  amber / yellow → cm-tone-amber
+  rose / red    → cm-tone-rose
+  emerald / green → cm-tone-green
+  blue / indigo / violet → cm-tone-accent
+  cyan          → cm-tone-cyan
+```
+
+Не делать blind global replace — пройтись по callsite, проверить semantic match (например, `amber` иногда означает warning, иногда medium priority).
+
+### 23.8 Run a destructive-shaped migration safely
+
+Если task требует drop column / change type / remove nullable — это **explicit approval territory**:
+
+```
+1. STOP. Re-read AGENTS.md + Section 11.
+2. Write proposed migration SQL in chat, get explicit user approval.
+3. Locally: backup database before applying
+4. npx prisma migrate dev --create-only --name <describe>
+5. Inspect SQL — every line
+6. If approved: npx prisma migrate dev
+7. Test with existing data (seed.js / staging snapshot if possible)
+8. Document in commit message what was dropped and why
+9. Production deploy ONLY after staging E2E + explicit owner approval
+```
+
+Если задача не требует destructive change — найти additive alternative (new nullable column, dual-write period, lazy migration).
+
+### 23.9 Diagnose "field sent from UI, not saved in DB"
+
+(Most common Comisio bug class — see [Section 19](#19-common-pitfalls) common pitfalls.)
+
+```
+Checklist (in order):
+1. Browser DevTools Network tab → request payload includes field? ✓/✗
+   - If ✗: frontend api/form bug, fix there
+2. backend/src/validators/<entity>.ts schema includes field?
+   - .strict() blocks unknown → 400 error
+   - .strip() (default) silently removes → CHECK HERE FIRST
+   - Add field to schema, restart backend, retry
+3. backend/src/controllers/<entity>.ts reads req.body.<field>?
+4. backend/src/services/<entity>.ts writes to Prisma?
+5. Prisma column exists? backend/prisma/schema.prisma → run `npx prisma db pull --print` to see DB shape
+6. mapper returns field in response?
+7. Add backend test: `expect(schema.parse({ ...validBody, <field>: 'x' }).<field>).toBe('x')`
+```
+
+90% случаев — step 2 (Zod). Это документированный P0-1 (2026-05-31).
+
+---
+
+## 24. Definition of Done
+
+**Status:** **CURRENT** — это working contract на 2026-06-01. Каждая задача (refactor, feature, fix, docs) считается *done* когда:
+
+### 24.1 For any task (universal)
+
+- [ ] `git status --short` чист на старте; на финише только намеренно изменённые файлы
+- [ ] Branch = `dev` (или explicit other branch user named)
+- [ ] Task scope соблюдён — нет unrelated changes / "while I'm here" cleanup
+- [ ] Build commands required by task scope passed clean (см. matrix [Section 16](#16-testing-and-validation))
+- [ ] Report включает: changed files, behavior preserved, intentionally deferred items, risks, manual QA notes
+- [ ] `git add` commands provided для review (commit/push **только** по explicit user request)
+
+### 24.2 Frontend code task
+
+- [ ] `npm run build --workspace frontend` clean (no TypeScript errors, no Vite warnings except known chunk-size)
+- [ ] No `console.log` / `console.debug` без DEV gate (`if (import.meta.env.DEV)`)
+- [ ] No hardcoded `#2D5BFF` или raw Tailwind tonal blocks (`bg-amber-100 text-amber-700`) в новом коде
+- [ ] Tokens used (`var(--c-*)`)
+- [ ] Shared primitives used когда применимо (PageHead/KpiStrip/InsightBanner/etc.)
+- [ ] Long AI/Telegram-parsed text clamped (`-webkit-line-clamp`)
+- [ ] Mobile считан (390/430/768 px) — no horizontal page overflow
+- [ ] Skeleton / EmptyState / Notice patterns используются для loading/empty/error
+- [ ] `prefers-reduced-motion` respected если добавлены анимации
+- [ ] Sensitive controls preserved (Telegram token reveal, API key one-time display, password fields)
+
+### 24.3 Backend code task
+
+- [ ] `npm test --workspace backend` passes; test count >= 214 (baseline) unless explained
+- [ ] `npm run build --workspace backend` clean
+- [ ] Zod schema covers every field controller reads from `req.body` ([Section 10](#10-backend--api-workflow))
+- [ ] Ownership check (`where: { id, userId }`) на read/write per-entity routes
+- [ ] Admin routes protected by `isAdminMiddleware`
+- [ ] No secrets logged (JWT, ANTHROPIC_API_KEY, AI_GATEWAY_SHARED_SECRET, bot tokens, API keys)
+- [ ] No hardcoded domains (`evometr.ru`, `comisio.ru`) in runtime code — all via env
+- [ ] If AI spend path touched: `spendAiCredits` invariants intact (success/fallback/error → 1/0/0 Coins)
+- [ ] If new error code: documented in errors module + response mapper
+
+### 24.4 Prisma migration task
+
+- [ ] Migration is **additive only** (new nullable column or with default; new table; new index)
+- [ ] Generated SQL inspected via `--create-only` flow before apply
+- [ ] No `DROP`, `TRUNCATE`, `ALTER COLUMN` changing type/nullability without **explicit user approval**
+- [ ] Local migration applied + Prisma client regenerated + tests passing
+- [ ] All 9 API contract layers updated for new field (Section 10)
+- [ ] **Production deploy ONLY** after staging E2E + explicit product owner approval
+- [ ] **Never** `prisma migrate reset` / `prisma db push`
+
+### 24.5 Docs-only task
+
+- [ ] No runtime code modified (`git diff --stat` shows only `.md` files)
+- [ ] No invented commands (use `verify in package.json` if unknown)
+- [ ] No invented file paths (use "not found / verify" tag)
+- [ ] Existing context preserved (staging rules, Prisma safety, AI Finance, Telegram production, Founder Lab, privacy filters)
+- [ ] Links to other docs use relative paths that resolve
+- [ ] No frontend build run (docs don't need build verification)
+
+### 24.6 Telegram / Avito task
+
+- [ ] Production gotchas preserved (CRM_API_URL `/api` suffix, NODE_OPTIONS DNS, drainPendingUpdates)
+- [ ] No fake integration UI / fake status added
+- [ ] Tokens / OAuth secrets never logged
+- [ ] Manual smoke test on staging Telegram bot if bot logic changed (`/lead`, `/today`, `/unlink`, `/ai_balance`)
+- [ ] Avito OAuth callback тестирован если flow touched
+
+### 24.7 Refactor task
+
+- [ ] Visual / behavioral output **identical or extremely close** to pre-refactor
+- [ ] No business logic change (handlers, API payloads, validation, ownership checks)
+- [ ] Files touched are within stated scope; no surprise migrations
+- [ ] Build clean
+- [ ] Report explicitly says "behavior preserved" with checklist of preserved items
+- [ ] One refactor block per commit
+
+### 24.8 Deployment / merge to `main`
+
+- [ ] Staging E2E pass on `dev` (`staging.evometr.ru`)
+- [ ] Coolify staging deploy logs verified
+- [ ] Pre-main security checklist run (см. `ai-workspace/security/pre-main-security-checklist.md` if exists)
+- [ ] AI Finance ledger row spot-check after AI-touching changes (`callStatus: 'success'`, provider cost > 0)
+- [ ] Telegram E2E if bot/gateway touched (`/lead` → `🤖 Распознано AI` → `/ai_balance` -1)
+- [ ] **Explicit product owner approval** для merge `dev → main`
+- [ ] No `git push --force main`. Period.
 
 ---
 
