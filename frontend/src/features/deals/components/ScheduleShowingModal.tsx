@@ -2,20 +2,13 @@ import { type FormEvent, useCallback, useState } from 'react'
 import { dealsApi } from '@/api/deals'
 import { toUTC, localYMD } from '@/utils/date'
 import type { Deal, DealShowingResult } from '@/types/deal'
+import { SHOWING_RESULT_OPTIONS as RESULT_OPTIONS } from '@/features/deals/constants'
 import { ModalShell } from '@/components/comisio'
 
 const TIME_SLOTS = [
   '09:00', '10:00', '11:00', '12:00',
   '13:00', '14:00', '15:00', '16:00',
   '17:00', '18:00', '19:00', '20:00',
-]
-
-const RESULT_OPTIONS: { value: DealShowingResult; label: string }[] = [
-  { value: 'planned', label: 'Запланирован' },
-  { value: 'liked', label: 'Понравилось' },
-  { value: 'not_liked', label: 'Не подошло' },
-  { value: 'thinking', label: 'Думает' },
-  { value: 'offer', label: 'Офер' },
 ]
 
 const HEAD_ICON = (

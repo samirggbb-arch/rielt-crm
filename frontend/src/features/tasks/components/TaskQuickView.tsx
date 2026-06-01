@@ -1,20 +1,8 @@
 import { type FormEvent, useState } from 'react'
 import { tasksApi } from '@/api/tasks'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
-import { ModalShell } from '@/components/comisio'
-
-const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
-  { value: 'low', label: 'Низкий' },
-  { value: 'medium', label: 'Средний' },
-  { value: 'high', label: 'Высокий' },
-]
-
-const STATUS_LABELS: Record<TaskStatus, string> = {
-  open: 'Открыта',
-  in_progress: 'В работе',
-  done: 'Готово',
-  cancelled: 'Отменена',
-}
+import { STATUS_LABELS, PRIORITY_OPTIONS } from '@/features/tasks/constants'
+import { ModalShell, StatusBadge } from '@/components/comisio'
 
 const STATUS_TONE: Record<TaskStatus, string> = {
   open:        'cm-tone-accent',
@@ -117,9 +105,9 @@ export default function TaskQuickView({ task, onClose, onUpdated }: Props) {
       size="md"
       title="Задача"
       subtitle={
-        <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${statusTone}`}>
+        <StatusBadge toneClass={statusTone}>
           {STATUS_LABELS[status]}
-        </span>
+        </StatusBadge>
       }
       icon={HEAD_ICON}
       footer={

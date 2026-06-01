@@ -19,6 +19,10 @@ import {
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
+import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
+import { parseNumberInput } from '@/utils/numbers'
+import { initials as makeInitials } from '@/utils/text'
+import { DEAL_TYPE_LABELS } from '@/features/deals/constants'
 
 interface LocationState { notice?: string }
 
@@ -64,13 +68,6 @@ const STATUS_LABELS: Record<DealStatus, string> = {
   cancelled: 'Отменена',
 }
 
-
-const DEAL_TYPE_LABELS: Record<DealType, string> = {
-  purchase: 'Покупка',
-  sale: 'Продажа',
-  rent: 'Аренда',
-  commercial: 'Коммерция',
-}
 
 const LIST_STATUS_CLASS: Record<DealStatus, string> = {
   inquiry: 'dk-badge dk-badge-area',
@@ -136,25 +133,14 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
   )
 }
 
-function formatAmount(value: number) {
-  return new Intl.NumberFormat('ru-RU').format(value) + ' ₽'
-}
-
-function parseNumberInput(value: string) {
-  const normalized = value.replace(/\s/g, '').replace(',', '.')
-  return normalized ? Number(normalized) : null
-}
+const formatAmount = formatCurrencyRub
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return 'Дата не указана'
   return new Date(dateStr).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })
 }
 
-function fmtKpi(value: number): string {
-  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
-  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
-  return String(value)
-}
+const fmtKpi = formatCompactMoney
 
 function stuckDays(deal: Deal) {
   if (deal.pipelineStage === 'move_in' || deal.pipelineStage === 'rejected' || deal.status === 'closed' || deal.status === 'cancelled') return 0
@@ -183,14 +169,7 @@ function previewNotes(deal: Deal): string {
   return cleaned.length <= 120 ? cleaned : `${cleaned.slice(0, 117)}…`
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('') || '—'
-}
+const initials = (name: string) => makeInitials(name, '—')
 
 function matchesSearch(deal: Deal, search: string) {
   const query = search.trim().toLowerCase()

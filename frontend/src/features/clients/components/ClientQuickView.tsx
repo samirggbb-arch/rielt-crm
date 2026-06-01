@@ -1,67 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Client, ClientStatus } from '@/types/client'
-import type { Deal, DealShowing, DealStage } from '@/types/deal'
+import type { Client } from '@/types/client'
+import type { Deal, DealShowing } from '@/types/deal'
 import type { Task } from '@/types/task'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
 import { formatPhone, formatEmail, getTelegramId } from '@/utils/formatContact'
+import { formatMoney } from '@/utils/money'
+import { formatShortDateRu } from '@/utils/date'
+import { initials } from '@/utils/text'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
-import { ModalShell } from '@/components/comisio'
-
-const STATUS_LABELS: Record<ClientStatus, string> = {
-  Hot: 'Горячий',
-  Warm: 'Тёплый',
-  Cold: 'Холодный',
-  Closed: 'Закрыт',
-}
-
-const STATUS_COLORS: Record<ClientStatus, string> = {
-  Hot: 'cm-tone-rose',
-  Warm: 'cm-tone-amber',
-  Cold: 'cm-tone-slate',
-  Closed: 'cm-tone-green',
-}
-
-const STAGE_LABELS: Record<DealStage, string> = {
-  inquiry: 'Запрос',
-  viewing: 'Показ',
-  offer: 'Офер',
-  closed: 'Закрыто',
-  cancelled: 'Отменено',
-  new_lead: 'Новый лид',
-  call: 'Созвон',
-  thinking: 'Думает',
-  documents: 'Документы',
-  contract: 'Договор',
-  move_in: 'Заселён',
-  rejected: 'Отказ',
-}
-
-const STAGE_COLORS: Record<DealStage, string> = {
-  inquiry: 'cm-tone-slate',
-  viewing: 'cm-tone-amber',
-  offer: 'cm-tone-accent',
-  closed: 'cm-tone-green',
-  cancelled: 'cm-tone-rose',
-  new_lead: 'cm-tone-slate',
-  call: 'cm-tone-cyan',
-  thinking: 'cm-tone-violet',
-  documents: 'cm-tone-accent',
-  contract: 'cm-tone-indigo',
-  move_in: 'cm-tone-green',
-  rejected: 'cm-tone-rose',
-}
-
-function formatMoney(value: number) {
-  return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(value)
-}
-
-function formatShortDate(value: string) {
-  return new Date(value).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' }).replace('.', '')
-}
+import {
+  STATUS_LABELS as CLIENT_STATUS_LABELS,
+  STATUS_TONE as CLIENT_STATUS_TONE,
+} from '@/features/clients/constants'
+import {
+  STAGE_LABELS_COMPACT as STAGE_LABELS,
+  STAGE_COLORS,
+} from '@/features/deals/constants'
+import { ModalShell, StatusBadge } from '@/components/comisio'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -72,9 +31,7 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
   )
 }
 
-function clientInitials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'К'
-}
+const clientInitials = (name: string) => initials(name, 'К')
 
 interface Props {
   client: Client
@@ -132,24 +89,20 @@ export default function ClientQuickView({ client, onClose }: Props) {
   const tgId = getTelegramId(client.phone, client.email)
   const hasAnyContact = !!(phone || email || tgId)
 
-  const nestedOpen = createTaskOpen || createDealOpen || !!quickViewTask
-
   return (
     <>
       <ModalShell
         open
         onClose={onClose}
-        closeOnEscape={!nestedOpen}
-        closeOnBackdrop={!nestedOpen}
         size="md"
         shellStyle={{ maxWidth: 560 }}
         ariaLabel={client.fullName}
         title={client.fullName}
         subtitle={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${STATUS_COLORS[client.status]}`}>
-              {STATUS_LABELS[client.status]}
-            </span>
+            <StatusBadge toneClass={CLIENT_STATUS_TONE[client.status]}>
+              {CLIENT_STATUS_LABELS[client.status]}
+            </StatusBadge>
             {client.budget && (
               <span style={{ fontSize: 11, color: 'var(--c-muted)' }}>
                 до {formatMoney(client.budget)}
@@ -259,7 +212,7 @@ export default function ClientQuickView({ client, onClose }: Props) {
             <div className="dv-meta-card">
               <div className="dv-meta-label">Добавлен</div>
               <div className="dv-meta-value" style={{ fontSize: 13 }}>
-                {formatShortDate(client.createdAt)}
+                {formatShortDateRu(client.createdAt)}
               </div>
             </div>
           </div>
@@ -277,9 +230,9 @@ export default function ClientQuickView({ client, onClose }: Props) {
                   <div className="cqv-deal-title">
                     {deal.title || deal.property?.address || 'Сделка'}
                   </div>
-                  <span className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-semibold flex-none ${STAGE_COLORS[deal.pipelineStage]}`}>
+                  <StatusBadge size="sm" toneClass={STAGE_COLORS[deal.pipelineStage]} className="flex-none">
                     {STAGE_LABELS[deal.pipelineStage]}
-                  </span>
+                  </StatusBadge>
                   <span className="cqv-deal-amount">{formatMoney(deal.amount)}</span>
                 </div>
               ))}
@@ -311,7 +264,7 @@ export default function ClientQuickView({ client, onClose }: Props) {
                   <div>
                     <div className="dv-task-title">{task.title}</div>
                     {task.dueAt && (
-                      <div className="dv-task-meta">{formatShortDate(task.dueAt)}</div>
+                      <div className="dv-task-meta">{formatShortDateRu(task.dueAt)}</div>
                     )}
                   </div>
                 </button>

@@ -1,68 +1,19 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Deal, DealShowingResult, DealStage, DealType } from '@/types/deal'
+import type { Deal } from '@/types/deal'
 import { formatLocalDate } from '@/utils/date'
+import { formatMoney } from '@/utils/money'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
-import { ModalShell } from '@/components/comisio'
-
-const DEAL_TYPE_LABELS: Record<DealType, string> = {
-  purchase: 'Покупка',
-  sale: 'Продажа',
-  rent: 'Аренда',
-  commercial: 'Коммерция',
-}
-
-const STAGE_LABELS: Record<DealStage, string> = {
-  inquiry: 'Запрос',
-  viewing: 'Показ',
-  offer: 'Офер',
-  closed: 'Закрыто',
-  cancelled: 'Отменено',
-  new_lead: 'Новый лид',
-  call: 'Созвон',
-  thinking: 'Думает',
-  documents: 'Документы',
-  contract: 'Договор',
-  move_in: 'Заселён',
-  rejected: 'Отказ',
-}
-
-const STAGE_COLORS: Record<DealStage, string> = {
-  inquiry: 'cm-tone-slate',
-  viewing: 'cm-tone-amber',
-  offer: 'cm-tone-accent',
-  closed: 'cm-tone-green',
-  cancelled: 'cm-tone-rose',
-  new_lead: 'cm-tone-slate',
-  call: 'cm-tone-cyan',
-  thinking: 'cm-tone-violet',
-  documents: 'cm-tone-accent',
-  contract: 'cm-tone-indigo',
-  move_in: 'cm-tone-green',
-  rejected: 'cm-tone-rose',
-}
-
-const SHOWING_RESULT_LABELS: Record<DealShowingResult, string> = {
-  planned: 'Запланирован',
-  liked: 'Понравилось',
-  not_liked: 'Не подошло',
-  thinking: 'Думает',
-  offer: 'Офер',
-}
-
-const SHOWING_RESULT_COLORS: Record<DealShowingResult, string> = {
-  planned: 'cm-tone-slate',
-  liked: 'cm-tone-green',
-  not_liked: 'cm-tone-rose',
-  thinking: 'cm-tone-amber',
-  offer: 'cm-tone-accent',
-}
-
-function formatMoney(value: number) {
-  return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(value)
-}
+import {
+  DEAL_TYPE_LABELS,
+  STAGE_LABELS_COMPACT as STAGE_LABELS,
+  STAGE_COLORS,
+  SHOWING_RESULT_LABELS,
+  SHOWING_RESULT_COLORS,
+} from '@/features/deals/constants'
+import { ModalShell, StatusBadge } from '@/components/comisio'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -108,12 +59,12 @@ export default function DealQuickView({ deal, onClose }: Props) {
         title={deal.title || deal.property?.address || 'Сделка'}
         subtitle={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${STAGE_COLORS[deal.pipelineStage]}`}>
+            <StatusBadge toneClass={STAGE_COLORS[deal.pipelineStage]}>
               {STAGE_LABELS[deal.pipelineStage]}
-            </span>
-            <span className="rounded-[5px] px-2 py-0.5 text-[11px] font-semibold cm-tone-accent">
+            </StatusBadge>
+            <StatusBadge tone="accent">
               {DEAL_TYPE_LABELS[deal.dealType]}
-            </span>
+            </StatusBadge>
             {deal.probability > 0 && (
               <span style={{ fontSize: 11, color: 'var(--c-muted)' }}>{deal.probability}%</span>
             )}

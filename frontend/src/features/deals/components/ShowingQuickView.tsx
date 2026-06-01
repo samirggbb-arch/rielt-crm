@@ -2,42 +2,20 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import type { Deal, DealShowing, DealShowingUpdateStatus } from '@/types/deal'
+import {
+  DEAL_TYPE_LABELS,
+  SHOWING_UPDATE_STATUS_LABELS as RESULT_LABELS,
+  SHOWING_UPDATE_STATUS_COLORS as RESULT_TONE,
+} from '@/features/deals/constants'
 import { ModalShell } from '@/components/comisio'
 
 type ExtendedShowing = DealShowing & { deal: Deal }
 
-const RESULT_LABELS: Record<string, string> = {
-  planned:   'Запланирован',
-  liked:     'Понравилось',
-  not_liked: 'Не подошло',
-  thinking:  'Думает',
-  offer:     'Офер',
-  completed: 'Проведён',
-  cancelled: 'Отменён',
-}
-
-const RESULT_TONE: Record<string, string> = {
-  planned:   'cm-tone-accent',
-  liked:     'cm-tone-green',
-  not_liked: 'cm-tone-rose',
-  thinking:  'cm-tone-amber',
-  offer:     'cm-tone-accent',
-  completed: 'cm-tone-green',
-  cancelled: 'cm-tone-slate',
-}
-
 const UPDATE_OPTIONS: { value: DealShowingUpdateStatus; label: string }[] = [
-  { value: 'planned',   label: 'Запланирован' },
-  { value: 'completed', label: 'Проведён' },
-  { value: 'cancelled', label: 'Отменён' },
+  { value: 'planned',   label: RESULT_LABELS.planned },
+  { value: 'completed', label: RESULT_LABELS.completed },
+  { value: 'cancelled', label: RESULT_LABELS.cancelled },
 ]
-
-const DEAL_TYPE_LABELS: Record<string, string> = {
-  purchase:  'Покупка',
-  sale:      'Продажа',
-  rent:      'Аренда',
-  commercial: 'Коммерция',
-}
 
 const HEAD_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"

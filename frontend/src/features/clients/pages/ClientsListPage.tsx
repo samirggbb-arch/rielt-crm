@@ -16,6 +16,10 @@ import {
 } from '@/components/comisio'
 import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder } from '@/types/client'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
+import { formatCompactMoney } from '@/utils/money'
+import { initials as makeInitials } from '@/utils/text'
+import { NoticeBanner } from '@/components/comisio'
+import { STATUS_LABELS } from '@/features/clients/constants'
 
 interface ClientsLocationState {
   notice?: string
@@ -24,13 +28,6 @@ interface ClientsLocationState {
 type StatusFilter = ClientStatus | ''
 
 const LIMIT = 20
-
-const STATUS_LABELS: Record<ClientStatus, string> = {
-  Hot: 'Горячий',
-  Warm: 'Тёплый',
-  Cold: 'Холодный',
-  Closed: 'Закрыт',
-}
 
 const STATUS_BADGE_CLASS: Record<ClientStatus, string> = {
   Hot: 'cl-badge cl-badge-hot',
@@ -64,11 +61,7 @@ function Icon({ children, className = 'h-4 w-4' }: { children: ReactNode; classN
   )
 }
 
-function fmtNum(value: number): string {
-  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
-  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
-  return String(value)
-}
+const fmtNum = formatCompactMoney
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' })
@@ -76,16 +69,7 @@ function formatDate(value: string) {
     .replace('.', '')
 }
 
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() || '')
-      .join('') || 'К'
-  )
-}
+const initials = (name: string) => makeInitials(name, 'К')
 
 function clientSubtitle(client: Client) {
   if (client.budget && client.budget > 0) return `до ${client.budget.toLocaleString('ru-RU')} ₽`
@@ -306,27 +290,33 @@ export default function ClientsListPage() {
 
         {/* ── Inline banners ─────────────────────────────────────────────── */}
         {notice ? (
-          <div className="cl-notice cl-notice-ok">
-            <span>{notice}</span>
-            <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
-          </div>
+          <NoticeBanner
+            tone="ok"
+            action={
+              <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+            }
+          >
+            {notice}
+          </NoticeBanner>
         ) : null}
         {deleteError ? (
-          <div className="cl-notice cl-notice-err">
-            <span>{deleteError}</span>
-          </div>
+          <NoticeBanner tone="err">{deleteError}</NoticeBanner>
         ) : null}
         {error ? (
-          <div className="cl-notice cl-notice-err">
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => setReloadKey((v) => v + 1)}
-              style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
-            >
-              Повторить
-            </button>
-          </div>
+          <NoticeBanner
+            tone="err"
+            action={
+              <button
+                type="button"
+                onClick={() => setReloadKey((v) => v + 1)}
+                style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
+              >
+                Повторить
+              </button>
+            }
+          >
+            {error}
+          </NoticeBanner>
         ) : null}
 
         {/* ── Content ────────────────────────────────────────────────────── */}

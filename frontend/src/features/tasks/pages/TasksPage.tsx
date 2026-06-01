@@ -16,23 +16,12 @@ import {
   FilterTabs,
   type FilterTabItem,
 } from '@/components/comisio'
+import { NoticeBanner } from '@/components/comisio'
+import { STATUS_LABELS, PRIORITY_LABELS } from '@/features/tasks/constants'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
 
 type Filter = 'active' | 'today' | 'overdue' | 'progress' | 'done' | 'all'
-
-const STATUS_LABELS: Record<TaskStatus, string> = {
-  open: 'Открыта',
-  in_progress: 'В работе',
-  done: 'Готово',
-  cancelled: 'Отменена',
-}
-
-const PRIORITY_LABELS: Record<TaskPriority, string> = {
-  low: 'Низкий',
-  medium: 'Средний',
-  high: 'Высокий',
-}
 
 const STATUS_BADGE_CLASS: Record<TaskStatus, string> = {
   open: 'tk-badge tk-badge-status-open',
@@ -570,15 +559,17 @@ export default function TasksPage() {
 
       {/* ── Inline banners ── */}
       {notice ? (
-        <div className="cl-notice cl-notice-ok">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
-        </div>
+        <NoticeBanner
+          tone="ok"
+          action={
+            <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+          }
+        >
+          {notice}
+        </NoticeBanner>
       ) : null}
       {error ? (
-        <div className="cl-notice cl-notice-err">
-          <span>{error}</span>
-        </div>
+        <NoticeBanner tone="err">{error}</NoticeBanner>
       ) : null}
 
       {/* ── Content ── */}

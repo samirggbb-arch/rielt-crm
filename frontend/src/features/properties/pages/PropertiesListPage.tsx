@@ -16,9 +16,18 @@ import {
   FilterTabs,
   ViewSwitch,
   ModalShell,
+  NoticeBanner,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
+import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
+import { parseNumberInput } from '@/utils/numbers'
+import {
+  STATUS_LABELS,
+  TYPE_LABELS,
+  TYPE_OPTIONS,
+  CATEGORY_ORDER,
+} from '@/features/properties/constants'
 import type { ListingCategory, Property, PropertyStatus, PropertyType, PropertiesListParams } from '@/types/property'
 
 interface LocationState { notice?: string }
@@ -61,30 +70,6 @@ const CATEGORY_CONFIG: Record<ListingCategory, {
   },
 }
 
-const CATEGORY_ORDER: ListingCategory[] = ['residential', 'rent', 'commercial']
-
-const STATUS_LABELS: Record<PropertyStatus, string> = {
-  draft: 'Черновик',
-  active: 'Продаётся',
-  reserved: 'Бронь',
-  sold: 'Продан',
-  archived: 'Архив',
-}
-
-const TYPE_LABELS: Record<PropertyType, string> = {
-  apartment: 'Квартира',
-  house: 'Дом',
-  commercial: 'Коммерция',
-  land: 'Участок',
-}
-
-const TYPE_OPTIONS: { value: PropertyType; label: string }[] = [
-  { value: 'apartment', label: 'Квартира' },
-  { value: 'house', label: 'Дом' },
-  { value: 'commercial', label: 'Коммерция' },
-  { value: 'land', label: 'Участок' },
-]
-
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -93,20 +78,8 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
   )
 }
 
-function formatPrice(value: number) {
-  return new Intl.NumberFormat('ru-RU').format(value) + ' ₽'
-}
-
-function fmtKpi(value: number): string {
-  if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace('.', ',') + ' млн'
-  if (value >= 1_000) return Math.round(value / 1_000) + ' тыс'
-  return String(value)
-}
-
-function parseNumberInput(value: string) {
-  const normalized = value.replace(/\s/g, '').replace(',', '.')
-  return normalized ? Number(normalized) : null
-}
+const formatPrice = formatCurrencyRub
+const fmtKpi = formatCompactMoney
 
 function getCategory(property: Property): ListingCategory {
   return property.listingCategory ?? (property.propertyType === 'commercial' ? 'commercial' : 'residential')
@@ -711,22 +684,30 @@ export default function PropertiesListPage() {
 
       {/* ── Inline banners ── */}
       {notice ? (
-        <div className="cl-notice cl-notice-ok">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
-        </div>
+        <NoticeBanner
+          tone="ok"
+          action={
+            <button type="button" onClick={() => setNotice('')} style={{ opacity: 0.65, fontSize: 12, cursor: 'pointer' }}>✕</button>
+          }
+        >
+          {notice}
+        </NoticeBanner>
       ) : null}
       {error ? (
-        <div className="cl-notice cl-notice-err">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setReloadKey((k) => k + 1)}
-            style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
-          >
-            Повторить
-          </button>
-        </div>
+        <NoticeBanner
+          tone="err"
+          action={
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              style={{ textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}
+            >
+              Повторить
+            </button>
+          }
+        >
+          {error}
+        </NoticeBanner>
       ) : null}
 
       {/* ── Content ── */}
