@@ -10,7 +10,7 @@ import { formatMoney } from '@/utils/money'
 import { formatShortDateRu } from '@/utils/date'
 import { initials } from '@/utils/text'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
-import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
+import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import {
   STATUS_LABELS as CLIENT_STATUS_LABELS,

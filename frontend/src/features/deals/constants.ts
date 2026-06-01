@@ -8,7 +8,53 @@
  * labels, not duplicates.
  */
 
-import type { DealShowingResult, DealShowingUpdateStatus, DealStage, DealType } from '@/types/deal'
+import type { DealShowingResult, DealShowingUpdateStatus, DealStage, DealStatus, DealType } from '@/types/deal'
+
+export interface DealStageColumn {
+  stage: DealStage
+  label: string
+  dot: string
+  badge: string
+  title: string
+}
+
+/**
+ * Kanban columns for non-rent deals. Used by DealsKanbanPage (as column
+ * definitions) and CreateDealModal (as stage pill list).
+ */
+export const SALES_COLUMNS: DealStageColumn[] = [
+  { stage: 'inquiry',   label: 'Запрос',      dot: 'bg-slate-500',   badge: 'bg-slate-500 text-white',   title: 'Запрос' },
+  { stage: 'viewing',   label: 'Показ',       dot: 'bg-amber-500',   badge: 'bg-amber-500 text-white',   title: 'Показ' },
+  { stage: 'offer',     label: 'Предложение', dot: 'bg-blue-600',    badge: 'bg-blue-600 text-white',    title: 'Предложение' },
+  { stage: 'closed',    label: 'Закрыта',     dot: 'bg-emerald-500', badge: 'bg-emerald-500 text-white', title: 'Закрыта' },
+  { stage: 'cancelled', label: 'Отменена',    dot: 'bg-rose-500',    badge: 'bg-rose-500 text-white',    title: 'Отменена' },
+]
+
+/** Kanban columns for rent deals. */
+export const RENT_COLUMNS: DealStageColumn[] = [
+  { stage: 'new_lead',  label: 'Новый лид', dot: 'bg-slate-500',   badge: 'bg-slate-500 text-white',   title: 'Новый лид' },
+  { stage: 'call',      label: 'Созвон',    dot: 'bg-cyan-500',    badge: 'bg-cyan-500 text-white',    title: 'Созвон' },
+  { stage: 'viewing',   label: 'Показ',     dot: 'bg-amber-500',   badge: 'bg-amber-500 text-white',   title: 'Показ' },
+  { stage: 'thinking',  label: 'Думает',    dot: 'bg-violet-500',  badge: 'bg-violet-500 text-white',  title: 'Думает' },
+  { stage: 'documents', label: 'Документы', dot: 'bg-blue-600',    badge: 'bg-blue-600 text-white',    title: 'Документы' },
+  { stage: 'contract',  label: 'Договор',   dot: 'bg-indigo-600',  badge: 'bg-indigo-600 text-white',  title: 'Договор' },
+  { stage: 'move_in',   label: 'Заселён',   dot: 'bg-emerald-500', badge: 'bg-emerald-500 text-white', title: 'Заселён' },
+  { stage: 'rejected',  label: 'Отказ',     dot: 'bg-rose-500',    badge: 'bg-rose-500 text-white',    title: 'Отказ' },
+]
+
+/**
+ * Map fine-grained pipeline stage to coarse persisted status. Used by
+ * DealsKanbanPage (drag-drop persistence) and CreateDealModal (deal create
+ * payload).
+ */
+export function statusFromStage(stage: DealStage): DealStatus {
+  if (stage === 'new_lead' || stage === 'call') return 'inquiry'
+  if (stage === 'thinking') return 'viewing'
+  if (stage === 'documents' || stage === 'contract') return 'offer'
+  if (stage === 'move_in') return 'closed'
+  if (stage === 'rejected') return 'cancelled'
+  return stage
+}
 
 export const DEAL_TYPE_LABELS: Record<DealType, string> = {
   purchase: 'Покупка',
