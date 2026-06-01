@@ -1,15 +1,17 @@
 # Текущий статус — Comisio (RieltCRM)
 
-**Снимок:** 2026-05-31  
+**Снимок:** 2026-06-01
 **Назначение:** быстрый старт для нового агента — всё важное в одном месте.
 
 ---
 
-## TL;DR — где мы сейчас (2026-05-31)
+## TL;DR — где мы сейчас (2026-06-01)
 
-- **Comisio 2.0 визуальный rollout по основным экранам CRM завершён.** Deals / Clients / Tasks / Integrations / Properties / Calendar / Settings приведены к единому языку: общий ambient canvas, page-head, KPI/status cubes, AI/system banner, glass control clusters, liquid cards/lists.
-- Реалтайм-поведение и API-хендлеры всех затронутых страниц сохранены (QuickViews, Create/Edit модалы, OAuth Telegram/Avito, Save profile, изменение пароля, API ключи). Backend/Prisma в рамках этого rollout не менялись.
-- **Следующий горизонт — стабилизация:** ARCHITECTURE-AUDIT-1 (read-only) → ARCH-REFACTOR-1 (по 6 подблокам) → FLOW-QA-1. Только после этого — рост (SEO + landing + referral).
+- **Comisio 2.0 visual rollout + quality fixes + ARCH-REFACTOR-1A завершены.** Все 7 основных `/app/*` страниц (Deals / Clients / Tasks / Integrations / Properties / Calendar / Settings) теперь композируются из shared Comisio primitives под `frontend/src/components/comisio/` (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch).
+- Quality fixes пройдены: brand/accent/shell (1A), typography/motion/skeleton/AI-copy (1B), modal visual pass (1C).
+- **Architecture documented:** новый файл `ai-workspace/architecture/comisio-frontend-architecture.md` фиксирует frontend архитектурные правила, refactor roadmap, agent execution protocol, z-index ladder, API contract hygiene, AI foundation план. AGENTS.md обновлён короткой operational summary с ссылкой на полный документ.
+- **Следующая задача — ARCH-REFACTOR-1B (ModalShell):** shared `<ModalShell>` / `<ConfirmDialog>` / `<ActionSheet>`, миграция 10 модалов по очереди (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal).
+- После refactor 1B-1G → FLOW-QA-1 → growth foundation (SEO + referral).
 
 ---
 
@@ -182,13 +184,16 @@ p.aiUsageLedger.findFirst({
 
 | Приоритет | Код | Задача | Срок |
 |---|---|---|---|
-| **P0** | **ARCHITECTURE-AUDIT-1** | **Read-only аудит перед рефактором: дубли паттернов, файлы >500 строк, CSS-зоны, modal-stack, API-контракты** | **ближайший sprint** |
-| **P0** | **ARCH-REFACTOR-1A** | **Shared page primitives (PageHead/KpiStrip/InsightBanner/FilterTabs/LiquidCard/LiquidRow)** | **после AUDIT-1** |
-| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + единая modal stack policy (Escape/backdrop/stopPropagation/z-index)** | **после 1A** |
-| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и API contract hygiene (format/phone/date, axios клиенты, Zod schemas)** | **после 1B** |
-| **P1** | **ARCH-REFACTOR-1D** | **CSS-консолидация: вынести dk-/cl-/tk-/pr-/cal-/st-/in- из index.css в feature-scoped стили** | **после 1A** |
-| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после ARCH-REFACTOR-1 core** |
-| **P1** | **ARCH-REFACTOR-1** | **Глобальный архитектурный чекпоинт: границы модулей, примитивы, anti-spaghetti (общая зонтичная задача)** | **после ARCH-REFACTOR-1A/B/C/D** |
+| ✅ done | ARCHITECTURE-AUDIT-1 | Read-only архитектурный аудит — дубли, файлы >500 строк, CSS-зоны, modal stack, API contracts | 2026-05-31 |
+| ✅ done | ARCH-REFACTOR-1A | Shared page primitives (PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch) — 7 страниц мигрированы | 2026-06-01 |
+| ✅ done | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` — frontend architecture rules + refactor roadmap + agent execution protocol | 2026-06-01 |
+| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder cleanup; миграция 10 модалов (GoogleSync → CreateEvent → ... → CreatePropertyModal)** | **ближайший sprint** |
+| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/money/date/text/contact/numbers`, feature `constants.ts`, dedup status maps** | **после 1B** |
+| **P1** | **ARCH-REFACTOR-1D** | **Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors через `StatusBadge`** | **после 1A** (можно параллельно с 1C) |
+| **P1** | **ARCH-REFACTOR-1E** | **UI primitives: StatusBadge, NoticeBanner, EmptyInline, Skeleton std, LiquidCard, LiquidRow, Pagination, CopyableToken, FormField, Toggle** | **после 1C/1D** |
+| **P1** | **ARCH-REFACTOR-1F** | **CSS / page split: split `index.css` ~6800 строк, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard в `features/*/components/`** | **после 1E** |
+| **P1** | **ARCH-REFACTOR-1G** | **QA / testing contracts: flow QA checklist, frontend smoke checks, API contract regression tests** | **после 1F** |
+| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после ARCH-REFACTOR-1 core (1B-1G)** |
 | ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
 | ✅ done | CLIENT-QUICKVIEW-1 | Client quick-view modal — MODAL-FIRST (BL-087) | реализован 2026-05-30 (LIQUID-GLASS-1) |

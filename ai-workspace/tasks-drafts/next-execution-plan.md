@@ -1,11 +1,13 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-05-31  
-**Горизонт:** ближайший sprint / 1-2 сессии  
-**Источник порядка:** CRM-UX-1 quickviews ✅ → compact dashboard ✅ → footer ✅ → **PAGE-POLISH-1 (Deals/Clients/Tasks/Integrations/Properties/Calendar/Settings + ambient canvas) ✅** → **ARCHITECTURE-AUDIT-1 → ARCH-REFACTOR-1A..F → FLOW-QA-1** → growth foundation (SEO + referral)
+**Обновлён:** 2026-06-01
+**Горизонт:** ближайший sprint / 1-2 сессии
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **ARCH-REFACTOR-1B (next) → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
 
-> Этот файл фокусируется на 3-5 ближайших задачах.  
+> Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
+>
+> **Любая refactor-задача должна следовать [agent execution protocol](../architecture/comisio-frontend-architecture.md#15-agent-execution-protocol).** Перед стартом — git status / branch dev / inspect / short plan. Никаких "while I'm here" изменений.
 
 ---
 
@@ -19,6 +21,19 @@
 | `⏸️ blocked` | Ждёт зависимости |
 
 ---
+
+## Завершено 2026-06-01
+
+| Код | Задача | Статус |
+|---|---|---|
+| ARCH-REFACTOR-1A (final) | DealsKanbanPage migrated (last of 7 pages) — PageHead, GlassControlCluster, KpiStrip×4, InsightBanner, FilterTabs (type), ViewSwitch (BL-097) | ✅ done |
+| ARCH-REFACTOR-1A.6 | SettingsPage migrated — PageHead, KpiStrip status cubes, InsightBanner (label="Подсказка") | ✅ done |
+| ARCH-REFACTOR-1A.5 | CalendarPage migrated — PageHead, KpiStrip, InsightBanner, ViewSwitch | ✅ done |
+| ARCH-REFACTOR-1A.4 | IntegrationsPage migrated — PageHead, KpiStrip, InsightBanner | ✅ done |
+| ARCH-REFACTOR-1A.3 | PropertiesListPage migrated — PageHead, KpiStrip, InsightBanner, FilterTabs (type+pill), ViewSwitch | ✅ done |
+| ARCH-REFACTOR-1A.2 | TasksPage migrated — PageHead, KpiStrip, InsightBanner, FilterTabs | ✅ done |
+| ARCH-REFACTOR-1A | Primitives created + ClientsListPage canary migrated — PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch barrel | ✅ done |
+| ARCHITECTURE-DOCS-1 | `ai-workspace/architecture/comisio-frontend-architecture.md` (17 sections) + AGENTS.md operational summary (BL-112) | ✅ done |
 
 ## Завершено 2026-05-31
 
@@ -134,89 +149,51 @@
 
 ## Следующие задачи
 
-### #1 — ARCHITECTURE-AUDIT-1: Read-only архитектурный аудит (BL-096) 🔴 P0
+### #1 — ARCH-REFACTOR-1B: ModalShell + modal stack policy (BL-098) 🔴 P0
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — первая задача после Comisio 2.0 rollout |
-| **Тип** | architecture / audit |
-| **Приоритет** | **P0** |
-| **BL** | BL-096 |
-| **Зависимости** | PAGE-POLISH-1 ✅, VISUAL-STANDARD-1 ✅ |
-
-**Цель:** до начала ARCH-REFACTOR-1 — получить полную карту того, что нужно вынести в shared-примитивы, какие файлы перегружены, где дубли паттернов, где CSS из `index.css` пора разнести по features. Никаких изменений кода.
-
-**Что осмотреть:**
-- Frontend: повторяющиеся UI-паттерны (`dk-page-head`, `dk-kpi-strip`, `dk-ai-banner`, `dk-ctrl-row`, `cl-status-tabs`, `cl-notice`, glass cards `cl-card`/`tk-row`/`pr-card`/`in-card`/`st-card`) — где встречаются, сколько вариаций
-- Modal stack: DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskPanel, CreatePropertyModal, CreateEventModal — общий backdrop/Escape/stopPropagation/z-index паттерн → план для `<ModalShell>`
-- Файлы >500 строк: `DealsKanbanPage.tsx`, `SettingsPage.tsx`, `PropertiesListPage.tsx`, `IntegrationsPage.tsx` — список внутренних компонентов на extract
-- CSS: разбивка `frontend/src/index.css` (~5000 строк) на feature-scoped zones (`dk-` / `cl-` / `tk-` / `pr-` / `cal-` / `st-` / `in-`)
-- Утилиты: дубли `formatPhone` / `formatMoney` / `formatDate` / `fmtKpi` / `initials` / `dateRu` / `dateTimeRu` по pages → план для `utils/`
-- API: axios клиенты, error mapping, Zod schemas (см. P0-1 урок: Zod silently strips)
-- Backend (lighter): routes/controllers/services границы
-
-**Выход:** письменный refactor plan, разбитый на блоки 1A → 1F (под существующие BL-097..BL-102). Никаких правок runtime-кода.
-
-**Ограничения:** read-only. Не редактировать файлы. Не запускать build/tests кроме как для верификации текущего baseline.
-
----
-
-### #2 — ARCH-REFACTOR-1A: Shared page primitives (BL-097) 🔴 P0
-
-| Поле | Значение |
-|---|---|
-| **Статус** | ⬜ todo — после AUDIT-1 |
-| **Тип** | architecture |
-| **Приоритет** | **P0** |
-| **BL** | BL-097 |
-| **Зависимости** | ARCHITECTURE-AUDIT-1 (BL-096) |
-
-**Цель:** вынести Comisio 2.0 page-pattern в shared React-примитивы в `frontend/src/components/ui/`. После этого новые страницы пишутся как composition, а не copy-paste.
-
-**Кандидаты на extract:**
-- `<PageHead crumbs h1 subtitle right={...} />` — обёртка над `dk-page-head` + `dk-page-crumbs` + `dk-page-h1` + `dk-ctrl-row`
-- `<KpiStrip>` + `<KpiCube label value delta />`
-- `<InsightBanner icon strong text pills={...} />` — обёртка над `dk-ai-banner`
-- `<FilterTabs items value onChange />` — обобщение `dk-type-tabs` / `cl-status-tabs`
-- `<ViewSwitch items value onChange />` — обобщение `dk-view-switch`
-- `<LiquidCard>` + `<LiquidRow>` — обобщение `cl-card` / `tk-row` / `pr-card` / `in-card`
-- `<InlineEmpty>` — обобщение `tk-inline-empty` / `pr-inline-empty` / `cal-inline-empty` / `st-inline-empty`
-
-**Acceptance:** хотя бы одна страница (рекомендую `/app/clients`) полностью мигрирована на новые примитивы; визуальная регрессия = 0; build clean.
-
----
-
-### #3 — ARCH-REFACTOR-1B: ModalShell + modal stack policy (BL-098) 🔴 P0
-
-| Поле | Значение |
-|---|---|
-| **Статус** | ⬜ todo — после 1A |
+| **Статус** | ⬜ todo — first up after architecture docs |
 | **Тип** | architecture |
 | **Приоритет** | **P0** |
 | **BL** | BL-098 |
-| **Зависимости** | ARCH-REFACTOR-1A (BL-097) |
+| **Зависимости** | ARCH-REFACTOR-1A ✅ (BL-097), ARCHITECTURE-DOCS-1 ✅ (BL-112) |
 
-**Цель:** все модалы (5+ QuickView + 4+ Create) используют один shared `<ModalShell>` — overlay, backdrop click → close, Escape → close top of stack, `stopPropagation` на panel, единый z-index ladder, фиксированный header/footer + scrollable body.
+**Цель:** Создать `components/comisio/modal/{ModalShell.tsx, ConfirmDialog.tsx, ActionSheet.tsx}` + cleanup z-index ladder; мигрировать 10 модалов в порядке Section 9 архитектурного документа: **GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal**.
 
-**Risk:** во время extract легко сломать существующее поведение (focus trap, ARIA, multiple stacked modals). Делать постепенно — один модал за раз.
+`ModalShell` стандартизирует: overlay, ESC + nested stack policy, backdrop click, stopPropagation, body scroll lock, mobile bottom-sheet (`max-height: 92vh`, safe-area-inset-bottom), nested modal idempotency, motion `--motion-enter` + `--ease-enter`, basic focus trap.
+
+**Risk:** легко сломать существующее поведение (Telegram token reveal, API key one-time display, nested DealQuickView → ScheduleShowing/CreateTask). Один модал за раз. Build после каждого. Preserve handlers и API payloads побайтово.
+
+**Acceptance:** GoogleSyncModal + CreateEventModal мигрированы как canary (simplest, no nested state); ConfirmDialog заменяет 1-2 `confirm()` calls; z-index ladder приведён в соответствие с архитектурным документом Section 10.
 
 ---
 
-### #4 — ARCH-REFACTOR-1C: Утилиты и API contract hygiene (BL-099)
+### #2 — ARCH-REFACTOR-1C: Утилиты и константы (BL-099)
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo |
+| **Статус** | ⬜ todo — после 1B |
 | **Тип** | architecture |
 | **Приоритет** | P1 |
 | **BL** | BL-099 |
 | **Зависимости** | ARCH-REFACTOR-1B (BL-098) |
 
-**Цель:** дедуплицировать форматтеры (`formatPhone`/`formatMoney`/`formatDate`/`fmtKpi`/`initials`) в `frontend/src/utils/`; вычистить дубли axios клиентов; review Zod schemas (P0-1 урок — Zod silently strips unknown fields).
+**Цель:** дедуплицировать форматтеры в `frontend/src/utils/{money,date,text,contact,numbers,status}.ts`; вынести feature status maps в `features/<feature>/constants.ts`; promote `Icon` helper.
+
+Конкретно:
+- `utils/money.ts`: `formatMoney`, `formatCompactMoney`, `fmtKpi`, `formatPricePerMeter`
+- `utils/date.ts`: `dateTimeRu`, `formatRelativeDate`, `isToday`, `isOverdue` (+ keep existing `localYMD`, `toUTC`)
+- `utils/text.ts`: `normalizeWhitespace`, `clampText`, `previewText`, `initials`
+- `utils/contact.ts`: relocate from `formatContact.ts`; keep `@rieltcrm.local` + `@comisio.local` filters
+- `utils/numbers.ts`: `safePercent`, `safeAverage`, `parseNumberInput`
+- Feature constants: `features/deals/constants.ts` + `features/clients/constants.ts` + `features/tasks/constants.ts` — `STATUS_LABELS`, `STAGE_LABELS`, `*_TONE` maps deduplicated
+
+**Acceptance:** ≥10 callsites converted to shared utils; build clean; no behavior change.
 
 ---
 
-### #5 — ARCH-REFACTOR-1D: CSS-консолидация (BL-100)
+### #3 — ARCH-REFACTOR-1D: Token unification (BL-100)
 
 | Поле | Значение |
 |---|---|
@@ -224,33 +201,79 @@
 | **Тип** | architecture |
 | **Приоритет** | P1 |
 | **BL** | BL-100 |
-| **Зависимости** | ARCH-REFACTOR-1A (BL-097) |
+| **Зависимости** | ARCH-REFACTOR-1A ✅ (можно параллельно с 1C) |
 
-**Цель:** монолитный `frontend/src/index.css` (~5000 строк) разнести: токены + app primitives остаются; `dk-` / `cl-` / `tk-` / `pr-` / `cal-` / `st-` / `in-` блоки уезжают в feature-scoped стили (`.module.css` или import-в-feature).
+**Цель:** убрать оставшиеся `#2D5BFF` из user-facing UI (legacy sidebar drawer, auth/landing accent, ClientNewPage/ClientEditPage), reduce legacy `--bg-*` / `--text-*` token usage, нормализовать раскиданные Tailwind status colors (`bg-amber-100 text-amber-700`) через `cm-tone-*` или `StatusBadge` (после 1E).
 
----
+Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per architecture doc Section 6.
 
-### #6 — ARCH-REFACTOR-1E: Large page split (BL-101)
-
-Pages >500-700 строк (`DealsKanbanPage`, `SettingsPage`, `PropertiesListPage`, `IntegrationsPage`) — извлечь внутренние компоненты в `features/<feature>/components/`. Особенно: `CreateDealModal` уже импортируется из page-файла в 3 других места (см. BL-085 frontend audit) — переместить в `features/deals/components/CreateDealModal.tsx`.
+**Acceptance:** `grep -c '#2D5BFF' frontend/src` < 20 (только legacy auth/landing); legacy sidebar drawer accent token-based.
 
 ---
 
-### #7 — ARCH-REFACTOR-1F: API contract hygiene + tests (BL-102)
-
-Backend route/controller/service границы; coverage для критичных хендлеров; pre-commit source-scan invariants (spendAiCredits callStatus, Zod schema field whitelist) — продолжение P0-1 lesson.
-
----
-
-### #8 — FLOW-QA-1: End-to-end realtor workflow QA (BL-103)
+### #4 — ARCH-REFACTOR-1E: UI primitives (BL-101)
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — после ARCH-REFACTOR-1 core |
+| **Статус** | ⬜ todo |
+| **Тип** | architecture |
+| **Приоритет** | P1 |
+| **BL** | BL-101 |
+| **Зависимости** | ARCH-REFACTOR-1C, ARCH-REFACTOR-1D |
+
+**Цель:** добавить недостающие UI primitives в `components/comisio/`:
+- `data/StatusBadge`, `data/LiquidCard`, `data/LiquidRow`, `data/Pagination`
+- `feedback/NoticeBanner`, `feedback/EmptyInline`, `feedback/Skeleton` standardization
+- `controls/FormField`, `controls/Toggle`, `controls/CopyableToken`
+
+Расщепить `components/comisio/` на подпапки `page/`, `data/`, `feedback/`, `controls/`, `modal/`. Migrate inline `cl-card` / `tk-row` / `pr-card` / `in-card` → `<LiquidCard>` где возможно.
+
+---
+
+### #5 — ARCH-REFACTOR-1F: CSS / page split (BL-102)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | architecture |
+| **Приоритет** | P1 |
+| **BL** | BL-102 |
+| **Зависимости** | ARCH-REFACTOR-1E |
+
+**Цель:**
+- Split `frontend/src/index.css` (~6800 строк) на `styles/tokens.css` + `styles/app.css` + feature-scoped CSS modules. Index.css оставить только tokens + app-level primitives.
+- Extract `CreateDealModal`, `CreatePropertyModal`, `DealCard`, `PropertyCard` из page файлов в `features/*/components/`.
+- Remove dead CSS classes (legacy `cl-page-head` / `cl-page-h1` / `cl-page-crumbs` после ClientsListPage миграции на dk-page-head; legacy auth/landing classes если возможно).
+
+---
+
+### #6 — ARCH-REFACTOR-1G: QA / testing contracts (BL-111)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo |
+| **Тип** | architecture / qa |
+| **Приоритет** | P1 |
+| **BL** | BL-111 |
+| **Зависимости** | ARCH-REFACTOR-1F |
+
+**Цель:**
+- Flow QA checklist (lead → client → deal → task → showing → result; Telegram lead intake; Dashboard daily; Mobile 390/430/768) as written runbook
+- Frontend smoke checks (build clean, no console errors на ключевых страницах)
+- API contract regression tests (P0-1 Zod lesson coverage — verify schema accepts all UI-sent fields)
+- Pre-commit invariants: `spendAiCredits` callStatus, Zod schema field whitelist
+
+---
+
+### #7 — FLOW-QA-1: End-to-end realtor workflow QA (BL-103)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — после ARCH-REFACTOR-1 core (1B-1G) |
 | **Тип** | qa |
 | **Приоритет** | P1 |
 | **BL** | BL-103 |
-| **Зависимости** | ARCH-REFACTOR-1A..D ✅ |
+| **Зависимости** | ARCH-REFACTOR-1B..G ✅ |
 
 **Сценарии (чек-листы):**
 1. **Лид → клиент → сделка → задача → показ → результат** — полный workflow через UI
@@ -260,7 +283,7 @@ Backend route/controller/service границы; coverage для критичн�
 
 ---
 
-### #9 — Growth foundation (после core stabilization)
+### #8 — Growth foundation (после core stabilization)
 
 | Код | Задача | Приоритет | Статус |
 |---|---|---|---|
@@ -403,14 +426,16 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 
 | # | Код | Задача | Тип | Приоритет | Статус |
 |---|---|---|---|---|---|
-| **P0** | **ARCHITECTURE-AUDIT-1** | **Read-only архитектурный аудит перед refactor (BL-096)** | **architecture** | **P0** | **⬜ todo** |
-| **P0** | **ARCH-REFACTOR-1A** | **Shared page primitives PageHead/KpiStrip/InsightBanner/FilterTabs/LiquidCard/LiquidRow (BL-097)** | **architecture** | **P0** | **⬜ todo** |
-| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + единая modal stack policy (BL-098)** | **architecture** | **P0** | **⬜ todo** |
-| P1 | ARCH-REFACTOR-1C | Утилиты и API contract hygiene (BL-099) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1D | CSS-консолидация index.css → feature-scoped (BL-100) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1E | Large page split: Deals/Settings/Properties/Integrations (BL-101) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1F | API contract hygiene + tests (BL-102) | architecture | P1 | ⬜ todo |
-| **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после ARCH core** |
+| — | ARCHITECTURE-AUDIT-1 | Read-only архитектурный аудит перед refactor (BL-096) | architecture | P0 | ✅ done 2026-05-31 |
+| — | ARCH-REFACTOR-1A | Shared page primitives: PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch (BL-097) | architecture | P0 | ✅ done 2026-06-01 |
+| — | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` + AGENTS.md operational summary (BL-112) | documentation | P0 | ✅ done 2026-06-01 |
+| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder + 10 modal migration (BL-098)** | **architecture** | **P0** | **⬜ todo** |
+| P1 | ARCH-REFACTOR-1C | Утилиты и константы: `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (BL-099) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1D | Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors (BL-100) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1E | UI primitives: StatusBadge/NoticeBanner/EmptyInline/LiquidCard/LiquidRow/Pagination/FormField/Toggle (BL-101) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1F | CSS / page split: split `index.css`, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard (BL-102) | architecture | P1 | ⬜ todo |
+| P1 | ARCH-REFACTOR-1G | QA / testing contracts: flow QA checklist, smoke checks, API contract regression (BL-111) | architecture | P1 | ⬜ todo |
+| **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после 1B-1G** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

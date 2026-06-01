@@ -351,6 +351,89 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 ---
 
+## COMISIO FRONTEND ARCHITECTURE — Shared primitives, modals, refactor protocol
+
+**Status:** ARCH-REFACTOR-1A complete (page primitives shipped). ARCH-REFACTOR-1B (ModalShell) is next.
+
+**Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
+
+### Shared primitives (`frontend/src/components/comisio/`)
+
+| Primitive | When to use |
+|---|---|
+| `PageHead` | every `/app/*` page — crumbs + h1 + actions |
+| `GlassControlCluster` | search + icon buttons + primary action on page-head |
+| `KpiStrip` + `KpiCube` | 4-up KPI / status row below the page-head |
+| `InsightBanner` | AI / system insight banner (override `label` for non-AI text) |
+| `FilterTabs<V>` | status/category/type tabs (`variant: 'pill' \| 'type'`) |
+| `ViewSwitch<V>` | grid/list/kanban segmented switch |
+
+**Rule:** new pages must compose these. Do not copy-paste `<div className="dk-page-head">` / `dk-kpi-card` / `dk-ai-banner` markup. If a needed shape doesn't fit a primitive, ask whether to extend the primitive (1E candidate) or stay feature-local — don't fork silently.
+
+### Modal architecture (1B target)
+
+`components/comisio/modal/ModalShell.tsx` will own: overlay, ESC, backdrop click, stopPropagation, z-index, body-scroll lock, mobile bottom-sheet, safe-area footer, nested-modal policy, motion. Until 1B ships, use the `cm-*` CSS classes from QUALITY-FIX-1C (`.cm-overlay`, `.cm-shell`, `.cm-shell-head/body/footer`, `.cm-input`, `.cm-action.primary/.danger/.ghost`, `.cm-tone-*`) for new modals. Existing `.dm-*` deal-modal classes stay until each modal is migrated to ModalShell.
+
+**Migration order:** GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal.
+
+### Z-index ladder
+
+| Layer | z-index |
+|---|---|
+| Page content | 1 |
+| Header / nav | 30 |
+| BottomNav / FAB | 40 |
+| Dropdowns / popovers | 80 |
+| MobileMoreSheet | 120 |
+| Modal overlay | 200 |
+| Nested modal | 240 |
+| Spotlight (⌘K) | 400 |
+| Toast | 9999 |
+
+No random `z-[999]` values. If a new layer is needed, update this table first. Spotlight stays above modals; toasts above everything.
+
+### API contract checklist (Zod lesson)
+
+When adding a field to an entity, verify all 9 layers: frontend type → form payload → **Zod schema** (silently strips unknown fields — root cause of P0-1) → API client → controller → Prisma column → mapper → frontend render → tests. Don't trust the payload alone.
+
+### Prisma safety (reinforced)
+
+- Never `prisma migrate reset` — destroys data
+- Never `db push` in staging/prod — only `migrate deploy`
+- Schema changes additive-only (nullable / defaulted)
+- `--create-only` to preview SQL before applying
+- No schema changes mixed with UI/logic refactor — separate tasks
+
+### Visual standard (reinforced)
+
+- `.app-ambient-canvas` is the only authenticated-app background. No `bg-white` / `bg-black` page roots
+- Tokens only: `--c-*` family. `#2D5BFF` is banned in new code — use `var(--c-accent)`
+- No raw Tailwind `bg-amber-100 text-amber-700` status pills — use `cm-tone-*` or `StatusBadge` (1E)
+- Long AI / Telegram-parsed text must be clamped in cards/lists; full text only in QuickView/detail
+- `AI ·` label is the preferred banner style — drop personifying verbs ("AI-ассистент обнаружил…") when the data is just a derived count
+
+### Agent execution protocol
+
+**Before editing:**
+1. `git status --short` + `git branch --show-current` (must be `dev` unless user says otherwise)
+2. Identify scope; inspect relevant files; output a short plan for complex tasks
+
+**During editing:**
+- Don't touch unrelated files. No "while I'm here" cleanup
+- Frontend-only tasks: don't touch backend / Prisma / migrations
+- No destructive commands (`rm -rf`, `migrate reset`, force-push, hook-skip)
+- Prefer existing primitives over new patterns
+- Preserve business logic unless the task explicitly changes it
+- No global search/replace without auditing and reporting it in the plan
+
+**After editing:**
+1. Run the build/test command required by the task
+2. Output changed files, behavior preserved, intentionally deferred items
+3. Provide `git add` commands; do not commit unless the user asks
+4. Report build size deltas and any risks / manual QA needed
+
+---
+
 ## DO NOT TRUST PAYLOAD ALONE — Full API field checklist
 
 When adding a new field to any entity (e.g. `clientId` on a task):

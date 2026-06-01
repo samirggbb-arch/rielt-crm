@@ -996,3 +996,112 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 - PROPERTY-QUICKVIEW-1 — последний оставшийся modal-first quickview (BL-090)
 
 **Билды:** каждый блок завершался чистым `npm run build --workspace frontend` (264 модуля, 0 TS errors) согласно implementation-отчётам. Изменения только во frontend (`*.tsx`, `index.css`).
+
+---
+
+## ARCH-REFACTOR-1A Shared Page Primitives ✅ 2026-06-01
+
+**Контекст:** после Comisio 2.0 visual rollout + QUALITY-FIX-1A/B/C — извлечены повторяющиеся page-pattern в shared React-примитивы. Семь основных `/app/*` страниц теперь композируются из общего barrel `frontend/src/components/comisio/`.
+
+### Созданные примитивы
+
+| File | Purpose |
+|---|---|
+| `components/comisio/PageHead.tsx` | crumbs + h1 + subtitle + actions slot → `.dk-page-head` markup |
+| `components/comisio/GlassControlCluster.tsx` | wraps `.dk-ctrl-row` glass cluster |
+| `components/comisio/KpiStrip.tsx` | exports `KpiStrip` + `KpiCube` (label, value, unit?, delta?, valueStyle?) |
+| `components/comisio/InsightBanner.tsx` | AI / system insight banner; default label `AI ·`, overridable (`Подсказка`) |
+| `components/comisio/FilterTabs.tsx` | generic `<V extends string>`; `variant: 'pill' \| 'type'` |
+| `components/comisio/ViewSwitch.tsx` | generic `<V extends string>` segmented switch |
+| `components/comisio/index.ts` | barrel + status note |
+
+### Migrated pages
+
+| Page | Block | Date | KpiCube count |
+|---|---|---|---|
+| `/app/clients` | ARCH-REFACTOR-1A (canary) | 2026-06-01 | 4 |
+| `/app/tasks` | ARCH-REFACTOR-1A.2 | 2026-06-01 | 4 |
+| `/app/properties` | ARCH-REFACTOR-1A.3 | 2026-06-01 | 4 (category-aware) |
+| `/app/integrations` | ARCH-REFACTOR-1A.4 | 2026-06-01 | 4 |
+| `/app/calendar` | ARCH-REFACTOR-1A.5 | 2026-06-01 | 4 |
+| `/app/settings` | ARCH-REFACTOR-1A.6 | 2026-06-01 | 4 (text-value cubes использует `valueStyle`) |
+| `/app/deals` | ARCH-REFACTOR-1A.7 | 2026-06-01 | 4 |
+
+**Dashboard** оставлен на bespoke `dash-kpi-card` / `ai-command-strip` — намеренно (разный визуальный ритм, AI command strip page-specific).
+
+### Что сохранено
+
+- Все `*.api.*` вызовы (deals/clients/tasks/properties/settings/auth/telegram/avito/calendar)
+- QuickView modals (DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView)
+- Create modals (CreateDealModal, CreateTaskPanel, CreatePropertyModal, CreateEventModal, GoogleSyncModal, ScheduleShowingModal, CreateTaskModal)
+- Drag/drop kanban (Deals)
+- Month/week views (Calendar)
+- 7 settings tabs + sidebar nav
+- Telegram token reveal + API key one-time display
+- All notice/error/skeleton states
+- Mobile responsive rules
+
+### Build metrics
+
+Каждый sub-block завершался чистым `npm run build --workspace frontend`:
+- 272 modules transformed
+- CSS: 197.78 KB (unchanged — primitives используют существующие CSS classes)
+- JS: 959.39 KB (final после 1A.7) — net shrink ~6 KB vs pre-refactor (inline page-head/KPI/banner/tabs/view-switch JSX duplication заменён primitive composition)
+
+---
+
+## ARCHITECTURE-DOCS-1 Frontend Architecture Document ✅ 2026-06-01
+
+**Контекст:** после ARCH-REFACTOR-1A — задокументированы frontend архитектурные правила, чтобы будущие Claude/Codex таски двигались чисто и безопасно.
+
+### Создан документ
+
+`ai-workspace/architecture/comisio-frontend-architecture.md` — 17 секций:
+
+1. **Purpose** — назначение документа
+2. **Current architecture snapshot** — stack, app shell, Comisio 2.0 visual system, shared primitives, migrated pages
+3. **Target folder structure** — `components/comisio/{page,data,feedback,controls,modal}`, `features/<feature>/{pages,components,constants,utils,types}`, `utils/`, `styles/`
+4. **Feature folder rules** — pages composeят feature components + primitives; status maps в `constants.ts`; никаких 500+ строк mixed concerns
+5. **Shared primitives rules** — когда использовать какой; anti-patterns
+6. **Visual system rules** — ambient canvas, tokens only, `#2D5BFF` banned in new code, status colors via `*-soft` tokens, long parsed text clamping, `AI ·` label preferred
+7. **Typography rules** — Inter / Manrope / JetBrains Mono families, `.num` / `.mono-num` / `.mono-label` utilities, tabular numerals
+8. **Motion rules** — `--motion-fast/base/lift/enter` tokens, `--ease-out/spring/enter`, press feedback, card lift, reduced-motion respect, no animation libraries
+9. **Modal architecture rules** — current `cm-*` CSS layer, target `ModalShell` / `ConfirmDialog` / `ActionSheet`, migration order 10 modals
+10. **Z-index ladder** — 0/1/30/40/80/120/200/240/400/9999 layers, no random `z-[999]`
+11. **Utils and constants rules** — target `utils/{money,date,text,contact,numbers,status,ai}.ts`, feature `constants.ts`
+12. **API contract hygiene** — 9-layer checklist (P0-1 Zod lesson)
+13. **AI foundation architecture** — `features/ai/`, target backend endpoints, Coins integration
+14. **Growth architecture** — SEO-BASE-1 → LANDING-TEMPLATE → PAGES-1/2 → REFERRAL-FOUNDATION → REFERRAL-MVP
+15. **Agent execution protocol** — before / during / after editing rules
+16. **Refactor roadmap** — 1A ✅ → 1B → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1 → growth
+17. **What not to do yet**
+
+### AGENTS.md обновлён
+
+Добавлена новая секция **COMISIO FRONTEND ARCHITECTURE** — короткая operational summary:
+- shared primitives reference table
+- modal architecture summary + 10-modal migration order
+- z-index ladder
+- API contract checklist
+- Prisma safety reminder
+- Visual standard reminder
+- Agent execution protocol (before/during/after)
+- Ссылка на полный документ
+
+### Files changed (docs only)
+
+- `ai-workspace/architecture/comisio-frontend-architecture.md` (new)
+- `AGENTS.md` — новая COMISIO FRONTEND ARCHITECTURE секция
+- `ai-workspace/current-status.md` — TL;DR + Следующие задачи table обновлены
+- `ai-workspace/tasks-drafts/backlog.md` — BL-096/097 marked done, BL-099-102 re-labeled per new 1C-1F plan, BL-111 (1G) + BL-112 (DOCS) added
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — priority order rewritten (1B next → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1), Завершено 2026-06-01 section added, сводная таблица refreshed
+- `ai-workspace/history/completed-work.md` — this entry
+- `ai-workspace/tasks-drafts/product-roadmap.md` — phase pointer updated
+
+### Что НЕ изменялось
+
+- Runtime code (frontend / backend / Prisma / migrations) — не трогали (docs-only по заданию)
+- Production / main — не трогали
+- Bot env / production secrets — не трогали
+- Telegram bot — не трогали
+- Privacy filters `@rieltcrm.local` / `@comisio.local` — preserved
