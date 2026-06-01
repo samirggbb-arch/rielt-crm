@@ -9,6 +9,7 @@ import { formatPhone, formatEmail, getTelegramId } from '@/utils/formatContact'
 import CreateTaskModal from '@/features/deals/components/CreateTaskModal'
 import { CreateDealModal } from '@/features/deals/pages/DealsKanbanPage'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
+import { ModalShell } from '@/components/comisio'
 
 const STATUS_LABELS: Record<ClientStatus, string> = {
   Hot: 'Горячий',
@@ -92,14 +93,6 @@ export default function ClientQuickView({ client, onClose }: Props) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !createTaskOpen && !createDealOpen && !quickViewTask) onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, createTaskOpen, createDealOpen, quickViewTask])
-
-  useEffect(() => {
     let active = true
     setLoading(true)
     void Promise.allSettled([dealsApi.getAll(), tasksApi.getAll()]).then(([dealsResult, tasksResult]) => {
@@ -139,240 +132,226 @@ export default function ClientQuickView({ client, onClose }: Props) {
   const tgId = getTelegramId(client.phone, client.email)
   const hasAnyContact = !!(phone || email || tgId)
 
+  const nestedOpen = createTaskOpen || createDealOpen || !!quickViewTask
+
   return (
     <>
-      <div
-        className="deal-modal-overlay"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label={client.fullName}
-      >
-        <div className="deal-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-
-          {/* Header */}
-          <div className="dm-header">
-            <div className="cqv-avatar" aria-hidden="true">
-              {clientInitials(client.fullName)}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="dm-htitle" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {client.fullName}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
-                <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${STATUS_COLORS[client.status]}`}>
-                  {STATUS_LABELS[client.status]}
-                </span>
-                {client.budget && (
-                  <span style={{ fontSize: 11, color: 'var(--c-muted)' }}>
-                    до {formatMoney(client.budget)}
-                  </span>
-                )}
-              </div>
-            </div>
-            <button className="dm-hclose" onClick={onClose} aria-label="Закрыть">
-              <Icon><path d="M18 6L6 18M6 6l12 12" /></Icon>
+      <ModalShell
+        open
+        onClose={onClose}
+        closeOnEscape={!nestedOpen}
+        closeOnBackdrop={!nestedOpen}
+        size="md"
+        shellStyle={{ maxWidth: 560 }}
+        ariaLabel={client.fullName}
+        title={client.fullName}
+        subtitle={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span className={`rounded-[5px] px-2 py-0.5 text-[11px] font-semibold ${STATUS_COLORS[client.status]}`}>
+              {STATUS_LABELS[client.status]}
+            </span>
+            {client.budget && (
+              <span style={{ fontSize: 11, color: 'var(--c-muted)' }}>
+                до {formatMoney(client.budget)}
+              </span>
+            )}
+          </span>
+        }
+        icon={
+          <span className="cqv-avatar" aria-hidden="true">
+            {clientInitials(client.fullName)}
+          </span>
+        }
+        footer={
+          <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
+              Закрыть
+            </button>
+            <button
+              type="button"
+              className="dm-btn dm-btn-ghost"
+              onClick={() => setCreateTaskOpen(true)}
+              style={{ borderColor: 'var(--c-line-2)' }}
+            >
+              <Icon className="h-3.5 w-3.5">
+                <path d="M9 11l3 3 8-8" />
+                <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />
+              </Icon>
+              Задача
+            </button>
+            <button
+              type="button"
+              className="dm-btn dm-btn-ghost"
+              onClick={openCreateDeal}
+              style={{ borderColor: 'var(--c-line-2)' }}
+            >
+              <Icon className="h-3.5 w-3.5">
+                <path d="M12 5v14M5 12h14" />
+              </Icon>
+              Сделка
+            </button>
+            <button type="button" className="dv-open-btn" onClick={openFull}>
+              Открыть карточку →
             </button>
           </div>
-
-          {/* Body */}
-          <div className="dm-body">
-
-            {/* Contacts */}
-            <div className="dm-section">
-              <div className="dm-section-title">Контакты</div>
-              <div className="cqv-contact-block">
-                {phone && (
-                  <div className="cqv-contact-row">
-                    <Icon className="h-3.5 w-3.5 cqv-contact-icon">
-                      <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 4.2 2 2 0 0 1 5.1 2h3a2 2 0 0 1 2 1.7 12.7 12.7 0 0 0 .7 2.8 2 2 0 0 1-.5 2.1L9.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4 12.7 12.7 0 0 0 2.8.7A2 2 0 0 1 22 16.9z" />
-                    </Icon>
-                    <span className="cqv-contact-value">{phone}</span>
-                  </div>
-                )}
-                {email && (
-                  <div className="cqv-contact-row">
-                    <Icon className="h-3.5 w-3.5 cqv-contact-icon">
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                    </Icon>
-                    <span className="cqv-contact-value">{email}</span>
-                  </div>
-                )}
-                {tgId && (
-                  <div className="cqv-contact-row">
-                    <Icon className="h-3.5 w-3.5 cqv-contact-icon">
-                      <path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" />
-                    </Icon>
-                    <span className="cqv-contact-value">Telegram</span>
-                  </div>
-                )}
-                {!hasAnyContact && (
-                  <div style={{ fontSize: 12.5, color: 'var(--c-muted)', fontStyle: 'italic' }}>
-                    Контакты не указаны
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Summary grid */}
-            {loading ? (
-              <div style={{ textAlign: 'center', padding: '16px 0', fontSize: 12.5, color: 'var(--c-muted)' }}>
-                Загружаем данные…
-              </div>
-            ) : (
-              <div className="dv-meta-grid">
-                <div className="dv-meta-card">
-                  <div className="dv-meta-label">Сделок</div>
-                  <div className="dv-meta-value">{activeDeals.length || '—'}</div>
-                  <div className="dv-meta-hint">{activeDeals.length > 0 ? 'активных' : 'нет активных'}</div>
-                </div>
-                <div className="dv-meta-card">
-                  <div className="dv-meta-label">Воронка</div>
-                  <div className="dv-meta-value" style={{ fontSize: pipelineAmount > 9_999_999 ? 12 : undefined }}>
-                    {pipelineAmount > 0 ? formatMoney(pipelineAmount) : '—'}
-                  </div>
-                </div>
-                <div className="dv-meta-card">
-                  <div className="dv-meta-label">Задач</div>
-                  <div className="dv-meta-value">{openTasks.length || '—'}</div>
-                  <div className="dv-meta-hint">{openTasks.length > 0 ? 'открытых' : 'нет открытых'}</div>
-                </div>
-                <div className="dv-meta-card">
-                  <div className="dv-meta-label">Добавлен</div>
-                  <div className="dv-meta-value" style={{ fontSize: 13 }}>
-                    {formatShortDate(client.createdAt)}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Active deals */}
-            {!loading && activeDeals.length > 0 && (
-              <div className="dm-section">
-                <div className="dm-section-title">
-                  Активные сделки{activeDeals.length > 1 ? ` (${activeDeals.length})` : ''}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {activeDeals.slice(0, 4).map((deal) => (
-                    <div key={deal.id} className="cqv-deal-row">
-                      <div className="cqv-deal-title">
-                        {deal.title || deal.property?.address || 'Сделка'}
-                      </div>
-                      <span className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-semibold flex-none ${STAGE_COLORS[deal.pipelineStage]}`}>
-                        {STAGE_LABELS[deal.pipelineStage]}
-                      </span>
-                      <span className="cqv-deal-amount">{formatMoney(deal.amount)}</span>
-                    </div>
-                  ))}
-                  {activeDeals.length > 4 && (
-                    <div style={{ fontSize: 11, color: 'var(--c-muted)', paddingLeft: 4 }}>
-                      + ещё {activeDeals.length - 4}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Open tasks */}
-            {!loading && openTasks.length > 0 && (
-              <div className="dm-section">
-                <div className="dm-section-title">
-                  Задачи{openTasks.length > 1 ? ` (${openTasks.length})` : ''}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {openTasks.slice(0, 4).map((task) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      className="dv-task-item w-full text-left"
-                      onClick={() => setQuickViewTask(task)}
-                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                    >
-                      <span className="dv-task-dot" />
-                      <div>
-                        <div className="dv-task-title">{task.title}</div>
-                        {task.dueAt && (
-                          <div className="dv-task-meta">{formatShortDate(task.dueAt)}</div>
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                  {openTasks.length > 4 && (
-                    <div style={{ fontSize: 11, color: 'var(--c-muted)', paddingLeft: 4 }}>
-                      + ещё {openTasks.length - 4}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Recent showings */}
-            {!loading && recentShowings.length > 0 && (
-              <div className="dm-section">
-                <div className="dm-section-title">Показы</div>
-                <div>
-                  {recentShowings.map((showing) => (
-                    <div key={showing.id} className="dv-showing-item">
-                      <span className="dv-showing-date">
-                        {new Date(showing.scheduledAt).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}
-                      </span>
-                      <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--c-muted-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {showing.dealTitle}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Notes */}
-            {client.notes && (
-              <div className="dm-section">
-                <div className="dm-section-title">Заметки</div>
-                <div className="dv-notes-text">{client.notes}</div>
-              </div>
-            )}
-
-          </div>
-
-          {/* Footer */}
-          <div className="dm-footer">
-            <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
-                Закрыть
-              </button>
-              <button
-                type="button"
-                className="dm-btn dm-btn-ghost"
-                onClick={() => setCreateTaskOpen(true)}
-                style={{ borderColor: 'var(--c-line-2)' }}
-              >
-                <Icon className="h-3.5 w-3.5">
-                  <path d="M9 11l3 3 8-8" />
-                  <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />
+        }
+      >
+        {/* Contacts */}
+        <div className="dm-section">
+          <div className="dm-section-title">Контакты</div>
+          <div className="cqv-contact-block">
+            {phone && (
+              <div className="cqv-contact-row">
+                <Icon className="h-3.5 w-3.5 cqv-contact-icon">
+                  <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 4.2 2 2 0 0 1 5.1 2h3a2 2 0 0 1 2 1.7 12.7 12.7 0 0 0 .7 2.8 2 2 0 0 1-.5 2.1L9.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4 12.7 12.7 0 0 0 2.8.7A2 2 0 0 1 22 16.9z" />
                 </Icon>
-                Задача
-              </button>
-              <button
-                type="button"
-                className="dm-btn dm-btn-ghost"
-                onClick={openCreateDeal}
-                style={{ borderColor: 'var(--c-line-2)' }}
-              >
-                <Icon className="h-3.5 w-3.5">
-                  <path d="M12 5v14M5 12h14" />
+                <span className="cqv-contact-value">{phone}</span>
+              </div>
+            )}
+            {email && (
+              <div className="cqv-contact-row">
+                <Icon className="h-3.5 w-3.5 cqv-contact-icon">
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                 </Icon>
-                Сделка
-              </button>
-              <button type="button" className="dv-open-btn" onClick={openFull}>
-                Открыть карточку →
-              </button>
-            </div>
+                <span className="cqv-contact-value">{email}</span>
+              </div>
+            )}
+            {tgId && (
+              <div className="cqv-contact-row">
+                <Icon className="h-3.5 w-3.5 cqv-contact-icon">
+                  <path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" />
+                </Icon>
+                <span className="cqv-contact-value">Telegram</span>
+              </div>
+            )}
+            {!hasAnyContact && (
+              <div style={{ fontSize: 12.5, color: 'var(--c-muted)', fontStyle: 'italic' }}>
+                Контакты не указаны
+              </div>
+            )}
           </div>
-
         </div>
-      </div>
+
+        {/* Summary grid */}
+        {loading ? (
+          <div style={{ textAlign: 'center', padding: '16px 0', fontSize: 12.5, color: 'var(--c-muted)' }}>
+            Загружаем данные…
+          </div>
+        ) : (
+          <div className="dv-meta-grid">
+            <div className="dv-meta-card">
+              <div className="dv-meta-label">Сделок</div>
+              <div className="dv-meta-value">{activeDeals.length || '—'}</div>
+              <div className="dv-meta-hint">{activeDeals.length > 0 ? 'активных' : 'нет активных'}</div>
+            </div>
+            <div className="dv-meta-card">
+              <div className="dv-meta-label">Воронка</div>
+              <div className="dv-meta-value" style={{ fontSize: pipelineAmount > 9_999_999 ? 12 : undefined }}>
+                {pipelineAmount > 0 ? formatMoney(pipelineAmount) : '—'}
+              </div>
+            </div>
+            <div className="dv-meta-card">
+              <div className="dv-meta-label">Задач</div>
+              <div className="dv-meta-value">{openTasks.length || '—'}</div>
+              <div className="dv-meta-hint">{openTasks.length > 0 ? 'открытых' : 'нет открытых'}</div>
+            </div>
+            <div className="dv-meta-card">
+              <div className="dv-meta-label">Добавлен</div>
+              <div className="dv-meta-value" style={{ fontSize: 13 }}>
+                {formatShortDate(client.createdAt)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Active deals */}
+        {!loading && activeDeals.length > 0 && (
+          <div className="dm-section">
+            <div className="dm-section-title">
+              Активные сделки{activeDeals.length > 1 ? ` (${activeDeals.length})` : ''}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {activeDeals.slice(0, 4).map((deal) => (
+                <div key={deal.id} className="cqv-deal-row">
+                  <div className="cqv-deal-title">
+                    {deal.title || deal.property?.address || 'Сделка'}
+                  </div>
+                  <span className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-semibold flex-none ${STAGE_COLORS[deal.pipelineStage]}`}>
+                    {STAGE_LABELS[deal.pipelineStage]}
+                  </span>
+                  <span className="cqv-deal-amount">{formatMoney(deal.amount)}</span>
+                </div>
+              ))}
+              {activeDeals.length > 4 && (
+                <div style={{ fontSize: 11, color: 'var(--c-muted)', paddingLeft: 4 }}>
+                  + ещё {activeDeals.length - 4}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Open tasks */}
+        {!loading && openTasks.length > 0 && (
+          <div className="dm-section">
+            <div className="dm-section-title">
+              Задачи{openTasks.length > 1 ? ` (${openTasks.length})` : ''}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {openTasks.slice(0, 4).map((task) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  className="dv-task-item w-full text-left"
+                  onClick={() => setQuickViewTask(task)}
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                >
+                  <span className="dv-task-dot" />
+                  <div>
+                    <div className="dv-task-title">{task.title}</div>
+                    {task.dueAt && (
+                      <div className="dv-task-meta">{formatShortDate(task.dueAt)}</div>
+                    )}
+                  </div>
+                </button>
+              ))}
+              {openTasks.length > 4 && (
+                <div style={{ fontSize: 11, color: 'var(--c-muted)', paddingLeft: 4 }}>
+                  + ещё {openTasks.length - 4}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Recent showings */}
+        {!loading && recentShowings.length > 0 && (
+          <div className="dm-section">
+            <div className="dm-section-title">Показы</div>
+            <div>
+              {recentShowings.map((showing) => (
+                <div key={showing.id} className="dv-showing-item">
+                  <span className="dv-showing-date">
+                    {new Date(showing.scheduledAt).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--c-muted-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {showing.dealTitle}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Notes */}
+        {client.notes && (
+          <div className="dm-section">
+            <div className="dm-section-title">Заметки</div>
+            <div className="dv-notes-text">{client.notes}</div>
+          </div>
+        )}
+      </ModalShell>
 
       {createTaskOpen && (
         <CreateTaskModal
