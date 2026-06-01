@@ -7,11 +7,28 @@ import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import type { Client } from '@/types/client'
 import type { Deal, DealFormData, DealRentDetails, DealStage, DealStatus, DealType, PropertySelectOption } from '@/types/deal'
 import DealQuickView from '@/features/deals/components/DealQuickView'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  FilterTabs,
+  ViewSwitch,
+  type FilterTabItem,
+  type ViewSwitchOption,
+} from '@/components/comisio'
 
 interface LocationState { notice?: string }
 
 type ViewMode = 'kanban' | 'table' | 'showings'
 type PipelineFilter = 'all' | DealType
+
+const VIEW_MODE_OPTIONS: ViewSwitchOption<ViewMode>[] = [
+  { id: 'kanban',   label: 'Канбан' },
+  { id: 'table',    label: 'Таблица' },
+  { id: 'showings', label: 'Показы' },
+]
 
 const SALES_COLUMNS: {
   stage: DealStage
@@ -838,6 +855,14 @@ export default function DealsKanbanPage() {
     commercial: deals.filter((deal) => deal.dealType === 'commercial').length,
   }
 
+  const pipelineTabItems: FilterTabItem<PipelineFilter>[] = [
+    { id: 'rent',       label: 'Аренда',    count: typeCounts.rent },
+    { id: 'purchase',   label: 'Покупка',   count: typeCounts.purchase },
+    { id: 'sale',       label: 'Продажа',   count: typeCounts.sale },
+    { id: 'commercial', label: 'Коммерция', count: typeCounts.commercial },
+    { id: 'all',        label: 'Все',       count: typeCounts.all },
+  ]
+
   const SHOWING_RESULT_LABELS: Record<string, string> = {
     planned: 'Запланирован',
     liked: 'Понравилось',
@@ -886,11 +911,11 @@ export default function DealsKanbanPage() {
   return (
     <div className="dk-page">
       {/* ── Page head ── */}
-      <div className="dk-page-head">
-        <div className="dk-page-crumbs">CRM › Сделки</div>
-        <div className="dk-page-title-row">
-          <h1 className="dk-page-h1">Сделки</h1>
-          <div className="dk-ctrl-row">
+      <PageHead
+        crumbs="CRM › Сделки"
+        title="Сделки"
+        actions={
+          <GlassControlCluster>
             <div className="dk-search">
               <svg className="dk-search-ico" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -919,79 +944,60 @@ export default function DealsKanbanPage() {
               <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
               Новая сделка
             </button>
-          </div>
-        </div>
-      </div>
+          </GlassControlCluster>
+        }
+      />
 
       {/* ── KPI strip ── */}
-      <div className="dk-kpi-strip">
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Объём воронки</div>
-          <div className="dk-kpi-val">{fmtKpi(totalAmount)}<span className="dk-kpi-unit">₽</span></div>
-          <div className="dk-kpi-delta neutral">{filteredDeals.length} сделок</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Активных сделок</div>
-          <div className="dk-kpi-val">{filteredDeals.length}</div>
-          <div className="dk-kpi-delta neutral">{allShowings.length} показов</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Комиссия · прогноз</div>
-          <div className="dk-kpi-val">
-            {totalCommission > 0 ? <>{fmtKpi(totalCommission)}<span className="dk-kpi-unit">₽</span></> : '—'}
-          </div>
-          <div className="dk-kpi-delta neutral">на активных</div>
-        </div>
-        <div className="dk-kpi-card">
-          <div className="dk-kpi-label">Конверсия в win</div>
-          <div className="dk-kpi-val">{winRate}<span className="dk-kpi-unit">%</span></div>
-          <div className="dk-kpi-delta neutral">{closedCount} закрытых</div>
-        </div>
-      </div>
+      <KpiStrip>
+        <KpiCube
+          label="Объём воронки"
+          value={fmtKpi(totalAmount)}
+          unit="₽"
+          delta={`${filteredDeals.length} сделок`}
+        />
+        <KpiCube
+          label="Активных сделок"
+          value={filteredDeals.length}
+          delta={`${allShowings.length} показов`}
+        />
+        <KpiCube
+          label="Комиссия · прогноз"
+          value={totalCommission > 0 ? fmtKpi(totalCommission) : '—'}
+          unit={totalCommission > 0 ? '₽' : undefined}
+          delta="на активных"
+        />
+        <KpiCube
+          label="Конверсия в win"
+          value={winRate}
+          unit="%"
+          delta={`${closedCount} закрытых`}
+        />
+      </KpiStrip>
 
       {/* ── AI banner ── */}
-      <div className="dk-ai-banner">
-        <span className="dk-ai-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
-        </span>
-        <span className="dk-ai-text">
-          <strong>AI ·</strong>{' '}
-          {stuckCount > 0
-            ? `${stuckCount} сделок${stuckCount === 1 ? 'а' : ''} без движения >5 дней`
-            : 'Воронка в темпе — зависших сделок нет'}
-        </span>
-        <div className="dk-ai-pills">
-          {stuckCount > 0 && (
+      <InsightBanner
+        actions={
+          stuckCount > 0 ? (
             <button type="button" className="dk-ai-pill" onClick={() => setSearch('')}>
               Показать зависшие
             </button>
-          )}
-        </div>
-      </div>
+          ) : null
+        }
+      >
+        {stuckCount > 0
+          ? `${stuckCount} сделок${stuckCount === 1 ? 'а' : ''} без движения >5 дней`
+          : 'Воронка в темпе — зависших сделок нет'}
+      </InsightBanner>
 
       {/* ── Controls ── */}
       <div className="dk-controls">
-        <div className="dk-type-tabs">
-          {([
-            ['rent', 'Аренда'] as const,
-            ['purchase', 'Покупка'] as const,
-            ['sale', 'Продажа'] as const,
-            ['commercial', 'Коммерция'] as const,
-            ['all', 'Все'] as const,
-          ]).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setPipelineFilter(value as PipelineFilter)}
-              className={`dk-type-tab${pipelineFilter === value ? ' active' : ''}`}
-            >
-              {label}
-              <span className="dk-tab-cnt">{typeCounts[value as keyof typeof typeCounts]}</span>
-            </button>
-          ))}
-        </div>
+        <FilterTabs<PipelineFilter>
+          variant="type"
+          value={pipelineFilter}
+          onChange={setPipelineFilter}
+          items={pipelineTabItems}
+        />
         <div className="dk-filter-bar">
           <button type="button" className="dk-filter-btn">
             <Icon className="h-3.5 w-3.5"><path d="M3 4h18l-7 9v7l-4-2v-5Z" /></Icon>
@@ -1005,22 +1011,11 @@ export default function DealsKanbanPage() {
             <Icon className="h-3.5 w-3.5"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></Icon>
             Клиент
           </button>
-          <div className="dk-view-switch">
-            {([
-              ['kanban', 'Канбан'] as const,
-              ['table', 'Таблица'] as const,
-              ['showings', 'Показы'] as const,
-            ]).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setViewMode(value as ViewMode)}
-                className={`dk-view-btn${viewMode === value ? ' active' : ''}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <ViewSwitch<ViewMode>
+            value={viewMode}
+            onChange={setViewMode}
+            options={VIEW_MODE_OPTIONS}
+          />
         </div>
       </div>
 
