@@ -6718,11 +6718,13 @@ select.st-input {
    but replace tonal bg-amber-100 / text-amber-700 with tokenized soft+ink pairs.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* Overlay + shell */
+/* Overlay + shell
+ * z-index per documented ladder (see comisio-frontend-architecture.md §10):
+ *   modal overlay = 200, nested modal = 240, spotlight = 400, toast = 9999. */
 .cm-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6733,6 +6735,8 @@ select.st-input {
   animation: cmOverlayIn var(--motion-enter, 260ms) var(--ease-enter, cubic-bezier(0.32, 0.72, 0, 1));
   overflow-y: auto;
 }
+
+.cm-overlay.is-nested { z-index: 240; }
 
 @keyframes cmOverlayIn {
   from { opacity: 0; }

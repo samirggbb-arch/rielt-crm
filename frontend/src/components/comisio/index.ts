@@ -18,3 +18,15 @@ export { KpiStrip, KpiCube } from './KpiStrip'
 export { InsightBanner } from './InsightBanner'
 export { FilterTabs, type FilterTabItem } from './FilterTabs'
 export { ViewSwitch, type ViewSwitchOption } from './ViewSwitch'
+
+// Modal primitives (ARCH-REFACTOR-1B foundation).
+export {
+  ModalShell,
+  ConfirmDialog,
+  ActionSheet,
+  type ModalShellSize,
+  type ModalShellTone,
+  type ConfirmTone,
+  type ActionSheetItem,
+  type ActionSheetTone,
+} from './modal'
