@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** (frontend architecture rules) → **DEV-HANDBOOK-1 ✅** (practical codebase guide `comisio-developer-handbook.md`) → **ARCH-REFACTOR-1B (ModalShell) next** → 1C utils → 1D token unification → 1E UI primitives → 1F CSS/page split → 1G QA contracts → FLOW-QA-1. Docs foundation complete; следующее — code refactor blocks.
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅ (ModalShell + 10 модалов мигрированы 2026-06-01)** → **1C utils (next P1)** → 1D token unification (parallel) → 1E UI primitives → 1F CSS/page split → 1G QA contracts → FLOW-QA-1. Modal foundation + page primitives + docs готовы; следующее — utils/constants cleanup.
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
@@ -319,8 +319,8 @@
 | ARCH-REFACTOR-1A | Shared page primitives — `PageHead`, `GlassControlCluster`, `KpiStrip`/`KpiCube`, `InsightBanner`, `FilterTabs`, `ViewSwitch` в `frontend/src/components/comisio/`. 7 страниц мигрированы | architecture | **P0** | ✅ done 2026-06-01 | BL-097 |
 | ARCHITECTURE-DOCS-1 | Frontend architecture document (`ai-workspace/architecture/comisio-frontend-architecture.md`, 17 sections) + AGENTS.md operational summary | documentation | **P0** | ✅ done 2026-06-01 | BL-112 |
 | DEV-HANDBOOK-1 | Practical developer handbook (`ai-workspace/architecture/comisio-developer-handbook.md`, 22 sections: repo map, setup, env, workflows, QA, debugging) + AGENTS.md handbook reference | documentation | **P0** | ✅ done 2026-06-01 | BL-113 |
-| ARCH-REFACTOR-1B | `ModalShell` + `ConfirmDialog` + `ActionSheet` + z-index ladder cleanup; migrate 10 modals (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal) | architecture | **P0** | 📋 next | BL-098 |
-| ARCH-REFACTOR-1C | Утилиты и константы — `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (`STATUS_LABELS`/`STAGE_LABELS`/status maps dedup) | architecture | P1 | planned | BL-099; после 1B |
+| ARCH-REFACTOR-1B | `ModalShell` with stack-aware topmost ESC/backdrop + refcounted body scroll lock + `ConfirmDialog`/`ActionSheet` exports + all 10 target modals migrated (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDealModal, CreatePropertyModal). Focus trap, return-focus, broad `confirm()`/`ActionSheet` adoption — deferred | architecture | **P0** | ✅ done 2026-06-01 | BL-098 |
+| ARCH-REFACTOR-1C | Утилиты и константы — `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (`STATUS_LABELS`/`STAGE_LABELS`/status maps dedup) | architecture | **P1** | 📋 next | BL-099 |
 | ARCH-REFACTOR-1D | Token unification — убрать оставшиеся `#2D5BFF` из user-facing UI; нормализовать Tailwind status colors через `StatusBadge` / `cm-tone-*` | architecture | P1 | planned | BL-100; можно параллельно с 1C |
 | ARCH-REFACTOR-1E | UI primitives — `StatusBadge`, `NoticeBanner`, `EmptyInline`, `Skeleton` std, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle` | architecture | P1 | planned | BL-101; после 1C/1D |
 | ARCH-REFACTOR-1F | CSS / page split — split `index.css` ~6800 строк; extract `CreateDealModal`/`CreatePropertyModal`/`DealCard`/`PropertyCard` в `features/*/components/` | architecture | P1 | planned | BL-102; после 1E |

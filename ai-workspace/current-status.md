@@ -7,12 +7,12 @@
 
 ## TL;DR — где мы сейчас (2026-06-01)
 
-- **Comisio 2.0 visual rollout + quality fixes + ARCH-REFACTOR-1A завершены.** Все 7 основных `/app/*` страниц (Deals / Clients / Tasks / Integrations / Properties / Calendar / Settings) теперь композируются из shared Comisio primitives под `frontend/src/components/comisio/` (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch).
+- **Comisio 2.0 visual rollout + quality fixes + ARCH-REFACTOR-1A + ARCH-REFACTOR-1B завершены.** Все 7 основных `/app/*` страниц композируются из shared Comisio primitives (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch). Все 10 целевых модалов мигрированы на shared `<ModalShell>` (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDeal, CreateProperty). `ModalShell` владеет overlay/ESC/backdrop/portal/ARIA/scroll-lock/stack-aware topmost behavior — локальные модальные workaround'ы не используются.
 - Quality fixes пройдены: brand/accent/shell (1A), typography/motion/skeleton/AI-copy (1B), modal visual pass (1C).
 - **Architecture documented:** `ai-workspace/architecture/comisio-frontend-architecture.md` фиксирует frontend архитектурные правила, refactor roadmap, agent execution protocol, z-index ladder, API contract hygiene, AI foundation план. AGENTS.md обновлён короткой operational summary с ссылкой на полный документ.
 - **Developer handbook published:** `ai-workspace/architecture/comisio-developer-handbook.md` (22 sections) — практический guide по работе с кодом: repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging, common pitfalls, git workflow, agent execution protocol. Architecture doc says *why*; handbook says *how*.
-- **Следующая задача — ARCH-REFACTOR-1B (ModalShell):** shared `<ModalShell>` / `<ConfirmDialog>` / `<ActionSheet>`, миграция 10 модалов по очереди (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal).
-- После refactor 1B-1G → FLOW-QA-1 → growth foundation (SEO + referral).
+- **Следующая задача — ARCH-REFACTOR-1C (Utils/constants):** перенос `utils/{money,date,text,contact,numbers}` + feature `constants.ts` + dedup status maps. 1D Token unification может стартовать параллельно после старта 1C. 1E UI primitives после 1C/1D. 1F CSS/page split после стабилизации модалов и primitives.
+- После refactor 1C-1G → FLOW-QA-1 → growth foundation (SEO + referral).
 
 ---
 
@@ -189,8 +189,8 @@ p.aiUsageLedger.findFirst({
 | ✅ done | ARCH-REFACTOR-1A | Shared page primitives (PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch) — 7 страниц мигрированы | 2026-06-01 |
 | ✅ done | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` — frontend architecture rules + refactor roadmap + agent execution protocol | 2026-06-01 |
 | ✅ done | DEV-HANDBOOK-1 | `comisio-developer-handbook.md` — practical codebase guide (repo map, local setup, env vars, workflows, debugging, QA checklist) | 2026-06-01 |
-| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder cleanup; миграция 10 модалов (GoogleSync → CreateEvent → ... → CreatePropertyModal)** | **ближайший sprint** |
-| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/money/date/text/contact/numbers`, feature `constants.ts`, dedup status maps** | **после 1B** |
+| ✅ done | ARCH-REFACTOR-1B | ModalShell + stack-aware topmost behavior + ConfirmDialog/ActionSheet exports + z-index ladder; все 10 целевых модалов мигрированы (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDeal, CreateProperty) | 2026-06-01 |
+| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/money/date/text/contact/numbers`, feature `constants.ts`, dedup status maps** | **ближайший sprint** |
 | **P1** | **ARCH-REFACTOR-1D** | **Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors через `StatusBadge`** | **после 1A** (можно параллельно с 1C) |
 | **P1** | **ARCH-REFACTOR-1E** | **UI primitives: StatusBadge, NoticeBanner, EmptyInline, Skeleton std, LiquidCard, LiquidRow, Pagination, CopyableToken, FormField, Toggle** | **после 1C/1D** |
 | **P1** | **ARCH-REFACTOR-1F** | **CSS / page split: split `index.css` ~6800 строк, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard в `features/*/components/`** | **после 1E** |

@@ -353,7 +353,7 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 ## COMISIO FRONTEND ARCHITECTURE — Shared primitives, modals, refactor protocol
 
-**Status:** ARCH-REFACTOR-1A complete (page primitives shipped). ARCH-REFACTOR-1B (ModalShell) is next.
+**Status:** ARCH-REFACTOR-1A complete (page primitives shipped). ARCH-REFACTOR-1B complete (ModalShell + all 10 target modals migrated). ARCH-REFACTOR-1C (utils/constants) is next; 1D (token unification) can run in parallel after 1C starts.
 
 **Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
 
@@ -372,11 +372,17 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 **Rule:** new pages must compose these. Do not copy-paste `<div className="dk-page-head">` / `dk-kpi-card` / `dk-ai-banner` markup. If a needed shape doesn't fit a primitive, ask whether to extend the primitive (1E candidate) or stay feature-local — don't fork silently.
 
-### Modal architecture (1B target)
+### Modal architecture (1B ✅ complete)
 
-`components/comisio/modal/ModalShell.tsx` will own: overlay, ESC, backdrop click, stopPropagation, z-index, body-scroll lock, mobile bottom-sheet, safe-area footer, nested-modal policy, motion. Until 1B ships, use the `cm-*` CSS classes from QUALITY-FIX-1C (`.cm-overlay`, `.cm-shell`, `.cm-shell-head/body/footer`, `.cm-input`, `.cm-action.primary/.danger/.ghost`, `.cm-tone-*`) for new modals. Existing `.dm-*` deal-modal classes stay until each modal is migrated to ModalShell.
+`components/comisio/modal/ModalShell.tsx` is the standard modal primitive. It owns: portal to `document.body`, ARIA (`role="dialog"`, `aria-modal`, `aria-labelledby`), ESC close (topmost only), backdrop close (topmost only), `stopPropagation` on shell, refcounted body scroll lock, z-index 200 (base) / 240 (`nested`), `cm-overlay`/`cm-shell` visual layer, mobile bottom-sheet via media query.
 
-**Migration order:** GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal.
+**All 10 target modals migrated:** GoogleSync, CreateEvent, ScheduleShowing, CreateTask, ShowingQuickView, TaskQuickView, ClientQuickView, DealQuickView, CreateDealModal, CreatePropertyModal.
+
+**Use it for any new modal:** `import { ModalShell } from '@/components/comisio'`. Do NOT add local ESC/backdrop/scroll-lock workarounds — module-level `modalStack` already handles topmost-only behavior, so nested modals work without `closeOnEscape={!childOpen}` patches. If a behavior is wrong, fix `ModalShell.tsx` systemically.
+
+`ConfirmDialog` and `ActionSheet` are exported next to `ModalShell` but global adoption of `window.confirm()` callsites and `ActionSheet` usage is deferred to a later cleanup block. Focus trap, return-focus-on-close, and background `inert`/`aria-hidden` remain deferred.
+
+Inner content classes `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` stay until the CSS split block (1F). Do not delete `.dm-*` CSS globally.
 
 ### Z-index ladder
 

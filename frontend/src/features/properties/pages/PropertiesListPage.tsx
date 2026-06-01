@@ -15,6 +15,7 @@ import {
   InsightBanner,
   FilterTabs,
   ViewSwitch,
+  ModalShell,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
@@ -285,30 +286,31 @@ function CreatePropertyModal({
   }
 
   return (
-    <div className="cm-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={config.addLabel}>
-      <div
-        className="w-full overflow-hidden rounded-3xl shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          maxWidth: 880,
-          background: 'var(--c-surface)',
-          border: '1px solid var(--c-line-2)',
-          boxShadow: 'inset 0 1px 0 var(--c-glass-hi), 0 24px 60px -16px rgba(8,10,18,0.45)',
-        }}
-      >
-          <div className="flex items-center justify-between px-7 py-5" style={{ borderBottom: '1px solid var(--c-line)' }}>
-            <div>
-              <h2 className="font-display text-2xl font-extrabold tracking-normal" style={{ color: 'var(--c-ink)' }}>{config.addLabel}</h2>
-              <p className="mt-1 text-sm font-semibold" style={{ color: 'var(--c-muted)' }}>{config.title}</p>
-            </div>
-            <button type="button" onClick={onClose} className="cm-shell-close" title="Закрыть" style={{ width: 40, height: 40 }}>
-              <Icon className="h-5 w-5"><path d="M18 6 6 18M6 6l12 12" /></Icon>
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit}>
-            <div className="max-h-[calc(100vh-190px)] overflow-y-auto px-7 py-5">
-              <section>
+    <ModalShell
+      open
+      onClose={onClose}
+      size="xl"
+      shellStyle={{ maxWidth: 880 }}
+      title={config.addLabel}
+      subtitle={config.title}
+      icon={
+        <Icon className="h-4 w-4">
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20h14V9.5" />
+        </Icon>
+      }
+      footer={
+        <div className="flex justify-end gap-3" style={{ width: '100%' }}>
+          <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
+          <Button type="submit" form="create-property-form" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
+            <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
+            Сохранить объект
+          </Button>
+        </div>
+      }
+    >
+      <form id="create-property-form" onSubmit={handleSubmit}>
+        <section>
                 <h3 className="text-lg font-extrabold text-slate-950">Фотографии</h3>
                 <div className="mt-3 border-t border-slate-100 pt-4">
                   <PhotoUpload photos={photos} onChange={setPhotos} maxSizeMb={10} />
@@ -385,22 +387,9 @@ function CreatePropertyModal({
                 </div>
               </section>
 
-              {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</div>}
-            </div>
-
-            <div
-              className="flex justify-end gap-3 px-7 py-5"
-              style={{ borderTop: '1px solid var(--c-line)', background: 'var(--c-glass-lo, rgba(0,0,0,0.025))' }}
-            >
-              <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
-              <Button type="submit" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
-                <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
-                Сохранить объект
-              </Button>
-            </div>
-          </form>
-      </div>
-    </div>
+        {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</div>}
+      </form>
+    </ModalShell>
   )
 }
 

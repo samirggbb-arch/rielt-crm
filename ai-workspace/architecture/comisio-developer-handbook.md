@@ -466,66 +466,63 @@ features/<feature>/
 
 ## 9. Modal workflow
 
-**Status:** **CURRENT** — `cm-*` CSS layer и `dm-*` legacy layer работают параллельно (см. ниже). **PLANNED** — ModalShell + ConfirmDialog + ActionSheet React primitives, миграция 10 модалов (ARCH-REFACTOR-1B, BL-098, **next P0**).
+**Status:** **CURRENT** — `<ModalShell>` shipped в ARCH-REFACTOR-1B (✅ complete 2026-06-01). Все 10 целевых модалов на нём. CSS layer `cm-*` остаётся как visual primitives (overlay/shell/head/body/footer). Legacy `.dm-*` inner-content классы (`dm-section`, `dm-input`, etc.) активно используются внутри migrated modals — cleanup отложен до 1F.
 
-### Current state (после QUALITY-FIX-1C) — **CURRENT**
-- **CSS layer `cm-*`** существует в `frontend/src/index.css`:
-  - `.cm-overlay`, `.cm-shell`, `.cm-shell-head`, `.cm-shell-body`, `.cm-shell-footer`, `.cm-shell-close`
-  - `.cm-input`, `.cm-textarea`, `.cm-select`, `.cm-field`, `.cm-label`
-  - `.cm-action.primary`, `.cm-action.danger`, `.cm-action.ghost`
-  - `.cm-info-card.is-ok/-warn/-danger/-info`
-  - `.cm-tone-slate/amber/rose/green/cyan/accent/violet/indigo`
-  - Mobile bottom-sheet rules под 540px
+### Standard usage — **CURRENT**
 
-- **Legacy `dm-*`** остаётся для DealQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskModal, ScheduleShowingModal — тоже token-clean, переедет в 1B
-
-### Target (ARCH-REFACTOR-1B, **next P0**) — **PLANNED**
-```
-components/comisio/modal/
-  ModalShell.tsx         ← shared overlay + ESC + backdrop + z-index + scroll lock + mobile sheet
-  ConfirmDialog.tsx      ← typed promise-based replacement for confirm()
-  ActionSheet.tsx        ← mobile bottom-sheet variant for contextual actions
-  index.ts
-```
-
-### Правила (до момента 1B)
-- **Не вводить новый modal pattern.** Использовать `cm-*` если новый модал (или мигрировать существующий `dm-*` модал на `cm-*` в рамках QUALITY-FIX-1C-style pass)
-- **Preserve ESC + backdrop + stopPropagation** во всех модалах. Эти три вещи — не negotiable
-- **Sensitive token reveal** (Telegram bot token, API key one-time display) — preserve exact DOM exposure pattern. **Никогда не добавлять token в new state shape** что может leak в logger / Sentry / DOM
-- **Mobile bottom-sheet** behavior должна быть safe: `max-height: 92vh`, footer с `padding-bottom: calc(12px + env(safe-area-inset-bottom))`
-- **Nested modals** (DealQuickView → CreateTaskModal / ScheduleShowingModal) — preserve existing stack behavior. ModalShell в 1B будет track'ить depth и применять `z-index: 200 + depth * 40`
-
-### Future ModalShell usage (after 1B)
 ```tsx
-import { ModalShell, ConfirmDialog } from '@/components/comisio'
+import { ModalShell } from '@/components/comisio'
 
 <ModalShell
-  open={open}
+  open
   onClose={onClose}
+  size="md"                        // 'sm' | 'md' | 'lg' | 'xl' (520/720/920 max-width; sm=400)
   title="Новая задача"
   subtitle="Появится в задачах и календаре"
-  size="md"
+  icon={<MyIcon />}                // small SVG в .cm-shell-icon slot
   footer={
     <>
-      <button type="button" className="cm-action ghost" onClick={onClose}>Отмена</button>
-      <div className="cm-spacer" />
-      <button type="submit" className="cm-action primary" disabled={saving}>Создать</button>
+      <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>Отмена</button>
+      <div className="dm-footer-right">
+        <button type="submit" form="my-form-id" className="dm-btn dm-btn-primary" disabled={saving}>
+          Создать
+        </button>
+      </div>
     </>
   }
 >
-  <form>
+  <form id="my-form-id" onSubmit={handleSubmit}>
     {/* fields */}
   </form>
 </ModalShell>
-
-// Confirms:
-const ok = await ConfirmDialog.confirm({
-  title: 'Удалить задачу?',
-  description: 'Это действие нельзя отменить.',
-  tone: 'danger',
-})
-if (ok) await tasksApi.delete(id)
 ```
+
+### Что ModalShell делает за тебя
+
+- portal в `document.body` (`createPortal`)
+- ARIA: `role="dialog"`, `aria-modal="true"`, `aria-labelledby` from `title` (или `aria-label` from `ariaLabel`)
+- ESC close — только topmost через module-level `modalStack`
+- backdrop click → onClose — только topmost
+- `stopPropagation` на shell
+- refcounted body scroll lock
+- z-index 200 (base) / 240 (`nested={true}`)
+- visual layer (overlay, shell, head, close button) — никакого hand-rolled markup
+
+### Правила
+
+- **Use `<ModalShell>` для любого нового modal.** Не копи-пастить overlay/shell mechanics.
+- **Не добавлять локальные ESC/backdrop/scroll-lock workaround'ы.** Если ModalShell ведёт себя неправильно — починить в `ModalShell.tsx` системно (как было сделано в 1B.5 для topmost stack).
+- **Nested modal** (открывается из уже открытого modal): передать `nested={true}` — это управляет visual z-index (240 vs 200). ESC/backdrop topmost behavior — уже системные, локальные guards не нужны.
+- **Submit button outside form**: использовать HTML5 `form="form-id"` attribute. Тело модала содержит `<form id="form-id">`, footer slot имеет `<button type="submit" form="form-id">`.
+- **Preserve sensitive token behavior** (Telegram bot token, API key one-time display) — preserve exact DOM exposure pattern. **Никогда не добавлять token в new state shape** что может leak в logger / Sentry / DOM.
+- **Mobile bottom-sheet** behavior — handled by `.cm-overlay` media query (`max-height: 92vh`, safe-area-inset-bottom). Ничего ручного не надо.
+
+### Deferred (не делать в `ModalShell` без отдельного блока)
+- focus trap (Tab cycling)
+- return-focus-on-close к trigger element
+- `inert` / `aria-hidden` на background siblings
+- broad `window.confirm()` → `ConfirmDialog` adoption (11 callsites)
+- broad `ActionSheet` adoption
 
 См. `comisio-frontend-architecture.md` Section 9 + Section 10 (z-index ladder).
 
@@ -1133,10 +1130,10 @@ EOF
 
 В порядке исполнения. Каждый блок имеет BL номер в `ai-workspace/tasks-drafts/backlog.md` и подробности в `ai-workspace/tasks-drafts/next-execution-plan.md`.
 
-1. **ARCH-REFACTOR-1B — ModalShell** (BL-098, **next P0**)
-   ModalShell + ConfirmDialog + ActionSheet + z-index ladder cleanup. Migrate 10 modals (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal).
+1. **ARCH-REFACTOR-1B — ModalShell** (BL-098, ✅ done 2026-06-01)
+   ModalShell с stack-aware topmost ESC/backdrop + refcounted scroll lock; ConfirmDialog/ActionSheet exported (adoption deferred); все 10 целевых модалов мигрированы. Focus trap, return-focus, broad confirm() replacement — deferred.
 
-2. **ARCH-REFACTOR-1C — Utils / constants** (BL-099)
+2. **ARCH-REFACTOR-1C — Utils / constants** (BL-099, **next P1**)
    `utils/{money,date,text,contact,numbers}.ts`, feature `constants.ts` (`STATUS_LABELS`, `STAGE_LABELS`, status maps dedup), `Icon` helper promotion.
 
 3. **ARCH-REFACTOR-1D — Token unification** (BL-100, parallel with 1C)
@@ -1229,19 +1226,22 @@ Reference implementations: `ClientsListPage.tsx`, `TasksPage.tsx` — оба com
 
 **Не делать:** компонент с 12 props "на вырост" перед первым реальным use case.
 
-### 23.4 Migrate a modal to ModalShell (when 1B lands)
+### 23.4 Migrate a modal to ModalShell (1B ✅ complete — pattern reference)
+
+Все 10 целевых модалов мигрированы 2026-06-01. Если в будущем найдётся ещё один hand-rolled modal — следовать этому паттерну:
 
 ```
 1. import { ModalShell } from '@/components/comisio'
-2. Wrap existing inner form/body with <ModalShell open onClose title subtitle footer>
+2. Wrap existing inner form/body with <ModalShell open onClose title subtitle icon footer>
 3. Remove inline overlay div + Escape useEffect + stopPropagation handlers (ModalShell owns them)
-4. Move footer buttons into the footer prop slot
+4. Move footer buttons into the footer prop slot. If submit lives in footer, use form="form-id" HTML5 attribute
 5. Keep all form handlers and API calls UNTOUCHED
-6. Build + manual smoke (open/close/Escape/backdrop)
-7. Commit per-modal
+6. NO local closeOnEscape={!nestedOpen} or closeOnBackdrop={!nestedOpen} guards — topmost behavior is systemic
+7. Build + manual smoke (open/close/Escape/backdrop/nested)
+8. Commit per-modal
 ```
 
-**Order matters:** GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal. Stop after each, build, verify.
+**Известный остаток:** `frontend/src/features/tasks/pages/TasksPage.tsx` — `CreateTaskPanel` (не Modal, "panel") обёрнут в raw `<div className="cm-overlay">`. Не входил в 10-modal scope; мигрировать в отдельном блоке либо во время 1F.
 
 ### 23.5 Add an AI action (PLANNED, design-stage)
 

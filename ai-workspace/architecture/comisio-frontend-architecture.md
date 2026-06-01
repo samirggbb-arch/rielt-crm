@@ -247,49 +247,53 @@ features/<feature>/
 
 **Current state (после QUALITY-FIX-1C)**
 - CSS layer `cm-*` существует: `.cm-overlay`, `.cm-shell`, `.cm-shell-head/-body/-footer/-icon/-close/-title/-sub`, `.cm-input/textarea/select`, `.cm-action.primary/.danger/.ghost`, `.cm-info-card.is-ok/-warn/-danger/-info`, `.cm-tone-*` badges, mobile bottom-sheet rules
-- Legacy `.dm-*` deal modal layer остаётся для `CreateDealModal`, `CreateTaskModal`, `ScheduleShowingModal`, `DealQuickView`, `TaskQuickView`, `ShowingQuickView` (тоже token-clean, переедет на ModalShell в 1B)
-- `CreateEventModal`, `GoogleSyncModal`, `CreateTaskPanel` (inside TasksPage), `CreatePropertyModal` shell — уже на `cm-*`
+**Status (1B ✅ complete)**: все 10 целевых модалов на shared `<ModalShell>`. Inner content классы `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` остаются в использовании внутри migrated modals (cleanup отложен до 1F CSS split).
 
-**Target (ARCH-REFACTOR-1B)**
+**Current** (`components/comisio/modal/`)
 ```
 components/comisio/modal/
-  ModalShell.tsx        ← shared overlay + shell + header/body/footer slots
-  ConfirmDialog.tsx     ← typed promise-returning confirm UX
-  ActionSheet.tsx       ← bottom-sheet variant for mobile contextual actions
+  ModalShell.tsx        ← shared overlay + shell + header/body/footer slots + topmost stack
+  ConfirmDialog.tsx     ← exported, adoption deferred (11 window.confirm callsites)
+  ActionSheet.tsx       ← exported, broad adoption deferred
   index.ts
 ```
 
-`ModalShell` должна стандартизировать:
-- overlay markup (`role="dialog"`, `aria-modal="true"`, `aria-label`)
-- Escape close (with stack policy)
-- backdrop click → onClose
-- `stopPropagation` on shell
-- z-index management (см. Section 10)
-- body scroll lock на open
-- mobile bottom-sheet behavior (`max-height: 92vh`, safe-area-inset-bottom padding)
-- footer safe-area
-- nested modal policy (открытие nested modal не закрывает parent)
-- motion (`--motion-enter` + `--ease-enter`)
-- focus trap (basic)
+`ModalShell` стандартизирует (1B implemented):
+- portal в `document.body` (`createPortal`)
+- overlay markup (`role="dialog"`, `aria-modal="true"`, `aria-labelledby` from `title` or `aria-label` from `ariaLabel`)
+- Escape close — **only topmost modal** через module-level `modalStack`
+- backdrop click → onClose — also only topmost
+- `stopPropagation` on shell (clicks внутри не закрывают)
+- refcounted body scroll lock — snapshot prior overflow на первом open, restore на последнем close
+- z-index 200 (base) / 240 (`nested` prop) per Section 10
+- mobile bottom-sheet behavior через media-query в `index.css` (`max-height: 92vh`, safe-area-inset-bottom padding)
+- visual layer через `.cm-overlay` / `.cm-shell` / `.cm-shell-head` / `.cm-shell-body` / `.cm-shell-footer` / `.cm-shell-icon` / `.cm-shell-title` / `.cm-shell-sub` / `.cm-shell-close`
+- `onCloseRef` для защиты от stale-closure
 
-**Migration order**
-1. `GoogleSyncModal` — simplest, no form
-2. `CreateEventModal` — small form
-3. `ScheduleShowingModal`
-4. `CreateTaskModal`
-5. `ShowingQuickView`
-6. `TaskQuickView`
-7. `ClientQuickView`
-8. `DealQuickView` (nested modals: opens ScheduleShowing + CreateTask)
-9. `CreateDealModal` (largest form, exported from DealsKanbanPage — also extract to features/deals/components/)
-10. `CreatePropertyModal` (largest form, inside PropertiesListPage — extract to components/)
+**Deferred (explicitly)**
+- focus trap (Tab cycling внутри modal)
+- return-focus-on-close к trigger element
+- `inert` / `aria-hidden` на background siblings
+- broad `window.confirm()` → `ConfirmDialog` migration
+- broad `ActionSheet` adoption
 
-**Правила миграции**
-- Не менять business logic во время shell migration.
-- Migrate one modal или small group at a time. Build после каждого.
-- Preserve handlers и API payloads побайтово.
-- Preserve sensitive token behavior (Telegram token reveal, API key one-time display).
-- `ConfirmDialog` заменяет `confirm()` calls постепенно (delete confirmations) — но это можно делать lazily когда модал уже мигрирован.
+**Migration order (✅ all complete 2026-06-01)**
+1. ✅ `GoogleSyncModal` (1B canary)
+2. ✅ `CreateEventModal` (1B canary)
+3. ✅ `ScheduleShowingModal` (1B.2)
+4. ✅ `CreateTaskModal` (1B.2)
+5. ✅ `ShowingQuickView` (1B.3)
+6. ✅ `TaskQuickView` (1B.3)
+7. ✅ `ClientQuickView` (1B.4)
+8. ✅ `DealQuickView` (1B.5 — drove systemic stack fix)
+9. ✅ `CreateDealModal` (1B.6, остаётся inline в DealsKanbanPage; extraction отложена до 1F)
+10. ✅ `CreatePropertyModal` (1B.6, остаётся inline в PropertiesListPage; extraction отложена до 1F)
+
+**Правила для новых модалов и cleanup blocks**
+- Use `ModalShell` для любого нового modal. **Не добавлять локальные ESC/backdrop/scroll-lock workaround'ы** — module-level `modalStack` уже решает topmost behavior. Если поведение неправильное, починить `ModalShell.tsx` системно.
+- Preserve handlers и API payloads побайтово при дальнейшем cleanup.
+- Preserve sensitive token behavior (Telegram token reveal, API key one-time display) когда соответствующие модалы будут мигрированы.
+- `TasksPage.CreateTaskPanel` обёрнут в raw `<div className="cm-overlay">` — не входил в 10-modal scope; мигрировать в отдельном блоке или в 1F.
 
 ---
 
@@ -312,13 +316,12 @@ components/comisio/modal/
 - **Не добавлять random `z-[999]` values.** Если новый layer нужен — обновить эту таблицу первой.
 - Spotlight остаётся выше modal stack (user может вызвать ⌘K из открытого модала).
 - Toast выше всего (errors must be visible).
-- Nested modal idempotent: открытие второго cm-shell поверх первого не должно прятать первый под backdrop. `ModalShell` (1B) должен trackать stack depth и применять `z-index: 200 + depth * 40`.
+- Nested modal idempotent (✅ 1B): `ModalShell` поддерживает stack через module-level `modalStack`. Visual z-index 200 / 240 (через `nested` prop); ESC и backdrop отрабатывают только для topmost instance.
 
-**Current discrepancies** (cleanup в 1B):
+**Discrepancies остаются (cleanup в 1F/1E)**:
 - `BottomNav` использует `z-100` (Tailwind = z-index: 100) — больше чем nav (30). Должно быть 40.
 - `user-dropdown` использует inline `z-index: 100` — должно быть 80.
 - `MobileMoreSheet` backdrop `z-index: 299` — должно быть 120.
-- `CreateDealModal.deal-modal-overlay` использует `z-200` per AGENTS — соответствует.
 - Admin drawer `z-[51]` / `z-[52]` — мигрировать на 200/240 в 1D-1E.
 
 ---
@@ -500,8 +503,8 @@ frontend/src/features/ai/
 | Block | Status | Scope |
 |---|---|---|
 | **ARCH-REFACTOR-1A** Shared page primitives | ✅ complete | PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch — Clients/Tasks/Properties/Integrations/Calendar/Settings/Deals migrated |
-| **ARCH-REFACTOR-1B** ModalShell | 📋 next | ModalShell, ConfirmDialog, ActionSheet, z-index ladder cleanup, 10 modals migrated в order Section 9 |
-| **ARCH-REFACTOR-1C** Utils/constants | 📋 planned | `money/date/text/contact/numbers` utils, feature `constants.ts`, status maps dedup, Icon helper promotion |
+| **ARCH-REFACTOR-1B** ModalShell | ✅ complete | ModalShell with stack-aware topmost behavior; ConfirmDialog/ActionSheet exported (adoption deferred); z-index 200/240 ladder; all 10 target modals migrated. Focus trap deferred. |
+| **ARCH-REFACTOR-1C** Utils/constants | 📋 next | `money/date/text/contact/numbers` utils, feature `constants.ts`, status maps dedup, Icon helper promotion |
 | **ARCH-REFACTOR-1D** Token unification | 📋 planned | Удалить `#2D5BFF` из user-facing UI, reduce legacy `--bg-*` / `--text-*`, нормализовать Tailwind status colors через `StatusBadge` / `cm-tone-*` |
 | **ARCH-REFACTOR-1E** UI primitives | 📋 planned | StatusBadge, NoticeBanner, EmptyInline, Skeleton standardization, LiquidCard, LiquidRow, Pagination, CopyableToken, FormField, Toggle |
 | **ARCH-REFACTOR-1F** CSS/page split | 📋 planned | Split `index.css` 6800+ lines на feature-scoped, move feature CSS, extract large page components (CreateDealModal, CreatePropertyModal, DealCard, PropertyCard), remove dead classes |

@@ -15,6 +15,7 @@ import {
   InsightBanner,
   FilterTabs,
   ViewSwitch,
+  ModalShell,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
@@ -386,14 +387,6 @@ export function CreateDealModal({
     if (!isRentDeal && commissionPercent === '50') setCommissionPercent('')
   }, [isRentDeal, commissionPercent])
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   function handlePropertyChange(id: string) {
     setPropertyId(id)
     const property = properties.find((item) => item.id === id)
@@ -448,35 +441,49 @@ export function CreateDealModal({
   }
 
   return (
-    <div className="deal-modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Новая сделка">
-      <div className="deal-modal" onClick={e => e.stopPropagation()}>
-
-        {/* ── Header ── */}
-        <div className="dm-header">
-          <div className="dm-hicon">
-            <Icon className="h-4 w-4">
-              <rect x="3" y="4" width="5" height="16" rx="1.5" />
-              <rect x="10" y="4" width="5" height="11" rx="1.5" />
-              <rect x="17" y="4" width="4" height="7" rx="1.5" />
-            </Icon>
-          </div>
-          <div>
-            <div className="dm-htitle">Новая сделка</div>
-            <div className="dm-hsub">
-              {isRentDeal ? 'Аренда · поля со ' : 'Поля со '}
-              <span style={{ color: 'var(--c-accent)' }}>*</span>
-              {' '}обязательны
-            </div>
-          </div>
-          <button type="button" className="dm-hclose" onClick={onClose} aria-label="Закрыть">
-            <Icon className="h-3 w-3"><path d="M18 6 6 18M6 6l12 12" /></Icon>
+    <ModalShell
+      open
+      onClose={onClose}
+      size="md"
+      shellStyle={{ maxWidth: 540 }}
+      title="Новая сделка"
+      subtitle={
+        <>
+          {isRentDeal ? 'Аренда · поля со ' : 'Поля со '}
+          <span style={{ color: 'var(--c-accent)' }}>*</span>
+          {' '}обязательны
+        </>
+      }
+      icon={
+        <Icon className="h-4 w-4">
+          <rect x="3" y="4" width="5" height="16" rx="1.5" />
+          <rect x="10" y="4" width="5" height="11" rx="1.5" />
+          <rect x="17" y="4" width="4" height="7" rx="1.5" />
+        </Icon>
+      }
+      footer={
+        <div className="dm-footer-right">
+          <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
+            Отмена
+          </button>
+          <button type="submit" form="create-deal-form" className="dm-btn dm-btn-primary" disabled={saving}>
+            {saving ? (
+              <>
+                <Icon className="h-3.5 w-3.5 animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></Icon>
+                Создание...
+              </>
+            ) : (
+              <>
+                <Icon className="h-3.5 w-3.5"><path d="m5 12 4 4L19 6" /></Icon>
+                Создать сделку
+              </>
+            )}
           </button>
         </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="dm-body">
-
-            {/* ── Этап воронки ── */}
+      }
+    >
+      <form id="create-deal-form" onSubmit={handleSubmit}>
+        {/* ── Этап воронки ── */}
             <div className="dm-section">
               <div className="dm-section-title">Этап воронки</div>
               <div className="dm-stage-wrap">
@@ -691,35 +698,9 @@ export function CreateDealModal({
               </div>
             </div>
 
-            {error && <div className="dm-error">{error}</div>}
-
-            <div style={{ height: 4 }} />
-          </div>
-
-          {/* ── Footer ── */}
-          <div className="dm-footer">
-            <div className="dm-footer-right">
-              <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
-                Отмена
-              </button>
-              <button type="submit" className="dm-btn dm-btn-primary" disabled={saving}>
-                {saving ? (
-                  <>
-                    <Icon className="h-3.5 w-3.5 animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></Icon>
-                    Создание...
-                  </>
-                ) : (
-                  <>
-                    <Icon className="h-3.5 w-3.5"><path d="m5 12 4 4L19 6" /></Icon>
-                    Создать сделку
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="dm-error">{error}</div>}
+      </form>
+    </ModalShell>
   )
 }
 

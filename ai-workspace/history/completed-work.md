@@ -1182,3 +1182,109 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 ### Why it matters
 
 Architecture doc отвечает на *почему так устроена кодовая база*. Handbook отвечает на *как с ней работать*. Вместе они дают Claude Code / Codex / любому новому разработчику минимально необходимый контекст для безопасной работы без необходимости перечитывать историю project-conversations или git log.
+
+---
+
+## ARCH-REFACTOR-1B ModalShell + 10 modal migration ✅ 2026-06-01
+
+**Цель:** заменить hand-rolled modal shells на shared `<ModalShell>` primitive, который владеет overlay/ESC/backdrop/portal/ARIA/scroll-lock/stack policy — устранить копи-пасту modal-mechanics и сделать nested modal поведение системным.
+
+### Что выполнено
+
+Создан `frontend/src/components/comisio/modal/{ModalShell,ConfirmDialog,ActionSheet}.tsx` + barrel `index.ts`. `ModalShell` владеет:
+
+- portal в `document.body` через `createPortal`
+- ARIA: `role="dialog"`, `aria-modal="true"`, `aria-labelledby` (from `title`) или `aria-label` (from `ariaLabel`)
+- ESC close (только topmost modal через module-level `modalStack`)
+- backdrop click close (только topmost через тот же stack)
+- `stopPropagation` на shell — клик внутри не закрывает
+- refcounted body scroll lock — корректно работает при nested modal open/close в любом порядке
+- z-index 200 (base) / 240 (`nested`)
+- `cm-overlay` + `cm-shell` visual layer из `index.css` (QUALITY-FIX-1C)
+
+`onCloseRef` для защиты от stale-closure. Focus trap и return-focus-on-close — **отложены**.
+
+### Все 10 целевых модалов мигрированы
+
+| # | Модал | Block | Дата |
+|---|---|---|---|
+| 1 | GoogleSyncModal | 1B canary | 2026-06-01 |
+| 2 | CreateEventModal | 1B canary | 2026-06-01 |
+| 3 | ScheduleShowingModal | 1B.2 | 2026-06-01 |
+| 4 | CreateTaskModal | 1B.2 | 2026-06-01 |
+| 5 | ShowingQuickView | 1B.3 | 2026-06-01 |
+| 6 | TaskQuickView | 1B.3 | 2026-06-01 |
+| 7 | ClientQuickView | 1B.4 | 2026-06-01 |
+| 8 | DealQuickView | 1B.5 | 2026-06-01 |
+| 9 | CreateDealModal | 1B.6 | 2026-06-01 |
+| 10 | CreatePropertyModal | 1B.6 | 2026-06-01 |
+
+### Systemic ModalShell fix in 1B.5
+
+В 1B.4 ClientQuickView был мигрирован с локальным workaround `closeOnEscape={!nestedOpen}` — обычная проблема: два `document.addEventListener('keydown')` слушают ESC одновременно, и `stopPropagation` на одной target не помогает.
+
+В 1B.5 при подготовке к DealQuickView (с двумя nested children — ScheduleShowingModal и CreateTaskModal) этот workaround признан архитектурным запахом. Вместо локальной заплатки сделан **системный fix в ModalShell**:
+
+- модуль-уровневый `modalStack: string[]` хранит id всех открытых ModalShell
+- каждый instance pushит свой `useId` на open, removeит на cleanup
+- ESC и backdrop проверяют `isTopmost(myId)` перед закрытием — только topmost reagiruет
+- body scroll lock — refcounted (первый push сохраняет prior overflow, последний pop восстанавливает)
+
+ClientQuickView чистится — локальный `closeOnEscape={!nestedOpen}` удалён. DealQuickView мигрирован без локальных workaround'ов.
+
+### Что НЕ сделано (deferred)
+
+- Focus trap внутри modal (Tab cycling) — explicitly deferred
+- Return-focus-on-close к trigger element — deferred
+- `inert` / `aria-hidden` на background siblings — deferred
+- Глобальная замена 11 `window.confirm()` callsites на `ConfirmDialog` — отдельный cleanup блок
+- `ActionSheet` adoption на callsites — не выполнено, primitive экспортирован готовый к использованию
+- `.dm-*` legacy CSS deletion — отложено до ARCH-REFACTOR-1F (CSS split); inner content классы (`.dm-section`, `.dm-input`, `.dm-grid`, `.dm-field`, `.dm-btn`, `.dm-footer-right`, `.dm-error`) активно используются внутри migrated modals
+- TasksPage.tsx CreateTaskPanel — обёрнут в raw `<div className="cm-overlay">`, не на ModalShell. Не входил в 10-modal scope. Flagged для отдельного блока (или 1F).
+
+### Source scan findings (2026-06-01)
+
+| Паттерн | TSX files | Статус |
+|---|---|---|
+| `.deal-modal-overlay` | 0 | ✅ удалён из всех TSX |
+| `.dm-header` | 0 | ✅ удалён из всех TSX |
+| `.dm-body` | 0 | ✅ удалён из всех TSX |
+| `.dm-footer` (shell wrapper) | 0 | ✅ удалён; `.dm-footer-right` (alignment-only) остаётся внутри footer slots — допустимо |
+| Raw `cm-overlay` в TSX | 1 (TasksPage CreateTaskPanel) | ⚠️ out of scope; flagged |
+| Manual `document.addEventListener('keydown')` в modal dirs | 0 | ✅ системно через ModalShell stack |
+| `window.confirm()` | 11 callsites | 🟡 deferred (отдельный ConfirmDialog migration block) |
+| `z-[999]` | 0 | ✅ нет custom z-index hacks |
+
+### Files changed
+
+- `frontend/src/components/comisio/modal/ModalShell.tsx` (foundation + 1B.5 stack systemic fix)
+- `frontend/src/components/comisio/modal/ConfirmDialog.tsx` (new, exported, no adoption yet)
+- `frontend/src/components/comisio/modal/ActionSheet.tsx` (new, exported, no adoption yet)
+- `frontend/src/components/comisio/modal/index.ts` (new barrel)
+- `frontend/src/components/comisio/index.ts` (re-export ModalShell)
+- `frontend/src/index.css` (`.cm-overlay` z-index 200, `.cm-overlay.is-nested` 240)
+- `frontend/src/features/calendar/components/GoogleSyncModal.tsx`
+- `frontend/src/features/calendar/components/CreateEventModal.tsx`
+- `frontend/src/features/deals/components/ScheduleShowingModal.tsx`
+- `frontend/src/features/deals/components/CreateTaskModal.tsx`
+- `frontend/src/features/deals/components/ShowingQuickView.tsx`
+- `frontend/src/features/tasks/components/TaskQuickView.tsx`
+- `frontend/src/features/clients/components/ClientQuickView.tsx` (1B.4 + 1B.5 cleanup)
+- `frontend/src/features/deals/components/DealQuickView.tsx`
+- `frontend/src/features/deals/pages/DealsKanbanPage.tsx` (CreateDealModal inline)
+- `frontend/src/features/properties/pages/PropertiesListPage.tsx` (CreatePropertyModal inline)
+
+### Что НЕ изменялось
+
+- Backend / Prisma / migrations — не трогали
+- Production / main — не трогали
+- API payload shapes, validation, business logic — побайтово preserved
+- Photo upload behavior (CreatePropertyModal) — preserved (компонент `<PhotoUpload>` не трогали)
+- Field order, labels, options, defaults в обоих create modals — preserved
+- Telegram token reveal + API key one-time display behavior — preserved (соответствующие модалы не в scope этого блока)
+- Privacy filters `@rieltcrm.local` / `@comisio.local` — preserved
+
+### Why it matters
+
+До 1B каждый модал копи-пастил overlay/ESC/backdrop/stopPropagation механики. После 1B все новые модалы используют один `<ModalShell>` с системно правильным nested behavior — невозможно случайно закрыть parent modal через ESC в child. Системный stack означает, что добавление нового модального paттерна (например ConfirmDialog adoption) не требует обдумывания nested edge cases — они уже решены.
+

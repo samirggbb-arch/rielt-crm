@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-01
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B (next) → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C (next) → 1D (parallel after 1C starts) → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -151,35 +151,35 @@
 
 ## Следующие задачи
 
-### #1 — ARCH-REFACTOR-1B: ModalShell + modal stack policy (BL-098) 🔴 P0
+### #1 — ARCH-REFACTOR-1B: ModalShell + modal stack policy (BL-098) ✅ DONE
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — first up after architecture docs |
+| **Статус** | ✅ done — 2026-06-01 |
 | **Тип** | architecture |
-| **Приоритет** | **P0** |
+| **Приоритет** | P0 |
 | **BL** | BL-098 |
 | **Зависимости** | ARCH-REFACTOR-1A ✅ (BL-097), ARCHITECTURE-DOCS-1 ✅ (BL-112) |
 
-**Цель:** Создать `components/comisio/modal/{ModalShell.tsx, ConfirmDialog.tsx, ActionSheet.tsx}` + cleanup z-index ladder; мигрировать 10 модалов в порядке Section 9 архитектурного документа: **GoogleSync → CreateEvent → ScheduleShowing → CreateTask → ShowingQuickView → TaskQuickView → ClientQuickView → DealQuickView → CreateDealModal → CreatePropertyModal**.
+**Результат:** `components/comisio/modal/{ModalShell,ConfirmDialog,ActionSheet}.tsx` созданы. **Все 10 целевых модалов мигрированы:** GoogleSync, CreateEvent, ScheduleShowing, CreateTask, ShowingQuickView, TaskQuickView, ClientQuickView, DealQuickView, CreateDealModal, CreatePropertyModal.
 
-`ModalShell` стандартизирует: overlay, ESC + nested stack policy, backdrop click, stopPropagation, body scroll lock, mobile bottom-sheet (`max-height: 92vh`, safe-area-inset-bottom), nested modal idempotency, motion `--motion-enter` + `--ease-enter`, basic focus trap.
+`ModalShell` владеет: portal в `document.body`, ARIA `role="dialog"`/`aria-modal`/`aria-labelledby`, ESC + backdrop close (только topmost через module-level modal stack), `stopPropagation` на shell, refcounted body scroll lock, z-index 200 (base) / 240 (nested), `cm-overlay`/`cm-shell` visual layer. Mobile bottom-sheet через media-query в `index.css`. Focus trap и return-focus-on-close — **отложены до отдельного блока**.
 
-**Risk:** легко сломать существующее поведение (Telegram token reveal, API key one-time display, nested DealQuickView → ScheduleShowing/CreateTask). Один модал за раз. Build после каждого. Preserve handlers и API payloads побайтово.
+`ConfirmDialog` и `ActionSheet` экспортированы и готовы, но **глобальная замена `window.confirm()` callsites не выполнена** (11 callsites остаются — отдельный cleanup блок). `ActionSheet` без широкого adoption на callsites.
 
-**Acceptance:** GoogleSyncModal + CreateEventModal мигрированы как canary (simplest, no nested state); ConfirmDialog заменяет 1-2 `confirm()` calls; z-index ladder приведён в соответствие с архитектурным документом Section 10.
+**Acceptance verified:** все 10 модалов на ModalShell; nested DealQuickView → ScheduleShowing/CreateTask и ClientQuickView → CreateTask/CreateDeal/TaskQuickView работают (ESC закрывает только topmost); build clean; нет локальных модальных workaround'ов.
 
 ---
 
-### #2 — ARCH-REFACTOR-1C: Утилиты и константы (BL-099)
+### #2 — ARCH-REFACTOR-1C: Утилиты и константы (BL-099) 🔵 NEXT
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — после 1B |
+| **Статус** | ⬜ todo — **ближайший sprint** (next after 1B) |
 | **Тип** | architecture |
 | **Приоритет** | P1 |
 | **BL** | BL-099 |
-| **Зависимости** | ARCH-REFACTOR-1B (BL-098) |
+| **Зависимости** | ARCH-REFACTOR-1B ✅ (BL-098) |
 
 **Цель:** дедуплицировать форматтеры в `frontend/src/utils/{money,date,text,contact,numbers,status}.ts`; вынести feature status maps в `features/<feature>/constants.ts`; promote `Icon` helper.
 
@@ -432,8 +432,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | — | ARCH-REFACTOR-1A | Shared page primitives: PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch (BL-097) | architecture | P0 | ✅ done 2026-06-01 |
 | — | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` + AGENTS.md operational summary (BL-112) | documentation | P0 | ✅ done 2026-06-01 |
 | — | DEV-HANDBOOK-1 | `comisio-developer-handbook.md` (practical codebase guide — repo map, setup, env, workflows, QA, debugging) (BL-113) | documentation | P0 | ✅ done 2026-06-01 |
-| **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder + 10 modal migration (BL-098)** | **architecture** | **P0** | **⬜ todo** |
-| P1 | ARCH-REFACTOR-1C | Утилиты и константы: `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (BL-099) | architecture | P1 | ⬜ todo |
+| — | ARCH-REFACTOR-1B | ModalShell + stack-aware topmost behavior + ConfirmDialog/ActionSheet exports + 10 modal migration (BL-098) | architecture | P0 | ✅ done 2026-06-01 |
+| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (BL-099)** | **architecture** | **P1** | **⬜ todo — next** |
 | P1 | ARCH-REFACTOR-1D | Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors (BL-100) | architecture | P1 | ⬜ todo |
 | P1 | ARCH-REFACTOR-1E | UI primitives: StatusBadge/NoticeBanner/EmptyInline/LiquidCard/LiquidRow/Pagination/FormField/Toggle (BL-101) | architecture | P1 | ⬜ todo |
 | P1 | ARCH-REFACTOR-1F | CSS / page split: split `index.css`, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard (BL-102) | architecture | P1 | ⬜ todo |
