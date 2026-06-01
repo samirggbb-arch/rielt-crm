@@ -1,0 +1,66 @@
+
+.auth-layout {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(360px, 0.9fr) minmax(420px, 1.1fr);
+  background: var(--bg-secondary);
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--bg-sidebar);
+  color: var(--text-inverse);
+  padding: 56px;
+}
+
+.auth-logo {
+  margin-bottom: 36px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.auth-brand h1 {
+  max-width: 420px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.auth-benefits {
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: 700;
+}
+
+.auth-benefits li::before {
+  content: '✓';
+  margin-right: 10px;
+  color: #60a5fa;
+}
+
+.auth-social-proof {
+  margin-top: 40px;
+  width: fit-content;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 12px 14px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.auth-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+}
