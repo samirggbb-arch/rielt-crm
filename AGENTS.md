@@ -357,6 +357,8 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 **Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
 
+**Practical developer handbook:** [ai-workspace/architecture/comisio-developer-handbook.md](ai-workspace/architecture/comisio-developer-handbook.md). Read it before complex tasks — covers repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging guide, common pitfalls. When the architecture doc says *why*, the handbook says *how*.
+
 ### Shared primitives (`frontend/src/components/comisio/`)
 
 | Primitive | When to use |

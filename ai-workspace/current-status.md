@@ -9,7 +9,8 @@
 
 - **Comisio 2.0 visual rollout + quality fixes + ARCH-REFACTOR-1A завершены.** Все 7 основных `/app/*` страниц (Deals / Clients / Tasks / Integrations / Properties / Calendar / Settings) теперь композируются из shared Comisio primitives под `frontend/src/components/comisio/` (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch).
 - Quality fixes пройдены: brand/accent/shell (1A), typography/motion/skeleton/AI-copy (1B), modal visual pass (1C).
-- **Architecture documented:** новый файл `ai-workspace/architecture/comisio-frontend-architecture.md` фиксирует frontend архитектурные правила, refactor roadmap, agent execution protocol, z-index ladder, API contract hygiene, AI foundation план. AGENTS.md обновлён короткой operational summary с ссылкой на полный документ.
+- **Architecture documented:** `ai-workspace/architecture/comisio-frontend-architecture.md` фиксирует frontend архитектурные правила, refactor roadmap, agent execution protocol, z-index ladder, API contract hygiene, AI foundation план. AGENTS.md обновлён короткой operational summary с ссылкой на полный документ.
+- **Developer handbook published:** `ai-workspace/architecture/comisio-developer-handbook.md` (22 sections) — практический guide по работе с кодом: repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging, common pitfalls, git workflow, agent execution protocol. Architecture doc says *why*; handbook says *how*.
 - **Следующая задача — ARCH-REFACTOR-1B (ModalShell):** shared `<ModalShell>` / `<ConfirmDialog>` / `<ActionSheet>`, миграция 10 модалов по очереди (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal).
 - После refactor 1B-1G → FLOW-QA-1 → growth foundation (SEO + referral).
 
@@ -187,6 +188,7 @@ p.aiUsageLedger.findFirst({
 | ✅ done | ARCHITECTURE-AUDIT-1 | Read-only архитектурный аудит — дубли, файлы >500 строк, CSS-зоны, modal stack, API contracts | 2026-05-31 |
 | ✅ done | ARCH-REFACTOR-1A | Shared page primitives (PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch) — 7 страниц мигрированы | 2026-06-01 |
 | ✅ done | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` — frontend architecture rules + refactor roadmap + agent execution protocol | 2026-06-01 |
+| ✅ done | DEV-HANDBOOK-1 | `comisio-developer-handbook.md` — practical codebase guide (repo map, local setup, env vars, workflows, debugging, QA checklist) | 2026-06-01 |
 | **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder cleanup; миграция 10 модалов (GoogleSync → CreateEvent → ... → CreatePropertyModal)** | **ближайший sprint** |
 | **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/money/date/text/contact/numbers`, feature `constants.ts`, dedup status maps** | **после 1B** |
 | **P1** | **ARCH-REFACTOR-1D** | **Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors через `StatusBadge`** | **после 1A** (можно параллельно с 1C) |

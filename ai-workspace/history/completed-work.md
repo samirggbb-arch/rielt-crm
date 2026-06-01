@@ -1105,3 +1105,80 @@ NODE_OPTIONS=--dns-result-order=ipv4first
 - Bot env / production secrets — не трогали
 - Telegram bot — не трогали
 - Privacy filters `@rieltcrm.local` / `@comisio.local` — preserved
+
+---
+
+## DEV-HANDBOOK-1 Comisio Developer Handbook ✅ 2026-06-01
+
+**Контекст:** после ARCHITECTURE-DOCS-1 (architecture rules — *почему*) — добавлен практический developer handbook (*как*), фокус на operational workflow с кодом.
+
+### Создан документ
+
+`ai-workspace/architecture/comisio-developer-handbook.md` — 22 секции, основанные на actual repo inspection (не invented commands):
+
+1. **Purpose** — guide для практической работы; architecture rules в frontend-architecture.md
+2. **Product overview** — Comisio = CRM/workspace для риэлторов; Telegram/Avito/AI дифференциаторы; Comisio 2.0 visual
+3. **Repository map** — actual structure из inspection: `frontend/`, `backend/`, `telegram-bot/`, `eu-gateway/`, `ai-workspace/`. Все 4 workspace npm
+4. **Branch and deployment workflow** — `dev` → staging.evometr.ru; `main` → comisio.ru / api.comisio.ru; `ai-gateway.evometr.ru` (staging) / `ai-gateway.comisio.ru` (prod pending); правила про CRM_API_URL `/api` suffix
+5. **Local setup** — `npm install` + workspace scripts (`npm run dev` concurrently; `dev:backend`, `dev:frontend`, `dev:telegram`); build matrix; troubleshooting login/register
+6. **Environment variables** — все категории из actual `.env.example` файлов (frontend VITE_*, backend Auth/SMTP/Telegram/Avito/AI/Logging, telegram-bot CRM_API_URL gotcha, EU gateway HMAC secret)
+7. **Frontend development workflow** — mini example новой `/app/*` page композиции; rules vs anti-patterns
+8. **Feature folder workflow** — target `features/<f>/{pages,components,constants,utils,types}.ts`; текущие исключения (CreateDealModal exported from page файла, status maps дубли)
+9. **Modal workflow** — current `cm-*` layer (QUALITY-FIX-1C); target ModalShell + ConfirmDialog + ActionSheet (1B); usage example
+10. **Backend/API workflow** — layered structure; **9-layer API contract checklist** (P0-1 Zod stripping lesson); auth/ownership rules; EU gateway flow
+11. **Prisma/database safety** — strong rules (no reset, no db push, additive only); safe migration checklist; root `db:push` script intentionally errors out
+12. **AI development workflow** — current foundation (EU gateway, AiUsageLedger, Coins, 2 spend paths); rules for future AI features (real value not decorative, ledger writes, PII redaction)
+13. **Comisio Coins / pricing workflow** — flow + rules; draft action-cost table (marked draft)
+14. **Telegram/Avito workflow** — link token / OAuth / import flows; production gotchas (CRM_API_URL, NODE_OPTIONS, drainPendingUpdates)
+15. **SEO and public pages workflow** — `/app/*` noindex; reusable landing template before pages; SEO-BASE-1 → LANDING-TEMPLATE → PAGES order
+16. **Testing and validation** — command matrix per change type; test baselines (214 backend); deploy verification
+17. **Manual QA checklist** — auth, dashboard, clients, deals, tasks, properties, calendar, integrations, settings, mobile, sensitive, AI/Coins — 80+ checklist items
+18. **Debugging guide** — symptom → likely cause table for 14 common issues (white screen, 401, CORS, Prisma field missing, Zod stripping, build errors, stale deploy, Telegram bot issues, Avito OAuth, AI gateway errors)
+19. **Common pitfalls** — 12 pitfalls with prevention (Zod stripping, #2D5BFF legacy, RieltCRM filters preservation, raw text breaking layout, modal cliff, z-[999], db push danger, fake SEO components, fake AI banners, internal package rename)
+20. **Git / commit workflow** — atomic commits, status before/after, no `--amend` on pushed, no force-push main, no `.env` commits
+21. **Agent workflow** — before/during/after editing rules + anti-patterns (mirrors architecture doc Section 15)
+22. **Next engineering roadmap** — 1B → 1G → FLOW-QA → MOBILE-PASS → PROPERTY-QUICKVIEW → AI-FOUNDATION → AI-PRICING → growth
+
+### Existing commands/scripts discovered (used real ones, not invented)
+
+- Root: `npm run dev` (concurrent backend+frontend), `dev:backend`, `dev:frontend`, `dev:telegram`, `build`, `build:backend`, `build:frontend`
+- Backend: `npm test`, `npm run build`, `npm run db:migrate`, `db:migrate:deploy`, `db:generate`, `db:studio`. **`db:push` deliberately errors** with safety message
+- Frontend: `npm run dev` (vite), `build` (tsc -b && vite build), `lint`, `preview`
+- Telegram-bot: `npm run dev` / `start` = `node src/bot.js`
+- EU gateway: `npm run dev` (tsx), `build` (tsc), `test` (HMAC)
+
+### Unknowns marked for verification (not invented)
+
+- Exact `coolify/` или `deploy/` directories — отмечены как "not found"; deployment управляется через Coolify UI / Dockerfiles в каждом workspace
+- `apps/api/` path — explicit "не существует; backend в `backend/`"
+- Точная Node.js версия — "проверь `.nvmrc` если есть, иначе LTS 20+"
+- Frontend Vite default port — "проверь `frontend/vite.config.ts`" (5173 standard)
+- Backend default port — "проверь `backend/src/app.ts`" (5001 default)
+
+### AGENTS.md updated
+
+Добавлена ссылка в COMISIO FRONTEND ARCHITECTURE section:
+
+> **Practical developer handbook:** [ai-workspace/architecture/comisio-developer-handbook.md](ai-workspace/architecture/comisio-developer-handbook.md). Read it before complex tasks — covers repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging guide, common pitfalls. When the architecture doc says *why*, the handbook says *how*.
+
+### Files changed (docs only)
+
+- `ai-workspace/architecture/comisio-developer-handbook.md` (new)
+- `AGENTS.md` — handbook reference added в architecture section
+- `ai-workspace/current-status.md` — TL;DR + priority table обновлены
+- `ai-workspace/tasks-drafts/backlog.md` — BL-113 DEV-HANDBOOK-1 added
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Завершено 2026-06-01 + сводная таблица + Источник порядка обновлены; перед-task hint про handbook reading
+- `ai-workspace/history/completed-work.md` — this entry
+- `ai-workspace/tasks-drafts/product-roadmap.md` — phase pointer обновлён
+
+### Что НЕ изменялось
+
+- Runtime code (frontend / backend / Prisma / migrations) — не трогали (docs-only)
+- Production / main — не трогали
+- Bot env / production secrets — не трогали
+- Privacy filters `@rieltcrm.local` / `@comisio.local` — preserved
+- Telegram bot logic — не трогали
+
+### Why it matters
+
+Architecture doc отвечает на *почему так устроена кодовая база*. Handbook отвечает на *как с ней работать*. Вместе они дают Claude Code / Codex / любому новому разработчику минимально необходимый контекст для безопасной работы без необходимости перечитывать историю project-conversations или git log.

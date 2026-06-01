@@ -2,11 +2,12 @@
 
 **Обновлён:** 2026-06-01
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **ARCH-REFACTOR-1B (next) → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B (next) → 1C → 1D → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
 >
+> **Перед любой code-задачей** прочитать [comisio-developer-handbook.md](../architecture/comisio-developer-handbook.md) (как работать с кодом) + [comisio-frontend-architecture.md](../architecture/comisio-frontend-architecture.md) (architecture rules).
 > **Любая refactor-задача должна следовать [agent execution protocol](../architecture/comisio-frontend-architecture.md#15-agent-execution-protocol).** Перед стартом — git status / branch dev / inspect / short plan. Никаких "while I'm here" изменений.
 
 ---
@@ -34,6 +35,7 @@
 | ARCH-REFACTOR-1A.2 | TasksPage migrated — PageHead, KpiStrip, InsightBanner, FilterTabs | ✅ done |
 | ARCH-REFACTOR-1A | Primitives created + ClientsListPage canary migrated — PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch barrel | ✅ done |
 | ARCHITECTURE-DOCS-1 | `ai-workspace/architecture/comisio-frontend-architecture.md` (17 sections) + AGENTS.md operational summary (BL-112) | ✅ done |
+| DEV-HANDBOOK-1 | `ai-workspace/architecture/comisio-developer-handbook.md` (22 sections: practical guide — repo map, local setup, env vars, workflows, debugging, manual QA, agent protocol) + AGENTS.md handbook reference (BL-113) | ✅ done |
 
 ## Завершено 2026-05-31
 
@@ -429,6 +431,7 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | — | ARCHITECTURE-AUDIT-1 | Read-only архитектурный аудит перед refactor (BL-096) | architecture | P0 | ✅ done 2026-05-31 |
 | — | ARCH-REFACTOR-1A | Shared page primitives: PageHead/GlassControlCluster/KpiStrip/KpiCube/InsightBanner/FilterTabs/ViewSwitch (BL-097) | architecture | P0 | ✅ done 2026-06-01 |
 | — | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` + AGENTS.md operational summary (BL-112) | documentation | P0 | ✅ done 2026-06-01 |
+| — | DEV-HANDBOOK-1 | `comisio-developer-handbook.md` (practical codebase guide — repo map, setup, env, workflows, QA, debugging) (BL-113) | documentation | P0 | ✅ done 2026-06-01 |
 | **P0** | **ARCH-REFACTOR-1B** | **ModalShell + ConfirmDialog + ActionSheet + z-index ladder + 10 modal migration (BL-098)** | **architecture** | **P0** | **⬜ todo** |
 | P1 | ARCH-REFACTOR-1C | Утилиты и константы: `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (BL-099) | architecture | P1 | ⬜ todo |
 | P1 | ARCH-REFACTOR-1D | Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors (BL-100) | architecture | P1 | ⬜ todo |

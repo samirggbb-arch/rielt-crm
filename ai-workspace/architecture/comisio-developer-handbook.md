@@ -1,0 +1,1064 @@
+# Comisio Developer Handbook
+
+**Дата:** 2026-06-01
+**Назначение:** практический guide по работе с Comisio: как запустить, дебагать, добавлять фичи, тестировать и безопасно ship'ить.
+**Аудитория:** Claude Code, Codex, любой будущий разработчик, founder.
+
+Architecture rules живут в [`comisio-frontend-architecture.md`](comisio-frontend-architecture.md). Этот файл — как практически работать с кодом.
+
+---
+
+## 1. Purpose
+
+Этот handbook — **практическое руководство** по Comisio:
+- как запускать backend / frontend / Telegram bot / EU gateway локально
+- как добавлять страницу, фичу, API endpoint, миграцию
+- как дебагать типичные проблемы
+- как делать commits и pushes безопасно
+- что является common pitfall и как избежать
+
+Architecture rules (folder layout, primitive contracts, motion tokens, modal stack policy, AI foundation) — в [`comisio-frontend-architecture.md`](comisio-frontend-architecture.md). Когда хочешь понять "почему" — там. Когда хочешь "как сделать" — здесь.
+
+---
+
+## 2. Product overview
+
+Comisio (внутри код = RieltCRM, public brand = Comisio / comisio.ru) — CRM/workspace для риэлторов и агентств.
+
+**Core areas (`/app/*`):**
+- **Dashboard** — главная сводка, AI command strip, мини-kanban, recent deals/clients/showings
+- **Deals** — kanban (rent / purchase / sale / commercial), list view, showings view, drag/drop по этапам воронки
+- **Clients** — база клиентов, Hot/Warm/Cold/Closed статусы, QuickView modal-first
+- **Tasks** — operational tasks с overdue/today/soon/later группами, QuickView, status update
+- **Properties** — объекты по категориям (residential/rent/commercial), grid/list, Avito import
+- **Calendar** — month/week, tasks/deals/showings как события, current-time line
+- **Integrations** — Telegram (token-based connect, /lead /today /unlink), Avito (OAuth, import, disconnect)
+- **Settings** — profile, security, notifications, modules, team, billing/Coins, API keys
+
+**Дифференциаторы:**
+- **Telegram bot** — `/lead` AI-parsing создаёт client + deal + task в один шаг
+- **Avito integration** — OAuth, import объявлений, future publish
+- **AI parsing** через EU AI Gateway (Anthropic за HMAC-подписанным прокси в Амстердаме, обход RU IP block 403)
+- **Comisio Coins** — internal AI credit система (1 Coin = 1 AI call), ledger + admin finance
+- **Modal-first workflows** — daily quick actions через QuickView modals
+
+**Visual:** Comisio 2.0 — purple/indigo ambient canvas, liquid glass surfaces, token-driven tones, premium feel. См. AGENTS.md "COMISIO 2.0 VISUAL STANDARD" и Section 6 архитектурного документа.
+
+---
+
+## 3. Repository map
+
+Монорепо с npm workspaces. Root `package.json` оркестрирует 4 workspace.
+
+```
+.
+├── package.json                  ← root workspace orchestrator
+├── docker-compose.yml            ← local Postgres + services
+├── Dockerfile                    ← backend container (production)
+│
+├── frontend/                     ← React 18 + Vite + TypeScript SPA
+│   ├── src/
+│   │   ├── api/                  ← axios clients (admin, ai, analytics, auth, avito, clients, deals, errors, properties, settings, tasks, telegram)
+│   │   ├── components/
+│   │   │   ├── comisio/          ← shared page primitives (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch, Skeleton)
+│   │   │   ├── ui/               ← legacy primitives (Button, Input, Select, KpiCard)
+│   │   │   ├── layout/           ← DashboardLayout, AppFooter
+│   │   │   ├── charts/           ← Recharts wrappers
+│   │   │   ├── internal/         ← FounderVisualSandbox (env-gated)
+│   │   │   └── EmptyState, SpotlightSearch, ErrorBoundary, …
+│   │   ├── features/
+│   │   │   ├── auth/             ← Login/Register/Forgot/Reset pages
+│   │   │   ├── dashboard/        ← DashboardPage + AppSectionPage
+│   │   │   ├── deals/            ← DealsKanbanPage + components (DealQuickView, ScheduleShowingModal, CreateTaskModal, ShowingQuickView)
+│   │   │   ├── clients/          ← ClientsListPage + ClientNewPage + ClientEditPage + ClientQuickView
+│   │   │   ├── tasks/            ← TasksPage + TaskQuickView
+│   │   │   ├── properties/       ← PropertiesListPage + PropertyEditPage + PropertyNewPage + PhotoUpload
+│   │   │   ├── calendar/         ← CalendarPage + MonthView + WeekView + CreateEventModal + GoogleSyncModal
+│   │   │   ├── integrations/     ← IntegrationsPage
+│   │   │   ├── settings/         ← SettingsPage
+│   │   │   ├── admin/            ← AdminPage + AdminAiFinanceSection + AdminUserBillingDrawer
+│   │   │   ├── telegram/         ← TgAuthPage + TgDashboardPage + TgDealPage (Telegram Mini App)
+│   │   │   └── landing/          ← Public landing
+│   │   ├── store/                ← Zustand stores (authStore, toastStore, dashboardOrderStore)
+│   │   ├── router/               ← React Router config
+│   │   ├── types/                ← TS types per entity
+│   │   ├── utils/                ← date.ts, formatContact.ts (more in ARCH-REFACTOR-1C)
+│   │   ├── i18n/                 ← react-i18next
+│   │   ├── config/api.ts         ← runtime API URL detection
+│   │   ├── index.css             ← monolithic (~6800 строк, разойдётся в ARCH-REFACTOR-1F)
+│   │   └── main.tsx
+│   ├── public/                   ← manifest.json, offline.html, favicon, icons
+│   ├── index.html
+│   ├── vite.config.ts
+│   ├── tailwind.config (CSS-first, no JS config)
+│   └── package.json
+│
+├── backend/                      ← Node.js + Express 5 + TypeScript
+│   ├── src/
+│   │   ├── app.ts                ← Express bootstrap
+│   │   ├── routes/               ← thin route definitions
+│   │   ├── controllers/          ← req → service → res mapping
+│   │   ├── services/             ← business logic (ai-credits, ai-intake, telegram, avito, claude, settings, etc.)
+│   │   ├── middleware/           ← auth, isAdmin, validate (Zod), error handling
+│   │   ├── validators/           ← Zod schemas (⚠ Zod silently strips unknown fields — см. Section 11)
+│   │   ├── utils/
+│   │   ├── config/
+│   │   ├── types/
+│   │   └── scheduler.ts          ← cron jobs (reminders, no-contact, matching)
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   ├── migrations/           ← 15 migrations (additive only — см. Section 11)
+│   │   ├── seed.ts / seed.js
+│   │   └── dev.db                ← SQLite (not used; PostgreSQL is the real DB)
+│   ├── test/                     ← node:test runner; baseline 214 tests
+│   ├── tsconfig.json + tsconfig.test.json
+│   ├── .env.example
+│   └── package.json
+│
+├── telegram-bot/                 ← Node long-polling bot (separate process)
+│   ├── src/bot.js
+│   ├── Dockerfile
+│   ├── .env.example
+│   └── package.json
+│
+├── eu-gateway/                   ← Fastify + HMAC, Amsterdam VPS, EU AI Gateway
+│   ├── src/index.ts
+│   ├── test/hmac.test.ts
+│   ├── Dockerfile
+│   ├── .env.example
+│   └── package.json
+│
+├── ai-workspace/                 ← documentation & planning
+│   ├── architecture/
+│   │   ├── comisio-frontend-architecture.md   ← architecture rules (1A done, 1B-1G planned)
+│   │   └── comisio-developer-handbook.md      ← THIS FILE
+│   ├── audits/
+│   ├── decisions/                ← ADR-001..009
+│   ├── history/completed-work.md
+│   ├── prompts/
+│   ├── tasks-drafts/
+│   │   ├── backlog.md
+│   │   ├── next-execution-plan.md
+│   │   ├── product-roadmap.md
+│   │   └── task-template.md
+│   ├── current-status.md
+│   ├── agent-operating-manual.md
+│   └── agent-start-protocol.md
+│
+└── AGENTS.md                     ← AI agent rules (read first)
+```
+
+**Unknowns / "verify in source":**
+- Точные пути `coolify/` или `deploy/` директорий — не найдены отдельно; deploy управляется через Coolify UI, конфиг в env переменных платформы.
+- `apps/api/` — не существует; backend в `backend/`.
+
+---
+
+## 4. Branch and deployment workflow
+
+| Branch | Target | URL | Auto-deploy |
+|---|---|---|---|
+| `dev` | staging | `staging.evometr.ru` (frontend), staging backend через Coolify | yes |
+| `main` | production | `comisio.ru`, `www.comisio.ru`, `api.comisio.ru` (production backend), `comisio.ru/tg/auth` (Telegram Mini App) | yes |
+
+**EU AI Gateway**
+- Staging: `ai-gateway.evometr.ru`
+- Production: `ai-gateway.comisio.ru` (pending — sets via env)
+
+**Telegram-bot**
+- Отдельный процесс, long polling
+- Production env: `CRM_API_URL=https://api.comisio.ru/api` (**`/api` suffix критичен**), `CRM_APP_URL=https://comisio.ru`, `NODE_OPTIONS=--dns-result-order=ipv4first`
+
+**Правила**
+- **`dev` → staging.** Push в `dev` → Coolify auto-deploy. Всегда тестировать на staging перед main.
+- **`main` → production.** Push в `main` **только с explicit approval product owner**. Никаких "залью и проверим".
+- **Никогда `git push --force main`.**
+- **Никогда не assume `test.evometr.ru`** unless user explicitly это назвал. Primary staging URL — `staging.evometr.ru`.
+- **Destructive DB changes** (drop, truncate, alter type/nullability) — **deploy запрещён** без explicit approval. См. Section 11.
+- После пуша в `dev`: подождать Coolify deploy, проверить deployed dist (`grep -r "some_new_string" backend/dist/` или Coolify deploy logs).
+- AI/Gateway изменения — обязательный E2E на staging: send Telegram lead → check `🤖 Распознано AI` → check `/ai_balance` -1 → check AiUsageLedger row.
+
+См. AGENTS.md "Hard rules — deploy and production" для полного протокола.
+
+---
+
+## 5. Local setup
+
+### Prerequisites
+- Node.js (LTS-class, проверь актуальную версию в `.nvmrc` если есть, иначе 20+)
+- PostgreSQL (либо локальный, либо `docker-compose up postgres`)
+- npm (workspaces включены)
+
+### Install + bootstrap
+```bash
+git clone <repo> && cd rielt_crm_mvp
+npm install
+# postinstall hook автоматически делает: npm run db:generate --workspace backend
+cp backend/.env.example backend/.env       # заполни значения
+cp frontend/.env.example frontend/.env     # минимум VITE_API_URL
+# Telegram bot и EU gateway env — только если нужны локально
+```
+
+### Start everything (concurrent)
+```bash
+npm run dev
+# blue = backend (ts-node src/app.ts)
+# green = frontend (vite, host 127.0.0.1)
+```
+
+### Start individually
+```bash
+npm run dev:backend           # → backend on http://localhost:5001 (default; verify in backend/src/app.ts)
+npm run dev:frontend          # → frontend on http://localhost:5173
+npm run dev:telegram          # → telegram-bot long polling (нужен TELEGRAM_BOT_TOKEN)
+# EU gateway локально не нужен — backend сам fallback'нется, или используй staging gateway
+```
+
+### Build
+```bash
+npm run build                 # backend + frontend
+npm run build:backend         # tsc → backend/dist/
+npm run build:frontend        # tsc -b && vite build → frontend/dist/
+```
+
+### Tests
+```bash
+npm test --workspace backend                  # node:test runner (214 tests baseline as of 2026-05-31)
+npm run test --workspace eu-gateway           # HMAC tests
+# Frontend unit tests — пока нет (planned ARCH-REFACTOR-1G)
+```
+
+### Common local URLs
+- Frontend: `http://localhost:5173` (Vite default; check `frontend/vite.config.ts`)
+- Backend API: `http://localhost:5001/api` (set `VITE_API_URL` to this in `frontend/.env`)
+- Backend health: `http://localhost:5001/api/health`
+- Prisma Studio: `npm run db:studio --workspace backend` → `http://localhost:5555`
+
+### Troubleshooting login/register locally
+- Check `frontend/.env` `VITE_API_URL` — должно указывать на backend (`http://localhost:5001/api`)
+- Open DevTools Network — посмотри что POST `/api/auth/login` идёт на правильный host
+- 401 — backend not running, или JWT_SECRET не установлен
+- 403 / CORS — проверь `FRONTEND_URL` в `backend/.env` (должен соответствовать origin фронта)
+- DB connection error — `DATABASE_URL` неверный, или Postgres не запущен (`docker-compose up postgres`)
+- Browser console errors — `?` open DevTools, F12, look at Network + Console tabs
+
+---
+
+## 6. Environment variables
+
+**Никогда не коммить `.env` файлы.** Все секреты — только в Coolify env / server env / локальные `.env`.
+
+### Frontend (`frontend/.env`, prefix `VITE_`)
+| Var | Назначение |
+|---|---|
+| `VITE_API_URL` | Backend API base URL (e.g. `http://localhost:5001/api` локально, `https://api.comisio.ru/api` в prod) |
+| `VITE_SUPABASE_URL` | Legacy Supabase URL — нужен только если используется Supabase Auth (default off) |
+| `VITE_SUPABASE_ANON_KEY` | Legacy Supabase anon key — same |
+| `VITE_ENABLE_FOUNDER_LAB` | `'true'` чтобы показать Founder Lab триггер. Только для `me@samirgb.ru` в любом случае |
+
+`VITE_*` exposed to client bundle — можно публиковать.
+
+### Backend (`backend/.env`)
+| Group | Vars |
+|---|---|
+| **Server** | `NODE_ENV`, `HOST`, `PORT`, `FRONTEND_URL`, `PUBLIC_API_BASE_URL` |
+| **Database** | `DATABASE_URL` (PostgreSQL), `POSTGRES_PASSWORD` |
+| **Auth** | `JWT_SECRET` (≥32 char random), `USE_SUPABASE_AUTH` (default false), `ADMIN_EMAILS` (CSV) |
+| **Email (password reset)** | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
+| **Telegram** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_SECRET` (must match bot worker), `TELEGRAM_BOT_USERNAME` |
+| **Avito** | `AVITO_CLIENT_ID`, `AVITO_CLIENT_SECRET`, `AVITO_WEBHOOK_SECRET` |
+| **AI / Anthropic** | `ANTHROPIC_API_KEY` (**только на EU gateway, не на RU backend production**), `CLAUDE_PARSING_MODEL` |
+| **AI Gateway (RU backend → EU)** | `AI_GATEWAY_URL`, `AI_GATEWAY_SHARED_SECRET` |
+| **AI Finance** | `AI_COIN_SELL_PRICE_RUB` (default `'1'`), `AI_USD_RUB_RATE` (default `'90'`) |
+| **Logging** | `LOG_LEVEL` (`error\|warn\|info\|debug`), `AUTH_DEBUG` |
+| **Legacy Supabase** | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (service role = backend only) |
+
+### Telegram bot (`telegram-bot/.env`)
+| Var | Назначение |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | From @BotFather |
+| `TELEGRAM_BOT_SECRET` | Shared secret, **must match** backend `TELEGRAM_BOT_SECRET` |
+| `CRM_API_URL` | **MUST include `/api` suffix** (e.g. `https://api.comisio.ru/api`). Без `/api` все вызовы → 404 → silent fail |
+| `CRM_APP_URL` | Frontend URL для Mini App ссылок (`https://comisio.ru`) |
+| `OPENAI_API_KEY` | Optional legacy field |
+| `NODE_OPTIONS` | Production: `--dns-result-order=ipv4first` (Alpine/musl + Telegram API DNS gotcha) |
+
+### EU Gateway (`eu-gateway/.env`)
+| Var | Назначение |
+|---|---|
+| `ANTHROPIC_API_KEY` | **Только здесь!** Никогда на RU backend production |
+| `GATEWAY_SHARED_SECRET` | HMAC shared secret, must match backend `AI_GATEWAY_SHARED_SECRET`. Generate: `openssl rand -hex 32` |
+| `PORT` | Internal port (Caddy terminates TLS, proxies here) |
+| `NODE_ENV` | `production` |
+| `MAX_RPS` | optional rate limit (default 20) |
+| `TIMESTAMP_TOLERANCE_SEC` | anti-replay window (default 300 = 5 min) |
+
+### Rules
+- **`VITE_*` / `NEXT_PUBLIC_*` style** = exposed to client bundle, безопасно публиковать
+- **Service-role keys, JWT secrets, API tokens** = backend only, никогда в client bundle
+- **HMAC secrets, bot tokens** = backend / bot process only
+- Production env — только через Coolify UI. Никаких `.env` в `git`
+- Никогда не логировать `ANTHROPIC_API_KEY`, `AI_GATEWAY_SHARED_SECRET`, JWT, API keys
+- Никогда не хардкодить домены (`evometr.ru`, `comisio.ru`) в runtime — env-driven
+
+---
+
+## 7. Frontend development workflow
+
+### Добавляем новую `/app/*` страницу
+
+1. **Создай файл** `frontend/src/features/<feature>/pages/<Feature>Page.tsx`
+2. **Compose из shared primitives** (импорт `@/components/comisio`):
+
+```tsx
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  InsightBanner,
+  FilterTabs,
+  type FilterTabItem,
+} from '@/components/comisio'
+
+type Filter = 'all' | 'active' | 'done'
+
+export default function MyFeaturePage() {
+  const [filter, setFilter] = useState<Filter>('active')
+  const [search, setSearch] = useState('')
+
+  const stats = useMemo(() => ({ /* derived from API data */ }), [/*…*/])
+
+  const filterItems: FilterTabItem<Filter>[] = [
+    { id: 'active', label: 'Активные', count: stats.active },
+    { id: 'done',   label: 'Готово',   count: stats.done },
+    { id: 'all',    label: 'Все',      count: stats.total },
+  ]
+
+  return (
+    <div className="my-page">
+      <PageHead
+        crumbs="CRM › Раздел"
+        title="Раздел"
+        subtitle="Краткое описание."
+        actions={
+          <GlassControlCluster>
+            <div className="dk-search">…</div>
+            <button type="button" className="dk-primary-btn" onClick={onCreate}>
+              + Новый объект
+            </button>
+          </GlassControlCluster>
+        }
+      />
+
+      <KpiStrip>
+        <KpiCube label="Всего" value={stats.total > 0 ? stats.total : '—'} delta="…" />
+        <KpiCube label="Активных" value={stats.active > 0 ? stats.active : '—'} delta="…" />
+        <KpiCube label="…" value="—" />
+        <KpiCube label="…" value="—" />
+      </KpiStrip>
+
+      <InsightBanner actions={<button className="dk-ai-pill">Подсказка →</button>}>
+        {aiText}
+      </InsightBanner>
+
+      <div className="cl-controls">
+        <FilterTabs<Filter> value={filter} onChange={setFilter} items={filterItems} />
+      </div>
+
+      <main className="my-main">
+        {/* content */}
+      </main>
+    </div>
+  )
+}
+```
+
+3. **Add route** в `frontend/src/router/index.tsx`
+4. **Используй `--c-*` tokens** для всех цветов. **Никаких `#2D5BFF`**, никаких `bg-amber-100 text-amber-700`
+5. **app-ambient-canvas** уже на `DashboardLayout <main>` — page root остаётся transparent
+6. **Skeleton** для loading state (см. `@/components/ui/Skeleton`)
+7. **EmptyState** для empty state (см. `@/components/EmptyState`)
+8. **`cl-notice` / `cl-notice-ok` / `cl-notice-err`** для inline notice banners
+9. **Long AI/Telegram parsed text — clamp** (`-webkit-line-clamp: 2`). Full text → QuickView modal
+10. **Не копировать** `<div className="dk-page-head">` или `<div className="dk-kpi-card">` markup. Если новая нужная форма не покрыта primitive — это сигнал для extension в ARCH-REFACTOR-1E, не для fork'а в feature
+
+### Что НЕ делать
+- **Не вводить новые color hex literal'ы.** Использовать `var(--c-accent)` / `var(--c-rose-soft)` etc.
+- **Не дублировать STAGE_LABELS / STATUS_COLORS maps.** Положить в `features/<feature>/constants.ts` (ARCH-REFACTOR-1C).
+- **Не вводить animation libraries.** Текущие `--motion-*` CSS tokens + transitions достаточны.
+- **Не делать "пока маленький, потом extracts'нем" компонент 400 строк inline в page файле.** Сразу `features/<feature>/components/`.
+
+---
+
+## 8. Feature folder workflow
+
+```
+features/<feature>/
+  pages/                ← page-level only (composeят primitives + feature components)
+    <Feature>Page.tsx
+  components/           ← feature-specific cards, rows, modals, forms
+    <Feature>Card.tsx
+    <Feature>QuickView.tsx
+    Create<Feature>Modal.tsx
+  constants.ts          ← STATUS_LABELS, STAGE_LABELS, tone maps, options
+  utils.ts              ← feature-specific helpers (stuckDays, previewNotes)
+  types.ts              ← feature-specific types если не глобальные
+  api.ts                ← only if feature has its own wrapper (обычно лежит в src/api/)
+```
+
+### Правила
+- **Pages композят** primitives + feature components. Pages **не содержат** больших inline компонентов
+- **Большие компоненты не остаются embedded** внутри page файлов. >200 строк inline = warning sign
+- Feature-specific cards / rows / modals живут в `components/`. Пример: `features/deals/components/DealCard.tsx`, `DealQuickView.tsx`
+- Status labels / status colors / stage maps — `constants.ts`. **Не дублировать** в каждом QuickView
+- Feature-specific format helpers (`previewNotes`, `stuckDays`) — `utils.ts`
+- Generic formatting (`formatMoney`, `dateTimeRu`, `formatPhone`) — `src/utils/`
+- **Один файл с >500 строк mixed concerns — кандидат на split**
+
+### Текущие исключения, которые надо чинить в 1E/1F (см. backlog BL-101/102)
+- `CreateDealModal` экспортируется из `pages/DealsKanbanPage.tsx` — должен переехать в `components/CreateDealModal.tsx`
+- `DealCard`, `PropertyCard`, `CreatePropertyModal` живут inline в page файлах
+- Status maps дублируются в `DealQuickView`, `ClientQuickView`, `TaskQuickView`, `ShowingQuickView`, page файлах
+
+---
+
+## 9. Modal workflow
+
+### Current state (после QUALITY-FIX-1C)
+- **CSS layer `cm-*`** существует в `frontend/src/index.css`:
+  - `.cm-overlay`, `.cm-shell`, `.cm-shell-head`, `.cm-shell-body`, `.cm-shell-footer`, `.cm-shell-close`
+  - `.cm-input`, `.cm-textarea`, `.cm-select`, `.cm-field`, `.cm-label`
+  - `.cm-action.primary`, `.cm-action.danger`, `.cm-action.ghost`
+  - `.cm-info-card.is-ok/-warn/-danger/-info`
+  - `.cm-tone-slate/amber/rose/green/cyan/accent/violet/indigo`
+  - Mobile bottom-sheet rules под 540px
+
+- **Legacy `dm-*`** остаётся для DealQuickView, TaskQuickView, ShowingQuickView, CreateDealModal, CreateTaskModal, ScheduleShowingModal — тоже token-clean, переедет в 1B
+
+### Target (ARCH-REFACTOR-1B, **next P0**)
+```
+components/comisio/modal/
+  ModalShell.tsx         ← shared overlay + ESC + backdrop + z-index + scroll lock + mobile sheet
+  ConfirmDialog.tsx      ← typed promise-based replacement for confirm()
+  ActionSheet.tsx        ← mobile bottom-sheet variant for contextual actions
+  index.ts
+```
+
+### Правила (до момента 1B)
+- **Не вводить новый modal pattern.** Использовать `cm-*` если новый модал (или мигрировать существующий `dm-*` модал на `cm-*` в рамках QUALITY-FIX-1C-style pass)
+- **Preserve ESC + backdrop + stopPropagation** во всех модалах. Эти три вещи — не negotiable
+- **Sensitive token reveal** (Telegram bot token, API key one-time display) — preserve exact DOM exposure pattern. **Никогда не добавлять token в new state shape** что может leak в logger / Sentry / DOM
+- **Mobile bottom-sheet** behavior должна быть safe: `max-height: 92vh`, footer с `padding-bottom: calc(12px + env(safe-area-inset-bottom))`
+- **Nested modals** (DealQuickView → CreateTaskModal / ScheduleShowingModal) — preserve existing stack behavior. ModalShell в 1B будет track'ить depth и применять `z-index: 200 + depth * 40`
+
+### Future ModalShell usage (after 1B)
+```tsx
+import { ModalShell, ConfirmDialog } from '@/components/comisio'
+
+<ModalShell
+  open={open}
+  onClose={onClose}
+  title="Новая задача"
+  subtitle="Появится в задачах и календаре"
+  size="md"
+  footer={
+    <>
+      <button type="button" className="cm-action ghost" onClick={onClose}>Отмена</button>
+      <div className="cm-spacer" />
+      <button type="submit" className="cm-action primary" disabled={saving}>Создать</button>
+    </>
+  }
+>
+  <form>
+    {/* fields */}
+  </form>
+</ModalShell>
+
+// Confirms:
+const ok = await ConfirmDialog.confirm({
+  title: 'Удалить задачу?',
+  description: 'Это действие нельзя отменить.',
+  tone: 'danger',
+})
+if (ok) await tasksApi.delete(id)
+```
+
+См. `comisio-frontend-architecture.md` Section 9 + Section 10 (z-index ladder).
+
+---
+
+## 10. Backend / API workflow
+
+### Layered structure
+```
+backend/src/
+  routes/        ← thin: GET /api/clients → controller method
+  controllers/   ← read req → call service → map errors to HTTP
+  services/      ← business logic, Prisma calls
+  validators/    ← Zod schemas applied via validate() middleware
+  middleware/    ← auth, isAdmin, validate, error handler
+  utils/         ← shared backend utilities
+```
+
+### Adding / changing an endpoint safely
+
+1. **Inspect** существующий route/controller/service для feature
+2. **Identify owner/user isolation**: ownership check (`where: { id, userId }` в Prisma)
+3. **Identify Prisma vs Supabase branch**: новые фичи — Prisma; Supabase legacy phasing out
+4. **Check existing error codes** в `errors.ts`
+5. **Make smallest safe change**
+6. **Add/suggest tests**
+
+### Validation middleware + Zod stripping warning ⚠
+
+**`validate(SomeSchema)` middleware silently strips unknown fields from `req.body` before controller sees them.**
+
+**Real example (P0-1, 2026-05-31):**
+- Browser sent `clientId` в `POST /api/tasks` payload ✓
+- Prisma migration с `clientId` колонкой существовала ✓
+- Controller writing `data.clientId` в Prisma create ✓
+- **Bug:** `CreateTaskSchema` Zod не имел `clientId` field → `validate()` стрипал поле → controller получал `undefined` → DB сохранялся `null`
+
+Симптом: "field sent from UI, not saved in DB". Root cause: Zod middleware, не DB layer.
+
+**Защита:**
+- Каждое поле в `req.body`, которое controller использует, **обязано быть в Zod schema**
+- `.passthrough()` или `.strict()` — explicit choice, не default
+- Add regression test: `expect(schema.parse({ ...payload, clientId: 'x' }).clientId).toBe('x')`
+
+### 9-layer API contract checklist (Section 12 архитектурного doc)
+
+Когда добавляешь поле на entity, **все 9 слоёв** должны быть обновлены:
+
+| # | Layer | Where |
+|---|---|---|
+| 1 | Frontend type/interface | `frontend/src/types/<entity>.ts` |
+| 2 | Form/payload | `frontend/src/api/<entity>.ts` или RHF form values |
+| 3 | **Zod schema** | `backend/src/validators/` — **silently strips unknown fields** |
+| 4 | API client | axios call shape в `frontend/src/api/` |
+| 5 | Controller | reads `req.body.<field>` в `backend/src/controllers/` |
+| 6 | Prisma model | column в `backend/prisma/schema.prisma` если persisted |
+| 7 | Mapper/serializer | возвращает поле в response (`mapTask()`, `mapDeal()`) |
+| 8 | Frontend render | UI читает / рендерит / фильтрует поле |
+| 9 | Tests | покрывают full path (schema pass-through + mapper output + UI render) |
+
+**Не доверять payload alone.** Symptom "field sent from UI, not saved in DB" — почти всегда Zod middleware.
+
+### Auth & ownership
+- All routes под `authMiddleware` (JWT в httpOnly cookie + `Authorization: Bearer`)
+- Admin routes под `isAdminMiddleware` (env `ADMIN_EMAILS` CSV; no runtime role management yet)
+- **Ownership check** в каждом read/write per entity: `where: { id, userId }` в Prisma queries
+- **Bot endpoints** под `X-Bot-Secret` header (`TELEGRAM_BOT_SECRET` matches backend env)
+
+### AI / EU Gateway flow
+- RU backend → EU gateway: HMAC-SHA256(`secret`, `timestamp + "." + rawBody`), header `x-gateway-timestamp` (Unix sec)
+- EU gateway → Anthropic API (because Anthropic blocks RU IP 403)
+- `ANTHROPIC_API_KEY` **только** на EU gateway, **никогда** на RU backend production env
+- Anti-replay window: 5 min
+- Coin spend invariants — см. AGENTS.md "AI parsing rules", **никогда не нарушать**
+
+См. AGENTS.md "Backend rules" для полного протокола.
+
+---
+
+## 11. Prisma / database safety
+
+⚠ **Prisma migrations are destructive-risk work.** Read this section before any schema change.
+
+### Hard rules
+
+- **Never** `prisma migrate reset` — уничтожает все данные
+- **Never** `prisma db push` в staging/prod — root `package.json` script `db:push` **deliberately errors** с подсказкой использовать `db:migrate`
+- **Never** drop/recreate существующие таблицы
+- **Additive by default**: новые поля `nullable` (`String?`, `Int?`) или с `default`. Existing rows должны остаться valid после migration
+- **No `ALTER COLUMN`** меняющий type или nullability — **STOP and ask**
+- **No statements** removing/overwriting existing rows — **STOP and ask**
+- **Production**: `npx prisma migrate deploy` only — non-interactive, safe for CI/Coolify
+
+### Safe migration checklist
+
+1. **Edit `backend/prisma/schema.prisma`** — add field/relation
+2. **Generate migration in --create-only mode** (preview SQL):
+   ```bash
+   cd backend && npx prisma migrate dev --create-only --name describe_change
+   ```
+3. **Inspect generated SQL**:
+   ```bash
+   cat backend/prisma/migrations/<timestamp>_describe_change/migration.sql
+   ```
+   - Если содержит `DROP`, `TRUNCATE`, `CREATE TABLE` на existing table — **STOP**
+   - Если содержит `ALTER COLUMN` меняющий type / dropping nullable — **STOP, ask product owner**
+4. **Apply locally**:
+   ```bash
+   npx prisma migrate dev
+   ```
+5. **Regenerate Prisma client + run tests**:
+   ```bash
+   cd backend && npx prisma generate
+   npm test --workspace backend
+   npm run build --workspace backend
+   ```
+6. **Update mapper, controller, Zod schema, types, frontend type, UI render, tests** — все 9 layers checklist
+7. **Commit** with clear message
+8. **Push to `dev`** → staging
+9. **Verify staging deploy** (через Coolify logs)
+10. **Production**: only after explicit product owner approval — `npx prisma migrate deploy` через Coolify
+
+### What's allowed
+- Add new nullable column with default
+- Add new table
+- Add new index
+- Add new unique constraint (only if existing rows already unique)
+- Backfill data via app-level script after migration
+
+### What requires explicit approval
+- Dropping column
+- Dropping table
+- Changing column type
+- Removing nullable
+- Adding NOT NULL constraint (without default) on existing table
+- Renaming column (Prisma migrate handles, но проверяй SQL — оно может быть DROP + ADD)
+
+См. AGENTS.md "Hard rules — migrations".
+
+---
+
+## 12. AI development workflow
+
+### Current AI foundation (production-verified)
+- **EU AI Gateway** (`ai-gateway.evometr.ru` staging, `ai-gateway.comisio.ru` prod pending) — Fastify + HMAC + TLS termination through Caddy
+- **Anti-replay**: `x-gateway-timestamp` 5-min window
+- **AiUsageLedger** (Prisma) с полями: `provider`, `model`, `inputTokens`, `outputTokens`, `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus`
+- **callStatus values**: `'success'` (provider called, 1 Coin charged) | `'fallback'` (no API key, 0 Coins) | `'error'` (provider exception, 0 Coins)
+- **AiCreditAccount**: per-user balance (monthly + purchased)
+- **Comisio Coins**: 1 Coin = 1 AI call
+- **spendAiCredits** atomic transaction — единственный entry point для charge
+- **Two intake paths** call `spendAiCredits`: `ai-intake.service.ts → parseIntakeMessage` AND `telegram.service.ts → parseLeadTextFromTelegram`
+- **Pricing** в `aiProviderCost.service.ts`: Sonnet $3/$15, Haiku $0.80/$4, Opus $15/$75 per MTok input/output
+- **Revenue/exchange env**: `AI_COIN_SELL_PRICE_RUB` (default `'1'`), `AI_USD_RUB_RATE` (default `'90'`)
+- **Admin AI Finance** dashboard: `GET /api/admin/ai-finance/summary`, `/usage`, `/export.csv` (CSV export, paginated table, summary stats)
+- **Model router** `resolveModel(actionType, plan)` — static, env-based
+- **canonical actionType**: `lead_parsing` unified across all spend paths
+
+### Rules for future AI features
+1. **AI must create real product value, not decorative banners.** "AI ·" label OK для system insights derived из data. **Не personify** ("AI-ассистент обнаружил…") когда данные — derived counts, не LLM inference (QUALITY-FIX-1B уже убрал эту лексику)
+2. **AI actions must show coin cost** перед paid AI action. Insufficient balance → paywall/upgrade modal
+3. **AI calls must write ledger** with correct `callStatus` (success/fallback/error)
+4. **Coin spend invariants** (см. AGENTS.md "AI parsing rules"):
+   - Provider success → `aiUsed: true` → 1 Coin charged, `callStatus: 'success'`
+   - No API key / local fallback → `aiUsed: false` → 0 Coins, `callStatus: 'fallback'`
+   - Provider exception → catch → fallback parse → 0 Coins, `callStatus: 'error'`
+5. **Sensitive client data needs PII redaction** перед EU gateway (AI-REDACTION-1, BL-071 planned) — phones, names, emails replaced with placeholders pre-request, merged back post-response in-memory only
+6. **AI pricing must align** с admin AI finance dashboard — single source of truth
+
+### Future AI features (см. comisio-frontend-architecture.md Section 13)
+- `AiSourceBadge` — "✦ AI" chip on entities created via Telegram parse (frontend-only, simplest)
+- Parse quality badge — "Распознано 5 из 6 полей" в DealQuickView
+- Next Step — suggested action на stale Deal cards
+- Follow-up Draft — AI-drafted message for client
+- Daily Focus — daily summary для dashboard top
+- Property Match — score client ↔ property
+- Showing Summary — auto-parse showing notes
+
+---
+
+## 13. Comisio Coins / pricing workflow
+
+### Foundation
+```
+AI action → Coin cost → ledger entry → user balance updated → admin finance view
+```
+
+### Rules
+- **Show cost before paid AI action.** "Создать → -1 Coin" в primary button или modal footer
+- **Insufficient balance** → open paywall / upgrade / add coins path (BILLING-CREDITS-1, BL-054 planned)
+- **Don't hardcode prices в scattered UI.** Single source of truth (constants file or admin-managed)
+- **Admin-managed pricing** future — позволит менять цены без deploy
+
+### Action-cost draft table (✏ draft — final pricing via admin)
+
+| Action | Cost (draft) |
+|---|---|
+| Telegram lead parse (`/lead`) | 1 Coin |
+| Next step suggestion | 1 Coin |
+| Follow-up message draft | 1 Coin |
+| Daily focus summary | 2 Coins |
+| Property match (client ↔ object) | 2-3 Coins |
+| Batch funnel analysis | 5 Coins |
+
+**Не хардкодить** эти числа в pages — только в `features/ai/constants.ts` или admin-managed config.
+
+См. tariff architecture в audits / `TARIFF-ARCH-1` (BL-053 done).
+
+---
+
+## 14. Telegram / Avito workflow
+
+### Telegram
+
+**Components**
+- `telegram-bot/` — отдельный Node.js процесс, long polling (ADR-009)
+- Backend `telegram.service.ts` — link tokens, /lead parsing, /today, deal/client/task creation
+- Frontend `IntegrationsPage` + `SettingsPage` notifications tab — connect/revoke UI
+
+**Behaviors**
+- **Link token flow**: user requests token in CRM → backend creates time-limited `RIELT-XXXXXX` → user sends `/start RIELT-XXXXXX` to bot → bot calls backend `/api/telegram/bot/link` → backend pairs Telegram chat ID with user account
+- **Token reveal** в frontend Settings/Integrations — **time-limited** (`expiresAt` shown via `dateTimeRu`); token rendered as `<code>` text, not persisted in DOM beyond the one render
+- **`/lead`** parsing — `parseLeadTextFromTelegram` → EU gateway → Anthropic → create client + rental deal + task in CRM
+- **`/today`** — show today's tasks/showings for the linked user
+- **`/unlink`** — direct user to unlink in app
+- **`/ai_balance`** — show current Coin balance
+
+**Production gotchas** (do NOT touch unless explicitly assigned)
+- `CRM_API_URL` **MUST include `/api`** suffix (`https://api.comisio.ru/api`)
+- `CRM_APP_URL` separate (`https://comisio.ru`)
+- `NODE_OPTIONS=--dns-result-order=ipv4first` (Alpine/musl + Telegram API IPv6 timeout fix)
+- `drainPendingUpdates()` on start — messages во время redeploy теряются; user должен `/start RIELT-XXXXXX` заново
+- Telegram-bot должен быть в Coolify сети `coolify` (network isolation otherwise → connect timeouts)
+
+### Avito
+
+**Components**
+- Backend `avito.service.ts` — OAuth flow, token refresh, import items, publish, feed
+- Frontend `IntegrationsPage` + `PropertiesListPage` Avito import button
+
+**Behaviors**
+- **OAuth**: `avitoApi.getOAuthUrl()` → `window.location.href = res.data.url` → Avito redirects back с `?avitoConnected=1` или `?avitoError=…`
+- **Import**: `avitoApi.importItems()` returns count, surface as notice
+- **Disconnect**: confirm + `avitoApi.disconnect()` + clear local state
+- **Publish** (future): `POST /avito/properties/:id/publish` через user's connected account
+
+**Rules**
+- **No fake integrations.** Не добавлять "Connect" button which doesn't actually do anything
+- **Не логировать** Avito tokens / OAuth secrets
+- **Mock external fetch in tests**
+
+### Rules for both
+- **Do not touch Telegram bot** unless task explicitly says so. Production gotchas fragile
+- **Preserve token reveal safety**: no extra state, no localStorage persistence, no logger output
+- **No fake status**: when API unavailable, show "Статус временно недоступен", не fake "Подключено"
+
+---
+
+## 15. SEO and public pages workflow
+
+### Future SEO foundation (см. backlog BL-105..108)
+
+**Order**
+1. **SEO-BASE-1** — meta tags, sitemap.xml, robots.txt, OG-теги, structured data, Yandex Metrica
+2. **SEO-LANDING-TEMPLATE-1** — reusable `<SeoLanding>` template (hero / features / pricing / faq slots), MDX or JSON-driven
+3. **SEO-PAGES-1** — first 10 landing страниц через template (сегменты × города)
+4. **SEO-PAGES-2** — expand to 30 pages, internal linking, sitemap update
+
+### Rules
+- **`/app/*` и `/admin/*` must be `noindex`.** Authenticated CRM никогда не индексировать
+- **Public SEO pages must use reusable template**, не 30 отдельных компонентов = технический долг
+- **No raw AI/app private data in public SEO pages.** Don't accidentally leak client lists, deal stats, internal KPIs through SEO landing
+- **SEO-BASE-1 before SEO pages.** Meta foundation первой
+- **SEO-LANDING-TEMPLATE-1 before SEO-PAGES-1/2.** Template — single source of truth
+
+### Referral (после SEO)
+- **REFERRAL-FOUNDATION-1** — Prisma `Referral` / `ReferralRedemption` model, code generation, source tracking, anti-self-referral
+- **REFERRAL-MVP-1** — UI "Пригласи друга" в Settings, `/r/:code` landing, Coins начисление, admin overview
+
+---
+
+## 16. Testing and validation
+
+### Command matrix
+
+| Change type | Command(s) |
+|---|---|
+| Frontend-only UI change | `npm run build --workspace frontend` |
+| Backend logic change | `npm test --workspace backend` + `npm run build --workspace backend` |
+| API contract change (new field/endpoint) | Both above + manual: send payload, check DB, check response |
+| Prisma migration | Review SQL (`--create-only`) + `npx prisma generate` + tests + `migrate dev` locally |
+| Telegram bot change | No automated tests yet; manual smoke test in staging Telegram |
+| EU gateway change | `npm test --workspace eu-gateway` (HMAC tests) + manual E2E |
+| Full check before merge | `npm run build` (root, runs backend + frontend) + `npm test --workspace backend` |
+
+### Test baselines
+- Backend: **214 tests** as of 2026-05-31 (node:test runner)
+- Frontend: **build clean** as bar (TypeScript via `tsc -b` + Vite); no unit tests yet (planned ARCH-REFACTOR-1G)
+- EU gateway: HMAC test suite
+
+### Rules
+- **Never merge if test count decreases** without explanation
+- **Don't add tests with `.skip` or `.todo`** — make them pass or delete
+- **Source-scan tests** для invariants (e.g., "this file must call spendAiCredits with callStatus") — catch silent regressions across two code paths
+
+### Deploy verification
+- After `git push origin dev`: wait for Coolify staging deploy
+- `grep -r "some_new_string" backend/dist/` or Coolify deploy logs to confirm fresh dist deployed
+- For AI/Gateway changes: Telegram E2E — send lead, check `🤖 Распознано AI`, check `/ai_balance` -1, check AiUsageLedger row
+
+См. AGENTS.md "Testing rules".
+
+---
+
+## 17. Manual QA checklist
+
+Перед PR / push в `main` пройти:
+
+### Auth
+- [ ] Login (existing user) — redirect к `/app/dashboard` или `/admin` если admin
+- [ ] Register (new email) — pending confirmation flow или auto-login
+- [ ] Forgot password — email link
+- [ ] Reset password — token from email → new password set
+- [ ] Logout — clears session, redirects to login
+
+### Dashboard
+- [ ] Loads with KPI strip + AI command strip + блоки
+- [ ] Mini-kanban drag-drop preserves order in localStorage
+- [ ] QuickView modals open from cards (Deal / Showing / Client / Task)
+- [ ] Empty states render when no data
+
+### Clients
+- [ ] Create new client → appears in list
+- [ ] Open ClientQuickView → status, contacts, related deals/tasks visible
+- [ ] Search/filter by status (Hot/Warm/Cold/Closed) works
+- [ ] Sort by name/date/budget works
+- [ ] Pagination works
+- [ ] Delete client → confirm → removed
+
+### Deals
+- [ ] Kanban view: drag deal between stages — status persists after refresh
+- [ ] List view: row click opens DealQuickView
+- [ ] Showings view: shows all showings sorted by date
+- [ ] CreateDealModal: full create flow (purchase / sale / rent / commercial)
+- [ ] Schedule showing from QuickView → ScheduleShowingModal works
+- [ ] Create task from QuickView → CreateTaskModal works
+- [ ] CSV export downloads file
+- [ ] Delete deal → confirm → removed
+
+### Tasks
+- [ ] Create task — appears with correct group (overdue / today / soon / later)
+- [ ] Checkbox toggles status (open ↔ done)
+- [ ] TaskQuickView opens, edit/save works
+- [ ] Delete confirm works
+- [ ] Filter Active / Сегодня / Просрочено / В работе / Готово / Все works
+
+### Properties
+- [ ] Create property (residential / rent / commercial) — appears in correct category
+- [ ] Photo upload works (preview + storage)
+- [ ] Grid/list view switch works
+- [ ] Status filter works
+- [ ] Avito import button — when connected, fetches items
+- [ ] Edit property page works
+- [ ] Delete confirm works
+
+### Calendar
+- [ ] Month view shows tasks/deals/showings as event chips with correct type colors
+- [ ] Week view shows hourly grid with all-day strip
+- [ ] Today / prev / next navigation works
+- [ ] Day click → CreateEventModal opens с pre-filled date
+- [ ] Week slot click → CreateEventModal opens с pre-filled date+time
+- [ ] GoogleSyncModal opens (button works, sync itself disabled "скоро")
+
+### Integrations
+- [ ] Telegram: создать token → reveal panel shows command + expiry → click "Открыть бота" → bot URL opens
+- [ ] Telegram: /start RIELT-XXXXXX → Settings shows connected status
+- [ ] Telegram: revoke → confirm → disconnected
+- [ ] Avito: connect → OAuth redirect → callback → "Подключено" status
+- [ ] Avito: import → notice shows count
+- [ ] Avito: disconnect → confirm → cleared
+
+### Settings
+- [ ] Profile: edit name/phone/city → save → header avatar updates
+- [ ] Avatar upload works
+- [ ] Password change validates + saves
+- [ ] 2FA toggles save
+- [ ] Notifications toggles save
+- [ ] Modules toggle hide/show in sidebar
+- [ ] Team: invite/role-change/delete (if not at limit)
+- [ ] Billing: plan info renders, usage bars correct
+- [ ] API keys: create → full token shown once → revoke
+
+### Mobile (390 / 430 / 768 px)
+- [ ] Bottom nav: 4 tabs + "Ещё", active state indigo
+- [ ] Mobile header glass background blends with ambient canvas
+- [ ] FAB shows on mobile, opens 3 quick actions
+- [ ] MobileMoreSheet slides up smoothly
+- [ ] QuickView modals → mobile bottom-sheet behavior
+- [ ] All Comisio 2.0 pages: no horizontal page-level overflow
+- [ ] Long text clamps don't break layout
+
+### Sensitive data
+- [ ] Telegram bot token shown once with expiry
+- [ ] API key full token shown once after creation
+- [ ] Copy-to-clipboard works on tokens
+- [ ] Spotlight search: technical emails (`@rieltcrm.local`, `@comisio.local`) skipped silently
+- [ ] `tg:` phone values not rendered raw
+- [ ] No console errors with PII
+
+### AI / Coins
+- [ ] Coins balance visible in user dropdown
+- [ ] "AI временно отключён" banner appears if `isAiBlocked: true`
+- [ ] /lead in Telegram → `🤖 Распознано AI` → /ai_balance -1 → ledger row written
+
+---
+
+## 18. Debugging guide
+
+| Symptom | Likely cause / where to look |
+|---|---|
+| **Frontend white screen** | DevTools Console: TypeError, missing import, build artifact mismatch. Check `frontend/dist/` deployed. |
+| **API 401/403** | JWT cookie not set or expired. `auth.middleware.ts`. Verify `FRONTEND_URL` env matches origin (CORS). |
+| **CORS errors** | Backend `FRONTEND_URL` env vs actual frontend origin mismatch. Check `app.ts` cors config + `.env`. |
+| **API URL wrong** | `VITE_API_URL` in `frontend/.env` или runtime `window.__env.VITE_API_URL`. See `frontend/src/config/api.ts`. |
+| **Login/register fails locally** | `JWT_SECRET` missing in `backend/.env` (backend won't start in prod mode). DB connection (`DATABASE_URL`). Email service (`SMTP_*`) if password reset. |
+| **Prisma field missing in response** | Mapper не возвращает поле (`mapTask`, `mapDeal`). Or Prisma `include` не включает relation. Or DB column не существует (check migration applied). |
+| **Zod stripped field — "sent from UI, not saved"** | **Most common gotcha.** Field в payload + DB column ✓ but Zod schema не разрешает поле → `validate()` middleware strips. Add field в `validators/` schema. See Section 10. |
+| **Build TypeScript error** | `npm run build --workspace frontend` shows error. Check imports, types. `tsc -b` runs first, then `vite build`. |
+| **Stale staging deploy** | Coolify cache. `grep -r "new string" backend/dist/` — if not present, deploy failed. Check Coolify logs. |
+| **Coolify env mismatch** | Local works, staging doesn't. Check Coolify UI env vars for that service. Restart service after env change. |
+| **Telegram bot not receiving updates** | Check `CRM_API_URL` includes `/api` suffix. Check `TELEGRAM_BOT_TOKEN` + `TELEGRAM_BOT_SECRET` match. Check bot in coolify Docker network. Check logs for `UND_ERR_CONNECT_TIMEOUT` (DNS/IPv6 issue → set `NODE_OPTIONS=--dns-result-order=ipv4first`). |
+| **Telegram bot drained pending on restart** | `drainPendingUpdates()` by design. User must `/start RIELT-XXXXXX` again. |
+| **Avito OAuth callback fails** | `?avitoError=...` in URL. Check `AVITO_CLIENT_ID/SECRET` + redirect URI registered in Avito developer console. Backend logs: `avito.service.ts` errors. |
+| **AI gateway 401 unsigned** | HMAC mismatch. Verify `AI_GATEWAY_SHARED_SECRET` (RU backend) == `GATEWAY_SHARED_SECRET` (EU gateway). Check timestamp — `x-gateway-timestamp` within 5 min. |
+| **AI gateway 403 / RU IP block** | If `ANTHROPIC_API_KEY` accidentally on RU backend → calls Anthropic directly → 403. Remove key from RU env, route through EU gateway. |
+| **Coin balance not decrementing** | `spendAiCredits` not called. Check `aiUsed: true` flag in the spend path. Check AiUsageLedger row exists with `callStatus: 'success'`. |
+
+---
+
+## 19. Common pitfalls
+
+- **Zod strips unknown fields silently.** Most common bug source. Add field to Zod schema FIRST. See Section 10.
+- **"Payload exists but DB saves null"** = Zod stripping. Not DB. Not Prisma. Not controller.
+- **`#2D5BFF` legacy royal blue.** Banned in new code. Use `var(--c-accent)`. ARCH-REFACTOR-1D cleans existing 82 callsites.
+- **`RieltCRM` legacy name.** Already removed from index.html title, manifest, offline, auth pages, Settings API blurb (QUALITY-FIX-1A). Still in: landing page (out of scope), dev READMEs (intentional), privacy filters (`@rieltcrm.local` — **must keep**).
+- **`@rieltcrm.local` + `@comisio.local` privacy filters must stay** in `formatContact.ts` + `SpotlightSearch.tsx`. They hide technical emails from UI. Removing them = privacy leak.
+- **Raw Telegram/AI text breaking layout.** Long AI-parsed notes / `previewNotes` / lead text must be clamped in list/card previews. Full text only in QuickView. Use `-webkit-line-clamp: 1-2`.
+- **Modal visual cliff.** Opening a QuickView that uses `bg-amber-100 text-amber-700` from a Comisio 2.0 page feels broken. Migrate all modals to `cm-*` (done in QUALITY-FIX-1C) or wait for ModalShell (1B).
+- **Random `z-[999]` values.** No. Use the ladder (Section 10 of architecture doc). Spotlight stays above modals; toast above everything.
+- **`prisma migrate reset` / `db push` danger.** Both destroy data on existing DB. Root `npm run db:push` is `echo "ЗАПРЕЩЕНО" && exit 1`. Use `db:migrate` only.
+- **Adding 30 SEO pages as 30 separate components.** Use template (BL-106). Otherwise = 30 files of duplicate JSX.
+- **Adding "AI" banners that aren't real AI.** "AI · обнаружил X задач" when X is just a `filter().length` = misleading. Use neutral copy ("AI · N задач требуют follow-up") — implies surfacing, not inference. Real AI = real EU gateway call → ledger row → Coin cost. QUALITY-FIX-1B already cleaned existing copy.
+- **Don't rename `bieltcrm-frontend` / `rielt-crm-mvp` package names.** Internal identifiers. Public brand is Comisio (UI strings, manifest, etc.).
+- **Touching Telegram bot without explicit task assignment.** Production gotchas (CRM_API_URL suffix, NODE_OPTIONS, drainPendingUpdates) fragile. Don't optimize without scope.
+- **Force-push to main.** Never. Period.
+
+---
+
+## 20. Git / commit workflow
+
+### Per-change discipline
+
+1. **Small atomic commits.** One feature / refactor block per commit.
+2. **Run `git status --short` before AND after.** Confirm only intended files staged.
+3. **Stage by name.** `git add path1 path2` not `git add -A` или `git add .` — accidentally stages `.env`, test artifacts, `node_modules`.
+4. **Clear commit message.** Format used in repo:
+   ```
+   <type>: <summary>
+
+   Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+   ```
+   Types: `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `chore`.
+5. **No `--amend` on pushed commits.** Create new commit instead.
+6. **Never `git push --force main`.** Period.
+7. **Push `dev`** for staging. Wait for Coolify deploy + verify.
+8. **PR / merge to `main`** only with explicit product owner approval + pre-main checklist (security, AI ledger, E2E Telegram).
+
+### Commit content rules
+
+- **Don't commit `.env` files.** All env via Coolify / server env.
+- **Don't commit large binaries** (use git-lfs if needed).
+- **Don't commit `console.log` / debug statements** unless DEV-gated.
+- **Don't skip pre-commit hooks** (`--no-verify`) unless user explicitly approves.
+
+### Report after each commit
+- Changed files list (`git diff --cached --stat`)
+- Behavior preserved (handlers, API calls, modals, sensitive flows)
+- Intentionally deferred items
+- Risk / manual QA needed
+
+---
+
+## 21. Agent workflow
+
+(Same as Section 15 of `comisio-frontend-architecture.md` — repeated here for handbook completeness.)
+
+### Before editing
+1. `git status --short`
+2. `git branch --show-current` — must be `dev` unless user explicitly says otherwise
+3. Identify scope (which files / features / out-of-scope)
+4. Inspect relevant files (Read > Edit > Verify)
+5. Output a short plan if задача сложная (3+ files, миграция, new component)
+
+### During editing
+- **Don't touch unrelated files.** No "while I'm here" cleanup.
+- **Frontend-only tasks: don't touch backend / Prisma / migrations.**
+- **No destructive commands** (`rm -rf`, `prisma migrate reset`, force-push, hook-skip).
+- **Prefer existing primitives** over new patterns. Check `components/comisio/` first.
+- **Preserve business logic** unless task explicitly changes it.
+- **No global search/replace** without auditing and reporting it in the plan.
+
+### After editing
+1. Run build/test command required by task scope
+2. Output changed files, behavior preserved, intentionally deferred items
+3. Provide `git add` commands; **don't commit unless user asks**
+4. Report build size deltas + any risks / manual QA needed
+
+### Anti-patterns (do not do)
+- "Я заодно пофиксил..." — нет
+- "Это мелочь, в plan не вписывал" — нет
+- "Build clean ✓" без actual output — нет
+- "Migrated all pages" в задаче про одну страницу — нет
+- "Added new utility class because it felt right" — нет
+
+---
+
+## 22. Next engineering roadmap
+
+В порядке исполнения. Каждый блок имеет BL номер в `ai-workspace/tasks-drafts/backlog.md` и подробности в `ai-workspace/tasks-drafts/next-execution-plan.md`.
+
+1. **ARCH-REFACTOR-1B — ModalShell** (BL-098, **next P0**)
+   ModalShell + ConfirmDialog + ActionSheet + z-index ladder cleanup. Migrate 10 modals (GoogleSync → CreateEvent → ScheduleShowing → CreateTask → 4 QuickViews → CreateDealModal → CreatePropertyModal).
+
+2. **ARCH-REFACTOR-1C — Utils / constants** (BL-099)
+   `utils/{money,date,text,contact,numbers}.ts`, feature `constants.ts` (`STATUS_LABELS`, `STAGE_LABELS`, status maps dedup), `Icon` helper promotion.
+
+3. **ARCH-REFACTOR-1D — Token unification** (BL-100, parallel with 1C)
+   Remove `#2D5BFF` from user-facing UI; normalize Tailwind status colors via `StatusBadge` / `cm-tone-*`.
+
+4. **ARCH-REFACTOR-1E — UI primitives** (BL-101)
+   `StatusBadge`, `NoticeBanner`, `EmptyInline`, `Skeleton` standardization, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle`.
+
+5. **ARCH-REFACTOR-1F — CSS / page split** (BL-102)
+   Split `index.css` ~6800 lines into `styles/tokens.css` + feature-scoped CSS; extract `CreateDealModal` / `CreatePropertyModal` / `DealCard` / `PropertyCard` from page files.
+
+6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111)
+   Flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage).
+
+7. **FLOW-QA-1 — End-to-end realtor workflow QA** (BL-103)
+   lead → client → deal → task → showing → result; Telegram intake; Dashboard daily; Mobile.
+
+8. **MOBILE-PASS-1** (BL-093) — final mobile polish on new primitives.
+
+9. **PROPERTY-QUICKVIEW-1** (BL-090) — last modal-first quickview.
+
+10. **AI-FOUNDATION-1** (future) — `features/ai/` + `AiSourceBadge` (frontend-only canary).
+
+11. **AI-PRICING-1** (future) — admin-managed AI action pricing + Coin paywall flow.
+
+12. **Growth foundation** (BL-105..110):
+    - SEO-BASE-1 (meta / sitemap / OG / structured data / Yandex Metrica)
+    - SEO-LANDING-TEMPLATE-1 (`<SeoLanding>` reusable)
+    - SEO-PAGES-1 (first 10 landing pages)
+    - SEO-PAGES-2 (expand to 30)
+    - REFERRAL-FOUNDATION-1 (Prisma model + code generation)
+    - REFERRAL-MVP-1 (UI + `/r/:code` + Coins start)
+
+---
+
+## Связанные документы
+
+- [AGENTS.md](../../AGENTS.md) — operational rules для агентов (short)
+- [comisio-frontend-architecture.md](comisio-frontend-architecture.md) — architecture rules (long, "почему")
+- [ai-workspace/current-status.md](../current-status.md) — текущий статус продукта
+- [ai-workspace/tasks-drafts/next-execution-plan.md](../tasks-drafts/next-execution-plan.md) — ближайшие задачи
+- [ai-workspace/tasks-drafts/backlog.md](../tasks-drafts/backlog.md) — все BL задачи
+- [ai-workspace/tasks-drafts/product-roadmap.md](../tasks-drafts/product-roadmap.md) — product roadmap
+- [ai-workspace/history/completed-work.md](../history/completed-work.md) — completed work archive
+- [ai-workspace/decisions/architecture-decisions.md](../decisions/architecture-decisions.md) — ADR log
