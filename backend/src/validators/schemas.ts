@@ -107,7 +107,9 @@ export function validate(schema: z.ZodTypeAny) {
     const result = schema.safeParse(req.body)
     if (!result.success) {
       const messages = (result.error as z.ZodError).issues.map((e: z.ZodIssue) => e.message)
-      res.status(400).json({ error: 'Ошибка валидации', details: messages })
+      // `code: 'VALIDATION_ERROR'` is global (every endpoint that uses validate()) — purely
+      // additive; existing consumers reading `error` / `details` continue to work unchanged.
+      res.status(400).json({ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: messages })
       return
     }
     req.body = result.data

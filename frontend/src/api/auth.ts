@@ -6,9 +6,10 @@ export interface RegisterPayload { fullName: string; email: string; password: st
 export interface ForgotPayload { email: string }
 export interface ResetPayload { token: string; newPassword: string }
 export interface ChangePasswordPayload { currentPassword: string; newPassword: string }
-export type RegisterResult =
-  | { kind: 'authenticated'; auth: AuthResponse }
-  | { kind: 'pending_confirmation'; email: string }
+// Backend has no email-confirmation flow today — register always returns an authenticated
+// session. The previous `pending_confirmation` variant was dead code (the API client never
+// produced it); dropping it removes a misleading branch from RegisterPage.
+export type RegisterResult = { kind: 'authenticated'; auth: AuthResponse }
 
 export const authApi = {
   async login(data: LoginPayload): Promise<AuthResponse> {

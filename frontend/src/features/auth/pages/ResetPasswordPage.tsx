@@ -2,11 +2,20 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { authApi } from '@/api/auth'
+import { getApiErrorCode } from '@/api/errors'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { PasswordStrengthBar } from '@/components/ui/PasswordStrengthBar'
+
+function describeResetError(error: unknown): string {
+  const code = getApiErrorCode(error)
+  if (code === 'RESET_TOKEN_EXPIRED') return 'Срок действия ссылки истёк. Запросите восстановление пароля ещё раз.'
+  if (code === 'RESET_TOKEN_INVALID') return 'Ссылка для восстановления недействительна. Запросите новую ссылку.'
+  if (code === 'VALIDATION_ERROR') return 'Проверьте поля формы: часть данных заполнена некорректно.'
+  return 'Не удалось обновить пароль. Запросите восстановление ещё раз.'
+}
 
 const schema = z.object({
   newPassword: z
@@ -26,6 +35,7 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const token = params.get('token')
+  const [serverError, setServerError] = useState('')
 
   useEffect(() => {
     if (!token) navigate('/auth/forgot-password', { replace: true })
@@ -38,11 +48,14 @@ export default function ResetPasswordPage() {
   const newPassword = watch('newPassword', '')
 
   async function onSubmit(data: FormData) {
+    setServerError('')
     try {
       await authApi.resetPassword({ token: token!, newPassword: data.newPassword })
       navigate('/auth/login')
-    } catch {
-      navigate('/auth/forgot-password')
+    } catch (err) {
+      // Show the error in-place — bouncing to /auth/forgot-password without explanation
+      // (the previous behavior) left users confused about why their reset failed.
+      setServerError(describeResetError(err))
     }
   }
 
@@ -55,6 +68,16 @@ export default function ResetPasswordPage() {
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {serverError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <p>{serverError}</p>
+              <p className="mt-1.5 text-xs">
+                <Link to="/auth/forgot-password" className="font-semibold text-rose-800 underline">
+                  Запросить новую ссылку
+                </Link>
+              </p>
+            </div>
+          )}
           <div>
             <Input
               label="Новый пароль *"

@@ -21,9 +21,9 @@ export async function register(req: Request, res: Response) {
     res.status(201).json(safe)
   } catch (err: unknown) {
     if (err instanceof Error && err.message === 'EMAIL_TAKEN') {
-      res.status(409).json({ error: 'Email already in use' })
+      res.status(409).json({ error: 'Email already in use', code: 'EMAIL_TAKEN' })
     } else {
-      res.status(500).json({ error: 'Registration failed' })
+      res.status(500).json({ error: 'Registration failed', code: 'SERVER_ERROR' })
     }
   }
 }
@@ -36,7 +36,9 @@ export async function login(req: Request, res: Response) {
     const { token: _t, ...safe } = result
     res.json(safe)
   } catch {
-    res.status(401).json({ error: 'Invalid email or password' })
+    // Email enumeration protection: every failure (missing user OR wrong password)
+    // collapses to the same INVALID_CREDENTIALS code + status. Do not split.
+    res.status(401).json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' })
   }
 }
 
@@ -48,9 +50,10 @@ export function logout(_req: Request, res: Response) {
 export async function forgotPassword(req: Request, res: Response) {
   try {
     await authService.forgotPassword(req.body.email)
+    // 200 path is privacy-preserving — same response whether the email exists or not.
     res.json({ success: true, message: 'If the email exists, a reset link was sent' })
   } catch {
-    res.status(500).json({ error: 'Failed to process request' })
+    res.status(500).json({ error: 'Failed to process request', code: 'SERVER_ERROR' })
   }
 }
 
@@ -59,8 +62,13 @@ export async function resetPassword(req: Request, res: Response) {
     const { token, newPassword } = req.body
     await authService.resetPassword(token, newPassword)
     res.json({ success: true, message: 'Password updated' })
-  } catch {
-    res.status(400).json({ error: 'Invalid or expired token' })
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'RESET_TOKEN_EXPIRED') {
+      res.status(400).json({ error: 'Reset token expired', code: 'RESET_TOKEN_EXPIRED' })
+      return
+    }
+    // RESET_TOKEN_INVALID covers: token not found, Supabase verify failure, any other sentinel.
+    res.status(400).json({ error: 'Invalid or expired token', code: 'RESET_TOKEN_INVALID' })
   }
 }
 
@@ -71,10 +79,10 @@ export async function changePassword(req: AuthRequest, res: Response) {
     res.json({ success: true, message: 'Password updated' })
   } catch (err: unknown) {
     if (err instanceof Error && err.message === 'INVALID_CURRENT_PASSWORD') {
-      res.status(400).json({ error: 'Неверный текущий пароль' })
+      res.status(400).json({ error: 'Неверный текущий пароль', code: 'INVALID_CURRENT_PASSWORD' })
       return
     }
-    res.status(500).json({ error: 'Failed to change password' })
+    res.status(500).json({ error: 'Failed to change password', code: 'SERVER_ERROR' })
   }
 }
 
@@ -86,7 +94,7 @@ export async function me(req: AuthRequest, res: Response) {
     })
     res.json({ user })
   } catch {
-    res.status(500).json({ error: 'Failed to fetch user' })
+    res.status(500).json({ error: 'Failed to fetch user', code: 'SERVER_ERROR' })
   }
 }
 

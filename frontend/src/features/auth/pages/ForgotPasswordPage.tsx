@@ -4,8 +4,21 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link } from 'react-router-dom'
 import { authApi } from '@/api/auth'
+import { getApiErrorCode, getApiErrorStatus } from '@/api/errors'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+
+function describeForgotError(error: unknown): string {
+  const code = getApiErrorCode(error)
+  if (code === 'VALIDATION_ERROR') return 'Проверьте поля формы: часть данных заполнена некорректно.'
+  if (code === 'SERVER_ERROR') return 'Не удалось выполнить запрос. Попробуйте ещё раз чуть позже.'
+
+  const status = getApiErrorStatus(error)
+  if (status === undefined) return 'Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.'
+  if (status === 429) return 'Слишком много запросов. Попробуйте через минуту.'
+  if (status >= 500) return 'Сервер временно недоступен. Попробуйте позже.'
+  return 'Не удалось отправить ссылку. Проверьте email и попробуйте ещё раз.'
+}
 
 const schema = z.object({
   email: z.string().email('Неверный формат email'),
@@ -33,8 +46,8 @@ export default function ForgotPasswordPage() {
           return c - 1
         })
       }, 1000)
-    } catch {
-      setSubmitError('Не удалось отправить ссылку. Проверьте email и попробуйте ещё раз.')
+    } catch (err) {
+      setSubmitError(describeForgotError(err))
     }
   }
 

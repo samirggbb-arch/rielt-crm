@@ -2249,4 +2249,182 @@ None of these were tracked test regressions; they were all "the test passes but 
 
 **Next recommended block:** FLOW-FIX-1B = AUTH-UX-1 — login/register error UX. Still low-risk + copy-heavy, but slightly bigger than 1A because it touches backend error codes too (would need a single stable-error-code addition to `auth.controller.ts`).
 
+---
+
+## FLOW-FIX-1B / AUTH-UX-1 — Login/register error UX + auth guidance ✅ 2026-06-02
+
+**Тип:** небольшой P1 UX-блок (бэкенд + фронтенд + тесты + копия) — не аудит
+**Скоуп:** только пункт §10 issue #6 из FLOW-QA-1 (auth friction). ONBOARDING-1, EMPTY-STATES-1, AI-HINTS-1 отложены к FLOW-FIX-1C / 1D.
+**Ветка:** `dev`
+**Baseline commit:** FLOW-FIX-1A
+**Родительский backlog item:** BL-114
+
+### Цель
+
+После FLOW-FIX-1A сделать следующий шаг по FLOW-QA-1 рекомендациям: убрать хрупкое сообщение-парсинг и generic «что-то пошло не так» в auth-формах. Дать пользователю человекочитаемое русское сообщение для каждого осмысленного состояния. Сделать это **без** ослабления безопасности (защита от email enumeration, password hashing, JWT-параметры, auth middleware остаются нетронутыми).
+
+### Что изменилось
+
+#### Бэкенд — стабильные коды ошибок (аддитивно)
+
+В каждый JSON-ответ auth-контроллера добавлено поле `code` рядом с уже существующим `error`. Все существующие сообщения и HTTP-статусы сохранены — добавление поля строго обратно совместимо.
+
+`backend/src/controllers/auth.controller.ts`:
+- `register`: 409 `{error: 'Email already in use', code: 'EMAIL_TAKEN'}` / 500 `{error: 'Registration failed', code: 'SERVER_ERROR'}`
+- `login`: 401 `{error: 'Invalid email or password', code: 'INVALID_CREDENTIALS'}` — **единый код для missing-user и wrong-password путей. Email enumeration protection сохранена.**
+- `forgotPassword`: 200 path неизменен и не содержит `code` (privacy: одинаковый ответ для существующего и несуществующего email); 500 `{error, code: 'SERVER_ERROR'}`
+- `resetPassword`: 400 `{error, code: 'RESET_TOKEN_EXPIRED'}` при просроченной записи, 400 `{error, code: 'RESET_TOKEN_INVALID'}` во всех остальных failure-случаях
+- `changePassword`: 400 `{error, code: 'INVALID_CURRENT_PASSWORD'}` / 500 `{error, code: 'SERVER_ERROR'}`
+- `me`: 500 `{error, code: 'SERVER_ERROR'}`
+- `telegramMiniAppAuth` — оставлен без изменений (уже использовал стабильные коды до AUTH-UX-1)
+
+`backend/src/services/auth.service.ts` — `resetPassword` функция разделена:
+```diff
+- if (!record || record.expiresAt < new Date()) throw new Error('INVALID_TOKEN')
++ if (!record) throw new Error('RESET_TOKEN_INVALID')
++ if (record.expiresAt < new Date()) throw new Error('RESET_TOKEN_EXPIRED')
+```
+Supabase-ветка тоже обновлена — её `verifyOtp` failure маппится в `RESET_TOKEN_INVALID` (Supabase не различает invalid vs expired стабильным образом — честнее показать общее «недействительна»).
+
+`backend/src/validators/schemas.ts` — `validate()` middleware:
+```diff
+- res.status(400).json({ error: 'Ошибка валидации', details: messages })
++ res.status(400).json({ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: messages })
+```
+Это глобальное изменение (middleware вызывается на каждом эндпойнте, который использует `validate()`), но строго аддитивное — никаких потребителей не ломает.
+
+#### Фронтенд
+
+`frontend/src/api/errors.ts` — новый хелпер `getApiErrorCode(error): string | undefined`. Читает `error.response?.data?.code` (типобезопасно, через `axios.isAxiosError<ApiErrorPayload>`).
+
+`frontend/src/api/auth.ts` — удалена мёртвая ветка `pending_confirmation` из `RegisterResult` union. Бэкенд не реализует email confirmation сегодня; `authApi.register` всегда возвращал `{ kind: 'authenticated' }`. Union сужен.
+
+`frontend/src/features/auth/pages/LoginPage.tsx`:
+- Добавлен `describeLoginError(error)` — ветвится сначала по `code`, затем по HTTP-статусу (401 / 429 / 5xx / network).
+- При `INVALID_CREDENTIALS` / 401 показывается лёгкая подсказка под формой: «Забыли пароль? Восстановить доступ» → `/auth/forgot-password`.
+- Подсказка НЕ показывается при 5xx / network — там она вводила бы в заблуждение.
+- Добавлен новый subtitle в `auth-brand` aside: «После входа вы сможете добавить первого клиента или подключить Telegram-бота».
+- Inline error теперь оформлен как стандартный rose-cluster (border + bg + text), а не как одиночный `text-red-500` `<p>`.
+
+`frontend/src/features/auth/pages/RegisterPage.tsx`:
+- Добавлен `describeRegisterError(error)` — то же ветвление.
+- При `EMAIL_TAKEN` / 409 показывается подсказка: «Уже есть аккаунт? Войти» → `/auth/login`.
+- Удалён хрупкий `error.message.toLowerCase().includes('already'|'exists'|'duplicate')`.
+- Удалена мёртвая `pending_confirmation` ветка + соответствующий `serverSuccess` стейт.
+- Тот же subtitle добавлен.
+
+`frontend/src/features/auth/pages/ResetPasswordPage.tsx`:
+- Раньше при любой ошибке делалось `navigate('/auth/forgot-password')` — пользователь не понимал, что произошло.
+- Теперь показывается явное сообщение через `describeResetError(error)` с разделением `RESET_TOKEN_EXPIRED` («Срок действия ссылки истёк…») vs `RESET_TOKEN_INVALID` («Ссылка для восстановления недействительна…»).
+- Под сообщением — линк «Запросить новую ссылку» → `/auth/forgot-password`.
+
+`frontend/src/features/auth/pages/ForgotPasswordPage.tsx`:
+- Подключён `describeForgotError(error)` для согласованности (raw `'Не удалось отправить ссылку…'` заменён на ветвление по `code`/HTTP).
+
+`frontend/src/features/auth/auth.css` — добавлен новый класс `.auth-next-step` (margin-top 28px, font-size 13.5px, color rgba(255,255,255,0.82)) для подзаголовка в aside.
+
+#### Русские сообщения (точно по ТЗ)
+
+| Код | Сообщение |
+|---|---|
+| `INVALID_CREDENTIALS` | «Неверная почта или пароль. Проверьте данные и попробуйте ещё раз.» |
+| `EMAIL_TAKEN` | «Аккаунт с этой почтой уже существует. Войдите или восстановите пароль.» |
+| `VALIDATION_ERROR` | «Проверьте поля формы: часть данных заполнена некорректно.» |
+| `RESET_TOKEN_INVALID` | «Ссылка для восстановления недействительна. Запросите новую ссылку.» |
+| `RESET_TOKEN_EXPIRED` | «Срок действия ссылки истёк. Запросите восстановление пароля ещё раз.» |
+| `SERVER_ERROR` | «Не удалось выполнить запрос. Попробуйте ещё раз чуть позже.» |
+| HTTP 429 | «Слишком много попыток входа. Попробуйте через минуту.» / «Слишком много попыток регистрации…» / «Слишком много запросов…» |
+| network (no `response`) | «Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.» |
+
+### Тесты
+
+Новый файл `backend/test/auth.contract.test.ts` (10 source-scan тестов, тот же паттерн, что 1G.3/1G.4/1G.5/1G.6):
+
+| Секция | Что фиксируется |
+|---|---|
+| A. register | 409 EMAIL_TAKEN + 500 SERVER_ERROR |
+| B. login | 401 INVALID_CREDENTIALS; **отрицательный тест: контроллер не ветвится по `err.message`** (защита от email enumeration); **отрицательный тест: сервис не имеет USER_NOT_FOUND/WRONG_PASSWORD/EMAIL_NOT_FOUND throws** |
+| C. forgotPassword | 200 path не содержит `code` (privacy); 500 содержит SERVER_ERROR |
+| D. resetPassword (service) | `if (!record) throw RESET_TOKEN_INVALID; if (expired) throw RESET_TOKEN_EXPIRED;` фиксируется буквально; отрицательный — нет legacy `'INVALID_TOKEN'` sentinel в Prisma-ветке |
+| D. resetPassword (controller) | 400 RESET_TOKEN_EXPIRED при сентинеле, 400 RESET_TOKEN_INVALID в fallback |
+| E. changePassword | 400 INVALID_CURRENT_PASSWORD + 500 SERVER_ERROR |
+| F. validate() middleware | 400 VALIDATION_ERROR + details |
+| G. discipline | каждый non-MiniApp error-ответ содержит стабильный `code: 'KEBAB_UPPERCASE'` |
+
+Backend: **396 → 406** тестов, все pass. Сборка чистая.
+
+### Валидация
+
+```
+$ PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
+==> Checking branch / working tree / Prisma drift / cm-overlay / feature page imports / #2D5BFF / secret logging — pass
+==> Running backend tests — 406 / 406 pass, 0 fail
+==> Building backend (tsc) — clean
+==> Building frontend (tsc -b && vite build) — clean
+   dist/assets/index-J0jNOi_3.css  194.52 kB │ gzip:  33.09 kB
+   dist/assets/index-DjU4Jbbo.js   956.08 kB │ gzip: 258.22 kB
+==> Running EU gateway tests — 31 / 31 pass
+Pre-deploy checks passed.
+```
+
+Bundle вырос на 4 kB (951.60 → 956.08 kB) — ожидаемо: 4 новых `describeXxxError` функции + расширенные русские сообщения + хелпер `getApiErrorCode`. Bundle still существенно меньше Vite warning threshold не превышает в новом виде ничего.
+
+Source scan post-fix:
+- 0 `includes(`/`indexOf(`/`match(` в `frontend/src/features/auth` + `api/auth.ts` + `api/errors.ts` (ломкий string-match убран)
+- 0 `console.log`/`alert(` в auth-файлах
+- 0 hardcoded legacy «уже зарегистрирован» / «Неверный email или пароль$» строк (всё через `describeXxxError`)
+
+### Что НЕ тронуто в AUTH-UX-1
+
+- Bcrypt rounds (12) — не менялись
+- JWT `signToken` / TTL / cookie options (httpOnly, secure, sameSite=strict, maxAge 7 дней) — не менялись
+- `authMiddleware` — не трогался
+- `telegramMiniAppAuth` (уже использовал стабильные коды до AUTH-UX-1) — без изменений
+- Защита от email enumeration: `authService.login` всё ещё бросает единый `INVALID_CREDENTIALS` для missing-user и wrong-password — покрыто новым тестом B
+- Privacy-сохраняющий 200-path `forgotPassword` без `code` — покрыто новым тестом C
+- Prisma schema / migrations / новые DB поля
+- EU gateway
+- AI ledger / `spendAiCredits` / Coin spend policy
+- Ownership / RBAC
+- Дубль brand-блока в auth pages (aside + card) — отложено к будущему визуальному polish
+- Raw Tailwind колеры в auth pages (`text-blue-600`, `text-gray-900`, `border-gray-200`) — отложено
+- Real email confirmation flow / resend confirmation — бэкенд не имеет email confirmation сегодня; фейковый resend не реализуем
+- Rate-limit infra — фронт умеет показывать RU сообщение для 429, но реальный rate-limit middleware к auth ещё не подключён
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `backend/src/controllers/auth.controller.ts` | Добавлено `code` в 7 error-ответах (register × 2, login × 1, forgotPassword × 1, resetPassword × 2 после split, changePassword × 2, me × 1) |
+| `backend/src/services/auth.service.ts` | `resetPassword` разделён: `RESET_TOKEN_INVALID` vs `RESET_TOKEN_EXPIRED` в Prisma-ветке; Supabase-ветка отображает verify-failure → `RESET_TOKEN_INVALID` |
+| `backend/src/validators/schemas.ts` | `validate()` middleware добавляет `code: 'VALIDATION_ERROR'` в 400-ответ |
+| `backend/test/auth.contract.test.ts` | Новый файл — 10 source-scan тестов |
+| `frontend/src/api/errors.ts` | Новый хелпер `getApiErrorCode()` + добавлено поле `code` в `ApiErrorPayload` |
+| `frontend/src/api/auth.ts` | `RegisterResult` union сужен (мёртвая `pending_confirmation` ветка удалена) |
+| `frontend/src/features/auth/pages/LoginPage.tsx` | `describeLoginError` + ветвление по `code` + подсказка «Забыли пароль?» + subtitle |
+| `frontend/src/features/auth/pages/RegisterPage.tsx` | `describeRegisterError` + подсказка «Уже есть аккаунт?» + subtitle + удалён string-match |
+| `frontend/src/features/auth/pages/ResetPasswordPage.tsx` | Явное сообщение об ошибке вместо немого редиректа |
+| `frontend/src/features/auth/pages/ForgotPasswordPage.tsx` | `describeForgotError` для согласованности |
+| `frontend/src/features/auth/auth.css` | Новый класс `.auth-next-step` |
+| `ai-workspace/qa/flow-qa-1-report.md` | Appendix «FLOW-FIX-1B / AUTH-UX-1 status» |
+| `ai-workspace/current-status.md` | Запись в TL;DR + строка в таблице блоков |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Заголовочная цепочка + секция #7.5 (1B done / 1C next) |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-114 расширен (1A + 1B done; 1C/1D staged) |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 цепочка + P4.10 строка |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+Каждое отдельное изменение маленькое, но вместе они закрывают 6 продуктовых проблем, которые риэлтор увидел бы в первые 5 минут после установки:
+
+1. **Логин больше не показывает одинаковое сообщение для 500/network/wrong-password.** Раньше пользователь не знал — у него ли проблема, у сервера, или у интернета. Теперь каждый случай имеет свою формулировку.
+2. **Регистрация больше не зависит от того, какие английские слова сервер положит в `error.message`.** Если бэкенд завтра поменяет «Email already in use» на что-то другое — фронт продолжит работать, потому что читает `code`, а не парсит строку.
+3. **Сброс пароля больше не молчит.** Пользователь видит, истекла ли ссылка или она невалидна — и сразу получает кнопку «Запросить новую ссылку».
+4. **Подсказки появляются только когда они полезны.** «Забыли пароль?» — только при INVALID_CREDENTIALS. «Уже есть аккаунт? Войти» — только при EMAIL_TAKEN. При 500/network таких подсказок нет, потому что они вводили бы в заблуждение.
+5. **Email enumeration protection защищена тестом.** Никто из будущих рефакторщиков случайно не сможет добавить `USER_NOT_FOUND` код в login-ответ — тест B сразу упадёт.
+6. **Privacy-сохраняющий forgot-password защищён тестом.** Если кто-то решит добавить `code` в 200-ответ — тест C упадёт, потому что это нарушит equality между «email существует» и «email не существует» ответами.
+
+**Next recommended block:** FLOW-FIX-1C = ONBOARDING-1 + EMPTY-STATES-1. Первый firsd-run card на dashboard (3 шага: Telegram → клиент → сделка, dismissible, localStorage flag `comisio.onboarding.seen.v1`) + конкретные empty-state копии для Clients/Deals/Tasks/Properties/Calendar по таблице из FLOW-QA-1 §5.
+
+
 

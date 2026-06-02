@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { adminApi } from '@/api/admin'
+import { getApiErrorCode, getApiErrorStatus } from '@/api/errors'
 import { useAuthStore } from '@/store/authStore'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
@@ -17,10 +18,27 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
+// Map backend error codes (AUTH-UX-1) to user-facing Russian copy. HTTP status is the
+// fallback when the backend reply has no `code` (older clients, network errors, etc.).
+function describeLoginError(error: unknown): string {
+  const code = getApiErrorCode(error)
+  if (code === 'INVALID_CREDENTIALS') return 'Неверная почта или пароль. Проверьте данные и попробуйте ещё раз.'
+  if (code === 'VALIDATION_ERROR') return 'Проверьте поля формы: часть данных заполнена некорректно.'
+  if (code === 'SERVER_ERROR') return 'Не удалось выполнить запрос. Попробуйте ещё раз чуть позже.'
+
+  const status = getApiErrorStatus(error)
+  if (status === undefined) return 'Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.'
+  if (status === 401) return 'Неверная почта или пароль. Проверьте данные и попробуйте ещё раз.'
+  if (status === 429) return 'Слишком много попыток входа. Попробуйте через минуту.'
+  if (status >= 500) return 'Сервер временно недоступен. Попробуйте позже.'
+  return 'Не удалось войти. Попробуйте ещё раз.'
+}
+
 export default function LoginPage() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const [serverError, setServerError] = useState('')
+  const [showForgotHint, setShowForgotHint] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
@@ -29,6 +47,7 @@ export default function LoginPage() {
 
   async function onSubmit(data: FormData) {
     setServerError('')
+    setShowForgotHint(false)
     try {
       const body = await authApi.login(data)
       setAuth(body.user)
@@ -38,8 +57,13 @@ export default function LoginPage() {
       } catch {
         navigate('/app/dashboard')
       }
-    } catch {
-      setServerError('Неверный email или пароль')
+    } catch (err) {
+      setServerError(describeLoginError(err))
+      // Surface "forgot password?" hint only when the failure looks like a credentials
+      // problem — not on 5xx / network where it would be misleading.
+      const code = getApiErrorCode(err)
+      const status = getApiErrorStatus(err)
+      setShowForgotHint(code === 'INVALID_CREDENTIALS' || status === 401)
     }
   }
 
@@ -53,6 +77,9 @@ export default function LoginPage() {
           <li>Напоминания и показы прямо в Telegram</li>
           <li>AI-матчинг клиент ↔ объект</li>
         </ul>
+        <p className="auth-next-step">
+          После входа вы сможете добавить первого клиента или подключить Telegram-бота.
+        </p>
         <div className="auth-social-proof">Уже 1 200+ риэлторов работают в Comisio</div>
       </aside>
       <main className="auth-form">
@@ -100,7 +127,19 @@ export default function LoginPage() {
             </Link>
           </div>
 
-          {serverError && <p className="text-sm text-red-500">{serverError}</p>}
+          {serverError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <p>{serverError}</p>
+              {showForgotHint && (
+                <p className="mt-1.5 text-xs">
+                  Забыли пароль?{' '}
+                  <Link to="/auth/forgot-password" className="font-semibold text-rose-800 underline">
+                    Восстановить доступ
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
 
           <Button type="submit" loading={isSubmitting} className="w-full">
             Войти

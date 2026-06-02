@@ -4,10 +4,27 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
+import { getApiErrorCode, getApiErrorStatus } from '@/api/errors'
 import { useAuthStore } from '@/store/authStore'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { PasswordStrengthBar } from '@/components/ui/PasswordStrengthBar'
+
+// Map backend error codes (AUTH-UX-1) to user-facing Russian copy. Falls back to HTTP
+// status when no `code` is present (older clients, network errors).
+function describeRegisterError(error: unknown): string {
+  const code = getApiErrorCode(error)
+  if (code === 'EMAIL_TAKEN') return 'Аккаунт с этой почтой уже существует. Войдите или восстановите пароль.'
+  if (code === 'VALIDATION_ERROR') return 'Проверьте поля формы: часть данных заполнена некорректно.'
+  if (code === 'SERVER_ERROR') return 'Не удалось создать аккаунт. Попробуйте ещё раз чуть позже.'
+
+  const status = getApiErrorStatus(error)
+  if (status === undefined) return 'Нет соединения с сервером. Проверьте интернет и попробуйте ещё раз.'
+  if (status === 409) return 'Аккаунт с этой почтой уже существует. Войдите или восстановите пароль.'
+  if (status === 429) return 'Слишком много попыток регистрации. Попробуйте через минуту.'
+  if (status >= 500) return 'Сервер временно недоступен. Попробуйте позже.'
+  return 'Не удалось создать аккаунт. Попробуйте ещё раз.'
+}
 
 const schema = z.object({
   fullName: z.string().min(2, 'Минимум 2 символа').max(100),
@@ -30,7 +47,7 @@ export default function RegisterPage() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const [serverError, setServerError] = useState('')
-  const [serverSuccess, setServerSuccess] = useState('')
+  const [showLoginHint, setShowLoginHint] = useState(false)
 
   const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -41,7 +58,7 @@ export default function RegisterPage() {
 
   async function onSubmit(data: FormData) {
     setServerError('')
-    setServerSuccess('')
+    setShowLoginHint(false)
     try {
       const result = await authApi.register({
         fullName: data.fullName,
@@ -49,19 +66,13 @@ export default function RegisterPage() {
         password: data.password,
         companyName: data.companyName,
       })
-      if (result.kind === 'pending_confirmation') {
-        setServerSuccess(`Аккаунт создан. Подтвердите email: ${result.email}`)
-        return
-      }
       setAuth(result.auth.user)
       navigate('/app/dashboard')
     } catch (error) {
-      const msg = error instanceof Error ? error.message.toLowerCase() : ''
-      if (msg.includes('already') || msg.includes('exists') || msg.includes('duplicate')) {
-        setServerError('Этот email уже зарегистрирован.')
-        return
-      }
-      setServerError('Ошибка регистрации. Проверь данные и попробуй снова.')
+      setServerError(describeRegisterError(error))
+      const code = getApiErrorCode(error)
+      const status = getApiErrorStatus(error)
+      setShowLoginHint(code === 'EMAIL_TAKEN' || status === 409)
     }
   }
 
@@ -75,6 +86,9 @@ export default function RegisterPage() {
           <li>Напоминания и показы прямо в Telegram</li>
           <li>AI-матчинг клиент ↔ объект</li>
         </ul>
+        <p className="auth-next-step">
+          После регистрации вы сможете добавить первого клиента или подключить Telegram-бота.
+        </p>
         <div className="auth-social-proof">Уже 1 200+ риэлторов работают в Comisio</div>
       </aside>
       <main className="auth-form">
@@ -94,8 +108,19 @@ export default function RegisterPage() {
           </div>
           <Input label="Подтвердите пароль *" type="password" placeholder="••••••••" error={errors.confirmPassword?.message} {...register('confirmPassword')} />
 
-          {serverError && <p className="text-sm text-red-500">{serverError}</p>}
-          {serverSuccess && <p className="text-sm text-emerald-600">{serverSuccess}</p>}
+          {serverError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <p>{serverError}</p>
+              {showLoginHint && (
+                <p className="mt-1.5 text-xs">
+                  Уже есть аккаунт?{' '}
+                  <Link to="/auth/login" className="font-semibold text-rose-800 underline">
+                    Войти
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
 
           <Button type="submit" loading={isSubmitting} className="w-full">
             Создать аккаунт

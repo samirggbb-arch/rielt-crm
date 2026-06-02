@@ -461,3 +461,64 @@ A scoped follow-up block executed the dead-actions / placeholder-routes subset o
 - Production / `main` untouched
 
 **Next recommended block:** FLOW-FIX-1B = AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 (still low-risk, copy-heavy, but slightly bigger than 1A).
+
+---
+
+## Appendix — FLOW-FIX-1B / AUTH-UX-1 status (2026-06-02)
+
+Закрыта `auth friction` часть FLOW-QA-1 §10 issue #6 без изменений безопасности.
+
+### Что исправлено
+
+| Источник в §10 | Что сделано | Файлы |
+|---|---|---|
+| Generic login error swallows all failures | Login теперь ветвится: по `code` (`INVALID_CREDENTIALS` / `VALIDATION_ERROR` / `SERVER_ERROR`) с fallback на HTTP-статус (401 / 429 / 5xx / network → разная RU копия). | `LoginPage.tsx`, `api/errors.ts`, `auth.controller.ts` |
+| Fragile string-match parsing on register (`'already'/'exists'/'duplicate'`) | RegisterPage теперь читает `code` (`EMAIL_TAKEN` / `VALIDATION_ERROR` / `SERVER_ERROR`); ломкий `.toLowerCase().includes(...)` удалён. | `RegisterPage.tsx`, `auth.controller.ts` (409 теперь включает `code: 'EMAIL_TAKEN'`) |
+| ResetPasswordPage swallows error + bounces silently | Теперь показывает явное сообщение с разделением `RESET_TOKEN_INVALID` vs `RESET_TOKEN_EXPIRED` (бэкенд-сервис разделил `findUnique`-промах vs expired-запись). Старый «уходить на forgot без объяснений» паттерн убран — пользователь видит, почему сброс не сработал, и получает ссылку «Запросить новую ссылку». | `ResetPasswordPage.tsx`, `auth.service.ts`, `auth.controller.ts` |
+| Dead `pending_confirmation` branch in API client | Удалена из `RegisterResult` union и из RegisterPage handler. Бэкенд не реализует email confirmation; ветка была недостижима. | `api/auth.ts`, `RegisterPage.tsx` |
+| Auth aside без объяснения «что после входа» | Добавлена строка «После входа вы сможете добавить первого клиента или подключить Telegram-бота» (на Login и Register; стиль `.auth-next-step` в `auth.css`). | `LoginPage.tsx`, `RegisterPage.tsx`, `auth.css` |
+| Нет guidance после ошибки | При `INVALID_CREDENTIALS` под формой логина — ссылка «Забыли пароль? Восстановить доступ». При `EMAIL_TAKEN` под формой регистрации — «Уже есть аккаунт? Войти». Только при соответствующих кодах — никаких ссылок при 5xx/network, чтобы не вводить в заблуждение. | `LoginPage.tsx`, `RegisterPage.tsx` |
+
+### Стабильные коды на бэкенде (аддитивно — `code` рядом с существующим `error`)
+
+| Endpoint | Status + Code |
+|---|---|
+| `POST /auth/signup` | 409 `EMAIL_TAKEN` / 500 `SERVER_ERROR` |
+| `POST /auth/login` | 401 `INVALID_CREDENTIALS` (единый код для обоих путей — **защита от email enumeration**) |
+| `POST /auth/forgot-password` | 200 без `code` (privacy: одинаковый ответ для существующего/несуществующего email) / 500 `SERVER_ERROR` |
+| `POST /auth/reset-password` | 400 `RESET_TOKEN_INVALID` (нет записи) / 400 `RESET_TOKEN_EXPIRED` (запись истекла); split в сервисе |
+| `POST /auth/change-password` | 400 `INVALID_CURRENT_PASSWORD` / 500 `SERVER_ERROR` |
+| `GET /auth/me` | 500 `SERVER_ERROR` |
+| `validate()` middleware (глобально) | 400 `VALIDATION_ERROR` (аддитивно — `details: []` остался) |
+
+### Не сделано (вне scope AUTH-UX-1)
+
+- Дубль brand-блока в auth pages (aside + card) — деферирован к будущему визуальному polish.
+- Raw Tailwind колеры в auth pages (`text-blue-600`, `text-gray-900`, `border-gray-200`) — деферированы.
+- Real password reset email confirmation flow / resend confirmation — бэкенд не имеет email confirmation сегодня; не реализуем фейковый resend.
+- Rate-limit infra — фронт умеет показывать сообщение про 429, но реальный rate-limit middleware ещё не подключён к auth endpoint-ам.
+- Marketing claim «1 200+ риэлторов» — оставлен как есть (вне scope; либо подтвердить, либо убрать в отдельном copy-pass).
+
+### Валидация (2026-06-02 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (396 + 10 новых в `backend/test/auth.contract.test.ts`)
+- Backend build: clean
+- Frontend build: clean — main chunk 956.08 kB (gzip 258.22 kB) — **+4 kB** vs FLOW-FIX-1A baseline (новые describeXxxError функции + RU копии — ожидаемо)
+- EU gateway HMAC tests: 31 / 31 pass
+- Source scans clean: 0 `includes(`/`indexOf(`/`match(` в `frontend/src/features/auth` (fragile parsing удалён); 0 `console.log`/`alert(`; 0 hardcoded legacy «уже зарегистрирован»/«Неверный email или пароль$» строк.
+
+### Что НЕ тронуто в AUTH-UX-1
+
+- Password hashing (bcrypt rounds = 12)
+- JWT signing (`signToken`) / token TTL / cookie httpOnly+secure+sameSite=strict
+- `authMiddleware`
+- `telegramMiniAppAuth` (уже имел стабильные коды до AUTH-UX-1)
+- Email enumeration protection: `authService.login` всё ещё бросает один `INVALID_CREDENTIALS` для обоих путей (missing user vs wrong password) — это покрыто новым тестом
+- Privacy-сохраняющий `forgotPassword` 200 path (без `code`) — покрыто тестом
+- Prisma schema / migrations / new DB fields
+- EU gateway
+- AI ledger / Coin spend policy
+- Ownership / RBAC
+
+**Next recommended block:** FLOW-FIX-1C = ONBOARDING-1 + EMPTY-STATES-1 (dismissible first-run dashboard card + concrete RU copy для 5 empty-states).

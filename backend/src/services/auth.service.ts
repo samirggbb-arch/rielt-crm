@@ -112,7 +112,9 @@ export async function resetPassword(token: string, newPassword: string) {
       token_hash: token,
       type: 'recovery',
     })
-    if (error) throw new Error('INVALID_TOKEN')
+    // Supabase does not distinguish invalid vs expired reset tokens in a stable way;
+    // map both to RESET_TOKEN_INVALID so the controller can return a stable code.
+    if (error) throw new Error('RESET_TOKEN_INVALID')
 
     const { error: updateError } = await supabaseAuth.auth.updateUser({
       password: newPassword,
@@ -122,7 +124,8 @@ export async function resetPassword(token: string, newPassword: string) {
   }
 
   const record = await prisma.passwordResetToken.findUnique({ where: { token } })
-  if (!record || record.expiresAt < new Date()) throw new Error('INVALID_TOKEN')
+  if (!record) throw new Error('RESET_TOKEN_INVALID')
+  if (record.expiresAt < new Date()) throw new Error('RESET_TOKEN_EXPIRED')
 
   const hashed = await bcrypt.hash(newPassword, 12)
   await prisma.user.update({ where: { id: record.userId }, data: { password: hashed } })
