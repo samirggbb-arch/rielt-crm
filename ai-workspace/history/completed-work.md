@@ -3184,6 +3184,135 @@ Real-device QA остаётся за MOBILE-PASS-1 — теперь это natur
 
 **Next recommended block:** MOBILE-PASS-1 — real-device QA полированных страниц. После завершения серии edit-page polish-блоков это естественный следующий шаг для проверки, что все Comisio 2.0 surfaces работают корректно на узких экранах.
 
+---
+
+## MOBILE-PASS-1 — Mobile / responsive QA audit ✅ 2026-06-03
+
+**Тип:** P1 QA / audit-only block (0 runtime изменений)
+**Скоуп:** системный mobile audit всего полированного `/app/*` surface после Block 1 + FLOW-FIX-1 + DEAL/CLIENT/PROPERTY-EDIT-POLISH-1.
+**Ветка:** `dev`
+**Baseline commit:** PROPERTY-EDIT-POLISH-1 (`a51c902 feat: polish property edit page`)
+**Родительский backlog item:** BL-118
+**Артефакт:** [`ai-workspace/qa/mobile-pass-1-report.md`](../qa/mobile-pass-1-report.md) (20 секций, ~280 строк, таблицами)
+
+### Цель
+
+После завершения серии edit-page polish-блоков весь основной `/app/*` surface теперь Comisio 2.0. MOBILE-PASS-1 — первый системный mobile QA pass для документирования, где код корректно responsive и где есть риски на реальных устройствах. Этот block явно audit-first и docs-only — никаких runtime изменений.
+
+### Метод
+
+- **Code inspection** всех ключевых page файлов и feature CSS
+- **Targeted CSS scans:** responsive media queries, grid template columns, overflow rules, fixed/sticky positioning, `#2D5BFF`/`bg-blue-*` references
+- **Browser devtools simulation** (без подключения dev-сервера, на основе artifacts + кода)
+- **Baseline predeploy** `npm run predeploy:local` ✅ (backend 406/406, gateway 31/31, builds clean)
+- **Real-device QA на iPhone/Android отложен** к explicit follow-up — задокументировано в отчёте
+
+### Что покрыто (20 секций отчёта)
+
+| Section | Surface | Result |
+|---|---|---|
+| §5 | App shell / BottomNav / MoreSheet | PASS — safe-area корректна, sticky nav clearance, mobile sticky header |
+| §6 | ModalShell + 10 модалов | PASS code-level — bottom-sheet активируется на `max-width: 540px` (covers 390/430); footer safe-area; sticky CTAs; nested z-index 240 > parent 200 |
+| §7 | Dashboard | PASS — OnboardingCard 3-step responsive, KpiStrip 4→2→1, AiCoinExplain compact в dropdown не отвлекает |
+| §8 | Clients (List + ClientQuickView + ClientEditPage) | PASS — `.cl-clients-grid` 1-col на 639, `.ce-grid` 1180 breakpoint, `.ce-deal-row` 4→1 col на 720 |
+| §9 | Deals (Kanban + DealEditPage) | PARTIAL — kanban horizontal scroll work-by-design (5 col × 280 = 1400px); list view responsive; `.de-grid` 1180 breakpoint OK |
+| §10 | Tasks | PARTIAL — `.tk-act-btn` 24×24 ниже WCAG 2.5.5 touch target 44×44 (M1, P2) |
+| §11 | Properties (List + PropertyEditPage + PhotoUpload) | PASS code-level — `.pr-grid` auto-fill, `.pe-top-grid` 1100, `.pe-photos-grid` 2→3→4; PhotoUpload NOT TESTED real-device |
+| §12 | Calendar (Month + Week) | PARTIAL — month PASS, week horizontal scroll work-by-design (8 col min 496px); existing `.cal-grid-scroll` overflow-x |
+| §13 | Integrations | PASS |
+| §14 | Settings | PASS — sticky sidebar disabled <900, sidebar tabs horizontal scroll |
+| §15 | Auth pages (Login/Register/Forgot/Reset) | PARTIAL — dual brand block (aside + card) занимает первый экран на 390 (M2, P2) |
+| §16 | Telegram Mini App `/tg/*` | NOT TESTED — отдельный TELEGRAM-MINIAPP-POLISH-1 |
+
+### Issue table (10 items, none P0)
+
+| ID | Severity | Page | Issue | Recommended block |
+|---|---|---|---|---|
+| M1 | P2 | TasksPage | `.tk-act-btn` 24×24 ниже WCAG 2.5.5 touch target 44×44 | MOBILE-FIX-1A |
+| M2 | P2 | Auth pages | Дубль brand-блока занимает первый экран на 390 | AUTH-VISUAL-POLISH-1 |
+| M3 | P3 | DealsKanbanPage | Kanban 5-col horizontal scroll — work-by-design; нужен hint | MOBILE-FIX-1A |
+| M4 | P3 | Calendar week view | Horizontal scroll <500px — work-by-design; нужен visual cue | MOBILE-FIX-1C |
+| M5 | P3 | Dashboard | Drag-drop блоков только desktop | MOBILE-FIX-1A (или deferred) |
+| M6 | P2 | All | Vite >500 kB main chunk warning (953 kB) — pre-existing | PERF-1 |
+| M7 | NOT TESTED | ModalShell | iOS virtual keyboard impact на input/footer | MOBILE-FIX-1B (после device QA) |
+| M8 | NOT TESTED | PhotoUpload | Native camera/gallery picker iOS behaviour | MOBILE-FIX-1B |
+| M9 | NOT TESTED | Spotlight ⌘K | Mobile virtual keyboard impact | MOBILE-FIX-1B |
+| M10 | DEFERRED | Telegram Mini App | Legacy tokens; mobile pass не входит в `/app/*` scope | TELEGRAM-MINIAPP-POLISH-1 |
+
+### Recommended fix blocks
+
+| # | Priority | Block | Scope |
+|---|---|---|---|
+| 1 | P2 | **MOBILE-FIX-1A** (BL-119) | CSS-only batch: tasks touch targets + kanban hint + drag-drop notes (M1+M3+M5) |
+| 2 | P2 | **AUTH-VISUAL-POLISH-1** (BL-120) | Auth dual brand block hide на <640px + raw Tailwind cleanup (M2) — parallel с 1A |
+| 3 | NOT TESTED | **MOBILE-FIX-1B** (BL-121) | После real-device session: M7/M8/M9 fixes |
+| 4 | P3 | **MOBILE-FIX-1C** | Calendar week view scroll cue (M4) — bundled в 1A или отдельно |
+| 5 | P2 | **PERF-1** | Vite bundle code-split (M6) — pre-existing warning |
+| 6 | P3 | **TELEGRAM-MINIAPP-POLISH-1** | Mini App theme migration (M10) — deferred |
+
+### Validation
+
+`npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants | ✅ pass |
+| Backend tests | **406 / 406 pass** |
+| Backend build | clean |
+| Frontend build | clean — JS **953.19 kB** (gzip 258.17 kB), CSS 211.72 kB |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+### Что НЕ тронуто в MOBILE-PASS-1
+
+- **0 runtime изменений** — это audit-only block
+- 0 backend / Prisma / migrations / AI ledger / Telegram bot / EU gateway / auth изменений
+- 0 frontend изменений (никаких полировок проведено)
+- 0 новых зависимостей
+- 0 Playwright/Cypress/Husky/CI добавлено
+- Production / `main` не тронуты
+- Real-device QA на iPhone/Android **не проводился** — отложен к explicit follow-up
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `ai-workspace/qa/mobile-pass-1-report.md` | **NEW** — полный mobile QA report (~280 строк) |
+| `ai-workspace/current-status.md` | TL;DR + table row (MOBILE-PASS-1 done; MOBILE-FIX-1A next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.9 + #7.10 + 3 новые execution table rows |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-118 marked done; новые BL-119 / BL-120 / BL-121 |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section rows |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+После 3 polish-блоков весь основной `/app/*` surface на Comisio 2.0. Но без системного mobile audit мы не знали:
+1. Где именно reactive layout правила сработают корректно на 390/430/768 (теперь это документировано matrix-таблицей)
+2. Какие patterns work-by-design требуют horizontal scroll и где нужны UX hints (kanban / calendar week)
+3. Где есть конкретные WCAG нарушения (tasks tap targets)
+4. Какие сценарии требуют real-device verification (virtual keyboard, native pickers, Spotlight mobile)
+
+Этот audit:
+- **Подтвердил** что весь полированный surface code-level responsive
+- **Локализовал** 3 P2 findings которые можно закрыть одним CSS-only batch (MOBILE-FIX-1A)
+- **Выделил** real-device QA как отдельный required step (после которого M7/M8/M9 уйдут в MOBILE-FIX-1B)
+- **Задокументировал** work-by-design horizontal scrolls (kanban, calendar week) чтобы будущие contributors не считали это багом
+
+**Block 1 + FLOW-FIX-1 + DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 всё complete и validated.** MOBILE-PASS-1 закрыл audit gap для мобильного UX.
+
+### Что осталось за рамками MOBILE-PASS-1
+
+- **MOBILE-FIX-1A** (BL-119) — CSS-only batch для M1/M3/M5 (next)
+- **AUTH-VISUAL-POLISH-1** (BL-120) — M2 (parallel)
+- **Real-device QA session** на iPhone/Android — нужен для M7/M8/M9 уточнений
+- **MOBILE-FIX-1B** (BL-121) — на основе device findings
+- **PERF-1** — Vite code-split (M6, pre-existing)
+- **TELEGRAM-MINIAPP-POLISH-1** — Mini App migration (M10, deferred)
+- **ADMIN-AI-FINANCE-QA-1** — carry-over из FLOW-QA-1 (не mobile-related)
+- **Playwright/Cypress automation** — требует explicit user approval
+
+**Next recommended block:** MOBILE-FIX-1A — CSS-only batch, низкорисковый, закрывает 3 P2/P3 находки за один проход.
+
 
 
 

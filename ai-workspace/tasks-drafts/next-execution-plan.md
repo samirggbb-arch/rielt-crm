@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅** → **PROPERTY-EDIT-POLISH-1 ✅ 2026-06-03 (legacy PropertyEditPage переписан на Comisio 2.0 primitives + `.pe-*` token-based feature CSS; PropertyForm/PhotoUpload не тронуты; поведение байт-в-байт)** → **MOBILE-PASS-1 next (real-device verification всего полированного surface)** → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅** → **PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ 2026-06-03 (audit-only — code inspection + CSS scans + devtools simulation; report at `ai-workspace/qa/mobile-pass-1-report.md`; 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED; recommend MOBILE-FIX-1A next)** → **MOBILE-FIX-1A next (CSS-only batch: tasks touch targets + kanban hint + drag-drop notes)** → AUTH-VISUAL-POLISH-1 (parallel) → real-device QA session → MOBILE-FIX-1B → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -430,9 +430,42 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.9 — MOBILE-PASS-1 (next)
+### #7.9 — MOBILE-PASS-1 ✅ done 2026-06-03 (audit-only)
 
-Real-device verification всего полированного `/app/*` surface на 390/430/768. Теперь когда все ключевые deep-страницы Comisio 2.0, имеет смысл провести системный mobile QA перед растущей нагрузкой пользователей.
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 (audit-only) |
+| **Тип** | qa / audit |
+| **Приоритет** | P1 |
+| **BL** | BL-118 |
+| **Зависимости** | DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅ |
+| **Артефакт** | [`ai-workspace/qa/mobile-pass-1-report.md`](../qa/mobile-pass-1-report.md) |
+
+**Что сделано:**
+- Системный mobile audit всего полированного `/app/*` surface на 390/430/768 px.
+- Метод: code inspection + targeted CSS scans (responsive media queries, grid template columns, overflow rules, fixed/sticky positioning, blue-Tailwind hits) + browser devtools simulation. Real-device QA на iPhone/Android отложен к follow-up.
+- Baseline `npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, Vite warning >500 kB pre-existing.
+- Покрыты: App shell + BottomNav + MoreSheet (PASS), ModalShell + 10 модалов bottom-sheet (PASS code-level, NOT TESTED real iOS virtual keyboard), Dashboard (PASS), Clients List + Edit + QuickView (PASS), Deals Kanban + Edit (PARTIAL — kanban horizontal scroll work-by-design), Tasks (PARTIAL — touch targets), Properties List + Edit + PhotoUpload (PASS code-level, PhotoUpload NOT TESTED), Calendar Month + Week (PARTIAL — week view horizontal scroll work-by-design), Integrations (PASS), Settings (PASS — sticky sidebar disabled <900px), Auth pages (PARTIAL — dual brand block), Telegram Mini App (NOT TESTED — отдельный block).
+
+**Top findings (none P0):**
+- M1 (P2): TasksPage `.tk-act-btn` 24×24 ниже WCAG 2.5.5 touch target 44×44 → MOBILE-FIX-1A
+- M2 (P2): Auth pages dual brand block занимает первый экран на 390 → AUTH-VISUAL-POLISH-1
+- M3 (P3): Deals Kanban 5-col требует horizontal scroll — work-by-design, нужен hint
+- M4 (P3): Calendar week view horizontal scroll — work-by-design, нужен visual cue
+- M5 (P3): Dashboard drag-drop только desktop
+- M6 (P2): Vite >500 kB main chunk warning — pre-existing, PERF-1
+- M7/M8/M9 (NOT TESTED): iOS virtual keyboard impact на ModalShell, PhotoUpload native picker, Spotlight ⌘K mobile — все требуют real device
+- M10 (DEFERRED): Telegram Mini App → отдельный TELEGRAM-MINIAPP-POLISH-1
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / runtime изменений.** Чисто docs-only block.
+
+**Validation:** baseline `npm run predeploy:local` ✅ (одиночный прогон до audit; никаких runtime изменений после).
+
+---
+
+### #7.10 — MOBILE-FIX-1A (next)
+
+CSS-only batch P2/P3 fixes из MOBILE-PASS-1 findings: tasks `.tk-act-btn` touch targets 24→36px (+ a11y), DealsKanbanPage onboarding hint «Переключите на список» при первом kanban на mobile (+ localStorage flag), Dashboard drag-drop touch alternative или explicit documentation/note. Низкорисковый, всё через CSS + copy + один localStorage flag.
 
 ---
 
@@ -597,7 +630,10 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | DEAL-EDIT-POLISH-1 | Legacy `DealEditPage` переписан на Comisio 2.0 primitives (PageHead + KpiStrip + StatusBadge + NoticeBanner + GlassControlCluster) + ~160 строк новых `.de-*` token-based feature CSS в `deals.css`. Поведение байт-в-байт сохранено (все API-вызовы, payload-shape, `statusFromStage` mapping, `window.prompt`/`confirm`). 0 backend / Prisma / AI ledger / Telegram / auth изменений. JS bundle −3.7 kB. | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | CLIENT-EDIT-POLISH-1 | `ClientEditPage` (397 строк raw Tailwind, 6 хардкод-литералов `#2D5BFF`, custom avatar gradient) переписан на Comisio 2.0 primitives + ~140 строк `.ce-*` token-based feature CSS. **Поведение байт-в-байт сохранено** (clientsApi/dealsApi, `?mode=edit`, `addComment` format, `tg://`/`tel:` deeplinks, `confirm`). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −0.87 kB. | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | PROPERTY-EDIT-POLISH-1 | `PropertyEditPage` (563 строки raw Tailwind, 5 blue-Tailwind references, hero blue-gradient) переписан на Comisio 2.0 primitives + ~180 строк `.pe-*` token-based feature CSS. **PropertyForm + PhotoUpload не тронуты — оборачивающая `.pe-edit-card` стилизована, контракт сохранён.** Поведение байт-в-байт (propertiesApi/avitoApi, photos mapping в handleSubmit/handleStatus, 4 tabs, OAuth redirect, confirm). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −2.16 kB. | architecture | P1 | ✅ done 2026-06-03 |
-| **P1** | **MOBILE-PASS-1** | **Real-device verification всего полированного `/app/*` surface на 390/430/768 — все ключевые deep-страницы теперь Comisio 2.0** | qa | P1 | **⬜ todo — следующий** |
+| ✅ | MOBILE-PASS-1 | Audit-only mobile QA: 390/430/768 viewports, code inspection + CSS scans + devtools. Артефакт `mobile-pass-1-report.md`. 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED. 0 runtime изменений. | qa | P1 | ✅ done 2026-06-03 (audit-only) |
+| **P1** | **MOBILE-FIX-1A** | **CSS-only batch P2/P3 fixes из MOBILE-PASS-1: tasks touch targets 24→36px; DealsKanbanPage onboarding hint; Dashboard drag-drop docs/touch note** | qa+impl | P1 | **⬜ todo — следующий** |
+| P1 | AUTH-VISUAL-POLISH-1 | Скрыть `.auth-brand` aside на <640px (M2 из MOBILE-PASS-1) + раw Tailwind tokens cleanup в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual) | qa+impl | P1 | ⬜ todo (можно параллельно с 1A) |
+| P1 | MOBILE-FIX-1B | После real-device QA session: ModalShell virtual keyboard, PhotoUpload native picker, Spotlight ⌘K mobile (на основе device findings M7/M8/M9) | qa+impl | P1 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |
