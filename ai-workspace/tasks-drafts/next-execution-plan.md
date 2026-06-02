@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅ 2026-06-03 (M4: calendar week scroll cue — `.cal-week-hint` + WeekView Fragment+`<p>` копия)** → **real-device QA session / PERF-1 next (parallel-safe)** → MOBILE-FIX-1B (M7/M8/M9 после device QA) → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B 🔍 partial 2026-06-03 (audit-only code-deep review; real-device session не выполнена; найден code-confirmed P1 U1 PhotoUpload ✕ невидим на touch)** → **MOBILE-FIX-1B.2-trim / PERF-1 / real-device session next (parallel-safe)** → MOBILE-FIX-1B.1/1B.3/1B.4 (после device session) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -568,11 +568,48 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.13 — Next options (parallel-safe)
+### #7.13 — MOBILE-FIX-1B 🔍 partial done 2026-06-03 (audit-only, code-deep review)
 
-После MOBILE-FIX-1C можно делать в любом порядке:
-- **Real-device QA session** — нужна для M7/M8/M9 (iOS virtual keyboard, PhotoUpload, Spotlight mobile) перед MOBILE-FIX-1B
-- **PERF-1** — Vite >500 kB code-split (M6, P2 pre-existing) — рекомендуется до публичного launch
+| Поле | Значение |
+|---|---|
+| **Статус** | 🔍 partial — real-device session не выполнена (нет доступа к устройствам); code-deep review выполнен |
+| **Тип** | qa / audit |
+| **Приоритет** | P1 |
+| **BL** | BL-121 (расширен) |
+| **Зависимости** | MOBILE-PASS-1 ✅ |
+| **Артефакт** | [`ai-workspace/qa/mobile-real-device-qa-report.md`](../qa/mobile-real-device-qa-report.md) |
+
+**Что сделано:**
+- Baseline `npm run predeploy:local` ✅ (backend 406/406, gateway 31/31, builds clean).
+- Real iPhone/Android device session **не проведена** — нет доступа к реальным устройствам у исполнителя; явно задокументировано как «требуется human-led follow-up».
+- Вместо device теста проведён **глубокий code-deep review** трёх NOT TESTED областей MOBILE-PASS-1: M7 (ModalShell + virtual keyboard), M8 (PhotoUpload), M9 (Spotlight ⌘K mobile) + Mini App scope (M10).
+- Создан подробный artefact `ai-workspace/qa/mobile-real-device-qa-report.md` (~310 строк, 16 секций, table-heavy, в Russian).
+- **0 runtime изменений** (per spec default — фиксы только при explicit user approval после device session).
+
+**Главная находка:**
+- **U1 (P1, CODE-CONFIRMED — это не гипотеза):** PhotoUpload remove ✕ button (`PhotoUpload.tsx:126-132`) использует `opacity-0 group-hover:opacity-100`. На touch-устройствах `group-hover` не fires → **кнопка удаления фото невидима на iPhone/Android**. Тот же паттерн что MOBILE-FIX-1A починил для M5 dashboard drag-grip. Fix — 1-line className change `opacity-0 group-hover:opacity-100` → `opacity-100 lg:opacity-0 lg:group-hover:opacity-100`. **Не требует device verification.**
+
+**Hypotheses (требуют real-device verification):**
+- K1 (P1): ModalShell mobile bottom-sheet `max-height: 92vh` не уменьшается при iOS virtual keyboard open → sticky footer уходит под клавиатуру. Fix candidate — заменить `vh` на `dvh` (iOS Safari 15.4+).
+- U2 (P2): PhotoUpload input без `capture` attr — нет direct camera-open на iPhone.
+- U3 (P2): PhotoUpload `URL.createObjectURL` без revoke → potential memory leak.
+- U4 (NOT TESTED): HEIC photo upload behavior с iPhone camera.
+- S1 (P2): Spotlight has same vh issue как K1.
+- S2 (NOT TESTED): Spotlight result row tap.
+- M10 (DEFERRED): Mini App theme/safe-area/back-behavior.
+
+**Recommended fix blocks:**
+1. **MOBILE-FIX-1B.2-trim** (next, fast-track) — закрыть U1 одним 1-line className fix. Не требует device. 1-3 минуты.
+2. **PERF-1** — Vite >500 kB code-split, parallel-safe, не требует device.
+3. **Organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2/M10 verification.
+4. После session — **MOBILE-FIX-1B.1** (K1 dvh) + **MOBILE-FIX-1B.3** (S1 dvh) + targeted fixes для verified items.
+5. **TELEGRAM-MINIAPP-POLISH-1** — Mini App migration, отдельный block.
+
+---
+
+### #7.14 — MOBILE-FIX-1B.2-trim (next, recommended fast-track)
+
+Закрыть **только U1** (PhotoUpload ✕ button visibility) одним 1-line className fix. Не требует real-device verification — паттерн идентичен M5 которое уже закрыто. ~3-5 минут включая predeploy.
 
 ---
 
@@ -741,8 +778,11 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | MOBILE-FIX-1A | Закрыты M1 + M3 + M5 из MOBILE-PASS-1: tasks `.tk-act-btn` 24→36px (WCAG 2.5.5); DealsKanbanPage mobile hint «Проведите вбок…» (rent kanban only); Dashboard drag-grip `hidden lg:block` + mobile-only note про desktop-first reorder. 0 backend/Prisma/auth/AI ledger/Telegram изменений. CSS +0.5 kB, JS +0.45 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
 | ✅ | AUTH-VISUAL-POLISH-1 | Закрыт M2: `@media (max-width: 639px)` блок в `auth.css` (`.auth-layout` 1-col + `.auth-brand` hidden + compact `.auth-form` padding). LoginPage/RegisterPage — aside скрыт на <640px. ForgotPasswordPage/ResetPasswordPage не aff. 0 JSX/backend/auth-логики изменений. CSS +0.14 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
 | ✅ | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` CSS (display:none → block на <640px) + WeekView Fragment+`<p>` копия. Hint вне `.cal-week-shell` (fixed height). 0 calendar logic/backend изменений. CSS +0.16 kB, JS +0.18 kB. | qa+impl | P3 | ✅ done 2026-06-03 |
-| **P1** | **Real-device QA session / PERF-1** | **На выбор: real-device для M7/M8/M9 уточнений → MOBILE-FIX-1B / Vite code-split** | qa+impl | P1-P2 | **⬜ todo (parallel-safe options)** |
-| P1 | MOBILE-FIX-1B | После real-device QA session: ModalShell virtual keyboard, PhotoUpload native picker, Spotlight ⌘K mobile (на основе device findings M7/M8/M9) | qa+impl | P1 | ⬜ todo (после device QA) |
+| 🔍 | MOBILE-FIX-1B | Audit-only / code-deep review. Real-device session не выполнена (нет доступа); вместо этого глубокий code-review M7/M8/M9. **Code-confirmed P1 U1:** PhotoUpload remove ✕ button невидим на touch (same pattern что M5). Hypotheses K1/U2/U3/S1 + NOT TESTED U4/S2/M10. Артефакт: `mobile-real-device-qa-report.md`. 0 runtime изменений. | qa | P1 | 🔍 partial 2026-06-03 |
+| **P1** | **MOBILE-FIX-1B.2-trim** | **Fast-track: закрыть только U1 (PhotoUpload ✕ visibility) одним 1-line className fix. Не требует device verification — паттерн идентичен M5 closed by MOBILE-FIX-1A.** | qa+impl | P1 | **⬜ todo — следующий (recommended)** |
+| P2 | PERF-1 | Vite >500 kB code-split (M6 pre-existing). Не требует device. Parallel-safe. | impl | P2 | ⬜ todo |
+| P1 | MOBILE-FIX-1B.1 | После real-device QA: ModalShell `92vh`→`92dvh` (K1) + verified fixes для M7 | qa+impl | P1 | ⬜ todo (после device QA) |
+| P2 | MOBILE-FIX-1B.3 | После real-device QA: Spotlight mobile (S1 dvh) + verified S2/M9 | qa+impl | P2 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

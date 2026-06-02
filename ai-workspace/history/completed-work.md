@@ -3828,6 +3828,140 @@ Week view — мощный планер для риэлтора (показы п
 
 Оба independent (разные файлы/слои), можно делать параллельно или в любом порядке.
 
+---
+
+## MOBILE-FIX-1B — Real-device QA + code-deep follow-up 🔍 partial 2026-06-03
+
+**Тип:** P1 qa block (audit-only — 0 runtime изменений)
+**Скоуп:** real-device QA session + closure of NOT TESTED items (M7/M8/M9) из MOBILE-PASS-1. **Real-device session не выполнена** — нет доступа к реальным устройствам у исполнителя. Вместо неё — **глубокий code-deep review** с конкретным actionable fix-backlog.
+**Ветка:** `dev`
+**Baseline commit:** MOBILE-FIX-1C (`c3c6956 fix: add mobile calendar scroll hint`)
+**Родительский backlog item:** BL-121 (расширен) + новые BL-123/124/125
+**Артефакт:** [`ai-workspace/qa/mobile-real-device-qa-report.md`](../qa/mobile-real-device-qa-report.md) (~310 строк, 16 секций)
+
+### Критическая environment limitation
+
+**Исполнитель не имеет доступа к реальным iPhone/Android/iPad/Telegram устройствам.** Это AI агент в CLI shell без браузера, без devtools, без LAN, без Telegram account. Spec явно допускает эту ситуацию: «If only one device is available, document the limitation. If not tested: mark NOT TESTED with reason.»
+
+Что было сделано вместо device-теста:
+- ✅ Глубокий code-level review M7/M8/M9 source (ModalShell, PhotoUpload, SpotlightSearch)
+- ✅ Audit существующего safe-area/keyboard/viewport handling
+- ✅ Cross-check с well-known iOS Safari quirks (100vh/100dvh, virtual keyboard не fires resize, group-hover не fires на touch)
+- ✅ Конкретный actionable fix backlog с file:line precision
+- ✅ Чёткая документация что требует real device verification
+
+### Главная находка — U1 (P1, CODE-CONFIRMED)
+
+**Это не гипотеза — это видно в коде.** [PhotoUpload.tsx:126-132](frontend/src/features/properties/components/PhotoUpload.tsx#L126-L132):
+
+```jsx
+<button
+  type="button"
+  onClick={() => removePhoto(i)}
+  className="absolute -top-1.5 -right-1.5 flex h-5 w-5 ... rounded-full
+             bg-red-500 text-white text-xs
+             opacity-0 group-hover:opacity-100 transition-opacity"
+>×</button>
+```
+
+Точно тот же паттерн который MOBILE-FIX-1A починил для M5 dashboard drag-grip:
+- `opacity-0` по default
+- `group-hover:opacity-100` показывает на hover
+- **На touch-устройствах `group-hover` не fires** → кнопка удаления фото **НИКОГДА не видна на iPhone/Android**
+- Пользователь физически **не может удалить ошибочно загруженное фото** с мобайла
+
+**Fix (BL-123 / MOBILE-FIX-1B.2-trim — fast-track):**
+
+```diff
+- className="... opacity-0 group-hover:opacity-100"
++ className="... opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
+```
+
+Same pattern что `.dash-onboarding-dismiss` / `.dash-mobile-hint` использовали в MOBILE-FIX-1A. **Не требует real-device verification.** Дополнительно (P2 cosmetic): bump кнопки 20×20 → 28×28+ для WCAG 2.5.5.
+
+### Hypotheses (требуют real-device verification)
+
+| ID | Severity | Confidence | Описание | Fix candidate |
+|---|---|---|---|---|
+| K1 | P1 | High (well-known iOS pattern) | ModalShell mobile `max-height: 92vh` не shrinks при iOS virtual keyboard open → sticky footer уходит под клавиатуру | MOBILE-FIX-1B.1 (BL-124): `92vh` → `92dvh` (iOS Safari 15.4+) |
+| U2 | P2 | Medium | PhotoUpload `<input>` без `capture` attr → нет direct camera open на iPhone | MOBILE-FIX-1B.2 expanded: add `capture="environment"` или dual-input |
+| U3 | P2 | High (code-confirmed pattern) | `URL.createObjectURL` без `revokeObjectURL` → memory leak | MOBILE-FIX-1B.2 expanded: добавить `revoke` в `removePhoto` + cleanup hook |
+| S1 | P2 | Medium | Spotlight has same vh issue как K1 | MOBILE-FIX-1B.3 (BL-125): same dvh swap |
+| U4 | NOT TESTED | — | HEIC photo upload from iPhone — converts? rejects? | Requires real iPhone test |
+| S2 | NOT TESTED | — | Spotlight result row tap | Requires real device |
+| M10 | DEFERRED | — | Telegram Mini App theme/safe-area/back-button | TELEGRAM-MINIAPP-POLISH-1 separate block |
+| K2 | P2 | Code-confirmed | No focus trap (intentional defer per ModalShell.tsx:104) | ARCH-REFACTOR-1B+ |
+
+### Validation
+
+`npm run predeploy:local` ✅:
+- Backend tests: 406 / 406 pass
+- Backend + frontend builds: clean
+- EU gateway: 31 / 31 pass
+- Vite >500 kB warning — pre-existing (M6 / PERF-1 candidate)
+- Final: `Pre-deploy checks passed.`
+
+**Никаких runtime изменений в этом блоке** — это чистый audit-only blok.
+
+### Что НЕ тронуто в MOBILE-FIX-1B
+
+- Backend / Prisma / migrations / AI ledger / Telegram bot / EU gateway / auth — 0 изменений
+- Все frontend файлы — 0 изменений (включая ModalShell.tsx, PhotoUpload.tsx, SpotlightSearch.tsx — только прочитаны)
+- Production / `main` — не тронуты
+- Dependencies — никаких новых пакетов
+- Playwright / Cypress / Husky / CI — не добавлено
+
+### Файлы изменены (docs-only)
+
+| Файл | Изменение |
+|---|---|
+| `ai-workspace/qa/mobile-real-device-qa-report.md` | **NEW** — ~310 строк, 16 секций, table-heavy, в Russian |
+| `ai-workspace/current-status.md` | TL;DR + table row (1B partial; next options) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.13 partial + #7.14 next + 4 table rows |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-121 expanded + new BL-123 / BL-124 / BL-125 |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section rows |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+Даже без real-device session этот audit:
+1. **Локализовал code-confirmed P1 баг** (U1 PhotoUpload ✕) с file:line precision — пользователи на iPhone не могут удалить фото, это критично для realtor workflow (ошибся при загрузке — не сможет исправить из мобайла)
+2. **Сформировал actionable backlog** для будущей device session — тестировщик знает что именно проверять (K1 keyboard, U2 camera, S1 Spotlight, etc.)
+3. **Задокументировал well-known iOS patterns** которые с большой вероятностью затрагивают Comisio (vh/dvh, group-hover/touch, capture attr)
+4. **Разделил work-by-design vs implementation gaps** — kanban/calendar horizontal scrolls уже work-by-design с hints; ModalShell keyboard это implementation gap
+
+### MOBILE-PASS-1 + MOBILE-FIX-1B итог
+
+| Finding | Status | Block |
+|---|---|---|
+| M1 (P2, tasks touch) | ✅ closed | MOBILE-FIX-1A |
+| M2 (P2, auth dual brand) | ✅ closed | AUTH-VISUAL-POLISH-1 |
+| M3 (P3, kanban hint) | ✅ closed | MOBILE-FIX-1A |
+| M4 (P3, calendar week cue) | ✅ closed | MOBILE-FIX-1C |
+| M5 (P3, dashboard drag-drop) | ✅ closed | MOBILE-FIX-1A |
+| M6 (P2, Vite >500 kB) | ⬜ PERF-1 |
+| M7 (NOT TESTED, ModalShell vkb) | 🔍 K1 hypothesis | MOBILE-FIX-1B.1 (BL-124) after device |
+| M8 (NOT TESTED, PhotoUpload iOS) | 🔍 **U1 code-confirmed P1** + U2/U3/U4 hypotheses | **MOBILE-FIX-1B.2-trim (BL-123) fast-track для U1** |
+| M9 (NOT TESTED, Spotlight mobile) | 🔍 S1/S2 hypotheses | MOBILE-FIX-1B.3 (BL-125) after device |
+| M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+| **U1 new (code-confirmed)** | 🆕 P1 | **MOBILE-FIX-1B.2-trim (BL-123, next)** |
+
+### Что осталось после MOBILE-FIX-1B
+
+- **MOBILE-FIX-1B.2-trim** (BL-123, next recommended) — fast-track U1 fix (1-line className change, no device needed)
+- **PERF-1** (Vite code-split) — не требует device, parallel-safe
+- **Real-device QA session** — критически нужна для K1/U2/U3/U4/S1/S2/M10 verification
+- **MOBILE-FIX-1B.1** (BL-124) — после device, fix K1 (ModalShell dvh)
+- **MOBILE-FIX-1B.3** (BL-125) — после device, fix S1 (Spotlight dvh) + S2 verified
+- **TELEGRAM-MINIAPP-POLISH-1** — Mini App migration, separate block
+- **CALENDAR-COLORS-POLISH-1** (carry-over от MOBILE-FIX-1C)
+- **AUTH-LINKS-POLISH-1** (carry-over от AUTH-VISUAL-POLISH-1)
+- **New-pages polish** (ClientNew/DealNew/PropertyNew)
+- **PROPERTY-QUICKVIEW-1** (BL-090)
+- **ADMIN-AI-FINANCE-QA-1**
+
+**Next recommended block:** **MOBILE-FIX-1B.2-trim** (BL-123) — fast-track U1 fix. Не требует real-device verification (U1 = code-confirmed visible bug, same pattern that MOBILE-FIX-1A already closed для M5). 1-line className change + small touch-size bump = 3-5 минут включая predeploy. Параллельно можно organize real-device session для остальных items + start PERF-1.
+
 
 
 
