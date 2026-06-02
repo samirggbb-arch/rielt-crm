@@ -292,6 +292,17 @@ Total backend tests: 267 → **292** (25 new). All pass. Backend build clean.
 
 **Pattern reference for future blocks (clients/tasks/properties):** copy `deals.ownership.test.ts` as the template — same source-scan + mapper-mirror approach, swap entity names.
 
+### 1G.4 — Clients / Tasks / Properties ownership replication ✅ done 2026-06-02
+**Goal:** replicate the 1G.3 Deals ownership/mapper/route pattern across the remaining core CRUD entities, completing service-layer coverage.
+**Result:** 45 new tests across 3 files; **1 P0 bug found and fixed**.
+- `backend/test/clients.ownership.test.ts` (11 tests) — dual-path Supabase/Prisma userId filter on list/get/create/update/delete; controller passes `req.userId!`; NOT_FOUND→404; mapClientRow 9-field coverage; snake_case→camelCase mapping.
+- `backend/test/tasks.ownership.test.ts` (16 tests) — controller-level Prisma ownership (no service layer); `assertDealOwned` + **`assertClientOwned` regression for the P0 fix**; userId attached on create; NOT_FOUND→404; mapTask 14-field coverage incl. nested client/deal subsets.
+- `backend/test/properties.ownership.test.ts` (18 tests) — `fetchProperty` ownership gate; every mutation calls it first; deletePhoto restricts by `{id, propertyId}`; mapProperty 15-field coverage incl. thumbnail/photos; column renames (`rooms`→`bedrooms`, `type`→`propertyType`); photo rebuild atomicity via `prisma.$transaction`.
+
+**P0 bug fixed inline (covered by test):** `backend/src/controllers/tasks.controller.ts` `create` handler accepted `clientId` from the request body **without** verifying ownership. A malicious user could craft a payload with another user's `clientId` and the task would link to that foreign client. When the task list was later fetched with `include: { client }`, the foreign client's `fullName/phone/email` would leak back to the attacker. Fix: added `if (resolvedClientId) { await assertClientOwned(resolvedClientId, req.userId!) }` next to the existing `assertDealOwned` guard, plus `CLIENT_NOT_OWNED → HTTP 404` error mapping. The `assertClientOwned regression for 1G.4 fix` test in `tasks.ownership.test.ts` locks this down.
+
+Total backend tests: 292 → **337** (45 new). All pass. Backend build clean.
+
 ### 1G.5 — Telegram intake regression tests (next P0)
 **Goal:** integration test that simulates the Telegram `/lead` flow → verifies client+deal+task are created with the right shape AND that AI coin spend honors the 3-state invariant (success/fallback/error → 1/0/0 coins).
 **Priority:** P0

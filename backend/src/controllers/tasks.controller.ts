@@ -1,7 +1,7 @@
 import type { Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import prisma from '../utils/prisma'
-import { assertDealOwned } from '../utils/ownership'
+import { assertClientOwned, assertDealOwned } from '../utils/ownership'
 import { logger } from '../utils/logger'
 
 function mapTask(task: {
@@ -59,11 +59,15 @@ export async function create(req: AuthRequest, res: Response) {
     if (dealId) {
       await assertDealOwned(String(dealId), req.userId!)
     }
+    const resolvedClientId = typeof clientId === 'string' && clientId.trim() ? clientId.trim() : null
+    if (resolvedClientId) {
+      await assertClientOwned(resolvedClientId, req.userId!)
+    }
     const task = await prisma.dealTask.create({
       data: {
         userId: req.userId!,
         dealId: dealId || null,
-        clientId: typeof clientId === 'string' && clientId.trim() ? clientId.trim() : null,
+        clientId: resolvedClientId,
         title: String(title).trim(),
         description: typeof description === 'string' && description.trim() ? description.trim().slice(0, 2000) : null,
         priority: typeof priority === 'string' && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
@@ -78,6 +82,9 @@ export async function create(req: AuthRequest, res: Response) {
   } catch (err) {
     if (err instanceof Error && err.message === 'DEAL_NOT_OWNED') {
       return res.status(404).json({ error: 'Deal not found' })
+    }
+    if (err instanceof Error && err.message === 'CLIENT_NOT_OWNED') {
+      return res.status(404).json({ error: 'Client not found' })
     }
     logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
     res.status(500).json({ error: 'Failed to create task' })

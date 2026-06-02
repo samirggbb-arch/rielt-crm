@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A ✅** → **DOCS-1 ✅** → **HANDBOOK-1 ✅** → **1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅ (53 Zod tests, backend 214→267)** → **1G.3 ✅ (25 deals ownership/mapper/route tests, backend 267→292)** → **1G.5 Telegram intake regression (next P0)** / replicate Deals ownership pattern for clients/tasks/properties → 1G.6/1G.7 → FLOW-QA-1. Frontend stabilized; QA contracts + validator-layer + service-layer ownership coverage all shipped.
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A ✅** → **DOCS-1 ✅** → **HANDBOOK-1 ✅** → **1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅** → **1G.3 ✅** → **1G.4 ✅ (clients/tasks/properties ownership — 45 tests, 1 P0 ownership-bypass bug fixed; backend 292→337)** → **1G.5 Telegram intake regression (next P0)** → 1G.6 AI ledger invariants → 1G.7 → FLOW-QA-1. **All 4 core CRUD entities now have both validator-layer (1G.2) AND service-layer (1G.3+1G.4) protection.**
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 

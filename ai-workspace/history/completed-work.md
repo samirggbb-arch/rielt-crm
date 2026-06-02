@@ -1681,3 +1681,90 @@ MODIFIED (docs only)
 
 After 1G.1 (manual runbook + checklist), 1G.2 (Zod validator layer), 1G.3 closes the next leak point: the path between the validator and Prisma. The most dangerous class of backend bugs — silent ownership bypass — is now caught at the source-scan level for the Deals entity. A future refactor that drops `userId` from `fetchDeal`'s where clause, removes the `fetchDeal` call from a mutation, or breaks `mapDeal`'s field list will fail a test in the `npm test --workspace backend` run before review. The pattern is ready to replicate for clients/tasks/properties — the template lives at `backend/test/deals.ownership.test.ts`.
 
+
+---
+
+## ARCH-REFACTOR-1G.4 Clients/Tasks/Properties ownership replication + P0 bug fix ✅ 2026-06-02
+
+Replicates the 1G.3 Deals ownership/mapper/route pattern across the remaining 3 core CRUD entities, completing service-layer coverage. **Found and fixed 1 P0 ownership-bypass bug** discovered during the Tasks audit.
+
+### What was added
+
+| New test file | Tests | Layer coverage |
+|---|---|---|
+| `backend/test/clients.ownership.test.ts` | 11 | **Dual-path** Supabase + Prisma userId filter on list/get/create/update/delete; controller `req.userId!` passthrough; NOT_FOUND→404 mapping; `mapClientRow` 9-field coverage with snake_case→camelCase translations |
+| `backend/test/tasks.ownership.test.ts` | 16 | Controller-level Prisma ownership (no service file); routes mount `authMiddleware` + Zod `validate`; `assertDealOwned` + **`assertClientOwned` regression for the 1G.4 fix**; userId attached on create; NOT_FOUND→404; mapTask 14-field + nested client/deal subsets |
+| `backend/test/properties.ownership.test.ts` | 18 | `fetchProperty` ownership gate; every mutation calls it first; `deletePhoto` restricts by `{id, propertyId}` pair; mapProperty 15-field coverage incl. thumbnail/photos; column renames (`rooms`→`bedrooms`, `type`→`propertyType`); photo rebuild atomicity via `prisma.$transaction` |
+
+### Modified runtime file (P0 fix)
+
+**`backend/src/controllers/tasks.controller.ts`** — 3 small additive changes:
+1. `import { assertClientOwned, assertDealOwned } from '../utils/ownership'` (added `assertClientOwned` to the existing import).
+2. In `create` handler: extracted `resolvedClientId` into a const, then added `if (resolvedClientId) { await assertClientOwned(resolvedClientId, req.userId!) }` immediately after the existing `assertDealOwned` guard.
+3. Added `if (err.message === 'CLIENT_NOT_OWNED') return res.status(404).json({ error: 'Client not found' })` to the catch block, mirroring the existing DEAL_NOT_OWNED handling.
+
+### P0 bug found and fixed
+
+**Scenario before fix:** A malicious user crafts a `POST /api/tasks` request with body `{ title: "x", clientId: "other-users-client-id" }`. The Zod schema accepts the field (1G.2 verified). The controller stored the foreign `clientId` without any ownership check. When the user later requested `GET /api/tasks`, the response was `include: { client: { select: { id, fullName, phone, email } } }` — the foreign client's `fullName/phone/email` was returned to the attacker via the join.
+
+**Impact:** P0 data leak — attackers could enumerate other users' clients by trying random IDs (or harvest from leaked URLs). No deal-level data was at risk (the `dealId` field was already guarded by `assertDealOwned`).
+
+**Detection:** discovered while writing `tasks.ownership.test.ts` step-through audit. The asymmetry between guarded `dealId` and unguarded `clientId` was visible in the source.
+
+**Fix:** mirror the existing `assertDealOwned` pattern. The fix is 6 lines total (1 import addition, 4 lines for the assertion guard, 1 line for the error mapping). No Prisma schema change. No migration. No frontend change.
+
+**Test coverage of the fix:** the test named `tasks.controller.ts create verifies clientId ownership via assertClientOwned (regression for 1G.4 fix)` in `tasks.ownership.test.ts` asserts that the source contains both `assertClientOwned` and the `req.userId!` argument. The next test (`tasks.controller.ts create maps DEAL_NOT_OWNED + CLIENT_NOT_OWNED → HTTP 404`) locks down the error mapping.
+
+### Contracts now locked (full entity matrix)
+
+After 1G.3 + 1G.4, every core CRUD entity has both layers of protection:
+
+| Entity | Validator (1G.2) | Service / mapper / route (1G.3 + 1G.4) | Total tests |
+|---|---|---|---|
+| Deals | ✅ 16 (deals.contract.test.ts) | ✅ 25 (deals.ownership.test.ts) | 41 |
+| Properties | ✅ 16 (properties.contract.test.ts) | ✅ 18 (properties.ownership.test.ts) | 34 |
+| Clients | ✅ 13 (clients.contract.test.ts) | ✅ 11 (clients.ownership.test.ts) | 24 |
+| Tasks | ✅ 29 (tasks.controller.test.ts incl. UpdateTaskSchema) | ✅ 16 (tasks.ownership.test.ts) | 45 |
+
+**144 contract tests** spread across 4 entities at 2 layers each.
+
+### Commands run
+
+- `npm test --workspace backend` → **337 tests pass, 0 fail** (was 292 before this block; +45 new).
+- `npm run build --workspace backend` → clean.
+
+### Files changed
+
+```
+NEW (backend tests)
+  backend/test/clients.ownership.test.ts                     (11 tests)
+  backend/test/tasks.ownership.test.ts                       (16 tests, includes regression for P0 fix)
+  backend/test/properties.ownership.test.ts                  (18 tests)
+
+MODIFIED (backend runtime — P0 fix)
+  backend/src/controllers/tasks.controller.ts                (+6 lines: import, guard, error mapping)
+
+MODIFIED (docs only)
+  ai-workspace/architecture/comisio-qa-testing-contracts.md  (1G.4 marked ✅ done with P0 fix story)
+  ai-workspace/current-status.md                             (TL;DR)
+  ai-workspace/tasks-drafts/next-execution-plan.md           (sequence + sub-blocks)
+  ai-workspace/tasks-drafts/backlog.md                       (BL-111)
+  ai-workspace/tasks-drafts/product-roadmap.md               (Phase 4 + summary statement)
+  ai-workspace/history/completed-work.md                     (this entry)
+```
+
+### What was NOT touched
+- Zero frontend changes.
+- Zero Prisma schema/migration changes.
+- Zero Telegram bot / EU gateway changes.
+- Zero database operations (tests are pure source-scan + regex).
+- Production / `main` never touched.
+- Existing controller error mapping for DEAL_NOT_OWNED — preserved verbatim. The CLIENT_NOT_OWNED branch is additive (mirrors it exactly).
+
+### Why it matters
+
+After 1G.4:
+1. **All 4 core CRUD entities have validator-layer + service-layer test coverage.** Any future refactor that drops `userId` from a where clause, removes an ownership helper call, breaks a mapper, or changes a HTTP status mapping will fail a backend test before review.
+2. **One real P0 was caught and fixed.** The 1G.3 pattern paid for itself on the first replication. The tasks `create` handler had asymmetric ownership checks (dealId guarded, clientId unguarded); the fix is now permanent.
+3. **The next sub-block (1G.5 Telegram intake regression) has a clean baseline** — no other ownership gaps remain across the standard CRUD surface. Telegram-specific intake bugs (e.g. AI coin spend mis-accounting on fallback) can be tackled without worrying about base CRUD ownership.
+
