@@ -126,7 +126,11 @@ export function PhotoUpload({ photos, onChange, maxPhotos = MAX_PHOTOS, maxSizeM
               <button
                 type="button"
                 onClick={() => removePhoto(i)}
-                className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-label="Удалить фото"
+                /* MOBILE-FIX-1B.2-trim (U1): always visible on touch (< lg);
+                   keep the hover-reveal affordance on ≥ lg desktop. Size bumped
+                   20×20 → 32×32 for WCAG 2.5.5 touch target. */
+                className="absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full bg-red-500 text-white text-sm shadow-sm opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
               >
                 ×
               </button>

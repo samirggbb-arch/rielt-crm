@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B 🔍 partial 2026-06-03 (audit-only code-deep review; real-device session не выполнена; найден code-confirmed P1 U1 PhotoUpload ✕ невидим на touch)** → **MOBILE-FIX-1B.2-trim / PERF-1 / real-device session next (parallel-safe)** → MOBILE-FIX-1B.1/1B.3/1B.4 (после device session) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅ 2026-06-03 (closed code-confirmed P1 U1 PhotoUpload ✕ touch visibility)** → **PERF-1 / real-device session next (parallel-safe)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -607,9 +607,48 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.14 — MOBILE-FIX-1B.2-trim (next, recommended fast-track)
+### #7.14 — MOBILE-FIX-1B.2-trim ✅ done 2026-06-03
 
-Закрыть **только U1** (PhotoUpload ✕ button visibility) одним 1-line className fix. Не требует real-device verification — паттерн идентичен M5 которое уже закрыто. ~3-5 минут включая predeploy.
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 |
+| **Тип** | qa+impl (CSS-only className change + a11y) |
+| **Приоритет** | P1 (closed code-confirmed U1 из MOBILE-FIX-1B audit) |
+| **BL** | BL-123 |
+| **Зависимости** | MOBILE-FIX-1B audit ✅ |
+
+**Что сделано:**
+- В `frontend/src/features/properties/components/PhotoUpload.tsx:126-135` изменён className remove ✕ button-а: `opacity-0 group-hover:opacity-100` → `opacity-100 lg:opacity-0 lg:group-hover:opacity-100`. Кнопка теперь видна на touch (<1024px), hover-reveal сохранён на desktop (≥1024px). Точно тот же паттерн что MOBILE-FIX-1A применил для M5 dashboard drag-grip и `.dash-onboarding-dismiss`.
+- Размер: `h-5 w-5` (20×20) → `h-8 w-8` (32×32) — WCAG 2.5.5 incremental improvement (32×32 chosen over 36×36 because thumb only 80×80; 36 dominates visually).
+- Position: `-top-1.5 -right-1.5` → `-top-2 -right-2` для визуального баланса с увеличенным размером.
+- Glyph: `text-xs` → `text-sm` пропорционально новому размеру кнопки.
+- Добавлен `shadow-sm` (always-visible кнопка теперь читается как control, не как decorative dot на светлых backgrounds).
+- Добавлен `aria-label="Удалить фото"` для a11y.
+
+**Поведение PhotoUpload сохранено байт-в-байт:**
+- `UploadedPhoto` interface (`{ storagePath, publicUrl, previewUrl }`) — не тронут
+- Props (`photos`, `onChange`, `maxPhotos`, `maxSizeMb`) — не тронуты
+- `removePhoto(i)` handler — тот же `onChange(photos.filter(...))`
+- Upload logic (`uploadFiles`, `handleFiles`, axios POST `/properties/upload`) — без изменений
+- Storage mapping (`{ storagePath: res.data.path, publicUrl: res.data.url }`) — без изменений
+- Drag-drop logic (`onDragOver`/`onDragLeave`/`onDrop`) — без изменений
+- Validation (allowed types, max size, max count) — без изменений
+- Consumers (`CreatePropertyModal:73`, `PropertyEditPage`) продолжают использовать тот же payload-shape
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth изменений.**
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS 212.54 → **212.61 kB** (+0.07 kB — длиннее className), JS 953.82 → **953.88 kB** (+0.06 kB — длиннее className + aria-label).
+
+**Файл:** `PhotoUpload.tsx` (1 line change).
+
+**MOBILE-PASS-1 + MOBILE-FIX-1B статус после U1 fix:** все code-confirmed P1 mobile bugs закрыты (M1/M2/M3/M4/M5/U1). Остались только hypotheses требующие real-device verification: K1 (P1 ModalShell dvh), U2 (P2 PhotoUpload capture), U3 (P2 URL.revokeObjectURL), S1 (P2 Spotlight dvh), U4/S2 (NOT TESTED), M10 (DEFERRED). Плюс pre-existing M6 (PERF-1).
+
+---
+
+### #7.15 — Next options (parallel-safe)
+
+- **PERF-1** — Vite >500 kB code-split. Не требует device. Существенно влияет на mobile UX (slower networks/cellular).
+- **Organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
 
 ---
 
@@ -779,8 +818,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | AUTH-VISUAL-POLISH-1 | Закрыт M2: `@media (max-width: 639px)` блок в `auth.css` (`.auth-layout` 1-col + `.auth-brand` hidden + compact `.auth-form` padding). LoginPage/RegisterPage — aside скрыт на <640px. ForgotPasswordPage/ResetPasswordPage не aff. 0 JSX/backend/auth-логики изменений. CSS +0.14 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
 | ✅ | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` CSS (display:none → block на <640px) + WeekView Fragment+`<p>` копия. Hint вне `.cal-week-shell` (fixed height). 0 calendar logic/backend изменений. CSS +0.16 kB, JS +0.18 kB. | qa+impl | P3 | ✅ done 2026-06-03 |
 | 🔍 | MOBILE-FIX-1B | Audit-only / code-deep review. Real-device session не выполнена (нет доступа); вместо этого глубокий code-review M7/M8/M9. **Code-confirmed P1 U1:** PhotoUpload remove ✕ button невидим на touch (same pattern что M5). Hypotheses K1/U2/U3/S1 + NOT TESTED U4/S2/M10. Артефакт: `mobile-real-device-qa-report.md`. 0 runtime изменений. | qa | P1 | 🔍 partial 2026-06-03 |
-| **P1** | **MOBILE-FIX-1B.2-trim** | **Fast-track: закрыть только U1 (PhotoUpload ✕ visibility) одним 1-line className fix. Не требует device verification — паттерн идентичен M5 closed by MOBILE-FIX-1A.** | qa+impl | P1 | **⬜ todo — следующий (recommended)** |
-| P2 | PERF-1 | Vite >500 kB code-split (M6 pre-existing). Не требует device. Parallel-safe. | impl | P2 | ⬜ todo |
+| ✅ | MOBILE-FIX-1B.2-trim | Закрыт P1 U1: PhotoUpload remove ✕ button className change (touch-visible, hover-only на ≥lg) + size 20→32px (WCAG 2.5.5) + `aria-label`. PhotoUpload контракт сохранён байт-в-байт. 0 backend/Prisma/auth/payload изменений. | qa+impl | P1 | ✅ done 2026-06-03 |
+| **P2** | **PERF-1** | **Vite >500 kB code-split (M6 pre-existing). Не требует device. Существенно влияет на mobile UX на медленных сетях.** | impl | P2 | **⬜ todo — следующий (recommended)** |
 | P1 | MOBILE-FIX-1B.1 | После real-device QA: ModalShell `92vh`→`92dvh` (K1) + verified fixes для M7 | qa+impl | P1 | ⬜ todo (после device QA) |
 | P2 | MOBILE-FIX-1B.3 | После real-device QA: Spotlight mobile (S1 dvh) + verified S2/M9 | qa+impl | P2 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |

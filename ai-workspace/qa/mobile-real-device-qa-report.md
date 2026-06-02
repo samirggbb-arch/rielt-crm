@@ -363,3 +363,59 @@ Per spec TASK 13: «Default: do not fix runtime in this block. Only propose fixe
 **Author preference:** Path A — U1 настолько confirmed что ждать device test уже излишне. Можно одновременно подготовить device session для остальных items.
 
 **Если выбрать ОДИН next block:** **PERF-1** (Vite code-split) — pre-existing warning, не требует device-test, существенно влияет на mobile UX (slower networks). Можно делать прямо сейчас параллельно с device session preparation.
+
+---
+
+## Appendix — MOBILE-FIX-1B.2-trim status (2026-06-03)
+
+Закрыт **U1 (P1, code-confirmed)** одним className-change без device verification (паттерн идентичен M5 closed by MOBILE-FIX-1A).
+
+### Что исправлено
+
+| ID | Severity | Что сделано | Файл |
+|---|---|---|---|
+| U1 | P1 | PhotoUpload remove ✕ button className change: `opacity-0 group-hover:opacity-100` → `opacity-100 lg:opacity-0 lg:group-hover:opacity-100` — кнопка теперь видна на touch (<1024px), hover-reveal паттерн сохранён на desktop (≥1024px). Размер 20×20 → 32×32 (WCAG 2.5.5 incremental). Position `-top-1.5 -right-1.5` → `-top-2 -right-2` для визуального баланса с увеличенным размером. Glyph `text-xs` → `text-sm`. Добавлен `shadow-sm` (always-visible кнопка читается как control, не decorative dot). Добавлен `aria-label="Удалить фото"` для a11y. | `frontend/src/features/properties/components/PhotoUpload.tsx:126-135` |
+
+### Поведение PhotoUpload сохранено байт-в-байт
+
+- ✅ `UploadedPhoto` interface (`{ storagePath, publicUrl, previewUrl }`) — не тронут
+- ✅ Props (`photos`, `onChange`, `maxPhotos`, `maxSizeMb`) — не тронуты
+- ✅ `removePhoto(i)` handler — не тронут (тот же `onChange(photos.filter(...))`)
+- ✅ Upload logic (`uploadFiles`, `handleFiles`, axios POST `/properties/upload`) — не тронут
+- ✅ Storage mapping (`{ storagePath: res.data.path, publicUrl: res.data.url }`) — не тронут
+- ✅ Drag-drop logic (`onDragOver`/`onDragLeave`/`onDrop`) — не тронут
+- ✅ Validation (allowed types, max size, max count) — не тронута
+- ✅ File input (`accept`, `multiple`, `inputRef`) — не тронут
+- ✅ Consumers (`CreatePropertyModal` L31/L73, `PropertyEditPage`) — не тронуты, продолжают использовать тот же payload-shape
+
+### Не сделано (intentional)
+
+- **U2 (P2, no `capture` attr):** отложено — требует UX-решения single-input + capture vs dual-input camera/gallery split; лучше делать после real-device session чтобы выбрать паттерн который реально работает на iOS Safari
+- **U3 (P2, `URL.createObjectURL` без revoke):** отложено — не аффектит UX напрямую, лучше batch-нуть с U2 после device session
+- **U4 (NOT TESTED, HEIC upload):** требует real iPhone test
+- **K1/S1 (P1/P2 hypotheses):** требуют device verification перед fix
+- **K2 (P2, focus trap):** intentional defer per ModalShell.tsx comment, ARCH-REFACTOR-1B+ scope
+
+### Валидация (2026-06-03 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (бэкенд не трогался)
+- Backend + frontend builds: clean
+- Frontend bundle: CSS 212.54 → **212.61 kB** (+0.07 kB — длиннее className строка), JS 953.82 → **953.88 kB** (+0.06 kB — длиннее className + aria-label)
+- EU gateway HMAC tests: 31 / 31 pass
+
+### MOBILE-PASS-1 + MOBILE-FIX-1B итог после U1 fix
+
+| Finding | Status | Block |
+|---|---|---|
+| M1 / M2 / M3 / M4 / M5 | ✅ closed | MOBILE-FIX-1A / AUTH-VISUAL-POLISH-1 / MOBILE-FIX-1C |
+| **U1 (PhotoUpload ✕ visibility)** | **✅ closed** | **MOBILE-FIX-1B.2-trim** |
+| M6 (Vite >500 kB) | ⬜ PERF-1 |
+| K1 (ModalShell vh/dvh) | ⬜ MOBILE-FIX-1B.1 после device |
+| U2 / U3 / U4 (PhotoUpload extras) | ⬜ MOBILE-FIX-1B.2 expanded после device |
+| S1 / S2 (Spotlight) | ⬜ MOBILE-FIX-1B.3 после device |
+| M10 (Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+
+**Все код-confirmed P1 находки из mobile-related аудитов закрыты.** Остались только items требующие real-device verification + pre-existing PERF-1 + deferred Mini App.
+
+**Next recommended block:** **PERF-1** (Vite code-split, не требует device) ИЛИ **organize real-device QA session** для остальных hypotheses.

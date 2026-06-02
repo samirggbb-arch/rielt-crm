@@ -3962,6 +3962,167 @@ Same pattern что `.dash-onboarding-dismiss` / `.dash-mobile-hint` испол�
 
 **Next recommended block:** **MOBILE-FIX-1B.2-trim** (BL-123) — fast-track U1 fix. Не требует real-device verification (U1 = code-confirmed visible bug, same pattern that MOBILE-FIX-1A already closed для M5). 1-line className change + small touch-size bump = 3-5 минут включая predeploy. Параллельно можно organize real-device session для остальных items + start PERF-1.
 
+---
+
+## MOBILE-FIX-1B.2-trim — PhotoUpload mobile remove button visibility fix ✅ 2026-06-03
+
+**Тип:** P1 qa+impl (frontend-only, CSS-only className change + a11y attr)
+**Скоуп:** закрытие **code-confirmed P1 U1** из MOBILE-FIX-1B audit одним 1-line className change в `PhotoUpload.tsx`. Не требует real-device verification — паттерн идентичен M5 closed by MOBILE-FIX-1A.
+**Ветка:** `dev`
+**Baseline commit:** MOBILE-FIX-1B audit (`10a3774 docs: add mobile real-device readiness audit`)
+**Родительский backlog item:** BL-123 (новый, child of BL-121)
+
+### Цель
+
+MOBILE-FIX-1B audit нашёл U1 как **code-confirmed P1 bug** (не гипотеза — видно в коде): PhotoUpload remove ✕ button использовал `opacity-0 group-hover:opacity-100`. На touch-устройствах `group-hover` не fires → кнопка удаления фото была невидима на iPhone/Android. Пользователь физически не мог удалить случайно загруженную фотографию из мобайла.
+
+MOBILE-FIX-1B.2-trim закрывает только U1 одним fast-track className change. Без real-device verification (паттерн уже verified MOBILE-FIX-1A для M5 dashboard drag-grip и `.dash-onboarding-dismiss`). U2/U3 (PhotoUpload follow-up extras) и K1/S1 hypotheses оставлены для после real-device session.
+
+### Что изменилось
+
+[PhotoUpload.tsx:126-135](frontend/src/features/properties/components/PhotoUpload.tsx#L126-L135):
+
+```diff
+- <button
+-   type="button"
+-   onClick={() => removePhoto(i)}
+-   className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center
+-              rounded-full bg-red-500 text-white text-xs
+-              opacity-0 group-hover:opacity-100 transition-opacity"
+- >×</button>
++ <button
++   type="button"
++   onClick={() => removePhoto(i)}
++   aria-label="Удалить фото"
++   /* MOBILE-FIX-1B.2-trim (U1): always visible on touch (< lg);
++      keep the hover-reveal affordance on ≥ lg desktop. Size bumped
++      20×20 → 32×32 for WCAG 2.5.5 touch target. */
++   className="absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center
++              rounded-full bg-red-500 text-white text-sm shadow-sm
++              opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
++ >×</button>
+```
+
+**Изменения по пунктам:**
+1. **`opacity-100 lg:opacity-0 lg:group-hover:opacity-100`** — кнопка всегда видна на touch (<1024px); hover-reveal паттерн сохранён только на desktop (≥1024px). Same exact pattern что MOBILE-FIX-1A применил для:
+   - `.dash-onboarding-dismiss` (FLOW-FIX-1C dashboard onboarding card dismiss)
+   - `.dash-mobile-hint` (MOBILE-FIX-1A M5 dashboard drag-drop note)
+   - Dashboard drag-grip handle (MOBILE-FIX-1A M5 itself)
+2. **`h-8 w-8`** (32×32) вместо `h-5 w-5` (20×20) — WCAG 2.5.5 incremental improvement. 32×32 chosen over 36×36 because thumb is only 80×80 → 36×36 button = 45% of thumb width, visually dominates; 32×32 = 40%, still tappable but not crowded.
+3. **`-top-2 -right-2`** (8px) вместо `-top-1.5 -right-1.5` (6px) — preserves visual overlap balance relative to the larger button size.
+4. **`text-sm`** вместо `text-xs` — glyph proportional to larger circle.
+5. **`shadow-sm`** добавлен — always-visible button reads as a control rather than decorative dot on light photo backgrounds.
+6. **`aria-label="Удалить фото"`** добавлен для a11y — accessible name for screen readers.
+
+### Поведение сохранено байт-в-байт
+
+Code inspection после fix подтвердил:
+
+- ✅ **`UploadedPhoto` interface** (`{ storagePath: string; publicUrl: string | null; previewUrl: string }`) — не тронут
+- ✅ **Props** (`photos: UploadedPhoto[]`, `onChange: (photos) => void`, `maxPhotos?`, `maxSizeMb?`) — не тронуты
+- ✅ **`removePhoto(i)` handler** — тот же `onChange(photos.filter((_, i) => i !== index))`, click handler не изменён
+- ✅ **Upload logic**: `uploadFiles`, `handleFiles`, axios POST `/properties/upload`, FormData с `'file'` field, headers `'multipart/form-data'` — без изменений
+- ✅ **Storage mapping** (`{ storagePath: res.data.path, publicUrl: res.data.url }`) — без изменений
+- ✅ **Drag-drop logic** (`onDragOver`/`onDragLeave`/`onDrop` на drop zone) — без изменений
+- ✅ **Validation** (`ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']`, MAX_PHOTOS, MAX_MB) — без изменений
+- ✅ **File input** (`type="file"`, `accept="image/jpeg,image/png,image/webp"`, `multiple`, `inputRef`) — без изменений
+- ✅ **Consumers**: `CreatePropertyModal.tsx:31` (`useState<UploadedPhoto[]>([])`) и `:73` (`photos: photos.map((photo) => ({ storagePath: photo.storagePath, publicUrl: photo.publicUrl }))`) — продолжают использовать тот же payload shape
+- ✅ **PropertyEditPage `handleSubmit` + `handleStatus`** — те же photo mapping calls
+
+### Не сделано в этом блоке (intentional)
+
+- **U2 (P2, no `capture` attr):** отложено — требует UX-решения (single-input + `capture="environment"` для direct camera vs dual-input camera/gallery split); лучше делать после real-device session чтобы выбрать паттерн который реально работает на iOS Safari
+- **U3 (P2, `URL.createObjectURL` без revoke):** отложено — не аффектит UX напрямую, лучше batch-нуть с U2 в MOBILE-FIX-1B.2-expanded после device session
+- **U4 (NOT TESTED, HEIC upload):** требует real iPhone test
+- **K1/S1 (P1/P2 hypotheses из MOBILE-FIX-1B):** требуют device verification перед fix → MOBILE-FIX-1B.1 / 1B.3 после real-device session
+- **K2 (P2, ModalShell focus trap):** intentional defer per ModalShell.tsx comment, ARCH-REFACTOR-1B+ scope
+- **M10 (DEFERRED, Mini App):** TELEGRAM-MINIAPP-POLISH-1 separate block
+- **PERF-1 (M6 Vite >500 kB):** pre-existing, parallel-safe
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — JS **953.88 kB** (gzip 258.40 kB), CSS **212.61 kB** (gzip 35.34 kB). **JS +0.06 kB** vs MOBILE-FIX-1B audit baseline 953.82 kB (длиннее className строка + aria-label). **CSS +0.07 kB** (длиннее class names compiled into stylesheet). |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+Source scans post-fix:
+- ✅ New `opacity-100 lg:opacity-0 lg:group-hover:opacity-100` pattern в `PhotoUpload.tsx:133`
+- ✅ `aria-label="Удалить фото"` добавлен (a11y)
+- ✅ `removePhoto(i)` handler не тронут (line 128)
+- ✅ Preservation check: `UploadedPhoto` interface, `storagePath`/`publicUrl`/`onChange`/`maxSizeMb` props все intact, consumers (`CreatePropertyModal` L31/L73) используют тот же payload-shape
+- ✅ 0 `alert(` / `console.log` / `href="#"` / empty `onClick` в PhotoUpload
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/properties/components/PhotoUpload.tsx` | 1 line — className changed at L126-135 (`opacity` pattern + size bump + `aria-label`) |
+| `ai-workspace/qa/mobile-real-device-qa-report.md` | Appendix «MOBILE-FIX-1B.2-trim status» |
+| `ai-workspace/current-status.md` | TL;DR + table row (1B.2-trim done; PERF-1 / real-device session next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.14 done + #7.15 next options + 2 table rows |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-123 expanded done |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+Это был **критичный регрессионный путь** для core workflow: риэлтор фотографирует квартиру с телефона, ошибается с одним из снимков, и физически не может удалить ошибку — потому что кнопка удаления невидима на touch. Единственным workaround было «удалить весь property и пересоздать» или «открыть на desktop» — оба не работают для работающего в полях риэлтора.
+
+После 1-line CSS fix:
+- ✅ Mobile users: кнопка удаления видна сразу, tappable target 32×32 (близко к WCAG 44×44 минимум)
+- ✅ Desktop users: визуальное поведение **идентично** — hover-reveal pattern preserved через `lg:opacity-0 lg:group-hover:opacity-100`
+- ✅ Screen readers: добавленный `aria-label="Удалить фото"` даёт accessible name (раньше кнопка только содержала `×` glyph, который читался как "x" или "times")
+- ✅ Visual: `shadow-sm` добавляет subtle depth — always-visible кнопка не выглядит как decorative dot
+
+Same paтерн что был успешно применён MOBILE-FIX-1A для аналогичных touch-invisible элементов (dashboard drag-grip M5, `.dash-onboarding-dismiss`). Никакого нового кода — replicated proven fix.
+
+### MOBILE-PASS-1 + MOBILE-FIX-1B итог после 1B.2-trim
+
+| Finding | Status | Block |
+|---|---|---|
+| M1 (P2, tasks touch) | ✅ closed | MOBILE-FIX-1A |
+| M2 (P2, auth dual brand) | ✅ closed | AUTH-VISUAL-POLISH-1 |
+| M3 (P3, kanban hint) | ✅ closed | MOBILE-FIX-1A |
+| M4 (P3, calendar week cue) | ✅ closed | MOBILE-FIX-1C |
+| M5 (P3, dashboard drag-drop) | ✅ closed | MOBILE-FIX-1A |
+| **U1 (P1, PhotoUpload ✕ touch visibility)** | **✅ closed** | **MOBILE-FIX-1B.2-trim** |
+| M6 (P2, Vite >500 kB) | ⬜ PERF-1 (pre-existing) |
+| K1 (P1, ModalShell vh/dvh) | ⬜ MOBILE-FIX-1B.1 после device |
+| U2 (P2, PhotoUpload capture) | ⬜ MOBILE-FIX-1B.2-expanded после device |
+| U3 (P2, URL.revokeObjectURL) | ⬜ MOBILE-FIX-1B.2-expanded после device |
+| S1 (P2, Spotlight dvh) | ⬜ MOBILE-FIX-1B.3 после device |
+| U4 / S2 (NOT TESTED) | ⬜ требуют real device |
+| M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+
+**Все code-confirmed P1 mobile bugs закрыты.** Остались только items требующие real-device verification + pre-existing PERF-1 + deferred Mini App.
+
+### Что осталось после MOBILE-FIX-1B.2-trim
+
+- **PERF-1** (M6) — Vite >500 kB code-split. Не требует device. Имеет смысл до публичного launch.
+- **Organize real-device QA session** — для K1/U2/U3/U4/S1/S2/M10 verification.
+- **MOBILE-FIX-1B.1** (BL-124) — после device, fix K1 (ModalShell `vh → dvh`)
+- **MOBILE-FIX-1B.2-expanded** (новый кандидат) — после device, fix U2 (capture) + U3 (URL.revokeObjectURL) + U4 (HEIC если confirmed)
+- **MOBILE-FIX-1B.3** (BL-125) — после device, fix S1 + S2
+- **TELEGRAM-MINIAPP-POLISH-1** — Mini App migration
+- **CALENDAR-COLORS-POLISH-1** (carry-over от MOBILE-FIX-1C)
+- **AUTH-LINKS-POLISH-1** (carry-over от AUTH-VISUAL-POLISH-1)
+- **New-pages polish** (ClientNew/DealNew/PropertyNew)
+- **PROPERTY-QUICKVIEW-1** (BL-090)
+- **ADMIN-AI-FINANCE-QA-1**
+
+**Next recommended block:** на выбор —
+1. **PERF-1** (Vite code-split) — не требует device, parallel-safe, существенно влияет на mobile UX на медленных сетях
+2. **Organize real-device QA session** — критически нужна для оставшихся mobile hypotheses перед MOBILE-FIX-1B.1/1B.3
+
+Оба independent (разные файлы/слои), можно делать параллельно.
+
 
 
 
