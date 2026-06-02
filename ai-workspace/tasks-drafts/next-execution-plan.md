@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ (audit-only; report at `ai-workspace/qa/flow-qa-1-report.md`)** → **FLOW-FIX-1 next (P1 batch: dead actions + auth UX + onboarding + empty-states + AI hints + Telegram /unlink-or-remove + bot /help)** → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ (audit; `ai-workspace/qa/flow-qa-1-report.md`)** → **FLOW-FIX-1A ✅ (dead actions: bot /unlink + /help, hidden reports nav, removed notification bells, alert→toast, landing href="#" → "/")** → **FLOW-FIX-1B next (AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1)** → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -303,25 +303,23 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.5 — FLOW-FIX-1: P1 batch from FLOW-QA-1 findings (next)
+### #7.5 — FLOW-FIX-1: split into 1A (done) + 1B/1C/... (staged)
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — следующий block |
+| **Статус** | 🔄 1A ✅ done 2026-06-02; 1B+ staged |
 | **Тип** | implementation + copy |
 | **Приоритет** | P1 |
-| **BL** | TBD (новый) |
+| **BL** | BL-114 (parent), with sub-BL per sub-block |
 | **Зависимости** | FLOW-QA-1 ✅ |
 
-**Подблоки (все P1, low risk, copy-heavy):**
-1. **DEAD-ACTIONS-1** — implement-or-remove: `/unlink` в bot.js; `/app/reports` + `/help` + `/notifications` placeholder routes; `PropertyEditPage.tsx:200` `alert()` → toast; landing `href="#"` → `/`.
-2. **AUTH-UX-1** — login/register: branch errors by status code (401/429/5xx/network), backend возвращает stable error codes (e.g. `EMAIL_TAKEN`), resend-confirmation в `pending_confirmation` flow, единый brand block (без дубля), tokens вместо raw Tailwind в auth pages.
-3. **ONBOARDING-1** — dismissible first-run card на dashboard с 3 шагами (Telegram → клиент → сделка), localStorage flag `comisio.onboarding.seen.v1`.
-4. **EMPTY-STATES-1** — concrete RU copy для empty Clients/Deals/Tasks/Properties/Calendar (см. таблицу в qa report §5).
-5. **AI-HINTS-1** — новый `<AiCoinExplain>` shared компонент + drop в 5 surfaces: bot `/ai_balance` reply, IntegrationsPage Telegram card, Settings, Dashboard header, bot lead intake reply.
-6. **TELEGRAM-UX-1** — implement `/unlink` + `/help` в bot.js (overlaps with #1 — можно слить).
+**Подблоки:**
+1. ✅ **FLOW-FIX-1A done 2026-06-02** — DEAD-ACTIONS-1 + TELEGRAM-UX-1 (`/unlink` + `/help` matchers): bot `/unlink` advertised but unimplemented → added text matcher с честным сообщением «Отключение Telegram выполняется в CRM: Настройки → Интеграции → Telegram» (no backend call, just stops fall-through into AI parser at L1206); `/help` matcher sends `CONNECTED_TEXT + COMMAND_MENU`; `defaultModules.reports` flipped `true → false` (hides `/app/reports` from desktop analytics nav + MobileMoreSheet); desktop + mobile notification bells removed from `DashboardLayout` (both had fake always-on red dot); `PropertyEditPage.tsx:200` `alert(...)` → `setServerError(...)`; `LandingPage.tsx:448, 925` logo `href="#"` → `href="/"`. Validation `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 396/396, gateway 31/31, frontend bundle shrunk 1 kB. **0 backend / Prisma / AI-ledger / auth-middleware / EU-gateway changes.**
+2. ⬜ **FLOW-FIX-1B (next)** — AUTH-UX-1: login/register branch errors by status code (401/429/5xx/network); backend returns stable error codes (e.g. `EMAIL_TAKEN`); resend-confirmation в `pending_confirmation` flow; единый brand block (без дубля); tokens вместо raw Tailwind в auth pages.
+3. ⬜ **FLOW-FIX-1C** — ONBOARDING-1: dismissible first-run card на dashboard с 3 шагами (Telegram → клиент → сделка), localStorage flag `comisio.onboarding.seen.v1`. + EMPTY-STATES-1: concrete RU copy для empty Clients/Deals/Tasks/Properties/Calendar (см. qa report §5).
+4. ⬜ **FLOW-FIX-1D** — AI-HINTS-1: новый `<AiCoinExplain>` shared компонент + drop в 5 surfaces: bot `/ai_balance` reply, IntegrationsPage Telegram card, Settings, Dashboard header, bot lead-intake reply.
 
-**Можно делать в один большой block или разбить на 3-4 маленьких PR. Важно: ничего из этого batch не требует Prisma migration, не трогает auth middleware, не меняет AI ledger пути.**
+**Можно делать в любом порядке — каждый подблок независим. Важно: ничего из batch не требует Prisma migration, не трогает auth middleware, не меняет AI ledger пути.**
 
 ---
 
@@ -479,7 +477,10 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | — | ARCH-REFACTOR-1F | CSS split (15 files) + heavy component extraction (CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet) + dead CSS cleanup (BL-102) | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | ARCH-REFACTOR-1G | 1G.1 ✅ QA contracts doc; 1G.2 ✅ Zod (53); 1G.3 ✅ deals ownership (25); 1G.4 ✅ clients/tasks/properties (45 + P0 fix); 1G.5 ✅ Telegram intake (30); 1G.6 ✅ AI ledger invariants (26 — sign + audit discipline locked, total 396 tests); 1G.7 ✅ local pre-deploy automation. | architecture | P1 | ✅ Block 1 complete 2026-06-02 |
 | ✅ | FLOW-QA-1 | E2E realtor workflow audit (BL-103) — 9 areas + dead actions + onboarding + auth + Telegram/Mini App + AI Coins + mobile. Артефакт: [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md). 0 runtime changes. | qa | P1 | ✅ done 2026-06-02 (audit-only) |
-| **P1** | **FLOW-FIX-1** | **Batch P1 fixes из FLOW-QA-1: DEAD-ACTIONS-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 + TELEGRAM-UX-1** | qa+impl | P1 | **⬜ todo — следующий** |
+| ✅ | FLOW-FIX-1A | Dead-actions + Telegram /unlink + /help: bot text matchers; nav hides /app/reports; notification bells removed; alert→toast; landing href="#" → "/" | qa+impl | P1 | ✅ done 2026-06-02 |
+| **P1** | **FLOW-FIX-1B** | **AUTH-UX-1 — login/register branched errors + stable backend error codes + resend confirmation + unified brand + tokens** | qa+impl | P1 | **⬜ todo — следующий** |
+| P1 | FLOW-FIX-1C | ONBOARDING-1 + EMPTY-STATES-1 — first-run card + empty-state RU copy за 5 страниц | qa+impl | P1 | ⬜ todo |
+| P1 | FLOW-FIX-1D | AI-HINTS-1 — `<AiCoinExplain>` shared component + drop в 5 surfaces | qa+impl | P1 | ⬜ todo |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

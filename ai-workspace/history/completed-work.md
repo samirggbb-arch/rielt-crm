@@ -2116,3 +2116,137 @@ Block 1 (ARCH-REFACTOR-1A→1G) gave the codebase a clean foundation. But none o
 
 **Next recommended block:** FLOW-FIX-1 — the P1 batch from this report.
 
+---
+
+## FLOW-FIX-1A — Dead actions and placeholder routes cleanup ✅ 2026-06-02
+
+**Type:** small P1 UX fix block (implementation, not audit)
+**Scope:** narrowly scoped subset of the FLOW-FIX-1 parent block — only the dead-actions / placeholder-routes findings from FLOW-QA-1 (items 1, 2, 7, 8 in §10 issues table). Auth UX, onboarding, empty-states, AI-Coin-explain are deferred to FLOW-FIX-1B/1C/1D.
+**Branch:** `dev`
+**Baseline commit:** `c2d117d docs: add FLOW-QA-1 product UX audit`
+**Parent backlog item:** BL-114
+
+### Goal
+
+After FLOW-QA-1 catalogued 12 product issues, FLOW-FIX-1A executes the highest-confidence subset: visible dead/empty actions that make Comisio feel broken on first contact. Each individual change is a 1-30 line edit; none touches Prisma, AI ledger, auth middleware, or EU gateway. The block is intentionally small so it can ship without coordination with the bigger UX rewrites in FLOW-FIX-1B/1C/1D.
+
+### What changed
+
+**1. Telegram bot `/unlink` + `/help` text matchers** — `telegram-bot/src/bot.js` L1095-1115
+
+Problem: `IntegrationsPage.tsx:390` advertised `/unlink — Отвязать через приложение` to users, but `bot.js` had no handler. Sending `/unlink` to the bot would fall through to `handleIntakeLead` at L1206 and the AI parser would try to interpret `/unlink` as a lead description (potentially charging a Coin on success).
+
+Fix: added two text matchers in the command dispatcher block (between `/ai_balance` and the reply-button matches). Neither calls the backend.
+
+```javascript
+if (text === '/unlink') {
+  await send(
+    chatId,
+    'Отключение Telegram выполняется в CRM: Настройки → Интеграции → Telegram. Я не буду обрабатывать эту команду как заявку.',
+  )
+  return
+}
+if (text === '/help') {
+  await send(chatId, `${CONNECTED_TEXT}\n\n<b>Команды:</b>\n${COMMAND_MENU}`, MAIN_REPLY_KEYBOARD)
+  return
+}
+```
+
+`/help` reuses the existing `CONNECTED_TEXT` (L326-337) + `COMMAND_MENU` (L349-356) constants — no new strings.
+
+**2. Placeholder routes hidden from nav** — `frontend/src/components/layout/DashboardLayout.tsx`
+
+Three placeholder routes were shipped in production nav: `/app/reports`, `/app/help`, `/app/notifications`. All three render the inline `AppSectionPage` placeholder shell (router/index.tsx L64-98) with a "Вернуться в dashboard" bouncing CTA.
+
+- **`/app/reports`** — module-gated. Flipped `defaultModules.reports: true → false` (L161-173 with new explanatory comment). Hides the entry in both the desktop analytics nav block (L621) and `MobileMoreSheet.tsx:50`. Backend can opt-in `modules.reports = true` per-account when the feature actually ships.
+- **`/app/notifications`** — not module-gated. Removed both notification bell buttons (desktop L673-688 + mobile L732-742 — each had a fake always-on red dot indicator that lied about pending notifications). Replaced with explanatory comments so future re-introduction is obvious.
+- **`/app/help`** — orphan route. Zero UI links point to it. Left in place — keeping the route is free and removing it would also delete the inline `HelpPage` placeholder component. Future implementation can use it directly.
+
+Routes themselves stay in `router/index.tsx` so direct deep links don't 404 — only the visible nav entries are removed.
+
+**3. `PropertyEditPage` `alert()` → `setServerError`** — `frontend/src/features/properties/pages/PropertyEditPage.tsx:200`
+
+Problem: delete-property error path used a browser `alert()` while every other error path in the same file used the local `setServerError` pattern (L94 + render plumbing already in place).
+
+Fix: one-line swap.
+
+```diff
+- alert(getApiErrorMessage(err, 'Не удалось удалить объект'))
++ setServerError(getApiErrorMessage(err, 'Не удалось удалить объект'))
+```
+
+No `ToastContainer` integration (would have been over-scope); the existing inline `serverError` rendering already shows the message in the page chrome.
+
+**4. Landing logo `href="#"` → `href="/"`** — `frontend/src/features/landing/LandingPage.tsx:448, 925`
+
+Both header and footer logos used `href="#"` which scrolls to top with a no-op fragment. Replaced with `href="/"` (semantic homepage). Classes/visual unchanged.
+
+### Validation
+
+Ran `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` (the env flag lets the script proceed past its clean-tree invariant for mid-block validation):
+
+- Pre-deploy invariant checks: pass (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret logging all clean)
+- Backend tests: **396 / 396 pass, 0 fail** (unchanged — 1G.5 bot source-scan tests assert env/secret invariants, not which commands exist)
+- Backend build: clean
+- Frontend build: clean — main chunk **951.60 kB** (gzip 257.59 kB), CSS 194.34 kB. **1 kB smaller** than the FLOW-QA-1 baseline (952.63 kB) — saving from removing the notification bell SVG + onClick handlers.
+- EU gateway HMAC tests: 31 / 31 pass
+- Final `Pre-deploy checks passed.` ✅
+
+Source-scan verification post-fix:
+- `grep -n 'alert(' PropertyEditPage.tsx` → 0 hits
+- `grep -n 'href="#"' LandingPage.tsx` → 0 hits
+- `grep -n -E '/unlink|/help' bot.js` → 2 hits, both inside the new text-matcher block
+- `grep -n -E 'reports|notifications|/help' DashboardLayout.tsx MobileMoreSheet.tsx router/index.tsx` → all remaining hits are either (a) module-guarded `{modules.reports && ...}` blocks (now off by default), (b) router definitions (kept for deep-link safety), or (c) the FLOW-FIX-1A removal comments.
+- Broad dead-action scan: only remaining hit is `DashboardPage.tsx:611` `title="Показы · скоро"` — false positive ("upcoming showings", not "coming soon"). Documented in FLOW-QA-1 §3.A.
+
+### What was NOT touched
+
+- Zero Prisma schema / migration changes
+- Zero AI ledger / `spendAiCredits` / Coin spend policy changes
+- Zero ownership / auth middleware changes
+- Zero EU gateway changes
+- Zero bot lead-parsing flow changes (only command guards added BEFORE the AI fallthrough at L1206)
+- Zero route removals (`/app/reports`, `/app/help`, `/app/notifications` routes stay in `router/index.tsx` so deep links don't 404)
+- Zero `AppSectionPage.tsx` changes (placeholder template kept for future implementation)
+- Zero dependency additions (no Playwright / Cypress / Husky / CI)
+- Zero changes to legacy edit pages (DealEditPage / ClientEditPage / PropertyEditPage Tailwind polish) — those are separate polish blocks
+- Production / `main` untouched
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `telegram-bot/src/bot.js` | +14 lines (two text matchers) |
+| `frontend/src/components/layout/DashboardLayout.tsx` | `defaultModules.reports` flipped + 2 notification bell buttons removed (~25 lines deleted, 3 comments added) |
+| `frontend/src/features/properties/pages/PropertyEditPage.tsx` | 1-line swap (`alert` → `setServerError`) |
+| `frontend/src/features/landing/LandingPage.tsx` | 2 char-level swaps (`href="#"` → `href="/"`) |
+| `ai-workspace/qa/flow-qa-1-report.md` | Added top-of-file status note + appendix "FLOW-FIX-1A status" |
+| `ai-workspace/current-status.md` | TL;DR line for 1A + table row update |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.5 split into 1A/1B/1C/1D + table row split |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-114 split into 1A done / 1B/1C/1D staged |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section split |
+| `ai-workspace/history/completed-work.md` | This section |
+
+### Deferred (not in 1A scope)
+
+- **AUTH-UX-1 → FLOW-FIX-1B (next)** — login/register branched errors by status code, stable backend error codes (`EMAIL_TAKEN`), resend-confirmation, unified brand block, raw-Tailwind → tokens
+- **ONBOARDING-1 + EMPTY-STATES-1 → FLOW-FIX-1C** — dismissible first-run card + concrete RU copy for 5 empty-states
+- **AI-HINTS-1 → FLOW-FIX-1D** — `<AiCoinExplain>` shared component dropped into 5 surfaces
+- **`/app/help` route + `HelpPage` component** — left orphan; remove or implement later
+- **`AppSectionPage.tsx` placeholder template** — kept for future use
+- **Notification bell re-introduction** — when a real notifications backend feed exists
+- **Toast container integration in PropertyEditPage** — would have been over-scope; existing `serverError` inline render is acceptable
+
+### Why it matters
+
+Each individual fix is tiny, but together they remove the four most common "this app feels half-built" signals a new realtor would hit in the first 5 minutes of using Comisio:
+1. **Clicking `/unlink` in Telegram no longer accidentally creates an AI-parsed lead** (revenue/data hygiene + user trust).
+2. **The Reports/Notifications navigation entries don't lead to empty bouncing CTAs anymore** — they're either hidden or have honest fallbacks. The fake always-on red dot indicator was particularly misleading on first sight.
+3. **Property delete errors render in the page chrome consistently with all other errors** — no more out-of-band browser alert that breaks visual flow.
+4. **Landing page logo links go to the homepage, not nowhere** — a literal "this link does nothing" pattern is now gone.
+
+None of these were tracked test regressions; they were all "the test passes but the product feels broken" issues — the exact category FLOW-QA-1 was scoped to surface. The 4 fixes ship in ~30 minutes of edit time and ~50 LoC of net change.
+
+**Next recommended block:** FLOW-FIX-1B = AUTH-UX-1 — login/register error UX. Still low-risk + copy-heavy, but slightly bigger than 1A because it touches backend error codes too (would need a single stable-error-code addition to `auth.controller.ts`).
+
+

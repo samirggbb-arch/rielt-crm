@@ -165,7 +165,10 @@ const defaultModules: AppModules = {
   properties: true,
   calendar: true,
   tasks: true,
-  reports: true,
+  // Reports surface is a placeholder shell (no backend reports endpoint yet).
+  // Default off so production nav doesn't lead users to an empty page.
+  // Backend can flip this on per-account once the feature is real.
+  reports: false,
   integrations: true,
 }
 
@@ -667,22 +670,9 @@ export default function DashboardLayout() {
             )}
           </div>
 
-          {/* Notifications */}
-          <button
-            type="button"
-            className="nav-ic-btn relative"
-            onClick={() => navigate('/app/notifications')}
-            aria-label="Уведомления"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-              strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-            </svg>
-            <span
-              className="absolute right-[5px] top-[5px] h-[7px] w-[7px] rounded-full bg-rose-500"
-              style={{ border: '2px solid var(--c-surface)' }}
-            />
-          </button>
+          {/* Notifications bell removed in FLOW-FIX-1A — /app/notifications is a placeholder
+              shell with no backend feed. The fake always-on red dot was misleading. Re-add the
+              bell once a real notifications surface ships. */}
 
           {/* Theme switcher */}
           <ThemeSwitcher compact />
@@ -739,17 +729,7 @@ export default function DashboardLayout() {
                 <path d="m21 21-4.3-4.3" />
               </svg>
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/app/notifications')}
-              className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 active:bg-slate-100"
-              aria-label="Уведомления"
-            >
-              <Icon>
-                <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0" />
-              </Icon>
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
-            </button>
+            {/* Mobile notifications bell removed in FLOW-FIX-1A — same reason as desktop. */}
             <button
               type="button"
               onClick={() => setUserMenuOpen((v) => !v)}

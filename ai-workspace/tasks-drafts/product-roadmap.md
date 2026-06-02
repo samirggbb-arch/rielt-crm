@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ 2026-06-02 (audit-only; report at `ai-workspace/qa/flow-qa-1-report.md`)** → **FLOW-FIX-1 next (P1 batch from QA findings)** → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → PERF-1 / ADMIN-AI-FINANCE-QA-1. **All CRUD entities + Telegram intake + AI ledger have backend regression coverage; `npm run predeploy:local` is the local pre-deploy gate; FLOW-QA-1 closed the audit gap on user-facing product flows.**
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ 2026-06-02 (audit)** → **FLOW-FIX-1A ✅ 2026-06-02 (dead actions / placeholder nav cleanup)** → **FLOW-FIX-1B next (AUTH-UX-1)** → FLOW-FIX-1C (ONBOARDING + EMPTY-STATES) → FLOW-FIX-1D (AI-HINTS) → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → PERF-1 / ADMIN-AI-FINANCE-QA-1. **All CRUD entities + Telegram intake + AI ledger have backend regression coverage; `npm run predeploy:local` is the local pre-deploy gate; FLOW-QA-1 surfaced 12 product issues, FLOW-FIX-1A closed 4 of them (DEAD-ACTIONS-1 + TELEGRAM-UX-1).**
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
@@ -541,11 +541,14 @@ Comisio — command center, а не набор страниц:
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
 | FLOW-QA-1 | E2E QA рабочих сценариев риэлтора + dead actions + onboarding + auth + Telegram/Mini App + AI Coins + mobile | qa | P1 | ✅ done | BL-103; артефакт: [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md); 0 runtime changes |
-| FLOW-FIX-1 | Batch P1 fixes из FLOW-QA-1 (DEAD-ACTIONS-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 + TELEGRAM-UX-1) | qa+impl | P1 | 📋 next | BL-114 |
+| FLOW-FIX-1A | Dead actions cleanup: bot `/unlink` + `/help` matchers; `defaultModules.reports` flipped → nav скрывает `/app/reports`; notification bells removed; `PropertyEditPage` `alert()` → `setServerError`; landing `href="#"` → `/` | qa+impl | P1 | ✅ done | BL-114; 2026-06-02; 0 backend/Prisma/AI-ledger changes; frontend bundle shrunk 1 kB |
+| FLOW-FIX-1B | AUTH-UX-1 — login/register status-code branched errors + stable backend error codes + resend confirmation + unified brand + tokens | qa+impl | P1 | 📋 next | BL-114 |
+| FLOW-FIX-1C | ONBOARDING-1 + EMPTY-STATES-1 — first-run dashboard card + empty-state RU copy за 5 страниц | qa+impl | P1 | 📋 staged | BL-114 |
+| FLOW-FIX-1D | AI-HINTS-1 — `<AiCoinExplain>` shared component + drop в 5 surfaces (bot/IntegrationsPage/Settings/Dashboard/lead-intake reply) | qa+impl | P1 | 📋 staged | BL-114 |
 
-**Что найдено в аудите:** baseline `predeploy:local` прошёл (396 backend tests + 31 gateway tests, builds clean). Top P1: bot `/unlink` не реализован но advertised в IntegrationsPage; 3 placeholder routes (`/app/reports`+`/help`+`/notifications`); legacy edit/new страницы — raw Tailwind; нет onboarding; AI Coins explanation отсутствует в 5+ surfaces; auth errors generic. Подробности → `flow-qa-1-report.md`.
+**Что найдено в аудите:** baseline `predeploy:local` прошёл (396 backend tests + 31 gateway tests, builds clean). Top P1: bot `/unlink` не реализован но advertised в IntegrationsPage (✅ закрыто в 1A); 3 placeholder routes `/app/reports`+`/help`+`/notifications` (✅ 1A: reports скрыт из nav default, notifications bells removed, `/help` остаётся orphan-route без UI-выхода); legacy edit/new страницы — raw Tailwind (deferred к polish blocks); нет onboarding (→ 1C); AI Coins explanation отсутствует в 5+ surfaces (→ 1D); auth errors generic (→ 1B). Подробности → `flow-qa-1-report.md`.
 
-**Цель FLOW-FIX-1:** закрыть P1 находки одним batched block (всё low-risk + copy-heavy, никаких Prisma migrations / auth middleware / AI ledger изменений).
+**Цель FLOW-FIX-1 split:** разбить на 1A/1B/1C/1D чтобы каждый block оставался small, scoped, низкорисковый. 1A ✅ закрыл самую видимую дыру (dead actions). 1B/1C/1D можно делать независимо в любом порядке.
 
 ---
 

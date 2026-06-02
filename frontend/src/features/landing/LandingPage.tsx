@@ -445,7 +445,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white text-[#0B1020]">
       <header className="sticky top-0 z-50 border-b border-[#EFF2F8] bg-white/80 backdrop-blur-md backdrop-saturate-150">
         <div className="mx-auto flex h-[68px] max-w-[1200px] items-center justify-between px-5 md:px-8">
-          <a href="#" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-[#0B1020] no-underline">
+          <a href="/" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-[#0B1020] no-underline">
             <LogoMark />
             <span>
               Rielt<span className="text-[#2D5BFF]">CRM</span>
@@ -922,7 +922,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <div className="grid gap-8 border-b border-white/10 pb-10 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
             <div>
-              <a href="#" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-white no-underline">
+              <a href="/" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-white no-underline">
                 <LogoMark />
                 <span>
                   Rielt<span className="text-[#7E97FF]">CRM</span>

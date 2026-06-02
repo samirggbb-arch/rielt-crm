@@ -1098,6 +1098,18 @@ async function handleMessage(message) {
   if (text === '/rent') return handleRentList(chatId)
   if (text === '/ai_balance') return handleAiBalance(chatId)
 
+  if (text === '/unlink') {
+    await send(
+      chatId,
+      'Отключение Telegram выполняется в CRM: Настройки → Интеграции → Telegram. Я не буду обрабатывать эту команду как заявку.',
+    )
+    return
+  }
+  if (text === '/help') {
+    await send(chatId, `${CONNECTED_TEXT}\n\n<b>Команды:</b>\n${COMMAND_MENU}`, MAIN_REPLY_KEYBOARD)
+    return
+  }
+
   if (text === '➕ Добавить клиента') return handleLeadStart(chatId)
   if (text === '🔥 Сегодня') return handleToday(chatId)
   if (text === '🏘 Сделки') return handleRentList(chatId)

@@ -7,6 +7,8 @@
 
 > This report is the deliverable of FLOW-QA-1. It catalogs flows, friction, dead actions, missing onboarding, and unimplemented copy. Each finding has a severity (P0/P1/P2/P3) and points at a recommended fix block. **No code was changed during this audit.**
 
+> **FLOW-FIX-1A status (2026-06-02):** items 1, 2, 7, 8 from the consolidated issues table (§10) have been fixed in a follow-up implementation block. See the **FLOW-FIX-1A status notes** annotations inline below and the "FLOW-FIX-1A status" addendum at the end of this document.
+
 ---
 
 ## 1. Summary
@@ -412,3 +414,50 @@ After this audit:
 5. `REFERRAL-FOUNDATION-1` / `SEO-BASE-1` remain Phase 5 candidates and don't block Phase 4 closeout.
 
 **Block 1 (ARCH-REFACTOR-1A→1G) remains complete.** This QA report is the formal entry into Phase 4 product QA.
+
+---
+
+## Appendix — FLOW-FIX-1A status (2026-06-02)
+
+A scoped follow-up block executed the dead-actions / placeholder-routes subset of FLOW-FIX-1.
+
+### Fixed (4 issues from §10 issues table)
+
+| # | Original finding | Fix applied | File |
+|---|---|---|---|
+| 1 | `/unlink` advertised in IntegrationsPage but bot has no handler — falls through to AI parser | Added `/unlink` text matcher in bot dispatcher that responds: «Отключение Telegram выполняется в CRM: Настройки → Интеграции → Telegram. Я не буду обрабатывать эту команду как заявку.» **No backend call — pure command guard.** Also added `/help` handler that sends `CONNECTED_TEXT + COMMAND_MENU` so users can discover commands. | `telegram-bot/src/bot.js` L1095-1115 |
+| 2 | `/app/reports`, `/app/help`, `/app/notifications` placeholder shells in production nav | (a) `defaultModules.reports` flipped `true → false` — hides `/app/reports` from desktop analytics nav block AND `MobileMoreSheet`. Backend can opt-in per-account when reports ship. (b) Desktop + mobile notification bell buttons removed (both also had a fake always-on red dot). (c) `/app/help` orphan route left untouched — no UI link points to it; cheap to keep for future. Routes themselves remain in router for deep-link safety. | `frontend/src/components/layout/DashboardLayout.tsx` L161-173, L673-675, L732 |
+| 7 | `PropertyEditPage.tsx:200` `alert()` for delete error | One-line swap: `alert(getApiErrorMessage(...))` → `setServerError(getApiErrorMessage(...))`. Local `serverError` state + render plumbing already existed. | `frontend/src/features/properties/pages/PropertyEditPage.tsx:200` |
+| 8 | `LandingPage.tsx:448, 925` logo `<a href="#">` | Both swapped to `href="/"` (semantic homepage). Classes/visual unchanged. | `frontend/src/features/landing/LandingPage.tsx:448, 925` |
+
+### Not in FLOW-FIX-1A scope (deferred to later FLOW-FIX-1B/C/...)
+
+- AUTH-UX-1 — login/register friction (status-code branched errors, stable backend codes, resend confirmation, unified brand block)
+- ONBOARDING-1 — first-run dashboard card with 3 steps
+- EMPTY-STATES-1 — concrete RU copy for empty Clients/Deals/Tasks/Properties/Calendar
+- AI-HINTS-1 — shared `<AiCoinExplain>` component dropped into 5 surfaces
+- DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT-POLISH-1 — legacy edit/new page polish
+- MOBILE-PASS-1, PERF-1, ADMIN-AI-FINANCE-QA-1, INTEGRATIONS-UX-1, TELEGRAM-MINIAPP-POLISH-1
+
+### Validation (2026-06-02 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: 396 / 396 pass (unchanged — 1G.5 bot source-scan tests still pass; they assert env/secret invariants, not which commands exist)
+- Backend build: clean
+- Frontend build: clean — main chunk 951.60 kB (gzip 257.59 kB) — **1 kB smaller** vs FLOW-QA-1 baseline (removed notification bell SVG + handler)
+- EU gateway HMAC tests: 31 / 31 pass
+- Final `Pre-deploy checks passed.` ✅
+- Source scans clean: no remaining `alert(` in PropertyEditPage; no remaining `href="#"` in LandingPage; `/unlink` and `/help` matchers present in bot.js; `/app/reports` only reachable via `modules.reports && ...` guard (now false by default); no `navigate('/app/notifications')` call remains in DashboardLayout runtime code.
+
+### What was NOT touched in FLOW-FIX-1A
+
+- Zero Prisma schema / migration changes
+- Zero AI ledger / spend-policy / ownership / auth-middleware touches
+- Zero EU gateway changes
+- Zero dependency additions (no Playwright / Cypress / Husky)
+- Zero `AppSectionPage.tsx` changes (placeholder template stays for future use)
+- Zero changes to bot lead-parsing flow (only command guards added BEFORE AI fallthrough at L1206)
+- Zero route removals (placeholder routes stay in `router/index.tsx` to keep deep links non-404)
+- Production / `main` untouched
+
+**Next recommended block:** FLOW-FIX-1B = AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 (still low-risk, copy-heavy, but slightly bigger than 1A).

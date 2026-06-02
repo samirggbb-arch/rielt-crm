@@ -197,7 +197,7 @@ export default function PropertyEditPage() {
       await propertiesApi.delete(id)
       navigate('/app/properties', { state: { notice: 'Объект удалён' } })
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Не удалось удалить объект'))
+      setServerError(getApiErrorMessage(err, 'Не удалось удалить объект'))
       setIsDeleting(false)
     }
   }
