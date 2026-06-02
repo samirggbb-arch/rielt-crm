@@ -3538,6 +3538,134 @@ Source scans post-fix:
 
 **Next recommended block:** AUTH-VISUAL-POLISH-1 (BL-120) — CSS-only, low risk, разные файлы. Можно делать сразу или параллельно с real-device QA session (которая нужна для MOBILE-FIX-1B).
 
+---
+
+## AUTH-VISUAL-POLISH-1 — Mobile auth visual polish after MOBILE-PASS-1 ✅ 2026-06-03
+
+**Тип:** P1 qa+impl block (CSS-only, очень low-risk)
+**Скоуп:** закрытие **M2 (P2)** из MOBILE-PASS-1 одним media query блоком. Никакого редизайна, никакой логики, никакого JSX.
+**Ветка:** `dev`
+**Baseline commit:** MOBILE-FIX-1A (`dc4d5ae fix: improve mobile usability hints`)
+**Родительский backlog item:** BL-120
+
+### Цель
+
+MOBILE-PASS-1 нашёл M2: auth pages дублируют brand identity — `.auth-brand` aside (logo + 42px h1 + benefits list + `.auth-next-step` + social-proof, суммарно ~600px вертикали) И card-внутренний mini-brand (`<span>comisio</span>` + `<h1>Вход</h1>`). На 390px iPhone 14 Pro aside занимает весь первый экран, форма ниже сгиба, user должен scroll чтобы дойти до полей. AUTH-VISUAL-POLISH-1 закрывает это одним CSS-only fix-ом без редизайна auth pages.
+
+### Что сделано
+
+Один блок добавлен в `frontend/src/features/auth/auth.css`:
+
+```css
+/* AUTH-VISUAL-POLISH-1 (M2 from MOBILE-PASS-1): on phones the .auth-brand
+   aside occupied the entire first screen (heavy padding + 42px h1 + benefits
+   list + social-proof). Hide it on <640px so the form card is visible above
+   the fold. Card-internal mini-brand (`<span>comisio</span>` + small h1 in
+   LoginPage / RegisterPage) remains the sole brand identifier on mobile.
+   Desktop and tablet layout unchanged. */
+@media (max-width: 639px) {
+  .auth-layout { grid-template-columns: 1fr; }
+  .auth-brand { display: none; }
+  .auth-form { padding: 24px 16px; min-height: 100vh; }
+}
+```
+
+3 правила, ~10 строк включая комментарий. Никакие existing selectors не модифицированы; никакие JSX-файлы не тронуты.
+
+### Затронутые страницы
+
+| Page | Layout | Affected? |
+|---|---|---|
+| **LoginPage** | `.auth-layout` + `.auth-brand` + `.auth-form` | ✅ aside скрыт на <640px |
+| **RegisterPage** | то же | ✅ aside скрыт на <640px |
+| **ForgotPasswordPage** | centered Tailwind card (`min-h-screen flex...`) | — не affected (нет aside) |
+| **ResetPasswordPage** | то же | — не affected |
+
+Forgot/Reset pages уже были mobile-friendly до этого блока — они не используют `.auth-layout`, у них только centered card. Им ничего не нужно.
+
+### Поведение сохранено байт-в-байт
+
+Verified via code inspection после CSS-only fix:
+
+- ✅ **Form submit handlers** — login/register/forgot/reset все unchanged
+- ✅ **Redirects** после успешного входа/регистрации — unchanged
+- ✅ **Error code handling** — все 16 references `getApiErrorCode` + `describeLoginError`/`describeRegisterError`/`describeResetError`/`describeForgotError` intact
+- ✅ **Backend error codes** (EMAIL_TAKEN / INVALID_CREDENTIALS / RESET_TOKEN_INVALID / RESET_TOKEN_EXPIRED / VALIDATION_ERROR / SERVER_ERROR) — все preserve, ни один не тронут
+- ✅ **Auth store** — `useAuthStore`, `setAuth` без изменений
+- ✅ **AUTH-UX-1 hints** — «Забыли пароль?» под INVALID_CREDENTIALS, «Уже есть аккаунт? Войти» под EMAIL_TAKEN — без изменений
+- ✅ **AUTH-UX-1 subtitle copy** «После входа вы сможете…» / «После регистрации вы сможете…» — preserved (живёт в `.auth-brand` aside, видна на desktop, скрыта вместе с aside на mobile — это OK, copy не критична для mobile UX где форма основной фокус)
+- ✅ **`.auth-benefits` + `.auth-social-proof`** — без изменений (тоже внутри aside, скрыты на mobile)
+- ✅ **Card-внутренний mini-brand** `<span>comisio</span>` + `<h1>Вход</h1>` / `<h1>Регистрация</h1>` (LoginPage:60-63, RegisterPage:82-84) — без изменений; становится единственным brand-идентификатором на мобайле, что приемлемо (brand identity не теряется)
+- ✅ **Backend** — `auth.controller.ts`, `auth.service.ts`, `auth.routes.ts`, `validators/schemas.ts` — ни одного изменения
+- ✅ **JWT / cookies / password hashing / reset-flow** — backend не трогался
+
+### Что НЕ тронуто (intentional)
+
+- **Pre-existing `text-blue-600` Link hover states** в 4 auth-pages (5 hits: LoginPage:125, 151; RegisterPage:132; ForgotPasswordPage:73, 98) — carry-over technical debt из эпохи до AUTH-UX-1. Out of scope per ТЗ («не редизайнить auth pages с нуля»). Может быть отдельный AUTH-LINKS-POLISH-1 если решим.
+- **Tablet (640-1023px) layout** — не тронут. Существующий `minmax(360px, 0.9fr) minmax(420px, 1.1fr)` grid корректно работает на 768+ (общая min-width 780px вмещается).
+- **Desktop layout** — полностью неизменён.
+- **Все 4 auth-page TSX файла** — **0 изменений**. Чисто CSS-fix.
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — JS **953.64 kB** (unchanged — нет JSX-изменений), CSS **212.38 kB** (+0.14 kB — один media query block) |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+Source scans post-fix:
+- ✅ `alert(` / `console.log` / `href="#"` / empty `onClick` в auth — **0 hits**
+- ✅ Stable error code refs (`getApiErrorCode`, `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `RESET_TOKEN_*`) — **16 hits intact**, all preserved
+- ⚠ Pre-existing `text-blue-600` в 4 auth-pages — **5 hits**, **not introduced by этим блоком**, документировано как carry-over tech debt
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/auth/auth.css` | +~10 строк (один `@media (max-width: 639px)` блок с 3 правилами) |
+| `ai-workspace/qa/mobile-pass-1-report.md` | Appendix «AUTH-VISUAL-POLISH-1 status» |
+| `ai-workspace/current-status.md` | TL;DR + table row (1A → 1B done; next options listed) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.11 done + #7.12 options + table row |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-120 expanded done |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+Auth page — первый экран Comisio для незарегистрированного пользователя. На iPhone 14 Pro раньше виден был только большой aside с логотипом, заголовком «CRM для арендных риэлторов», списком benefits и social-proof — а форма (где собственно происходит регистрация/вход) была ниже сгиба. Конверсия страдала на конкретно этом этапе.
+
+После AUTH-VISUAL-POLISH-1 на 390px пользователь видит сразу:
+- Card с mini-brand «comisio» + заголовком «Вход» (или «Регистрация»)
+- Поля формы
+- Primary CTA «Войти» / «Создать аккаунт»
+
+Без scroll. Brand identity не теряется (card-внутренний mini-brand уже был). Desktop полностью неизменён — там по-прежнему grand aside с benefits, который полезен на больших экранах для marketing context.
+
+**MOBILE-PASS-1 progress:** закрыты M1+M2+M3+M5 = 4 из 6 actionable находок одной серией CSS-only patches (~30 строк CSS + 5 копий + 1 className tweak в сумме). Остались только NOT TESTED items (M7/M8/M9, требуют real-device) + P3 polish (M4) + pre-existing (M6) + deferred (M10).
+
+### Что осталось после AUTH-VISUAL-POLISH-1
+
+- **M4 (P3, calendar week scroll cue)** → MOBILE-FIX-1C — CSS-only, ~10 строк
+- **M6 (P2, Vite >500 kB)** → PERF-1 — code-split, medium risk
+- **M7 (NOT TESTED, ModalShell virtual keyboard)** → MOBILE-FIX-1B after real-device QA
+- **M8 (NOT TESTED, PhotoUpload native picker iOS)** → MOBILE-FIX-1B
+- **M9 (NOT TESTED, Spotlight ⌘K mobile)** → MOBILE-FIX-1B
+- **M10 (DEFERRED, Mini App migration)** → TELEGRAM-MINIAPP-POLISH-1
+- **AUTH-LINKS-POLISH-1** (новый кандидат для `text-blue-600` Link hover cleanup в auth pages)
+
+**Next recommended block:** на выбор —
+1. **Real-device QA session** на iPhone/Android (для M7/M8/M9 уточнений) — критически нужен перед MOBILE-FIX-1B
+2. **MOBILE-FIX-1C** (P3 calendar week scroll cue) — CSS-only, низкий риск, быстро
+3. **PERF-1** (Vite code-split) — pre-existing warning, имеет смысл до публичного launch
+
+Все три параллельно-safe (разные файлы / разные слои).
+
 
 
 

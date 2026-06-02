@@ -72,3 +72,15 @@
   justify-content: center;
   padding: 32px 20px;
 }
+
+/* AUTH-VISUAL-POLISH-1 (M2 from MOBILE-PASS-1): on phones the .auth-brand
+   aside occupied the entire first screen (heavy padding + 42px h1 + benefits
+   list + social-proof). Hide it on <640px so the form card is visible above
+   the fold. Card-internal mini-brand (`<span>comisio</span>` + small h1 in
+   LoginPage / RegisterPage) remains the sole brand identifier on mobile.
+   Desktop and tablet layout unchanged. */
+@media (max-width: 639px) {
+  .auth-layout { grid-template-columns: 1fr; }
+  .auth-brand { display: none; }
+  .auth-form { padding: 24px 16px; min-height: 100vh; }
+}

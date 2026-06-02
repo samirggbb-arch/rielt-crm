@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ (audit-only)** → **MOBILE-FIX-1A ✅ 2026-06-03 (CSS-only batch M1 + M3 + M5: tasks touch targets 24→36px, kanban scroll hint, dashboard drag-drop note)** → **AUTH-VISUAL-POLISH-1 next (M2: hide .auth-brand aside на <640px)** → real-device QA session → MOBILE-FIX-1B (M7/M8/M9) → MOBILE-FIX-1C (M4 calendar week cue) → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ (audit-only)** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅ 2026-06-03 (M2: hide .auth-brand aside на <640px; 0 JSX/backend изменений)** → **real-device QA session / MOBILE-FIX-1C / PERF-1 next (на выбор)** → MOBILE-FIX-1B (M7/M8/M9 после device QA) → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -494,9 +494,47 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.11 — AUTH-VISUAL-POLISH-1 (next)
+### #7.11 — AUTH-VISUAL-POLISH-1 ✅ done 2026-06-03
 
-Закроет M2 из MOBILE-PASS-1 — `.auth-brand` aside занимает весь первый экран на 390px (Login/Register дублируют brand в aside + card). CSS-only fix `@media (max-width: 639px) { .auth-brand { display: none; } }` + (опционально) cleanup raw Tailwind в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual deferred items). Низкорисковый, разные файлы — можно делать сразу либо параллельно с другим block-ом.
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 |
+| **Тип** | qa+impl (CSS-only) |
+| **Приоритет** | P1 (закрывает M2 P2 из MOBILE-PASS-1) |
+| **BL** | BL-120 |
+| **Зависимости** | MOBILE-PASS-1 ✅ + AUTH-UX-1 ✅ |
+
+**Что сделано:**
+- Добавлен один `@media (max-width: 639px)` блок в `frontend/src/features/auth/auth.css`:
+  - `.auth-layout { grid-template-columns: 1fr; }` — single-column на мобайле
+  - `.auth-brand { display: none; }` — aside скрыт (logo + 42px h1 + benefits + next-step + social-proof, суммарно ~600px вертикального пространства)
+  - `.auth-form { padding: 24px 16px; min-height: 100vh; }` — compact mobile spacing, form by-default centered
+- Card-внутренний mini-brand (`<span>comisio</span>` + `<h1>Вход</h1>` или `<h1>Регистрация</h1>` в LoginPage:60-63 / RegisterPage:82-84) — единственный brand-идентификатор на мобайле, brand identity не теряется
+- Затронуты: **LoginPage** + **RegisterPage** (используют `.auth-layout`). **ForgotPasswordPage** + **ResetPasswordPage** не affected — они используют centered Tailwind card без aside
+- **0 JSX-изменений** во всех 4 auth pages
+- **0 backend / Prisma / auth controller / service / validators / JWT / cookies / hashing / reset flow изменений**
+- Все стабильные backend error codes из AUTH-UX-1 preserved (EMAIL_TAKEN / INVALID_CREDENTIALS / RESET_TOKEN_INVALID / RESET_TOKEN_EXPIRED / VALIDATION_ERROR / SERVER_ERROR) — verified 16 references
+- AUTH-UX-1 hints («Забыли пароль?», «Уже есть аккаунт? Войти») — без изменений
+
+**Не сделано (intentional):**
+- Pre-existing `text-blue-600` Link hover states в 4 auth-pages (5 hits) — carry-over tech debt; out of scope per ТЗ («не редизайнить auth pages с нуля»). Может быть отдельный AUTH-LINKS-POLISH-1 block если решим.
+- Tablet (640-1023px) layout — не тронут, и так работает корректно
+- Desktop layout — полностью неизменён
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS 212.24 → **212.38 kB** (+0.14 kB — один media query block); JS **953.64 kB** unchanged.
+
+**Файл:** `frontend/src/features/auth/auth.css` (+~10 строк).
+
+**MOBILE-PASS-1 score после AUTH-VISUAL-POLISH-1:** закрыты M1+M2+M3+M5 (4 из 6 mobile-actionable находок). Остались: M4→MOBILE-FIX-1C, M6→PERF-1, M7/M8/M9→MOBILE-FIX-1B после device QA, M10→TELEGRAM-MINIAPP-POLISH-1.
+
+---
+
+### #7.12 — Next options (parallel-safe)
+
+После AUTH-VISUAL-POLISH-1 можно делать в любом порядке:
+- **Real-device QA session** — нужна для M7/M8/M9 (iOS virtual keyboard, PhotoUpload, Spotlight mobile)
+- **MOBILE-FIX-1C** — M4 calendar week scroll cue (CSS-only, P3)
+- **PERF-1** — Vite >500 kB code-split (M6, P2 pre-existing)
 
 ---
 
@@ -663,9 +701,9 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | PROPERTY-EDIT-POLISH-1 | `PropertyEditPage` (563 строки raw Tailwind, 5 blue-Tailwind references, hero blue-gradient) переписан на Comisio 2.0 primitives + ~180 строк `.pe-*` token-based feature CSS. **PropertyForm + PhotoUpload не тронуты — оборачивающая `.pe-edit-card` стилизована, контракт сохранён.** Поведение байт-в-байт (propertiesApi/avitoApi, photos mapping в handleSubmit/handleStatus, 4 tabs, OAuth redirect, confirm). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −2.16 kB. | architecture | P1 | ✅ done 2026-06-03 |
 | ✅ | MOBILE-PASS-1 | Audit-only mobile QA: 390/430/768 viewports, code inspection + CSS scans + devtools. Артефакт `mobile-pass-1-report.md`. 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED. 0 runtime изменений. | qa | P1 | ✅ done 2026-06-03 (audit-only) |
 | ✅ | MOBILE-FIX-1A | Закрыты M1 + M3 + M5 из MOBILE-PASS-1: tasks `.tk-act-btn` 24→36px (WCAG 2.5.5); DealsKanbanPage mobile hint «Проведите вбок…» (rent kanban only); Dashboard drag-grip `hidden lg:block` + mobile-only note про desktop-first reorder. 0 backend/Prisma/auth/AI ledger/Telegram изменений. CSS +0.5 kB, JS +0.45 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
-| **P1** | **AUTH-VISUAL-POLISH-1** | **Скрыть `.auth-brand` aside на <640px (M2 из MOBILE-PASS-1) + cleanup raw Tailwind tokens в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual)** | qa+impl | P1 | **⬜ todo — следующий** |
+| ✅ | AUTH-VISUAL-POLISH-1 | Закрыт M2: `@media (max-width: 639px)` блок в `auth.css` (`.auth-layout` 1-col + `.auth-brand` hidden + compact `.auth-form` padding). LoginPage/RegisterPage — aside скрыт на <640px. ForgotPasswordPage/ResetPasswordPage не aff. 0 JSX/backend/auth-логики изменений. CSS +0.14 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
+| **P1** | **Real-device QA session / MOBILE-FIX-1C / PERF-1** | **На выбор: real-device для M7/M8/M9 уточнений / calendar week scroll cue / Vite code-split** | qa+impl | P1-P3 | **⬜ todo (parallel-safe options)** |
 | P1 | MOBILE-FIX-1B | После real-device QA session: ModalShell virtual keyboard, PhotoUpload native picker, Spotlight ⌘K mobile (на основе device findings M7/M8/M9) | qa+impl | P1 | ⬜ todo (после device QA) |
-| P3 | MOBILE-FIX-1C | Calendar week view scroll cue (M4 из MOBILE-PASS-1) | qa+impl | P3 | ⬜ todo (low priority) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

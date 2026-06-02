@@ -502,3 +502,57 @@ Baseline healthy. No regressions from edit-pages polish series.
 ### Next recommended block
 
 **AUTH-VISUAL-POLISH-1** (BL-120) — закрывает M2 (auth dual brand block hide на <640px). CSS-only, ~5 строк, разные файлы — можно делать прямо сейчас или параллельно с real-device QA session.
+
+---
+
+## Appendix — AUTH-VISUAL-POLISH-1 status (2026-06-03)
+
+Закрыт **M2 (P2)** из MOBILE-PASS-1 одним CSS-only fix-ом. Pure CSS, никакого JSX-изменения, никакой логики не тронуто.
+
+### Что исправлено
+
+| ID | Severity | Что сделано | Файл |
+|---|---|---|---|
+| M2 | P2 | Добавлен `@media (max-width: 639px)` блок в `auth.css`: `.auth-layout { grid-template-columns: 1fr; }` + `.auth-brand { display: none; }` + `.auth-form { padding: 24px 16px; min-height: 100vh; }`. На <640px aside-блок (логотип + 42px h1 + список benefits + `.auth-next-step` + social-proof — суммарно ~600px) скрыт, форма видна над фолдом. Card-внутренний mini-brand (`<span>comisio</span>` + `<h1>Вход</h1>` / `<h1>Регистрация</h1>` в LoginPage:60-63 / RegisterPage:82-84) остаётся единственным brand-идентификатором на мобайле. | `frontend/src/features/auth/auth.css` (+~10 строк) |
+
+### Затронутые страницы
+
+- **LoginPage** ✅ — aside скрыт <640px, форма показывается сверху
+- **RegisterPage** ✅ — aside скрыт <640px, форма показывается сверху
+- **ForgotPasswordPage** — не affected (использует centered Tailwind card, без aside)
+- **ResetPasswordPage** — не affected (то же)
+
+### Поведение сохранено байт-в-байт
+
+- Все form submit handlers (login/register/forgot/reset) — без изменений
+- Все redirects после успешного входа/регистрации — без изменений
+- Все `getApiErrorCode` + `describeXxxError` функции — без изменений (verified: 16 references intact)
+- Все стабильные backend error codes (EMAIL_TAKEN / INVALID_CREDENTIALS / RESET_TOKEN_INVALID / RESET_TOKEN_EXPIRED / VALIDATION_ERROR / SERVER_ERROR) — без изменений
+- Auth store — без изменений
+- JWT / cookies / password hashing / reset-password логика — backend не трогался
+- 4 auth-page TSX файла — **0 изменений**
+- AUTH-UX-1 hints («Забыли пароль?» под INVALID_CREDENTIALS, «Уже есть аккаунт? Войти» под EMAIL_TAKEN) — без изменений
+
+### Не сделано (intentional)
+
+- **Pre-existing `text-blue-600` Link hover states** в 4 auth-pages (5 hits) — carry-over technical debt из эпохи до AUTH-UX-1; out of scope per ТЗ («не редизайнить auth pages с нуля»). Документировано к будущему AUTH-LINKS-POLISH-1 (отдельный block если решим).
+- Tablet (640-1023px) layout не тронут — там grid `minmax(360px, 0.9fr) minmax(420px, 1.1fr)` уже работает корректно.
+- Desktop layout полностью неизменён.
+
+### Валидация (2026-06-03 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (бэкенд не трогался)
+- Backend + frontend builds: clean
+- Frontend bundle: CSS 212.24 → **212.38 kB** (+0.14 kB — один `@media` блок); JS **953.64 kB** unchanged (нет JSX-изменений)
+- EU gateway HMAC tests: 31 / 31 pass
+
+### Что осталось после AUTH-VISUAL-POLISH-1
+
+После закрытия M1+M2+M3+M5 остались:
+- M4 (P3, calendar week scroll cue) → MOBILE-FIX-1C
+- M6 (P2, Vite >500 kB) → PERF-1
+- M7/M8/M9 (NOT TESTED, real-device required) → MOBILE-FIX-1B после device QA
+- M10 (DEFERRED, Telegram Mini App) → TELEGRAM-MINIAPP-POLISH-1
+
+**Next recommended block:** Real-device QA session на iPhone/Android (для M7/M8/M9 уточнений) ИЛИ MOBILE-FIX-1C (P3 calendar week cue, CSS-only) ИЛИ PERF-1 (Vite code-split, pre-existing warning).
