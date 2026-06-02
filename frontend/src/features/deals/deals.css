@@ -1024,3 +1024,619 @@
   border-color: var(--c-accent);
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+/* DealEditPage (DEAL-EDIT-POLISH-1) — token-based polish of the deep page.   */
+/* Scope is page-local; class prefix `.de-*`. No legacy accent hex, no raw    */
+/* blues. Behaviour preserved — these classes only restyle existing markup.   */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+.de-page {
+  padding: 0 20px 32px;
+  color: var(--c-ink);
+}
+
+.de-banner-spacer {
+  margin-bottom: 12px;
+}
+
+.de-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+@media (min-width: 1180px) {
+  .de-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+/* ── Main glass shell wrapping the tabs ── */
+.de-shell {
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--c-shadow-sm, 0 1px 2px rgba(15, 15, 15, 0.04));
+  overflow: hidden;
+}
+
+[data-theme="dark"] .de-shell {
+  background: var(--c-glass-hi, rgba(22, 22, 28, 0.6));
+  border-color: var(--c-line-2);
+}
+
+/* ── Tabs row ── */
+.de-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 14px 0;
+  border-bottom: 1px solid var(--c-line);
+  flex-wrap: wrap;
+}
+
+.de-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.de-tab:hover {
+  color: var(--c-ink);
+}
+
+.de-tab.is-active {
+  color: var(--c-accent);
+  border-bottom-color: var(--c-accent);
+}
+
+.de-tab-body {
+  padding: 16px;
+}
+
+/* ── Form fields ── */
+.de-input {
+  height: 38px;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.de-input::placeholder { color: var(--c-muted-2); }
+
+.de-input:focus {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.de-textarea {
+  composes: de-input;
+  min-height: 96px;
+  padding: 10px 12px;
+  font-weight: 500;
+  resize: vertical;
+}
+
+/* CSS modules' `composes` is not available in plain CSS — duplicate the rule. */
+.de-textarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+  min-height: 96px;
+  resize: vertical;
+}
+
+.de-textarea:focus {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.de-field-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--c-ink-2, var(--c-ink));
+  text-transform: none;
+  letter-spacing: 0;
+  margin-bottom: 6px;
+}
+
+.de-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .de-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .de-form-grid > .de-form-row-full {
+    grid-column: 1 / -1;
+  }
+}
+
+.de-form-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Client/Property summary cards (inside Overview tab) ── */
+.de-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 720px) {
+  .de-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.de-summary-card {
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.de-summary-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--c-muted-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.de-summary-title {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.de-summary-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-muted);
+}
+
+/* ── Rent-details card inside the form ── */
+.de-rent-card {
+  grid-column: 1 / -1;
+  background: var(--c-accent-soft);
+  border: 1px solid var(--c-accent);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 4px;
+}
+
+.de-rent-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.de-rent-card-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--c-accent);
+}
+
+.de-rent-card-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-accent);
+  opacity: 0.78;
+}
+
+.de-rent-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .de-rent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── Tasks rows ── */
+.de-task-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.de-task-check {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-muted-2);
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+  flex-shrink: 0;
+}
+
+.de-task-check:not(:disabled):hover {
+  border-color: var(--c-green, #22C55E);
+  color: var(--c-green, #22C55E);
+}
+
+.de-task-check.is-done {
+  border-color: var(--c-green, #22C55E);
+  background: var(--c-green-soft, rgba(34, 197, 94, 0.12));
+  color: var(--c-green, #22C55E);
+  cursor: default;
+}
+
+.de-task-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.de-task-title.is-done {
+  color: var(--c-muted-2);
+  text-decoration: line-through;
+}
+
+.de-task-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+.de-task-empty {
+  border: 1px dashed var(--c-line-strong, var(--c-line));
+  border-radius: 12px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.de-task-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+@media (min-width: 720px) {
+  .de-task-form {
+    grid-template-columns: minmax(0, 1fr) 150px 130px auto;
+  }
+}
+
+/* ── Showings ── */
+.de-showings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.de-showing-row {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.de-showing-row + .de-showing-row {
+  margin-top: 8px;
+}
+
+.de-showing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.de-showing-time {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.de-showing-notes {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
+/* ── History ── */
+.de-history-row {
+  display: flex;
+  gap: 10px;
+  border-bottom: 1px solid var(--c-line);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+
+.de-history-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.de-history-dot {
+  margin-top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  flex-shrink: 0;
+}
+
+.de-history-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.de-history-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+/* ── Documents (placeholder) ── */
+.de-info-card {
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--c-amber-soft, rgba(245, 158, 11, 0.12));
+  border: 1px solid var(--c-amber, #F59E0B);
+}
+
+.de-info-card-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--c-amber, #F59E0B);
+}
+
+.de-info-card-text {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--c-ink-2, var(--c-ink));
+  line-height: 1.5;
+}
+
+/* ── Aside cards ── */
+.de-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.de-aside-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.de-aside-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--c-ink);
+  margin: 0;
+}
+
+.de-aside-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  line-height: 1.5;
+}
+
+/* ── Stage picker buttons ── */
+.de-stage-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.de-stage-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-muted);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+  text-align: left;
+}
+
+.de-stage-btn:not(:disabled):hover {
+  background: var(--c-glass);
+  color: var(--c-ink);
+}
+
+.de-stage-btn.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+}
+
+.de-stage-btn:disabled { opacity: 0.6; cursor: default; }
+
+.de-stage-btn svg { width: 14px; height: 14px; }
+
+/* ── Rent actions ── */
+.de-rent-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.de-rent-action-block {
+  margin-top: 12px;
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.de-rent-action-input {
+  height: 36px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  margin-top: 6px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.de-rent-action-input:focus {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.de-rent-action-btn {
+  width: 100%;
+  display: block;
+  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--c-ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.de-rent-action-btn:not(:disabled):hover {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+}
+
+.de-rent-action-btn:disabled { opacity: 0.55; cursor: default; }
+
+/* Intent variants — preserve functional color semantics via tokens. */
+.de-rent-action-btn.is-positive:not(:disabled):hover {
+  border-color: var(--c-green, #22C55E);
+  background: var(--c-green-soft, rgba(34, 197, 94, 0.12));
+  color: var(--c-green, #22C55E);
+}
+
+.de-rent-action-btn.is-negative {
+  color: var(--c-rose);
+  border-color: var(--c-rose-soft);
+}
+
+.de-rent-action-btn.is-negative:not(:disabled):hover {
+  border-color: var(--c-rose);
+  background: var(--c-rose-soft);
+}
+
+/* ── Next-step card ── */
+.de-next-card {
+  margin-top: 12px;
+  background: var(--c-amber-soft, rgba(245, 158, 11, 0.12));
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.de-next-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-amber, #F59E0B);
+}
+
+.de-next-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-amber, #F59E0B);
+  opacity: 0.85;
+}
+
+.de-empty-text {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
+/* ── Loading + missing states ── */
+.de-loading {
+  margin: 24px 20px;
+  padding: 32px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--c-muted);
+  font-family: 'JetBrains Mono', monospace;
+}

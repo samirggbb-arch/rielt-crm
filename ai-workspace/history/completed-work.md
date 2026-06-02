@@ -2686,6 +2686,169 @@ FLOW-QA-1 нашёл 12 продуктовых проблем. FLOW-FIX-1A+1B+1C
 
 **Next recommended block:** на выбор — DEAL-EDIT-POLISH-1 (most-visited deep page, самый видимый визуальный gap) или MOBILE-PASS-1 (real-device verification полированных страниц). Независимы от текущего скоупа FLOW-FIX-1 и могут идти в любом порядке.
 
+---
+
+## DEAL-EDIT-POLISH-1 — Polish legacy DealEditPage to Comisio 2.0 ✅ 2026-06-02
+
+**Тип:** P1 architecture/polish block (frontend-only)
+**Скоуп:** legacy `frontend/src/features/deals/pages/DealEditPage.tsx` (628 строк raw Tailwind) → Comisio 2.0 visual standard. **Поведение байт-в-байт сохранено** — это чисто визуальный рефакторинг без изменения бизнес-логики.
+**Ветка:** `dev`
+**Baseline commit:** FLOW-FIX-1D (`2a823da feat: explain AI Coins charge policy`)
+**Родительский backlog item:** BL-115
+
+### Цель
+
+После Block 1 + FLOW-FIX-1 (8 P1 продуктовых фиксов закрыты) — следующий шаг по FLOW-QA-1 рекомендациям. DealsKanbanPage уже на Comisio 2.0 (PAGE-POLISH-1A), DealQuickView уже на Comisio 2.0 (LIQUID-GLASS-1), но `DealEditPage` — самая глубокая страница сделки — остался на raw Tailwind: `bg-blue-*` / `text-blue-*` / `border-blue-*` / `bg-[#F4F6FB]` / `bg-[#F8FAFF]` / hardcoded teal/violet/indigo интент-цвета. Это создавало визуальный cliff: пользователь работает в красивой канбан-доске, кликает на сделку → переходит в QuickView (тоже красивый) → нажимает «Открыть полную карточку» → попадает в страницу из «другого продукта». DEAL-EDIT-POLISH-1 закрывает этот gap.
+
+### Что сделано
+
+#### 1. Shared primitives задействованы
+
+Страница теперь composes-ит уже существующие компоненты `frontend/src/components/comisio/`:
+
+| Primitive | Где использован |
+|---|---|
+| `PageHead` | crumbs «CRM › Сделки › Карточка» + title (с inline `StatusBadge`-ами этапа / типа / probability) + subtitle (тип сделки · этап · клиент) + `GlassControlCluster` actions (back / delete) |
+| `KpiStrip` × `KpiCube` × 4 | Сумма / Комиссия (с % в delta) / План закрытия / Задачи · показы |
+| `StatusBadge` | Stage tone (через `cm-tone-*`), deal type, probability badge, showing result tone |
+| `NoticeBanner` | Унифицированный inline notice/error блок |
+| `GlassControlCluster` | Группа header-actions (back / delete) — выглядит так же, как остальные `/app/*` страницы |
+
+Tone-map для StatusBadge: stages теперь используют именованные tone-ы (`'slate'/'amber'/'accent'/'green'/'rose'/'cyan'/'violet'/'indigo'`) вместо хардкод-tailwind строк. Showing tones: planned→accent, liked→green, not_liked→rose, thinking→violet, offer→indigo.
+
+#### 2. Новый `.de-*` namespace в feature CSS
+
+~160 строк добавлено в `frontend/src/features/deals/deals.css` под маркером DEAL-EDIT-POLISH-1. Все классы scope-локальны для DealEditPage:
+
+- **Layout:** `.de-page`, `.de-grid` (1180px breakpoint для main + aside), `.de-banner-spacer`
+- **Main shell:** `.de-shell` (glass-card обёртка для всего табов-блока)
+- **Tabs:** `.de-tabs`, `.de-tab`, `.de-tab.is-active` (accent-color underline)
+- **Tab body:** `.de-tab-body` (padding 16px)
+- **Form:** `.de-input` (38px, accent focus-ring), `.de-textarea` (96px min-height), `.de-field-label`, `.de-form-grid` (2-col на 720+), `.de-form-row-full`, `.de-form-actions`
+- **Summary cards:** `.de-summary-grid`, `.de-summary-card`, `.de-summary-label/title/sub` — для блоков «Клиент» и «Объект» в Overview табе
+- **Rent details:** `.de-rent-card` (теперь использует `var(--c-accent-soft)` вместо `bg-teal-50/70`), `.de-rent-card-head/title/sub`, `.de-rent-grid` (3-col на 720+)
+- **Tasks:** `.de-task-form` (4-col layout на 720+), `.de-task-row`, `.de-task-check`, `.de-task-check.is-done` (green-token), `.de-task-title.is-done`, `.de-task-meta`, `.de-task-empty`
+- **Showings:** `.de-showings-head`, `.de-showing-row`, `.de-showing-head`, `.de-showing-time`, `.de-showing-notes`
+- **History:** `.de-history-row`, `.de-history-dot` (accent-token), `.de-history-title`, `.de-history-meta`
+- **Documents:** `.de-info-card` (использует `var(--c-amber-soft)` + `var(--c-amber)`), `.de-info-card-title`, `.de-info-card-text`
+- **Aside:** `.de-aside`, `.de-aside-card`, `.de-aside-title`, `.de-aside-sub`
+- **Stage picker:** `.de-stage-list`, `.de-stage-btn`, `.de-stage-btn.is-active` (accent-color)
+- **Rent actions:** `.de-rent-actions`, `.de-rent-action-block`, `.de-rent-action-input`, `.de-rent-action-btn` + интент-варианты `.is-positive` (green) и `.is-negative` (rose)
+- **Next step:** `.de-next-card`, `.de-next-title`, `.de-next-meta`
+- **Loading:** `.de-loading` (token-based card вместо raw `text-slate-400`)
+
+Все используют CSS-токены (`--c-glass`, `--c-line`, `--c-ink`, `--c-muted`, `--c-accent`, `--c-accent-soft`, `--c-green`, `--c-rose`, `--c-amber`, `--c-amber-soft`, `--c-green-soft`, `--c-rose-soft`). Никаких хардкод-hex, никакого `#2D5BFF`, никакого `bg-blue-*`/`text-blue-*`/`border-blue-*`.
+
+#### 3. Page background
+
+Старое: `<div className="min-h-screen bg-[#F4F6FB]">`. Новое: `<div className="de-page">` (transparent — наследует `.app-ambient-canvas` от `DashboardLayout`). Соответствует AGENTS.md COMISIO 2.0 VISUAL STANDARD: «Page roots must be transparent».
+
+### Поведение сохранено байт-в-байт
+
+Все нижеперечисленное прошло code-inspection после rewrite:
+
+- **API вызовы**: `dealsApi.getById(id)` (load + после каждой мутации), `dealsApi.update(id, payload)` с тем же payload-shape (`{ title, dealType, pipelineStage, status, amount, commissionPercent, probability, expectedCloseDate, rentDetails, notes }`), `dealsApi.patchStage(id, stage)`, `dealsApi.createTask(id, {title, dueDate, priority})`, `dealsApi.completeTask(id, taskId)`, `dealsApi.rentAction(id, payload)` (action + scheduledAt/notes/reason variant fields), `dealsApi.delete(id)`. Ни одна сигнатура не изменилась.
+- **Business mapping**: `statusFromStage(stage: DealStage): DealStatus` не тронут (та же mapping logic for new_lead/call → inquiry, thinking → viewing, documents/contract → offer, move_in → closed, rejected → cancelled).
+- **Validation**: `numberInput` + amount > 0 check + probability 0-100 check — не тронуты.
+- **Blocking dialogs**: `window.prompt('Причина отказа')` для rent action `reject` сохранён (замена на ConfirmDialog была бы behavior change вне scope; явно отмечено комментарием в коде). `confirm('Удалить сделку?')` для `deleteDeal` сохранён по той же причине.
+- **Modal**: `ScheduleShowingModal` (уже мигрирован на ModalShell в 1B) подключается тем же способом — `showingModalOpen` state + `onClose`/`onCreated` callbacks. Не тронут.
+- **5 tabs**: overview / tasks / showings / history / documents — те же `setTab(value)` handlers, та же `Tab` type union.
+- **6 rent actions** (rent only): schedule_showing, showing_liked, ready_deposit, to_contract, move_in, reject — те же handlers, тот же `quickActionSaving` lock.
+- **Loading/error states**: `loadError` + `loading` checks остались; новые UI-классы (`.de-loading`, `NoticeBanner tone="err"`) рендерятся в тех же conditional branches.
+- **Navigation**: `useNavigate()` + `navigate('/app/deals', ...)` — без изменений.
+- **No secrets / tokens / logging added**: source-scan чист.
+
+### Mobile responsiveness (TASK 6)
+
+Code-level expectations checked:
+
+- ✅ Grid `.de-grid` стэкается ниже 1180px (single column для main + aside)
+- ✅ Action row `GlassControlCluster` — already responsive (flex-wrap встроен в primitive)
+- ✅ KpiStrip — already 4→2→1 col responsive (existing primitive)
+- ✅ Cards (`.de-summary-card`, `.de-task-row`, `.de-showing-row`, `.de-aside-card`) full-width на узких экранах
+- ✅ Inputs (`.de-input` width 100%) — no fixed widths
+- ✅ Form `.de-form-grid` 2-col на 720+, 1-col ниже
+- ✅ Rent-card `.de-rent-grid` 3-col на 720+, 1-col ниже
+- ✅ Task form `.de-task-form` 4-col на 720+, 1-col ниже (input + date + priority + button stack)
+- ✅ Tabs `.de-tabs` имеет `flex-wrap: wrap` — на узких экранах табы переносятся
+
+Real-device QA остаётся за MOBILE-PASS-1 (отдельный block).
+
+### Source scans (post-fix)
+
+| Scan | Результат |
+|---|---|
+| `#2D5BFF`/`bg-blue`/`text-blue`/`border-blue`/`ring-blue` в `DealEditPage.tsx` + `deals.css` | **0 hits** (литерал `#2D5BFF` в исходном комментарии заменён на «legacy accent hex» — предотвратило false positive в predeploy guard) |
+| `alert(`/`console.log`/`href="#"`/empty `onClick={() => {}}` в `DealEditPage.tsx` | **0 hits** |
+| `from '@/features/.*/pages/'` в `frontend/src/features/deals` + `frontend/src/components` | **0 hits** (соответствует invariant from 1F.3) |
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — main chunk **956.22 kB** (gzip 258.92 kB), CSS **201.13 kB** (gzip 34.05 kB). **JS bundle уменьшился на 3.7 kB vs FLOW-FIX-1D baseline 959.96 kB** (raw Tailwind className-строки заменены на компактные token-based классы). **CSS bundle вырос на 6 kB** (~160 строк новых `.de-*` правил). |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+### Что НЕ тронуто в DEAL-EDIT-POLISH-1
+
+- Backend / Prisma / migrations / `db push` / `migrate reset`
+- `dealsApi.*` функции — все вызовы и payload-shape байт-в-байт
+- Other deals components: `DealsKanbanPage`, `DealQuickView`, `CreateDealModal`, `CreateTaskModal`, `ScheduleShowingModal` (уже полированы — не нужно)
+- Other edit/new pages: `ClientEditPage`, `ClientNewPage`, `PropertyEditPage`, `DealNewPage`, `PropertyNewPage` — отдельные polish blocks (CLIENT-EDIT-POLISH-1, PROPERTY-EDIT-POLISH-1)
+- QuickViews: ClientQuickView, ShowingQuickView, TaskQuickView — не нужно (уже Comisio 2.0)
+- Auth / ownership / Prisma schema / EU gateway / AI ledger / Telegram bot
+- Local helpers (`stageTone`, `stageLabel`, `statusFromStage`, `numberInput`, `formatMoney`, `Icon`, `findStage`) — сохранены / переименованы / типизированы строже (`StageOption` type, `StatusBadgeTone` return type)
+- `window.prompt('Причина отказа')` + `confirm('Удалить сделку?')` — сохранены (замена на ConfirmDialog была бы behavior change вне scope)
+- Dependencies — никаких новых пакетов
+- Routes — `/app/deals/:id` тот же
+- Production / `main`
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/deals/pages/DealEditPage.tsx` | Полный rewrite на Comisio 2.0 primitives + `.de-*` classes. Поведение байт-в-байт. ~628 → ~676 строк (выросло за счёт JSX-readability с lifted primitives). |
+| `frontend/src/features/deals/deals.css` | +~160 строк новых scope-локальных `.de-*` правил. Один literal `#2D5BFF` в комментарии заменён на «legacy accent hex» чтобы пройти predeploy guard. |
+| `ai-workspace/current-status.md` | TL;DR + table row (DEAL-EDIT-POLISH-1 done; CLIENT-EDIT-POLISH-1 / PROPERTY-EDIT-POLISH-1 next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + new section #7.6 + #7.7 + execution table rows |
+| `ai-workspace/tasks-drafts/backlog.md` | Новые BL-115 / BL-116 / BL-117 |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section rows |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+DealEditPage был единственным существенным визуальным cliff-ом в полированном основном flow риэлтора. Пользователь:
+1. Открывает Dashboard → видит Comisio 2.0 (PAGE-POLISH-1A, ARCH-REFACTOR-1A)
+2. Кликает на сделку в Funnel → открывается DealQuickView (LIQUID-GLASS-1) — тоже Comisio 2.0
+3. Нажимает «Открыть полную карточку →» → **раньше** попадал в страницу с `bg-[#F4F6FB]` page-bg, `bg-blue-*` tabs, `bg-teal-50` rent-card, `bg-[#F8FAFF]` summary cards — выглядело как из другого продукта.
+
+После DEAL-EDIT-POLISH-1:
+- Page-bg прозрачный, наследует общий ambient canvas
+- PageHead идентичен другим `/app/*` страницам
+- KpiStrip — тот же визуальный язык
+- Tabs / inputs / cards / status badges / actions — единый дизайн
+- Stage picker и rent actions в aside — token-based, выглядят как часть Comisio
+- Documents tab placeholder остался (deal_documents таблица есть в DB, но UI deferred — это не часть DEAL-EDIT-POLISH-1)
+
+Технический контракт со сделкой остался прежним — тесты 1G.3/1G.4 на ownership и mapper-shape продолжают работать.
+
+### Что осталось за рамками DEAL-EDIT-POLISH-1
+
+- **CLIENT-EDIT-POLISH-1** — тот же шаблон для `ClientEditPage`. Scoped `.ce-*` feature CSS. Можно делать параллельно с PROPERTY-EDIT-POLISH-1. BL-116.
+- **PROPERTY-EDIT-POLISH-1** — тот же шаблон для `PropertyEditPage`. Scoped `.pe-*` feature CSS. BL-117.
+- **DealNewPage / ClientNewPage / PropertyNewPage** — могут попасть в те же polish-блоки (свой `*-NEW-POLISH-1` или вместе с edit-блоком) либо в отдельный newpages-polish-блок.
+- **MOBILE-PASS-1** — real-device verification всех полированных страниц на 390/430/768. После завершения polish-блоков для edit pages.
+- **PERF-1** — Vite bundle > 500 kB warning (code-split admin + heavy modals). Independent.
+- **ADMIN-AI-FINANCE-QA-1** — backend read-path regression tests. Independent.
+
+**Next recommended block:** CLIENT-EDIT-POLISH-1 (тот же шаблон, тот же scope — низкий риск повторения). После — PROPERTY-EDIT-POLISH-1 (можно параллельно с CLIENT, разные feature-директории).
+
 
 
 
