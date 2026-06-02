@@ -1883,3 +1883,65 @@ After 1G.5:
 
 After 1G.1 + 1G.2 + 1G.3 + 1G.4 + 1G.5, Comisio has **367 backend tests** covering: QA contracts doc, validator-layer Zod schema regression, service-layer ownership for all 4 CRUD entities (with 1 P0 fix shipped), and Telegram intake (auth + linking + lead creation + AI coin invariant + ledger discipline + bot env). The remaining sub-blocks (1G.6 AI ledger invariants, 1G.7 pre-deploy automation, Playwright route smoke) are smaller scope and not on the critical path.
 
+---
+
+## ARCH-REFACTOR-1G.6 AI ledger invariant tests ✅ 2026-06-02
+
+**Type:** test addition / contract regression
+**Scope:** `backend/test/ai-ledger.contract.test.ts` (new, 26 source-scan tests covering the 4 mutation paths + 1 deferred provider-cost writer in `ai-credits.service.ts`)
+**Branch:** `dev`
+
+### Goal
+
+`ai-credits.service.ts` is Comisio's single financial ledger for AI usage. Its 4 mutation functions (`spendAiCredits`, `refundAiCredits`, `grantMonthlyCredits`, `grantPurchasedCredits`) plus the deferred provider-cost writer (`updateLedgerProviderUsage`) are the only path that mutates `aiCreditAccount` (balance state) and writes to `aiUsageLedger` (audit + admin-dashboard source). A silent regression here is financially load-bearing:
+- users get charged when they shouldn't (revenue is fine but user trust + refund support burden)
+- users don't get charged when they should (direct revenue leak)
+- ledger row `type` / `creditsDelta` sign drift corrupts the admin AI Finance dashboard
+- audit-trail gaps for billing events make refund disputes unverifiable
+
+Existing coverage in `ai-credits.service.test.ts` only tests the pure helpers (`getActionCreditCost`, `calculateSpendBreakdown`, `checkBalanceSufficiency`) — the mutation functions had no contract tests. 1G.5 added 4 tests for `spendAiCredits` ledger row shape; 1G.6 extends to all 4 mutation paths and adds cross-function discipline.
+
+### What changed (tests only — zero runtime changes)
+
+**`backend/test/ai-ledger.contract.test.ts` (new, 26 tests across 7 sections):**
+
+- **A. spendAiCredits deeper (7 tests):** ledger row has `type:'usage'` + `creditsDelta:-cost`; conditional `updateMany` with `isAiBlocked:false` + monthly/purchased guards (anti-race); throws `InsufficientCreditsError` when `updated.count === 0`; balance update + ledger create wrapped in the same `prisma.$transaction`; provider cost fields wrapped in `new Prisma.Decimal()`; metadata carries `actionType + fromMonthly + fromPurchased`; emits `ai.credit.spend` audit with category `'ai'`.
+- **B. refundAiCredits (5 tests):** type `'refund'` + positive `creditsDelta`; credits routed to `purchasedCreditsBalance` only — never decrement `monthlyCreditsUsed` (refunds must survive monthly period reset); rejects non-positive amount; transaction wrapping; `ai.credit.refund` audit with both `amount + reason` metadata.
+- **C. grantMonthlyCredits (5 tests):** type `'monthly_grant'` + positive `creditsDelta`; both upsert `create` and `update` branches reset `monthlyCreditsUsed:0` on renewal (no carry-forward bug); plan looked up via `PLAN_MONTHLY_CREDITS[plan] ?? 0`; transaction wrapping; `ai.credit.monthly_grant` audit with category `'billing'`.
+- **D. grantPurchasedCredits / topup (5 tests):** type `'topup'` + positive `creditsDelta`; increments `purchasedCreditsBalance` only, NEVER touches `monthlyCreditsLimit`; rejects non-positive amount; transaction wrapping; `ai.credit.topup` audit with category `'billing'`.
+- **E. updateLedgerProviderUsage (2 tests):** updates `aiUsageLedger` by id only (no `aiCreditAccount` mutation — cost backfill never changes balances); `providerCostUsd` wrapped in `new Prisma.Decimal()` (same precision rule as `spendAiCredits`).
+- **F. Cross-function sign discipline (3 tests):** exactly ONE negative `creditsDelta` exists across the whole service file (`-cost` inside `spendAiCredits`) — all grants/refunds are positive; ledger type labels are stable and each has the expected number of writers (`usage`/`refund`/`topup` × 1; `monthly_grant` × 2 — `grantMonthlyCredits` for renewal AND `ensureAiCreditAccount` for first-time provisioning, both same semantic event); every ledger writer sets `creditsBalanceAfter` (admin balance reconstruction depends on this).
+- **G. Audit log discipline (2 tests):** all 4 mutation writers emit `auditLogFireAndForget` with `entityType:'ai_credit_account'` + `actorUserId:userId`; all `eventType` values are stable kebab-dot literals — never template literals / interpolation (dynamic eventTypes break admin filtering and BI joins).
+
+Test infrastructure: `extractFunctionBody()` helper walks from a function signature to the next `\n}\n` so each section can scope its assertions to the right function body. This avoids false positives from regex matching across function boundaries.
+
+### Bugs found / fixed / deferred
+
+- **None fixed.** All 26 tests passed on first run after an initial expectation tweak.
+- **One inconsistency noted but NOT fixed (out of scope):** `ensureAiCreditAccount` emits its first-time `monthly_grant` audit log with `category:'ai'` while `grantMonthlyCredits` uses `category:'billing'`. Both events are semantically monthly grants and should arguably share a category for clean admin filtering. The test relaxation in section F (`monthly_grant × 2 writers`) documents this dual-writer reality; the category mismatch is a small billing-cleanup ticket for the future, not in scope of a test-add task.
+
+### What was NOT touched
+
+- Zero runtime backend code changes (audit found no bugs; all assertions match existing source).
+- Zero frontend changes.
+- Zero Prisma schema / migration changes.
+- Zero Telegram bot / EU gateway changes.
+- Zero database operations.
+- Production / `main` never touched.
+
+### Commands run + results
+
+- `npm test --workspace backend` → **396 tests pass, 0 fail** (was 367 pre-block; +26 new from 1G.6 plus +3 from prior 1G.5 commit; the 1G.5 commit was the previous block's commit boundary).
+- `npm run build --workspace backend` → clean.
+
+### Why it matters
+
+After 1G.6:
+1. **All 4 financial mutation paths are contract-locked.** Future refactors of `spendAiCredits`, `refundAiCredits`, `grantMonthlyCredits`, or `grantPurchasedCredits` cannot silently change ledger row `type`, `creditsDelta` sign, or transaction scope without test failure. The most subtle revenue-leak class — accidentally routing a refund through `monthlyCreditsUsed` (where it would be wiped on the next monthly reset) — is now caught by `refundAiCredits routes credits to purchasedCreditsBalance` (test B.2).
+2. **Anti-race spend is preserved.** The `updateMany` + 4 guard conditions (`isAiBlocked:false`, monthly/purchased thresholds) cannot be downgraded to a plain `update` without test failure. The `InsufficientCreditsError`-on-`count=0` contract is also locked.
+3. **Provider cost precision is locked.** Both `spendAiCredits` and `updateLedgerProviderUsage` are required to wrap `providerCostUsd/Rub` in `new Prisma.Decimal()` — a refactor that passes raw floats would silently lose precision on billing reports, and is now blocked at the test layer.
+4. **Cross-function sign discipline.** A `creditsDelta: -amount` typo in any grant/refund writer (which would silently corrupt the ledger and admin dashboard) is caught by the "exactly ONE negative creditsDelta" assertion in section F.
+5. **Stable audit event types.** A future contributor cannot accidentally dynamic-string an `eventType` (which would break the admin filter dropdown and BI joins) — test G.2 requires all `eventType` values to be literal kebab-dot strings.
+
+After 1G.1 + 1G.2 + 1G.3 + 1G.4 + 1G.5 + 1G.6, Comisio has **396 backend tests** covering: QA contracts doc, validator-layer Zod regression, service-layer ownership for all 4 CRUD entities (with 1 P0 fix shipped in 1G.4), Telegram intake end-to-end, AND now the full AI ledger mutation surface. The 1G arc has full backend regression coverage for every financially or security-load-bearing service path. Remaining sub-blocks (1G.7 pre-deploy automation, Playwright route smoke) are P1 and not on the critical path.
+

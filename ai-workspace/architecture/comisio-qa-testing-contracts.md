@@ -16,7 +16,7 @@
 - [4. API / Zod contract checklist](#4-api--zod-contract-checklist)
 - [5. Frontend architecture invariants](#5-frontend-architecture-invariants)
 - [6. Validation command matrix](#6-validation-command-matrix-by-change-type)
-- [7. Future automated testing plan (1G.2–1G.7)](#7-future-automated-testing-plan-1g2-1g7)
+- [7. Automated testing plan (1G.2 ✅ / 1G.3 ✅ / 1G.4 ✅ / 1G.5 ✅ / 1G.6 ✅ / 1G.7 next)](#7-future-automated-testing-plan-1g2-1g7)
 - [8. Anti-patterns to catch in review](#8-anti-patterns-to-catch-in-review)
 
 ---
@@ -319,12 +319,20 @@ Total backend tests: 292 → **337** (45 new). All pass. Backend build clean.
 
 **No bugs found.** Audit confirmed the architecture matches the documented 3-state coin policy. Tests lock the safe state.
 
-### 1G.6 — AI ledger invariant tests (next P0)
-**Goal:** extend existing `ai-credits.service.test.ts` with deeper invariant coverage: refund symmetry, provider-cost decimal precision, ledger row Prisma.InputJsonValue safety, multiple concurrent spends.
-**Priority:** P0
-**Files likely touched:** `backend/test/ai-credits.service.test.ts` (extend).
-**Risk:** Low — extends existing test patterns.
-**Dependencies:** 1G.2/1G.3/1G.4/1G.5 ✅ — pattern fully established.
+### 1G.6 — AI ledger invariant tests ✅ done 2026-06-02
+**Goal:** lock structural invariants of the four `ai-credits.service.ts` mutation paths (spend / refund / monthly_grant / topup) + the deferred provider-cost writer (updateLedgerProviderUsage) — covering ledger row shape, balance routing, transaction wrapping, audit-log discipline, and credits-delta sign discipline.
+**Result:** 26 new source-scan tests in `backend/test/ai-ledger.contract.test.ts`. Total backend tests 367 → **396** (1G.5 contributed +3 since the prior count). All pass. Build clean.
+
+**Coverage organized by 7 sections:**
+- **A. spendAiCredits deeper (7 tests):** ledger row `type:'usage'` + `creditsDelta:-cost`; conditional `updateMany` with `isAiBlocked:false` + monthly/purchased guards (anti-race); throws `InsufficientCreditsError` when `updated.count === 0`; balance update + ledger create wrapped in the same `prisma.$transaction`; provider cost fields wrapped in `new Prisma.Decimal()`; metadata carries `actionType + fromMonthly + fromPurchased`; emits `ai.credit.spend` audit with category `'ai'`.
+- **B. refundAiCredits (5 tests):** ledger row `type:'refund'` + positive `creditsDelta`; credits go to `purchasedCreditsBalance` only (never decrement `monthlyCreditsUsed` — refunds must survive period reset); rejects non-positive amount; transaction wrapping; `ai.credit.refund` audit with both `amount + reason` metadata.
+- **C. grantMonthlyCredits (5 tests):** ledger row `type:'monthly_grant'` + positive `creditsDelta`; both create + update branches reset `monthlyCreditsUsed:0` on renewal (no carry-forward bug); plan looked up via `PLAN_MONTHLY_CREDITS[plan] ?? 0`; transaction wrapping; `ai.credit.monthly_grant` audit with category `'billing'`.
+- **D. grantPurchasedCredits / topup (5 tests):** ledger row `type:'topup'` + positive `creditsDelta`; increments `purchasedCreditsBalance` only, NEVER touches `monthlyCreditsLimit`; rejects non-positive amount; transaction wrapping; `ai.credit.topup` audit with category `'billing'`.
+- **E. updateLedgerProviderUsage (2 tests):** updates `aiUsageLedger` by id only (no `aiCreditAccount` mutation — cost backfill never changes balances); `providerCostUsd` wrapped in `new Prisma.Decimal()` (same precision rule as spend).
+- **F. Cross-function sign discipline (3 tests):** exactly ONE negative `creditsDelta` exists across the whole service file (`-cost` inside `spendAiCredits`) — all grants/refunds are positive; ledger type labels are stable (`usage`/`refund`/`topup` × 1 writer; `monthly_grant` × 2 writers — `grantMonthlyCredits` for renewal + `ensureAiCreditAccount` for first-time provisioning); every ledger writer sets `creditsBalanceAfter` (admin balance reconstruction depends on this).
+- **G. Audit log discipline (2 tests):** all 4 mutation writers emit `auditLogFireAndForget` with `entityType:'ai_credit_account'` + `actorUserId:userId`; all `eventType` strings are stable kebab-dot literals (no template literals / interpolation — dynamic eventTypes break admin filtering and BI joins).
+
+**Inconsistency noted (not a bug, not fixed by this task):** `ensureAiCreditAccount` emits its first-time `monthly_grant` audit log with `category:'ai'` while `grantMonthlyCredits` uses `category:'billing'`. Both are semantically monthly grants; future cleanup could harmonize them. Out of scope here — tests document current behavior; harmonization deferred to a billing-cleanup ticket.
 
 ### 1G.4 — Playwright route smoke tests
 **Goal:** a small Playwright test per `/app/*` page: login → navigate → assert that the page renders the expected primitive markers (PageHead h1 text, KpiStrip cube count, no error boundary).
@@ -340,12 +348,9 @@ Total backend tests: 292 → **337** (45 new). All pass. Backend build clean.
 **Risk:** Medium — needs a stubbed Telegram bot API and a stubbed EU gateway HMAC client.
 **Dependencies:** 1G.3 first (so contract harness exists).
 
-### 1G.6 — AI ledger invariant tests
+### 1G.6 — AI ledger invariant tests ✅ done 2026-06-02
 **Goal:** unit tests that lock down the 3-state coin-spend invariant in `ai-credits.service.ts` + verify CSV export field ordering, providerCost > 0 on success, callStatus discipline.
-**Priority:** P0
-**Files likely touched:** `backend/test/ai-credits-invariants.test.ts` (new) — adds to existing `ai-credits.service.test.ts`.
-**Risk:** Low — extends existing test patterns.
-**Dependencies:** none.
+**Result:** delivered as `backend/test/ai-ledger.contract.test.ts` (26 tests, source-scan pattern). See block above for details. CSV export coverage NOT included (CSV admin export is in `admin-ai-usage.controller.ts`, not the service file) — deferred to a future audit if/when the export is exercised by real billing audits.
 
 ### 1G.7 — Pre-deploy / pre-commit checklist automation
 **Goal:** a `scripts/pre-deploy.sh` that runs: backend tests + frontend build + gateway test + grep for `console.log("…secret…")` + grep for `db push` strings + git status clean check. Optional pre-commit hook via husky.
