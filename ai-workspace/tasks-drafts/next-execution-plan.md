@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A ✅** → **FLOW-FIX-1B / AUTH-UX-1 ✅** → **FLOW-FIX-1C / ONBOARDING-1 + EMPTY-STATES-1 ✅** → **FLOW-FIX-1D / AI-HINTS-1 ✅** → **DEAL-EDIT-POLISH-1 ✅ (legacy DealEditPage переписан на Comisio 2.0 primitives + `.de-*` token-based feature CSS; поведение байт-в-байт)** → **CLIENT-EDIT-POLISH-1 next (тот же шаблон для ClientEditPage)** → PROPERTY-EDIT-POLISH-1 → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅ 2026-06-02 (legacy ClientEditPage переписан на Comisio 2.0 primitives + `.ce-*` token-based feature CSS; 6 хардкод-литералов `#2D5BFF` устранены; поведение байт-в-байт)** → **PROPERTY-EDIT-POLISH-1 next (последняя legacy edit-страница)** → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -356,9 +356,46 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.7 — CLIENT-EDIT-POLISH-1 + PROPERTY-EDIT-POLISH-1 (staged)
+### #7.7 — CLIENT-EDIT-POLISH-1 ✅ done 2026-06-02
 
-Тот же шаблон, что 7.6: scoped feature CSS prefix (`.ce-*` для clients, `.pe-*` для properties), переписать на shared primitives, сохранить поведение байт-в-байт. Можно делать параллельно (разные feature directory).
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-02 |
+| **Тип** | architecture / polish |
+| **Приоритет** | P1 |
+| **BL** | BL-116 |
+| **Зависимости** | DEAL-EDIT-POLISH-1 ✅ (тот же шаблон) |
+
+**Что сделано:**
+- Legacy `ClientEditPage` (397 строк raw Tailwind с **6 хардкод-литералами `[#2D5BFF]`** + custom avatar gradient `from-[#9CB2FF] to-[#4F6BFF]` + хардкод rose/amber/sky/violet/emerald тонами) переписан на Comisio 2.0.
+- Shared primitives: `PageHead` (crumbs + title с inline `StatusBadge` для статуса и источника + subtitle phone/email/status + `GlassControlCluster` actions), `KpiStrip × KpiCube × 4` (Статус / Бюджет / Сделки / Ближайший этап), `StatusBadge` (статус: Hot→rose, Warm→amber, Cold→slate, Closed→green; источник: Telegram/ЦИАН→cyan, Авито→accent, Рекомендация→amber, Звонок→violet, CRM→slate), `NoticeBanner` (вместо custom error блока).
+- 3-dot menu заменён на explicit «Удалить» danger-button в `GlassControlCluster` — функционально эквивалентно (один клик → confirm → delete).
+- Avatar gradient теперь token-based: `linear-gradient(135deg, var(--c-accent), var(--c-accent-2))` вместо хардкод hex.
+- ~140 строк нового `.ce-*` namespace добавлены в `features/clients/clients.css`: `.ce-shell` glass-card, `.ce-tabs/.ce-tab.is-active`, `.ce-aside-card`, `.ce-avatar`, `.ce-info-row/.ce-info-label/.ce-info-value`, `.ce-tg-link`, `.ce-link-btn` + `is-tg` cyan вариант, `.ce-input/.ce-textarea` + `.is-readonly`, `.ce-deal-row/.ce-deal-stage/.ce-deal-amount`, `.ce-comment-row`, `.ce-history-row/.ce-history-dot` (accent-token), `.ce-empty`, `.ce-loading`.
+
+**Поведение сохранено байт-в-байт:**
+- Все `clientsApi.*` + `dealsApi.getAll` вызовы с теми же payload-shape
+- `?mode=edit` URL search-param toggle (`setViewMode`/`setEditMode`) — без изменений
+- `addComment` timestamp format `[stamp] text` — байт-в-байт
+- `isTechnicalEmail` email-validation rule (rejects empty email на save) — без изменений
+- Phone preservation для `tg:`-prefixed контактов — без изменений
+- `tg://user?id=` и `tel:` deeplinks — без изменений
+- `CreateDealModal` integration с `defaultClientId={client.id}` — без изменений
+- 3 tabs (deals/comments/history) с той же логикой `setTab`
+- `confirm('Вы уверены?...')` — сохранён
+- Local helpers (`isTechnicalEmail`, `cleanEditableNotes`, `visibleCommentLines`, `sourceFor`, `activeDeal`, `money`, `initials`) — без изменений
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth изменений.**
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS bundle 201.13 → **206.40 kB** (+5.3 kB новые `.ce-*` правила), JS bundle 956.22 → 955.35 kB (**−0.87 kB**).
+
+**Файлы:** `frontend/src/features/clients/pages/ClientEditPage.tsx` (полный rewrite), `frontend/src/features/clients/clients.css` (+~140 строк).
+
+---
+
+### #7.8 — PROPERTY-EDIT-POLISH-1 (staged)
+
+Тот же шаблон, что 7.6 и 7.7: scoped `.pe-*` feature CSS, переписать на shared primitives, сохранить поведение байт-в-байт. Это последняя legacy edit-страница.
 
 ---
 
@@ -521,8 +558,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | FLOW-FIX-1C / ONBOARDING + EMPTY-STATES | Dashboard onboarding card (3 шага + dismiss + localStorage) + двойные CTA на empty Clients/Deals/Tasks/Properties/Calendar. EmptyState расширен secondary CTA. 0 backend/Prisma/auth изменений. | qa+impl | P1 | ✅ done 2026-06-02 |
 | ✅ | FLOW-FIX-1D / AI-HINTS-1 | Новый `<AiCoinExplain>` shared component (card + compact) в 4 frontend surfaces + 2 bot copy додавки. 0 изменений в AI ledger / spendAiCredits / провайдере / парсинге / auth / Prisma. **FLOW-FIX-1 (BL-114) полностью закрыт.** | qa+impl | P1 | ✅ done 2026-06-02 |
 | ✅ | DEAL-EDIT-POLISH-1 | Legacy `DealEditPage` переписан на Comisio 2.0 primitives (PageHead + KpiStrip + StatusBadge + NoticeBanner + GlassControlCluster) + ~160 строк новых `.de-*` token-based feature CSS в `deals.css`. Поведение байт-в-байт сохранено (все API-вызовы, payload-shape, `statusFromStage` mapping, `window.prompt`/`confirm`). 0 backend / Prisma / AI ledger / Telegram / auth изменений. JS bundle −3.7 kB. | architecture | P1 | ✅ done 2026-06-02 |
-| **P1** | **CLIENT-EDIT-POLISH-1** | **Тот же шаблон: ClientEditPage → Comisio 2.0 primitives + `.ce-*` feature CSS** | implementation | P1 | **⬜ todo — следующий** |
-| P1 | PROPERTY-EDIT-POLISH-1 | Тот же шаблон: PropertyEditPage → Comisio 2.0 primitives + `.pe-*` feature CSS | implementation | P1 | ⬜ todo |
+| ✅ | CLIENT-EDIT-POLISH-1 | `ClientEditPage` (397 строк raw Tailwind, 6 хардкод-литералов `#2D5BFF`, custom avatar gradient) переписан на Comisio 2.0 primitives + ~140 строк `.ce-*` token-based feature CSS. **Поведение байт-в-байт сохранено** (clientsApi/dealsApi, `?mode=edit`, `addComment` format, `tg://`/`tel:` deeplinks, `confirm`). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −0.87 kB. | architecture | P1 | ✅ done 2026-06-02 |
+| **P1** | **PROPERTY-EDIT-POLISH-1** | **Тот же шаблон: PropertyEditPage → Comisio 2.0 primitives + `.pe-*` feature CSS (последняя legacy edit-страница)** | implementation | P1 | **⬜ todo — следующий** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

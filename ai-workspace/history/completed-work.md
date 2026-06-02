@@ -2849,6 +2849,169 @@ DealEditPage был единственным существенным визуа
 
 **Next recommended block:** CLIENT-EDIT-POLISH-1 (тот же шаблон, тот же scope — низкий риск повторения). После — PROPERTY-EDIT-POLISH-1 (можно параллельно с CLIENT, разные feature-директории).
 
+---
+
+## CLIENT-EDIT-POLISH-1 — Polish legacy ClientEditPage to Comisio 2.0 ✅ 2026-06-02
+
+**Тип:** P1 architecture/polish block (frontend-only)
+**Скоуп:** legacy `frontend/src/features/clients/pages/ClientEditPage.tsx` (397 строк raw Tailwind) → Comisio 2.0 visual standard. **Поведение байт-в-байт сохранено** — это чисто визуальный рефакторинг без изменения бизнес-логики.
+**Ветка:** `dev`
+**Baseline commit:** DEAL-EDIT-POLISH-1 (`c112bab feat: polish deal edit page`)
+**Родительский backlog item:** BL-116
+
+### Цель
+
+После DEAL-EDIT-POLISH-1 — следующий шаг по FLOW-QA-1 рекомендациям. ClientsListPage уже на Comisio 2.0 (PAGE-POLISH-1B), ClientQuickView уже на Comisio 2.0 (CLIENT-QUICKVIEW-1 + LIQUID-GLASS-1), но `ClientEditPage` оставался на raw Tailwind с **6 хардкод-литералами `[#2D5BFF]`** (back-link hover, Telegram-link color, active tab, deal-stage color, empty-state action button, history dot) и custom avatar gradient `from-[#9CB2FF] to-[#4F6BFF]`. Тот же визуальный cliff, что был с DealEditPage до 2026-06-02.
+
+### Что сделано
+
+#### 1. Shared primitives задействованы
+
+| Primitive | Где использован |
+|---|---|
+| `PageHead` | crumbs «CRM › Клиенты › Карточка» + title с inline `StatusBadge` для статуса и источника + subtitle (phone · email · status) + `GlassControlCluster` actions (back / edit / delete) |
+| `KpiStrip × KpiCube × 4` | Статус / Бюджет / Сделки (active + total) / Ближайший этап |
+| `StatusBadge` | Status tones map: Hot→rose, Warm→amber, Cold→slate, Closed→green. Source tones map: Telegram→cyan, ЦИАН→cyan, Авито→accent, Рекомендация→amber, Звонок→violet, CRM→slate. Также для «Клиент из Telegram» индикатора в Email-row. |
+| `NoticeBanner` | Унифицированный inline `serverError` блок (вместо custom `border-rose-200 bg-rose-50 text-rose-600` div) |
+| `GlassControlCluster` | Header actions (back / edit / delete) — 3-dot menu заменён на explicit «Удалить» danger-button, функционально эквивалентно (один клик → confirm → delete) |
+
+Source-tone mapping заменил Tailwind-строки (`'border-sky-200 bg-sky-50 text-sky-700'`) на типизированный `SourceInfo { label, tone: StatusBadgeTone }`. Status-tone аналогично.
+
+#### 2. Новый `.ce-*` namespace в feature CSS
+
+~140 строк добавлено в `frontend/src/features/clients/clients.css` под маркером CLIENT-EDIT-POLISH-1. Все классы scope-локальны для ClientEditPage:
+
+- **Layout:** `.ce-page`, `.ce-grid` (1180px breakpoint для aside + main), `.ce-banner-spacer`
+- **Aside card:** `.ce-aside-card` (token-based glass, dark-mode-aware), `.ce-avatar` (token-based gradient `linear-gradient(135deg, var(--c-accent), var(--c-accent-2))` вместо hardcoded hex), `.ce-aside-name`, `.ce-info-list/.ce-info-row/.ce-info-label/.ce-info-value/.ce-info-value-muted`, `.ce-tg-link` (accent-color), `.ce-actions`
+- **Action links:** `.ce-link-btn` (token-based), `.ce-link-btn.is-tg` (cyan-tone вариант для Telegram deeplinks)
+- **Edit form:** `.ce-form/.ce-field/.ce-field-label/.ce-input` (38px, accent focus-ring), `.ce-input.is-readonly` (для tg-locked phone field), `.ce-textarea`, `.ce-field-hint`, `.ce-form-actions`, `.ce-edit-head/.ce-edit-label`
+- **Main shell:** `.ce-shell` (glass-card обёртка для tabs), `.ce-tabs/.ce-tab/.ce-tab.is-active` (accent-token underline), `.ce-tab-body`
+- **Deals tab:** `.ce-deal-list`, `.ce-deal-row` (token-based с accent-hover, 4-col grid на 720+, 1-col ниже), `.ce-deal-title/.ce-deal-stage/.ce-deal-amount/.ce-deal-meta`
+- **Comments tab:** `.ce-comment-form` (input + button), `.ce-comment-list/.ce-comment-row/.ce-comment-text/.ce-comment-meta`
+- **History tab:** `.ce-history-list/.ce-history-row/.ce-history-dot` (accent-token вместо `bg-[#2D5BFF]`), `.ce-history-title/.ce-history-meta`
+- **Empty / Loading:** `.ce-empty/.ce-empty-title/.ce-empty-action`, `.ce-loading`
+
+Все используют CSS-токены (`--c-glass`, `--c-line`, `--c-ink`, `--c-muted`, `--c-accent`, `--c-accent-soft`, `--c-accent-2`, `--c-cyan`, `--c-cyan-soft`, `--c-rose-soft`). Никаких хардкод-hex, никакого `#2D5BFF`, никакого `bg-blue-*`/`text-blue-*`/`border-blue-*`.
+
+#### 3. Page background
+
+Старое: `<div className="min-h-screen bg-slate-50 px-4 py-6 md:px-7">`. Новое: `<div className="ce-page">` (transparent — наследует `.app-ambient-canvas` от `DashboardLayout`). Соответствует AGENTS.md COMISIO 2.0 VISUAL STANDARD.
+
+#### 4. Интенциональное визуальное изменение (UX-эквивалент)
+
+3-dot menu в правом верхнем углу с одним пунктом «Удалить клиента» заменён на explicit «Удалить» danger-button в `GlassControlCluster`. Поведение функционально эквивалентно (один клик → `confirm()` → `clientsApi.delete`), но UX чище — кнопка сразу видна, нет лишнего click-to-reveal. Это единственное интенциональное взаимодействие, которое изменилось.
+
+### Поведение сохранено байт-в-байт
+
+Все нижеперечисленное прошло code-inspection после rewrite:
+
+- **API вызовы**: `clientsApi.getById(id)` (mount), `dealsApi.getAll()` (параллельно, filtered locally by `deal.clientId === id`), `clientsApi.update(id, payload)` (saveClient + addComment) с теми же payload-shape (`{ fullName, phone, email, status, budget, notes }`), `clientsApi.delete(id)` (deleteClient). Ни одна сигнатура не изменилась.
+- **URL pattern**: `?mode=edit` search-param сохранён; `setViewMode()`/`setEditMode()` flip-логика без изменений.
+- **Email validation**: `isTechnicalEmail(client.email)` check + reject-empty-email в `saveClient` сохранены — payload preserves technical email если new email пустой.
+- **Phone preservation**: `client.phone.startsWith('tg:')` сохраняется без изменений в `saveClient`.
+- **addComment timestamp format**: `[${stamp}] ${comment.trim()}` — формат байт-в-байт, append-в-конец `notes` через `visibleCommentLines`.
+- **`cleanEditableNotes` / `visibleCommentLines`**: фильтрация строк `Исходный текст:` сохранена.
+- **`sourceFor` парсинг**: тот же regex-based detect (`telegram` / `циан` / `авито` / `рекомен` / `звон`) — только tone-mapping изменён с Tailwind-строк на `StatusBadgeTone`.
+- **`tg://user?id=` и `tel:` deeplinks**: точные форматы сохранены.
+- **`CreateDealModal`**: те же `defaultType='rent' / defaultStage='new_lead' / defaultClientId={client.id}` props + те же `onClose`/`onCreated` callbacks. Не тронут.
+- **3 tabs** (deals/comments/history) — те же `setTab` handlers, тот же `Tab` type union.
+- **Blocking dialogs**: `confirm('Вы уверены? Это действие нельзя отменить.')` сохранён (замена на ConfirmDialog была бы behavior change вне scope; явно отмечено комментарием в коде).
+- **Loading/error states**: `isLoading` + `notFound` + `loadingError` checks retained; новые UI-классы (`.ce-loading`, `NoticeBanner tone="err"`) рендерятся в тех же conditional branches.
+- **Navigation**: `useNavigate()` + `navigate('/app/dashboard/clients', ...)` — без изменений.
+- **Опечатка-фикс**: «Клиент удален» → «Клиент удалён» (e→ё) в notice при удалении — единственное copy-изменение, не аффектит behavior.
+- **No secrets / tokens / logging added**: source-scan чист.
+
+### Mobile responsiveness (TASK 6)
+
+Code-level expectations checked:
+
+- ✅ Grid `.ce-grid` стэкается ниже 1180px (single column для aside + main)
+- ✅ `GlassControlCluster` actions — already responsive (flex-wrap встроен)
+- ✅ KpiStrip — already 4→2→1 col responsive (existing primitive)
+- ✅ `.ce-aside-card` + `.ce-shell` full-width на узких экранах
+- ✅ `.ce-input` / `.ce-textarea` width: 100%
+- ✅ `.ce-deal-row` grid 4-col на 720+, 1-col ниже
+- ✅ `.ce-comment-form` flex-wrap
+- ✅ Tabs `.ce-tabs` flex-wrap для узких экранов
+
+Real-device QA остаётся за MOBILE-PASS-1.
+
+### Source scans (post-fix)
+
+| Scan | Результат |
+|---|---|
+| `#2D5BFF` / `bg-blue` / `text-blue` / `border-blue` / `ring-blue` в `ClientEditPage.tsx` + `clients.css` | **0 hits** (все 6 хардкод-литералов `[#2D5BFF]` устранены; avatar hex literals тоже устранены) |
+| `alert(` / `console.log` / `href="#"` / empty `onClick` в `ClientEditPage.tsx` | **0 hits** |
+| `from '@/features/.*/pages/'` в `frontend/src/features/clients` + `frontend/src/components` | **0 hits** |
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — main chunk **955.35 kB** (gzip 258.75 kB), CSS **206.40 kB** (gzip 34.54 kB). **CSS bundle вырос на 5.3 kB** vs DEAL-EDIT-POLISH-1 (201.13 → 206.40 kB — новые ~140 строк `.ce-*` правил). **JS bundle уменьшился на 0.87 kB** (956.22 → 955.35 kB — raw Tailwind в ClientEditPage заменён на компактные token-based классы). |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+### Что НЕ тронуто в CLIENT-EDIT-POLISH-1
+
+- Backend / Prisma / migrations / `db push` / `migrate reset`
+- `clientsApi.*` + `dealsApi.*` функции — все вызовы и payload-shape байт-в-байт
+- Other clients components: `ClientsListPage`, `ClientQuickView`, `ClientForm`, `ClientSelect`, `ClientNewPage` — отдельные polish blocks (если решим полировать `ClientNewPage`, это будет CLIENT-NEW-POLISH-1)
+- Other deep edit pages: `DealEditPage` (уже полированна в DEAL-EDIT-POLISH-1), `PropertyEditPage` (отдельный PROPERTY-EDIT-POLISH-1 next), `DealNewPage`, `PropertyNewPage`
+- `CreateDealModal` (уже на ModalShell от 1B) — не тронут
+- Auth / ownership / Prisma schema / EU gateway / AI ledger / Telegram bot
+- Local helpers (`isTechnicalEmail`, `cleanEditableNotes`, `visibleCommentLines`, `sourceFor`, `activeDeal`, `money`, `initials`, `formatDate`, `formatShortDate`) — сохранены / типизированы строже (`SourceInfo` type, `StatusBadgeTone` return type для STATUS_TONES)
+- `confirm('Вы уверены?...')` — сохранён (замена на ConfirmDialog была бы behavior change вне scope)
+- `?mode=edit` URL search-param pattern — preserved
+- `addComment` notes mutation pattern (`[stamp] text` append-в-конец) — preserved
+- Dependencies — никаких новых пакетов
+- Routes — `/app/clients/:id` тот же
+- Production / `main`
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/clients/pages/ClientEditPage.tsx` | Полный rewrite на Comisio 2.0 primitives + `.ce-*` classes. Поведение байт-в-байт. ~397 → ~509 строк (выросло за счёт JSX-readability с lifted primitives). |
+| `frontend/src/features/clients/clients.css` | +~140 строк новых scope-локальных `.ce-*` правил. |
+| `ai-workspace/current-status.md` | TL;DR + table row (CLIENT-EDIT-POLISH-1 done; PROPERTY-EDIT-POLISH-1 next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + new section #7.7 + #7.8 + execution table rows |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-116 расширен (done); BL-117 staged |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section rows |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+После DEAL-EDIT-POLISH-1 раздел deals был полностью на Comisio 2.0. Раздел clients был полированный для list + QuickView, но edit-страница оставалась «другим продуктом». Пользователь, который активно работает с клиентами через ClientQuickView (modal-first command center pattern), периодически открывает full edit page — и попадал в страницу с другой визуальной грамматикой.
+
+После CLIENT-EDIT-POLISH-1:
+- Page-bg прозрачный, наследует общий ambient canvas
+- PageHead идентичен другим `/app/*` страницам (включая полированную DealEditPage)
+- Avatar gradient использует общий accent-color (визуальная связность с остальной CRM)
+- Status badge — единый дизайн с другими статусами в системе
+- KpiStrip — тот же визуальный язык
+- Tabs / inputs / cards / link-buttons — единый дизайн
+- 3-dot menu заменён на explicit «Удалить» — меньше click-to-reveal friction
+
+**Раздел clients полностью на Comisio 2.0:** ClientsListPage (PAGE-POLISH-1B) + ClientQuickView (CLIENT-QUICKVIEW-1) + ClientEditPage (CLIENT-EDIT-POLISH-1). Остался `ClientNewPage` — он отдельный polish block (CLIENT-NEW-POLISH-1, отложен).
+
+Технический контракт с клиентом остался прежним — тесты 1G.4 на ownership и mapper-shape продолжают работать.
+
+### Что осталось за рамками CLIENT-EDIT-POLISH-1
+
+- **PROPERTY-EDIT-POLISH-1** (BL-117) — тот же шаблон для `PropertyEditPage`. Scoped `.pe-*` feature CSS. Последняя legacy edit-страница.
+- **ClientNewPage / DealNewPage / PropertyNewPage** — могут попасть в собственные `*-NEW-POLISH-1` блоки либо в общий «new-pages polish» pass.
+- **MOBILE-PASS-1** — real-device verification всех полированных страниц на 390/430/768. После завершения PROPERTY-EDIT-POLISH-1.
+- **PERF-1** — Vite bundle code-split.
+- **ADMIN-AI-FINANCE-QA-1** — backend read-path regression tests.
+
+**Next recommended block:** PROPERTY-EDIT-POLISH-1 — тот же шаблон, низкий риск, закрывает последний крупный визуальный долг в edit-страницах.
+
 
 
 

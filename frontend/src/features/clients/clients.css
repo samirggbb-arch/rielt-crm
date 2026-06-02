@@ -499,3 +499,450 @@
   .cl-sort-btn span { display: none; }
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+/* ClientEditPage (CLIENT-EDIT-POLISH-1) — token-based polish of the deep     */
+/* page. Scope is page-local; class prefix `.ce-*`. No legacy accent hex,     */
+/* no raw Tailwind blues. Behaviour preserved — these classes only restyle    */
+/* existing markup.                                                            */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+.ce-page {
+  padding: 0 20px 32px;
+  color: var(--c-ink);
+}
+
+.ce-banner-spacer { margin-bottom: 12px; }
+
+.ce-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+@media (min-width: 1180px) {
+  .ce-grid {
+    grid-template-columns: 360px minmax(0, 1fr);
+  }
+}
+
+/* ── Aside card ── */
+.ce-aside-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--c-shadow-sm, 0 1px 2px rgba(15, 15, 15, 0.04));
+}
+
+[data-theme="dark"] .ce-aside-card {
+  background: var(--c-glass-hi, rgba(22, 22, 28, 0.6));
+  border-color: var(--c-line-2);
+}
+
+.ce-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-family: var(--c-font-display, inherit);
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, var(--c-accent) 0%, var(--c-accent-2, #818CF8) 100%);
+  letter-spacing: -0.02em;
+}
+
+.ce-aside-name {
+  margin-top: 14px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--c-ink);
+  letter-spacing: -0.02em;
+}
+
+.ce-info-list {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ce-info-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ce-info-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--c-muted-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ce-info-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.ce-info-value-muted { color: var(--c-muted-2); }
+
+.ce-tg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--c-accent);
+  text-decoration: none;
+}
+
+.ce-tg-link:hover { text-decoration: underline; }
+
+/* Action buttons stack ── */
+.ce-actions {
+  margin-top: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.ce-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.ce-link-btn:hover {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+}
+
+.ce-link-btn.is-tg {
+  border-color: var(--c-cyan-soft, rgba(56, 189, 248, 0.18));
+  background: var(--c-cyan-soft, rgba(56, 189, 248, 0.18));
+  color: var(--c-cyan, #0EA5E9);
+}
+
+.ce-link-btn.is-tg:hover {
+  border-color: var(--c-cyan, #0EA5E9);
+  background: var(--c-cyan-soft, rgba(56, 189, 248, 0.18));
+  color: var(--c-cyan, #0EA5E9);
+}
+
+/* ── Edit form ── */
+.ce-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.ce-edit-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--c-muted-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ce-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ce-field {
+  display: block;
+}
+
+.ce-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--c-ink-2, var(--c-ink));
+}
+
+.ce-input {
+  width: 100%;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.ce-input::placeholder { color: var(--c-muted-2); }
+
+.ce-input:focus {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.ce-input.is-readonly {
+  background: var(--c-glass);
+  color: var(--c-muted);
+}
+
+.ce-textarea {
+  width: 100%;
+  min-height: 112px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+  resize: vertical;
+}
+
+.ce-textarea:focus {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.ce-field-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+.ce-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ── Main shell + tabs ── */
+.ce-shell {
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: var(--c-shadow-sm, 0 1px 2px rgba(15, 15, 15, 0.04));
+  overflow: hidden;
+}
+
+[data-theme="dark"] .ce-shell {
+  background: var(--c-glass-hi, rgba(22, 22, 28, 0.6));
+  border-color: var(--c-line-2);
+}
+
+.ce-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 14px 0;
+  border-bottom: 1px solid var(--c-line);
+  flex-wrap: wrap;
+}
+
+.ce-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.ce-tab:hover { color: var(--c-ink); }
+
+.ce-tab.is-active {
+  color: var(--c-accent);
+  border-bottom-color: var(--c-accent);
+}
+
+.ce-tab-body {
+  padding: 16px;
+}
+
+/* ── Deals tab ── */
+.ce-deal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-deal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  text-decoration: none;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.ce-deal-row:hover {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+
+@media (min-width: 720px) {
+  .ce-deal-row {
+    grid-template-columns: minmax(0, 1fr) 110px 130px 120px;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.ce-deal-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.ce-deal-stage {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-accent);
+}
+
+.ce-deal-amount {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.ce-deal-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+/* ── Comments tab ── */
+.ce-comment-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ce-comment-form .ce-input { flex: 1 1 240px; }
+
+.ce-comment-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-comment-row {
+  background: var(--c-glass);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.ce-comment-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.ce-comment-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+/* ── History tab ── */
+.ce-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-history-row {
+  display: flex;
+  gap: 12px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.ce-history-dot {
+  margin-top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  flex-shrink: 0;
+}
+
+.ce-history-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.ce-history-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+/* ── Empty card ── */
+.ce-empty {
+  border: 1px dashed var(--c-line-strong, var(--c-line));
+  border-radius: 12px;
+  padding: 36px 16px;
+  text-align: center;
+  background: var(--c-glass);
+}
+
+.ce-empty-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.ce-empty-action {
+  margin-top: 12px;
+}
+
+/* ── Loading state ── */
+.ce-loading {
+  margin: 24px 20px;
+  padding: 32px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--c-muted);
+  font-family: 'JetBrains Mono', monospace;
+}

@@ -4,11 +4,21 @@ import { clientsApi } from '@/api/clients'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  StatusBadge,
+  NoticeBanner,
+  type StatusBadgeTone,
+} from '@/components/comisio'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 import type { Client, ClientFormData, ClientStatus } from '@/types/client'
 import type { Deal } from '@/types/deal'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 
+// ─── Local types & constants ─────────────────────────────────────────────────
 type Tab = 'deals' | 'comments' | 'history'
 
 const STATUS_LABELS: Record<ClientStatus, string> = {
@@ -18,11 +28,11 @@ const STATUS_LABELS: Record<ClientStatus, string> = {
   Closed: 'Закрыт',
 }
 
-const STATUS_TONE: Record<ClientStatus, string> = {
-  Hot: 'bg-rose-100 text-rose-700',
-  Warm: 'bg-amber-100 text-amber-700',
-  Cold: 'bg-slate-100 text-slate-600',
-  Closed: 'bg-emerald-100 text-emerald-700',
+const STATUS_TONES: Record<ClientStatus, StatusBadgeTone> = {
+  Hot: 'rose',
+  Warm: 'amber',
+  Cold: 'slate',
+  Closed: 'green',
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -40,9 +50,24 @@ const STAGE_LABELS: Record<string, string> = {
   rejected: 'Отказ',
 }
 
+interface SourceInfo {
+  label: string
+  tone: StatusBadgeTone
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 function Icon({ children, className = 'h-4 w-4' }: { children: ReactNode; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
       {children}
     </svg>
   )
@@ -69,14 +94,14 @@ function formatShortDate(value: string) {
   return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-function sourceFor(client: Client) {
+function sourceFor(client: Client): SourceInfo {
   const text = client.notes?.toLowerCase() ?? ''
-  if (text.includes('telegram')) return { label: 'Telegram', tone: 'border-sky-200 bg-sky-50 text-sky-700' }
-  if (text.includes('циан')) return { label: 'ЦИАН', tone: 'border-sky-200 bg-sky-50 text-sky-700' }
-  if (text.includes('авито')) return { label: 'Авито', tone: 'border-blue-200 bg-blue-50 text-blue-700' }
-  if (text.includes('рекомен')) return { label: 'Рекомендация', tone: 'border-amber-200 bg-amber-50 text-amber-700' }
-  if (text.includes('звон')) return { label: 'Входящий звонок', tone: 'border-violet-200 bg-violet-50 text-violet-700' }
-  return { label: 'CRM', tone: 'border-slate-200 bg-slate-50 text-slate-600' }
+  if (text.includes('telegram')) return { label: 'Telegram', tone: 'cyan' }
+  if (text.includes('циан')) return { label: 'ЦИАН', tone: 'cyan' }
+  if (text.includes('авито')) return { label: 'Авито', tone: 'accent' }
+  if (text.includes('рекомен')) return { label: 'Рекомендация', tone: 'amber' }
+  if (text.includes('звон')) return { label: 'Входящий звонок', tone: 'violet' }
+  return { label: 'CRM', tone: 'slate' }
 }
 
 function visibleCommentLines(notes?: string | null) {
@@ -94,6 +119,7 @@ function activeDeal(deal: Deal) {
   return !['closed', 'cancelled', 'move_in', 'rejected'].includes(deal.pipelineStage)
 }
 
+// ─── Page ────────────────────────────────────────────────────────────────────
 export default function ClientEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -106,7 +132,6 @@ export default function ClientEditPage() {
   const [serverError, setServerError] = useState('')
   const [loadingError, setLoadingError] = useState('')
   const [notFound, setNotFound] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [createDealOpen, setCreateDealOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [form, setForm] = useState<ClientFormData | null>(null)
@@ -197,11 +222,13 @@ export default function ClientEditPage() {
 
   async function deleteClient() {
     if (!id) return
+    // Behaviour-preserving: keep window.confirm — replacing with a custom dialog
+    // would be a behavior change outside CLIENT-EDIT-POLISH-1 scope.
     if (!confirm('Вы уверены? Это действие нельзя отменить.')) return
     setIsSubmitting(true)
     try {
       await clientsApi.delete(id)
-      navigate('/app/dashboard/clients', { state: { notice: 'Клиент удален' } })
+      navigate('/app/dashboard/clients', { state: { notice: 'Клиент удалён' } })
     } catch (error) {
       setServerError(getApiErrorMessage(error, 'Не удалось удалить клиента'))
     } finally {
@@ -230,137 +257,338 @@ export default function ClientEditPage() {
     }
   }
 
-  if (isLoading) return <div className="p-8 text-sm font-semibold text-slate-500">Загрузка клиента...</div>
+  // ─── Render ──────────────────────────────────────────────────────────────
+  if (isLoading) {
+    return <div className="ce-loading">Загрузка клиента…</div>
+  }
 
   if (notFound || loadingError || !client || !form) {
     return (
-      <div className="p-8">
-        <div className="max-w-xl rounded-xl border border-slate-200 bg-white p-6">
-          <h1 className="text-lg font-bold text-slate-900">{notFound ? 'Клиент не найден' : 'Не удалось загрузить клиента'}</h1>
-          {loadingError ? <p className="mt-2 text-sm text-rose-600">{loadingError}</p> : null}
-          <Link to="/app/dashboard/clients" className="mt-5 inline-flex"><Button variant="secondary">К списку клиентов</Button></Link>
-        </div>
+      <div className="ce-page">
+        <PageHead
+          crumbs="CRM › Клиенты › Карточка"
+          title={notFound ? 'Клиент не найден' : 'Не удалось загрузить клиента'}
+          actions={
+            <GlassControlCluster>
+              <Link to="/app/dashboard/clients">
+                <Button type="button" variant="secondary">К списку клиентов</Button>
+              </Link>
+            </GlassControlCluster>
+          }
+        />
+        {loadingError && (
+          <div className="ce-banner-spacer">
+            <NoticeBanner tone="err">{loadingError}</NoticeBanner>
+          </div>
+        )}
       </div>
     )
   }
 
+  const subtitleParts: string[] = []
+  if (phone) subtitleParts.push(phone)
+  else if (canTelegram) subtitleParts.push('Telegram')
+  if (email) subtitleParts.push(email)
+  subtitleParts.push(STATUS_LABELS[client.status])
+  const subtitle = subtitleParts.join(' · ')
+
+  const headerActions = isEditing ? null : (
+    <GlassControlCluster>
+      <Link to="/app/dashboard/clients">
+        <Button type="button" variant="secondary">К списку</Button>
+      </Link>
+      <Button type="button" variant="secondary" onClick={setEditMode}>
+        Редактировать
+      </Button>
+      <Button type="button" variant="danger" onClick={() => void deleteClient()} disabled={isSubmitting}>
+        Удалить
+      </Button>
+    </GlassControlCluster>
+  )
+
+  const nextOpenStep = activeDeals[0]
+  const nextOpenStepLabel = nextOpenStep
+    ? STAGE_LABELS[nextOpenStep.pipelineStage] || nextOpenStep.pipelineStage
+    : '—'
+
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-6 md:px-7">
-      <div className="mb-5 flex items-center justify-between">
-        <Link to="/app/dashboard/clients" className="text-sm font-bold text-slate-500 hover:text-[#2D5BFF]">← Клиенты</Link>
-        <div className="relative">
-          <button type="button" onClick={() => setMenuOpen((value) => !value)} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600" title="Меню">
-            <Icon><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></Icon>
-          </button>
-          {menuOpen ? (
-            <div className="absolute right-0 z-10 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-              <button type="button" onClick={() => void deleteClient()} className="w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-rose-600 hover:bg-rose-50">
-                Удалить клиента
-              </button>
-            </div>
-          ) : null}
+    <div className="ce-page">
+      <PageHead
+        crumbs="CRM › Клиенты › Карточка"
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            {client.fullName}
+            <StatusBadge tone={STATUS_TONES[client.status]}>{STATUS_LABELS[client.status]}</StatusBadge>
+            {source ? <StatusBadge tone={source.tone}>{source.label}</StatusBadge> : null}
+          </span>
+        }
+        subtitle={subtitle}
+        actions={headerActions}
+      />
+
+      {serverError && (
+        <div className="ce-banner-spacer">
+          <NoticeBanner tone="err">{serverError}</NoticeBanner>
         </div>
-      </div>
+      )}
 
-      {serverError ? <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-600">{serverError}</div> : null}
+      <KpiStrip>
+        <KpiCube label="Статус" value={STATUS_LABELS[client.status]} />
+        <KpiCube label="Бюджет" value={money(client.budget)} />
+        <KpiCube
+          label="Сделки"
+          value={String(activeDeals.length)}
+          delta={deals.length > activeDeals.length ? `всего ${deals.length}` : 'активных'}
+        />
+        <KpiCube label="Ближайший этап" value={nextOpenStepLabel} />
+      </KpiStrip>
 
-      <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-        <aside className="rounded-2xl border border-slate-100 bg-white p-5">
+      <div className="ce-grid">
+        <aside className="ce-aside-card">
           {isEditing ? (
-            <form onSubmit={saveClient} className="space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-[#9CB2FF] to-[#4F6BFF] font-display text-xl font-extrabold text-white">
-                  {initials(form.fullName)}
-                </div>
+            <form onSubmit={saveClient} className="ce-form">
+              <div className="ce-edit-head">
+                <div className="ce-avatar">{initials(form.fullName)}</div>
                 <div>
-                  <div className="text-xs font-bold uppercase text-slate-400">Редактирование</div>
-                  <div className="font-display text-xl font-extrabold text-slate-950">{client.fullName}</div>
+                  <div className="ce-edit-label">Редактирование</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--c-ink)' }}>{client.fullName}</div>
                 </div>
               </div>
-              <Field label="Имя"><input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="field" /></Field>
-              <Field label="Статус"><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ClientStatus })} className="field bg-white"><option value="Hot">Горячий</option><option value="Warm">Тёплый</option><option value="Cold">Холодный</option><option value="Closed">Закрыт</option></select></Field>
-              <Field label="Контактный телефон">
-                <input value={tgId ? `Telegram ID: ${tgId}` : form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} readOnly={Boolean(tgId)} className={`field ${tgId ? 'bg-slate-50 text-slate-500' : ''}`} />
-                {tgId ? <p className="mt-1 text-xs font-semibold text-slate-400">Telegram ID (автоматически)</p> : null}
-              </Field>
-              <Field label="Электронная почта"><input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="example@email.com" className="field" /></Field>
-              <Field label="Бюджет"><input type="number" value={form.budget ?? ''} onChange={(e) => setForm({ ...form, budget: e.target.value ? Number(e.target.value) : null })} className="field" /></Field>
-              <Field label="Комментарий"><textarea value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={5} className="field min-h-28 py-2" /></Field>
-              <div className="flex gap-2 pt-2">
+
+              <label className="ce-field">
+                <span className="ce-field-label">Имя</span>
+                <input
+                  value={form.fullName}
+                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  className="ce-input"
+                />
+              </label>
+
+              <label className="ce-field">
+                <span className="ce-field-label">Статус</span>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value as ClientStatus })}
+                  className="ce-input"
+                >
+                  <option value="Hot">Горячий</option>
+                  <option value="Warm">Тёплый</option>
+                  <option value="Cold">Холодный</option>
+                  <option value="Closed">Закрыт</option>
+                </select>
+              </label>
+
+              <label className="ce-field">
+                <span className="ce-field-label">Контактный телефон</span>
+                <input
+                  value={tgId ? `Telegram ID: ${tgId}` : form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  readOnly={Boolean(tgId)}
+                  className={`ce-input${tgId ? ' is-readonly' : ''}`}
+                />
+                {tgId ? <p className="ce-field-hint">Telegram ID (автоматически)</p> : null}
+              </label>
+
+              <label className="ce-field">
+                <span className="ce-field-label">Электронная почта</span>
+                <input
+                  type="email"
+                  value={form.email || ''}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="example@email.com"
+                  className="ce-input"
+                />
+              </label>
+
+              <label className="ce-field">
+                <span className="ce-field-label">Бюджет, ₽ / мес</span>
+                <input
+                  type="number"
+                  value={form.budget ?? ''}
+                  onChange={(e) => setForm({ ...form, budget: e.target.value ? Number(e.target.value) : null })}
+                  className="ce-input"
+                />
+              </label>
+
+              <label className="ce-field">
+                <span className="ce-field-label">Комментарий</span>
+                <textarea
+                  value={form.notes || ''}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  rows={5}
+                  className="ce-textarea"
+                />
+              </label>
+
+              <div className="ce-form-actions">
                 <Button type="submit" loading={isSubmitting} className="flex-1">Сохранить</Button>
                 <Button type="button" variant="secondary" onClick={setViewMode}>Отмена</Button>
               </div>
             </form>
           ) : (
             <>
-              <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-[#9CB2FF] to-[#4F6BFF] font-display text-xl font-extrabold text-white">{initials(client.fullName)}</div>
-              <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-950">{client.fullName}</h1>
-              <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-extrabold ${STATUS_TONE[client.status]}`}>{STATUS_LABELS[client.status]}</span>
-              <div className="mt-5 space-y-3 text-sm">
-                <Info label="Телефон">{canTelegram ? <a href={`tg://user?id=${tgId}`} className="inline-flex items-center gap-2 font-bold text-[#2D5BFF]"><Icon><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></Icon>Написать в Telegram</a> : phone || <span className="text-slate-400">—</span>}</Info>
-                <Info label="Email">{email ? email : tgId ? <span className="badge-tg">Клиент из Telegram</span> : <span className="text-slate-400">—</span>}</Info>
-                <Info label="Бюджет">{money(client.budget)}</Info>
-                <Info label="Источник">{source ? <span className={`rounded-md border px-2.5 py-1 text-xs font-extrabold ${source.tone}`}>{source.label}</span> : null}</Info>
-                <Info label="Дата добавления">{formatDate(client.createdAt)}</Info>
+              <div className="ce-avatar">{initials(client.fullName)}</div>
+              <h1 className="ce-aside-name">{client.fullName}</h1>
+              <div style={{ marginTop: 8, display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                <StatusBadge tone={STATUS_TONES[client.status]}>{STATUS_LABELS[client.status]}</StatusBadge>
               </div>
-              <div className="mt-6 grid gap-2">
-                <Button type="button" onClick={() => setCreateDealOpen(true)}>Создать сделку</Button>
-                {canCall ? <a href={`tel:${phone}`} className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700">Позвонить</a> : null}
-                {canTelegram ? <a href={`tg://user?id=${tgId}`} className="inline-flex h-10 items-center justify-center rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-bold text-sky-700">Написать в TG</a> : null}
-                <button type="button" onClick={setEditMode} className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Редактировать</button>
+
+              <div className="ce-info-list">
+                <div className="ce-info-row">
+                  <span className="ce-info-label">Телефон</span>
+                  <span className="ce-info-value">
+                    {canTelegram ? (
+                      <a href={`tg://user?id=${tgId}`} className="ce-tg-link">
+                        <Icon>
+                          <path d="m22 2-7 20-4-9-9-4Z" />
+                          <path d="M22 2 11 13" />
+                        </Icon>
+                        Написать в Telegram
+                      </a>
+                    ) : phone || <span className="ce-info-value-muted">—</span>}
+                  </span>
+                </div>
+
+                <div className="ce-info-row">
+                  <span className="ce-info-label">Email</span>
+                  <span className="ce-info-value">
+                    {email
+                      ? email
+                      : tgId
+                        ? <StatusBadge tone="cyan">Клиент из Telegram</StatusBadge>
+                        : <span className="ce-info-value-muted">—</span>}
+                  </span>
+                </div>
+
+                <div className="ce-info-row">
+                  <span className="ce-info-label">Бюджет</span>
+                  <span className="ce-info-value">{money(client.budget)}</span>
+                </div>
+
+                <div className="ce-info-row">
+                  <span className="ce-info-label">Источник</span>
+                  <span className="ce-info-value">
+                    {source ? <StatusBadge tone={source.tone}>{source.label}</StatusBadge> : null}
+                  </span>
+                </div>
+
+                <div className="ce-info-row">
+                  <span className="ce-info-label">Дата добавления</span>
+                  <span className="ce-info-value">{formatDate(client.createdAt)}</span>
+                </div>
+              </div>
+
+              <div className="ce-actions">
+                <Button type="button" onClick={() => setCreateDealOpen(true)}>
+                  + Создать сделку
+                </Button>
+                {canCall ? (
+                  <a href={`tel:${phone}`} className="ce-link-btn">
+                    Позвонить
+                  </a>
+                ) : null}
+                {canTelegram ? (
+                  <a href={`tg://user?id=${tgId}`} className="ce-link-btn is-tg">
+                    Написать в TG
+                  </a>
+                ) : null}
               </div>
             </>
           )}
         </aside>
 
-        <main className="rounded-2xl border border-slate-100 bg-white p-5">
-          <div className="mb-5 flex gap-2 border-b border-slate-100 pb-3">
+        <main className="ce-shell">
+          <div className="ce-tabs" role="tablist" aria-label="Разделы клиента">
             {(['deals', 'comments', 'history'] as Tab[]).map((item) => (
-              <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-lg px-3 py-2 text-sm font-extrabold ${tab === item ? 'bg-[#2D5BFF] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={tab === item}
+                onClick={() => setTab(item)}
+                className={`ce-tab${tab === item ? ' is-active' : ''}`}
+              >
                 {item === 'deals' ? 'Сделки' : item === 'comments' ? 'Комментарии' : 'История'}
               </button>
             ))}
           </div>
 
-          {tab === 'deals' ? (
-            activeDeals.length ? (
-              <div className="space-y-2">
-                {activeDeals.map((deal) => (
-                  <Link key={deal.id} to={`/app/deals/${deal.id}`} className="grid gap-2 rounded-xl border border-slate-100 p-4 hover:bg-slate-50 md:grid-cols-[1fr_120px_140px_130px] md:items-center">
-                    <div className="font-bold text-slate-950">{deal.title || deal.property?.address || 'Сделка'}</div>
-                    <div className="text-sm font-bold text-[#2D5BFF]">{STAGE_LABELS[deal.pipelineStage] || deal.pipelineStage}</div>
-                    <div className="text-sm font-extrabold text-slate-800">{money(deal.amount)}</div>
-                    <div className="text-xs font-semibold text-slate-400">{formatShortDate(deal.updatedAt)}</div>
-                  </Link>
-                ))}
-              </div>
-            ) : <Empty title="Активных сделок нет" action="Создать первую сделку" onAction={() => setCreateDealOpen(true)} />
-          ) : null}
+          {tab === 'deals' && (
+            <div className="ce-tab-body">
+              {activeDeals.length ? (
+                <div className="ce-deal-list">
+                  {activeDeals.map((deal) => (
+                    <Link key={deal.id} to={`/app/deals/${deal.id}`} className="ce-deal-row">
+                      <div className="ce-deal-title">
+                        {deal.title || deal.property?.address || 'Сделка'}
+                      </div>
+                      <div className="ce-deal-stage">
+                        {STAGE_LABELS[deal.pipelineStage] || deal.pipelineStage}
+                      </div>
+                      <div className="ce-deal-amount">{money(deal.amount)}</div>
+                      <div className="ce-deal-meta">{formatShortDate(deal.updatedAt)}</div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="ce-empty">
+                  <div className="ce-empty-title">Активных сделок нет</div>
+                  <div className="ce-empty-action">
+                    <Button type="button" onClick={() => setCreateDealOpen(true)}>
+                      + Создать первую сделку
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
-          {tab === 'comments' ? (
-            <div>
-              <div className="flex gap-2">
-                <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Добавить комментарий..." className="field" />
+          {tab === 'comments' && (
+            <div className="ce-tab-body">
+              <div className="ce-comment-form">
+                <input
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Добавить комментарий…"
+                  className="ce-input"
+                />
                 <Button type="button" onClick={() => void addComment()}>Добавить</Button>
               </div>
-              <div className="mt-4 space-y-2">
-                {comments.length ? comments.map((line, index) => (
-                  <div key={`${line}-${index}`} className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-                    <div>{line}</div>
-                    <div className="mt-1 text-xs text-slate-400">{formatDate(client.updatedAt)}</div>
+
+              <div className="ce-comment-list">
+                {comments.length ? (
+                  comments.map((line, index) => (
+                    <div key={`${line}-${index}`} className="ce-comment-row">
+                      <div className="ce-comment-text">{line}</div>
+                      <div className="ce-comment-meta">{formatDate(client.updatedAt)}</div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="ce-empty">
+                    <div className="ce-empty-title">Комментариев пока нет</div>
                   </div>
-                )) : <Empty title="Комментариев пока нет" />}
+                )}
               </div>
             </div>
-          ) : null}
+          )}
 
-          {tab === 'history' ? (
-            <div className="space-y-3">
-              <HistoryItem title="Клиент создан" date={client.createdAt} />
-              {client.updatedAt !== client.createdAt ? <HistoryItem title="Карточка клиента изменена" date={client.updatedAt} /> : null}
-              {deals.map((deal) => <HistoryItem key={deal.id} title={`Создана сделка: ${deal.title || 'Сделка'}`} date={deal.createdAt} />)}
+          {tab === 'history' && (
+            <div className="ce-tab-body">
+              <div className="ce-history-list">
+                <HistoryItem title="Клиент создан" date={client.createdAt} />
+                {client.updatedAt !== client.createdAt ? (
+                  <HistoryItem title="Карточка клиента изменена" date={client.updatedAt} />
+                ) : null}
+                {deals.map((deal) => (
+                  <HistoryItem
+                    key={deal.id}
+                    title={`Создана сделка: ${deal.title || 'Сделка'}`}
+                    date={deal.createdAt}
+                  />
+                ))}
+              </div>
             </div>
-          ) : null}
+          )}
         </main>
       </div>
 
@@ -380,18 +608,14 @@ export default function ClientEditPage() {
   )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block"><span className="mb-1.5 block text-xs font-extrabold text-slate-700">{label}</span>{children}</label>
-}
-
-function Info({ label, children }: { label: string; children: ReactNode }) {
-  return <div><div className="text-xs font-bold uppercase text-slate-400">{label}</div><div className="mt-1 font-semibold text-slate-800">{children}</div></div>
-}
-
-function Empty({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
-  return <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-12 text-center"><div className="font-bold text-slate-800">{title}</div>{action ? <button type="button" onClick={onAction} className="mt-4 rounded-lg bg-[#2D5BFF] px-4 py-2 text-sm font-bold text-white">{action}</button> : null}</div>
-}
-
 function HistoryItem({ title, date }: { title: string; date: string }) {
-  return <div className="flex gap-3 rounded-xl border border-slate-100 p-3"><span className="mt-1 h-2 w-2 rounded-full bg-[#2D5BFF]" /><div><div className="text-sm font-bold text-slate-900">{title}</div><div className="mt-1 text-xs font-semibold text-slate-400">{formatShortDate(date)}</div></div></div>
+  return (
+    <div className="ce-history-row">
+      <span className="ce-history-dot" aria-hidden="true" />
+      <div style={{ minWidth: 0 }}>
+        <div className="ce-history-title">{title}</div>
+        <div className="ce-history-meta">{formatShortDate(date)}</div>
+      </div>
+    </div>
+  )
 }
