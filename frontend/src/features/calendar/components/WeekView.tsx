@@ -53,6 +53,12 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
   }
 
   return (
+    <>
+      {/* MOBILE-FIX-1C (M4): mobile-only scroll cue. Hidden on desktop, shown
+          on <640px where the week grid uses overflow-x: auto. */}
+      <p className="cal-week-hint" role="note">
+        Проведите вбок, чтобы увидеть всю неделю.
+      </p>
     <div className="cal-week-shell">
       {/* Header */}
       <div className="cal-week-head">
@@ -154,5 +160,6 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
         </div>
       </div>
     </div>
+    </>
   )
 }

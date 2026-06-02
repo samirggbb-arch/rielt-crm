@@ -3666,6 +3666,168 @@ Auth page — первый экран Comisio для незарегистрир�
 
 Все три параллельно-safe (разные файлы / разные слои).
 
+---
+
+## MOBILE-FIX-1C — Calendar mobile week-view scroll cue ✅ 2026-06-03
+
+**Тип:** P3 qa+impl block (CSS-only + минимальный JSX в WeekView)
+**Скоуп:** закрытие **M4 (P3)** из MOBILE-PASS-1. Tiny addition: один новый CSS класс + одна `<p>` в WeekView. Никакого редизайна Calendar.
+**Ветка:** `dev`
+**Baseline commit:** AUTH-VISUAL-POLISH-1 (`3f2c19e fix: improve mobile auth layout`)
+**Родительский backlog item:** BL-122
+
+### Цель
+
+MOBILE-PASS-1 нашёл M4: Calendar week view на мобайле требует horizontal scroll (`.cal-grid-scroll { overflow-x: auto }` на <640px + grid `44px + 7 × minmax(64px, 1fr)` = минимум ~492px width). Это work-by-design (7 дней + time column не помещаются в 390px viewport), но user не видит cue что неделя scrollится в сторону. MOBILE-FIX-1C добавляет короткий mobile-only hint.
+
+### Что сделано
+
+#### 1. Новый CSS class в `calendar.css`
+
+Добавлен `.cal-week-hint` рядом с `.cal-week-shell`:
+
+```css
+.cal-week-hint {
+  display: none;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--c-muted-2);
+  text-align: center;
+}
+```
+
+И `display: block` override внутри существующего `@media (max-width: 639px)` блока (L504+):
+
+```css
+.cal-week-hint { display: block; }
+```
+
+#### 2. JSX в `WeekView.tsx`
+
+Return обёрнут в Fragment, hint добавлен как первый sibling **ПЕРЕД** `.cal-week-shell`:
+
+```jsx
+return (
+  <>
+    {/* MOBILE-FIX-1C (M4): mobile-only scroll cue. Hidden on desktop, shown
+        on <640px where the week grid uses overflow-x: auto. */}
+    <p className="cal-week-hint" role="note">
+      Проведите вбок, чтобы увидеть всю неделю.
+    </p>
+    <div className="cal-week-shell">
+      ...existing markup unchanged...
+    </div>
+  </>
+)
+```
+
+#### Почему hint вне shell
+
+`.cal-week-shell` — `display: flex; flex-direction: column; height: 640px;` (fixed height). Если бы hint был внутри shell как первый child, он бы «съел» 24px из 640px height, сжав time grid. Sibling-placement: hint сидит ~24px над shell, shell сохраняет свою высоту неизменной.
+
+#### Только week view, не month
+
+Hint markup живёт в `WeekView.tsx`. `CalendarPage.tsx:329` conditional renders MonthView для месяца / WeekView для недели. MonthView не импортирует ни класс ни markup hint-а → автоматически не рендерит. Никакой conditional в CalendarPage не нужен.
+
+#### Russian copy
+
+«Проведите вбок, чтобы увидеть всю неделю.» — verbatim из spec option A (более ясная, чем option B «Неделя прокручивается вбок на телефоне» — option A явно описывает gesture direction).
+
+### Поведение сохранено байт-в-байт
+
+- ✅ CalendarPage view switch (`view === 'month' ? MonthView : WeekView`) — без изменений
+- ✅ Event loading (`useEffect` deps на view/year/month/monday) — без изменений
+- ✅ Navigation handlers (prev/next, today, switch view) — без изменений
+- ✅ Modal triggers (`setCreateModal({ date, time })`) — без изменений
+- ✅ MonthView — не тронут, hint не рендерится
+- ✅ WeekView event rendering / click handlers (`handleGridClick`, `onSlotClick`) / time grid logic / current-time line / all-day strip — без изменений
+- ✅ CreateEventModal / GoogleSyncModal — без изменений
+- ✅ `calendar/utils.ts` (`weekDays`, `localYMD`, `timeToTop`, etc.) — без изменений
+- ✅ Desktop calendar layout — полностью неизменён (hint `display: none` на ≥640px)
+- ✅ Task / showing / deal event sources — backend не тронут
+
+### Не сделано (intentional)
+
+- **Pre-existing `bg-blue-500` / `bg-blue-400` в `utils.ts`** (3 hits в priority/status color map, lines 66/71/80) — carry-over tech debt из эпохи до Comisio 2.0; NOT introduced by MOBILE-FIX-1C. Out of scope per ТЗ («не редизайнить Calendar»). Может быть отдельный CALENDAR-COLORS-POLISH-1 если решим.
+- **Optional fade affordance (TASK 4)** — пропущен per spec («do not do this if it risks CSS complexity. The text hint alone is acceptable.»). Edge-fade требовал бы `mask-image` или pseudo-elements на `.cal-grid-scroll`, что взаимодействует с existing `overflow-x: auto` и scrollbar styling — non-trivial. Text hint sufficient.
+- **localStorage / dismissal** — явно запрещено ТЗ.
+- **MonthView mobile polish** — month view PASS-ит на 390+ per MOBILE-PASS-1 §12, не требует hint.
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — JS **953.82 kB** (+0.18 kB vs AUTH-VISUAL-POLISH-1 baseline 953.64 kB — `<p>` element + Fragment wrap), CSS **212.54 kB** (+0.16 kB — one new class + display:block override) |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+Source scans post-fix:
+- ✅ `.cal-week-hint` defined in `calendar.css` (rule + mobile override) and used in `WeekView.tsx` once (with Russian copy and `role="note"`)
+- ✅ `alert(` / `console.log` / `href="#"` / empty `onClick` в calendar — **0 hits**
+- ✅ `overflow-x` / `white-space: nowrap` hits — pre-existing (event labels) или в MOBILE-FIX-1C comments
+- ⚠ Pre-existing `bg-blue-500` / `bg-blue-400` в `utils.ts` — **3 hits, not introduced**, carry-over tech debt
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/calendar/calendar.css` | +~12 строк (`.cal-week-hint` rule + display:block override в existing @media) |
+| `frontend/src/features/calendar/components/WeekView.tsx` | Fragment wrap + 3-line `<p>` at top of return |
+| `ai-workspace/qa/mobile-pass-1-report.md` | Appendix «MOBILE-FIX-1C status» |
+| `ai-workspace/current-status.md` | TL;DR + table row (1C done; real-device / PERF-1 next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.12 done + #7.13 options + table row |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-122 done |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+Week view — мощный планер для риэлтора (показы по дням + слоты времени), но на мобайле он usable только если user знает что нужно swipe-вать sideways. Без cue пользователь видит «обрезанную» неделю с только 5 видимыми днями (пн-чт, частично пт) и может подумать что-то сломано или что неделя короткая.
+
+После MOBILE-FIX-1C над week view на мобайле появляется одна строка `Проведите вбок, чтобы увидеть всю неделю.` — пользователь сразу понимает что делать. Десктоп без изменений. Реальный risk close to zero — это один CSS класс + 5 строк JSX.
+
+### MOBILE-PASS-1 progress после MOBILE-FIX-1C
+
+| Finding | Status |
+|---|---|
+| M1 (P2, tasks touch targets) | ✅ closed (MOBILE-FIX-1A) |
+| M2 (P2, auth dual brand) | ✅ closed (AUTH-VISUAL-POLISH-1) |
+| M3 (P3, kanban scroll hint) | ✅ closed (MOBILE-FIX-1A) |
+| **M4 (P3, calendar week cue)** | **✅ closed (MOBILE-FIX-1C)** |
+| M5 (P3, dashboard drag-drop) | ✅ closed (MOBILE-FIX-1A) |
+| M6 (P2, Vite >500 kB) | ⬜ PERF-1 (pre-existing) |
+| M7 (NOT TESTED, ModalShell vkb) | ⬜ MOBILE-FIX-1B after device QA |
+| M8 (NOT TESTED, PhotoUpload iOS) | ⬜ MOBILE-FIX-1B |
+| M9 (NOT TESTED, Spotlight mobile) | ⬜ MOBILE-FIX-1B |
+| M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+
+**5 из 6 actionable mobile findings закрыты.** Остались только NOT-TESTED (нужна real-device session перед M7/M8/M9 fix) + pre-existing (M6/PERF-1) + deferred (M10/Mini App).
+
+### Что осталось после MOBILE-FIX-1C
+
+- **Real-device QA session** на iPhone/Android — критически нужен для M7/M8/M9 уточнений; без device feedback MOBILE-FIX-1B будет угадыванием
+- **PERF-1** (Vite >500 kB code-split) — pre-existing warning из MOBILE-PASS-1 M6; имеет смысл до публичного launch (хотя 953 kB gzip 258 kB всё ещё в приемлемом диапазоне)
+- **MOBILE-FIX-1B** — после real-device QA, для M7/M8/M9 actual fixes
+- **CALENDAR-COLORS-POLISH-1** (новый кандидат) — для `utils.ts` priority color map cleanup
+- **AUTH-LINKS-POLISH-1** (новый кандидат) — для auth `text-blue-600` Link hover cleanup
+- **TELEGRAM-MINIAPP-POLISH-1** — для M10 Mini App theme migration
+- **New-pages polish** (ClientNew/DealNew/PropertyNew) — отдельные блоки или объединить в одну sprint
+- **PROPERTY-QUICKVIEW-1** (BL-090) — planned independent
+- **ADMIN-AI-FINANCE-QA-1** — carry-over из FLOW-QA-1
+
+**Next recommended block:** на выбор —
+1. **Real-device QA session** на iPhone/Android — критически нужен перед MOBILE-FIX-1B
+2. **PERF-1** (Vite code-split) — pre-existing warning, имеет смысл до публичного launch
+
+Оба independent (разные файлы/слои), можно делать параллельно или в любом порядке.
+
 
 
 

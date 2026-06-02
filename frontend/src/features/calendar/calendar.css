@@ -284,6 +284,22 @@
   min-height: 480px;
 }
 
+/* MOBILE-FIX-1C (M4 from MOBILE-PASS-1): mobile-only cue that the week grid
+   scrolls horizontally. Hidden on desktop (week fits without scroll); shown
+   below 640px where `.cal-grid-scroll` switches to `overflow-x: auto` and the
+   header/all-day/grid columns drop to `44px + 7 × minmax(64px, 1fr)` (~492px
+   minimum width). Placed OUTSIDE `.cal-week-shell` (fixed-height flex column)
+   so it doesn't compress the time grid. Month view does not render this. */
+.cal-week-hint {
+  display: none;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--c-muted-2);
+  text-align: center;
+}
+
 .cal-week-head {
   display: grid;
   grid-template-columns: 56px repeat(7, 1fr);
@@ -486,5 +502,6 @@
   .cal-week-shell { height: auto; min-height: 480px; max-height: none; }
   .cal-week-head, .cal-allday, .cal-week-grid { grid-template-columns: 44px repeat(7, minmax(64px, 1fr)); }
   .cal-grid-scroll { overflow-x: auto; }
+  .cal-week-hint { display: block; }
 }
 

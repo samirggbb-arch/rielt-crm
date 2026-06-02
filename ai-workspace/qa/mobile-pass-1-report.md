@@ -556,3 +556,58 @@ Baseline healthy. No regressions from edit-pages polish series.
 - M10 (DEFERRED, Telegram Mini App) → TELEGRAM-MINIAPP-POLISH-1
 
 **Next recommended block:** Real-device QA session на iPhone/Android (для M7/M8/M9 уточнений) ИЛИ MOBILE-FIX-1C (P3 calendar week cue, CSS-only) ИЛИ PERF-1 (Vite code-split, pre-existing warning).
+
+---
+
+## Appendix — MOBILE-FIX-1C status (2026-06-03)
+
+Закрыт **M4 (P3)** из MOBILE-PASS-1 одним CSS-only fix-ом + минимальным JSX-изменением в WeekView.
+
+### Что исправлено
+
+| ID | Severity | Что сделано | Файл |
+|---|---|---|---|
+| M4 | P3 | Добавлен новый class `.cal-week-hint` в `calendar.css` (display: none по default, display: block в существующем `@media (max-width: 639px)` блоке). В `WeekView.tsx` обёрнут return в Fragment и добавлен `<p className="cal-week-hint" role="note">Проведите вбок, чтобы увидеть всю неделю.</p>` как первый сибблинг перед `.cal-week-shell` — **НЕ внутри shell** (shell имеет fixed `height: 640px` flex column, hint внутри сжал бы time grid). На <640px hint виден над week-grid; на ≥640px скрыт. Month view не рендерит hint (он живёт внутри WeekView, не CalendarPage). | `calendar.css` (+~12 строк), `WeekView.tsx` (Fragment wrap + 3-line `<p>`) |
+
+### Поведение сохранено байт-в-байт
+
+- ✅ CalendarPage view switch (month/week) — без изменений
+- ✅ Event loading, navigation handlers, modal triggers — без изменений
+- ✅ MonthView — не тронут
+- ✅ WeekView event rendering / click handlers / time grid logic / current-time line — без изменений
+- ✅ CreateEventModal / GoogleSyncModal — без изменений
+- ✅ `calendar/utils.ts` (event generation, time helpers) — без изменений
+- ✅ Desktop calendar layout — полностью неизменён
+- ✅ Task / showing / deal event sources — backend не тронут
+
+### Не сделано (intentional)
+
+- **Pre-existing `bg-blue-500` / `bg-blue-400` в `utils.ts`** (3 hits в priority/status color map) — carry-over tech debt, NOT introduced by MOBILE-FIX-1C; out of scope per ТЗ («не редизайнить Calendar»). Может быть отдельный CALENDAR-COLORS-POLISH-1 если решим.
+- **Optional fade affordance** (TASK 4) — пропущен per spec («do not do this if it risks CSS complexity»). Edge-fade требовал бы `mask-image`/pseudo-elements + взаимодействие с existing scrollbar styling — non-trivial. Text hint sufficient.
+
+### Валидация (2026-06-03 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (бэкенд не трогался)
+- Backend + frontend builds: clean
+- Frontend bundle: CSS 212.38 → **212.54 kB** (+0.16 kB — один новый class + display:block override); JS 953.64 → **953.82 kB** (+0.18 kB — `<p>` element + Fragment wrap)
+- EU gateway HMAC tests: 31 / 31 pass
+
+### MOBILE-PASS-1 score после MOBILE-FIX-1C
+
+| Finding | Status |
+|---|---|
+| M1 (P2, tasks touch targets) | ✅ closed (MOBILE-FIX-1A) |
+| M2 (P2, auth dual brand) | ✅ closed (AUTH-VISUAL-POLISH-1) |
+| M3 (P3, kanban scroll hint) | ✅ closed (MOBILE-FIX-1A) |
+| **M4 (P3, calendar week cue)** | **✅ closed (MOBILE-FIX-1C)** |
+| M5 (P3, dashboard drag-drop) | ✅ closed (MOBILE-FIX-1A) |
+| M6 (P2, Vite >500 kB) | ⬜ PERF-1 (pre-existing) |
+| M7 (NOT TESTED, ModalShell vkb) | ⬜ MOBILE-FIX-1B after device QA |
+| M8 (NOT TESTED, PhotoUpload iOS) | ⬜ MOBILE-FIX-1B |
+| M9 (NOT TESTED, Spotlight mobile) | ⬜ MOBILE-FIX-1B |
+| M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+
+**5 of 6 actionable mobile findings closed.** Остались только NOT-TESTED items (нужна real-device session) + pre-existing (M6/PERF-1) + deferred (M10/Mini App).
+
+**Next recommended block:** Real-device QA session (для M7/M8/M9 уточнений) ИЛИ PERF-1 (Vite code-split).

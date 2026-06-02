@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ (audit-only)** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅ 2026-06-03 (M2: hide .auth-brand aside на <640px; 0 JSX/backend изменений)** → **real-device QA session / MOBILE-FIX-1C / PERF-1 next (на выбор)** → MOBILE-FIX-1B (M7/M8/M9 после device QA) → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅ 2026-06-03 (M4: calendar week scroll cue — `.cal-week-hint` + WeekView Fragment+`<p>` копия)** → **real-device QA session / PERF-1 next (parallel-safe)** → MOBILE-FIX-1B (M7/M8/M9 после device QA) → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -529,12 +529,50 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.12 — Next options (parallel-safe)
+### #7.12 — MOBILE-FIX-1C ✅ done 2026-06-03
 
-После AUTH-VISUAL-POLISH-1 можно делать в любом порядке:
-- **Real-device QA session** — нужна для M7/M8/M9 (iOS virtual keyboard, PhotoUpload, Spotlight mobile)
-- **MOBILE-FIX-1C** — M4 calendar week scroll cue (CSS-only, P3)
-- **PERF-1** — Vite >500 kB code-split (M6, P2 pre-existing)
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 |
+| **Тип** | qa+impl (CSS + 1 Fragment+`<p>`) |
+| **Приоритет** | P3 (закрывает M4 из MOBILE-PASS-1) |
+| **BL** | BL-121 (новый) |
+| **Зависимости** | MOBILE-PASS-1 ✅ |
+
+**Что сделано:**
+- Новый class `.cal-week-hint` в `frontend/src/features/calendar/calendar.css`: `display: none` по default, `display: block` в существующем `@media (max-width: 639px)` блоке. Token-based subtle muted color, small italic font, centered.
+- В `frontend/src/features/calendar/components/WeekView.tsx` обёрнут return в Fragment + добавлен `<p className="cal-week-hint" role="note">Проведите вбок, чтобы увидеть всю неделю.</p>` как первый sibling **ПЕРЕД** `.cal-week-shell`.
+- Hint размещён вне `.cal-week-shell` (не внутри) потому что shell имеет fixed `height: 640px` flex column — hint внутри сжал бы time grid. Sibling-placement правильно: hint занимает ~24px над shell, shell сохраняет свою высоту.
+- Hint только на week view (потому что markup живёт в `WeekView.tsx`, не `CalendarPage.tsx`). Month view не рендерит hint автоматически.
+
+**Поведение сохранено байт-в-байт:**
+- CalendarPage view switch (month/week) — без изменений
+- Event loading, navigation handlers, modal triggers — без изменений
+- MonthView — не тронут
+- WeekView event rendering / click handlers / time grid / current-time line — без изменений
+- CreateEventModal / GoogleSyncModal — без изменений
+- `calendar/utils.ts` — без изменений
+- Desktop calendar layout — полностью неизменён
+
+**Optional fade affordance (TASK 4) пропущен** per spec: «do not do this if it risks CSS complexity. The text hint alone is acceptable.» Edge-fade требовал бы `mask-image`/pseudo-elements + взаимодействие с existing scrollbar — non-trivial. Text hint sufficient.
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth изменений.**
+
+**Pre-existing `bg-blue-500` / `bg-blue-400` в `utils.ts`** (3 hits в priority color map) — carry-over tech debt, NOT introduced by MOBILE-FIX-1C, out of scope per ТЗ.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS 212.38 → **212.54 kB** (+0.16 kB), JS 953.64 → **953.82 kB** (+0.18 kB).
+
+**Файлы:** `calendar.css` (+~12 строк), `WeekView.tsx` (Fragment wrap + 3-line `<p>`).
+
+**MOBILE-PASS-1 score:** закрыты M1+M2+M3+M4+M5 = **5 из 6 actionable находок**. Остались только M6 → PERF-1 (pre-existing), M7/M8/M9 → MOBILE-FIX-1B (после real-device session), M10 → TELEGRAM-MINIAPP-POLISH-1.
+
+---
+
+### #7.13 — Next options (parallel-safe)
+
+После MOBILE-FIX-1C можно делать в любом порядке:
+- **Real-device QA session** — нужна для M7/M8/M9 (iOS virtual keyboard, PhotoUpload, Spotlight mobile) перед MOBILE-FIX-1B
+- **PERF-1** — Vite >500 kB code-split (M6, P2 pre-existing) — рекомендуется до публичного launch
 
 ---
 
@@ -702,7 +740,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | MOBILE-PASS-1 | Audit-only mobile QA: 390/430/768 viewports, code inspection + CSS scans + devtools. Артефакт `mobile-pass-1-report.md`. 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED. 0 runtime изменений. | qa | P1 | ✅ done 2026-06-03 (audit-only) |
 | ✅ | MOBILE-FIX-1A | Закрыты M1 + M3 + M5 из MOBILE-PASS-1: tasks `.tk-act-btn` 24→36px (WCAG 2.5.5); DealsKanbanPage mobile hint «Проведите вбок…» (rent kanban only); Dashboard drag-grip `hidden lg:block` + mobile-only note про desktop-first reorder. 0 backend/Prisma/auth/AI ledger/Telegram изменений. CSS +0.5 kB, JS +0.45 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
 | ✅ | AUTH-VISUAL-POLISH-1 | Закрыт M2: `@media (max-width: 639px)` блок в `auth.css` (`.auth-layout` 1-col + `.auth-brand` hidden + compact `.auth-form` padding). LoginPage/RegisterPage — aside скрыт на <640px. ForgotPasswordPage/ResetPasswordPage не aff. 0 JSX/backend/auth-логики изменений. CSS +0.14 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
-| **P1** | **Real-device QA session / MOBILE-FIX-1C / PERF-1** | **На выбор: real-device для M7/M8/M9 уточнений / calendar week scroll cue / Vite code-split** | qa+impl | P1-P3 | **⬜ todo (parallel-safe options)** |
+| ✅ | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` CSS (display:none → block на <640px) + WeekView Fragment+`<p>` копия. Hint вне `.cal-week-shell` (fixed height). 0 calendar logic/backend изменений. CSS +0.16 kB, JS +0.18 kB. | qa+impl | P3 | ✅ done 2026-06-03 |
+| **P1** | **Real-device QA session / PERF-1** | **На выбор: real-device для M7/M8/M9 уточнений → MOBILE-FIX-1B / Vite code-split** | qa+impl | P1-P2 | **⬜ todo (parallel-safe options)** |
 | P1 | MOBILE-FIX-1B | После real-device QA session: ModalShell virtual keyboard, PhotoUpload native picker, Spotlight ⌘K mobile (на основе device findings M7/M8/M9) | qa+impl | P1 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
