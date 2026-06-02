@@ -340,10 +340,12 @@ export default function ClientsListPage() {
             ) : (
               <EmptyState
                 icon={EmptyIcons.clients}
-                title="Нет клиентов"
-                text="Добавьте первого клиента и начните работу"
+                title="Клиентов пока нет"
+                text="Добавьте первого клиента вручную или подключите Telegram-бота — новые заявки будут появляться здесь автоматически."
                 buttonText="+ Добавить клиента"
                 onButtonClick={() => navigate('/app/dashboard/clients/new')}
+                secondaryText="Подключить Telegram"
+                secondaryHref="/app/integrations"
               />
             )
           ) : (

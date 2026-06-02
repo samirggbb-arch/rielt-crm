@@ -522,3 +522,59 @@ A scoped follow-up block executed the dead-actions / placeholder-routes subset o
 - Ownership / RBAC
 
 **Next recommended block:** FLOW-FIX-1C = ONBOARDING-1 + EMPTY-STATES-1 (dismissible first-run dashboard card + concrete RU copy для 5 empty-states).
+
+---
+
+## Appendix — FLOW-FIX-1C / ONBOARDING-1 + EMPTY-STATES-1 status (2026-06-02)
+
+Закрыты пункты §5 (onboarding/hints) и часть §10 issue #4 (empty-states) из FLOW-QA-1 без изменений безопасности.
+
+### Что исправлено
+
+| Источник в §5 / §10 | Что сделано | Файлы |
+|---|---|---|
+| §10 #4 «Зеро onboarding для нового риэлтора» | Существующий `OnboardingCard` (был на 4 шага, без dismiss, без localStorage) отрефакторен по ТЗ: 3 шага (Подключите Telegram → Добавьте клиента → Создайте сделку), title «Добро пожаловать в Comisio», тело строго по ТЗ. Добавлена dismiss-кнопка ✕ + sticky-флаг `localStorage('comisio.onboarding.seen.v1')`. Правило показа: empty workspace AND не dismissed. | `DashboardPage.tsx`, `dashboard.css` |
+| §5 Dashboard «Что мне делать?» | Закрыто через тот же `OnboardingCard` + новый body-абзац: «Начните с трёх простых шагов: подключите Telegram-бота, добавьте первого клиента и создайте первую сделку. После этого задачи, показы и события начнут собираться в единую рабочую картину.» | `DashboardPage.tsx` |
+| §5 Clients empty | Title «Клиентов пока нет» + body «Добавьте первого клиента вручную или подключите Telegram-бота — новые заявки будут появляться здесь автоматически.» + primary «+ Добавить клиента» (route без изменений) + **secondary «Подключить Telegram»** → `/app/integrations` | `ClientsListPage.tsx`, `EmptyState.tsx` |
+| §5 Deals empty | Title «Сделок пока нет» + body «Создайте первую сделку из клиента или добавьте её вручную. Сделки помогут видеть этап, бюджет, задачи и показы по каждому клиенту.» + primary «+ Создать сделку» (открывает существующий CreateDealModal) + **secondary «Добавить клиента»** → `/app/dashboard/clients/new` | `DealsKanbanPage.tsx` |
+| §5 Tasks empty | Title «Задач пока нет» + body «Создайте задачу для клиента или сделки: звонок, показ, подготовка документов или следующий шаг по переговорам.» + primary «+ Создать задачу» (существующий CreateTaskPanel) + **secondary «Перейти к сделкам»** → `/app/deals` | `TasksPage.tsx` |
+| §5 Properties empty | Title «Объектов пока нет» + body «Добавьте первый объект недвижимости: адрес, цену, параметры и фотографии. Потом его можно будет связать со сделкой.» + primary «+ Добавить объект». **Без secondary** — Avito import требует подключённого аккаунта; промоутить его в empty-state означало бы dead-end для нового пользователя. Соответствует ТЗ («только если import action реальный и безопасный»). | `PropertiesListPage.tsx` |
+| §5 Calendar empty | Title «Календарь пока пуст» + body «Когда появятся задачи, показы и события по сделкам, они будут отображаться здесь. Можно также создать событие вручную.» + primary «+ Создать событие» (существующий CreateEventModal) + **secondary «Перейти к задачам»** → `/app/tasks` | `CalendarPage.tsx` |
+
+### Системные изменения
+
+- **`EmptyState` компонент расширен** опциональными полями `secondaryText` + `secondaryHref` / `onSecondaryClick`. Если переданы — рендерится ghost-стилем под primary, чтобы не конкурировать с главным действием. Бэкорд-совместимо: все 5 существующих single-CTA callsite-ов работают без изменений (новые поля опциональны).
+- **localStorage флаг** `comisio.onboarding.seen.v1` — sticky, читается один раз при mount через `useState` initializer, dismiss сохраняет `'1'`.
+- **CSS** — новый `.dash-onboarding-dismiss` класс (~15 строк) в `dashboard.css`. Использует токены, без `#2D5BFF`.
+
+### Не сделано (вне scope 1C, отнесено к 1D или дальше)
+
+- **AI Coins explanation** — `<AiCoinExplain>` shared component → FLOW-FIX-1D. Безопасная one-liner из TASK 9 («AI Coins списываются только при успешном распознавании заявки») в этом блоке нигде не использовалась — onboarding-копии её не требуют, а IntegrationsPage / Settings / Dashboard header / bot reply trakuje отдельно в 1D.
+- **Multi-step onboarding wizard / модалка** — явно запрещён ТЗ.
+- **Демо-данные** — явно запрещены ТЗ.
+- **Analytics / tracking** — явно запрещён ТЗ.
+- **Polish legacy edit pages** (DealEditPage, ClientEditPage, etc.) — отдельные polish-блоки.
+
+### Валидация (2026-06-02 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (no backend изменений; тесты не тронуты)
+- Backend + frontend builds: clean
+- Frontend bundle: 956.08 → **958.17 kB** (+2 kB; ожидаемо — новый dismiss state + расширенный EmptyState + 5 secondary CTAs + RU копии)
+- EU gateway HMAC tests: 31 / 31 pass
+- Source scans clean: `comisio.onboarding.seen.v1` определён один раз; 0 `href="#"`/`alert(`/`console.log`/`onClick={() => {}}`; 0 `#2D5BFF` в CSS; 0 `TODO`/`FIXME` в audited feature-pages
+
+### Что НЕ тронуто в 1C
+
+- Backend / Prisma schema / migrations / db push / migrate reset
+- Auth security: password hashing, JWT, cookie options, auth middleware
+- Telegram bot runtime
+- AI ledger / Coin spend policy
+- EU gateway
+- Dependencies — никаких новых npm-пакетов
+- Playwright / Cypress / Husky / CI
+- Real routes — все CTA указывают на существующие реальные пути (`/app/integrations`, `/app/dashboard/clients/new`, `/app/deals`, `/app/tasks`); никаких фейк-роутов
+- ClientQuickView / DealQuickView / kanban logic / grouping / photo upload / GoogleSync / event generation
+- Production / `main`
+
+**Next recommended block:** FLOW-FIX-1D = AI-HINTS-1 (`<AiCoinExplain>` shared component + drop в 5 surfaces).

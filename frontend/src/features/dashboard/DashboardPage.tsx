@@ -661,20 +661,47 @@ function ShowingsCard({ showings, onOpen }: { showings: ExtendedShowing[]; onOpe
 }
 
 // ── Onboarding Card ────────────────────────────────────────────────────────
-function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
+// Auto-shows on an empty account (no deals AND no tasks) UNLESS the user has
+// dismissed it. Dismissal is sticky via localStorage so power users who briefly
+// have an empty workspace (e.g. after a cleanup) don't keep seeing it.
+const ONBOARDING_SEEN_KEY = 'comisio.onboarding.seen.v1'
+
+function OnboardingCard({ onCreateDeal, onDismiss }: { onCreateDeal: () => void; onDismiss: () => void }) {
+  // Three primary first-actions per FLOW-FIX-1C spec. Telegram first because it's
+  // the highest-leverage step (it backfills clients/deals automatically afterwards).
   const steps: { label: string; sub: string; href?: string; action?: () => void }[] = [
-    { label: 'Добавьте клиента', sub: 'Создайте первую карточку контакта', href: '/app/dashboard/clients/new' },
-    { label: 'Добавьте объект', sub: 'Недвижимость для аренды или продажи', href: '/app/properties/new' },
-    { label: 'Откройте сделку', sub: 'Свяжите клиента, объект и этап', action: onCreateDeal },
-    { label: 'Подключите Telegram', sub: 'Получайте уведомления в мессенджере', href: '/app/integrations' },
+    {
+      label: 'Подключите Telegram-бота',
+      sub: 'Заявки из сообщений будут попадать в CRM.',
+      href: '/app/integrations',
+    },
+    {
+      label: 'Добавьте первого клиента',
+      sub: 'Сохраните контакт, бюджет и потребность.',
+      href: '/app/dashboard/clients/new',
+    },
+    {
+      label: 'Создайте первую сделку',
+      sub: 'Ведите клиента по этапам и ставьте задачи.',
+      action: onCreateDeal,
+    },
   ]
   return (
     <div
-      className="comisio-card col-span-12"
+      className="comisio-card col-span-12 relative"
       style={{ background: 'linear-gradient(135deg, var(--c-accent-soft) 0%, var(--c-surface) 60%)' }}
     >
       <div className="h-[3px] rounded-t-[14px] -mt-5 -mx-[22px] mb-4" style={{ background: 'linear-gradient(90deg, var(--c-accent), #818CF8)' }} />
-      <div className="flex items-center gap-3 mb-4">
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="dash-onboarding-dismiss"
+        aria-label="Скрыть подсказку"
+        title="Скрыть подсказку"
+      >
+        ✕
+      </button>
+      <div className="flex items-center gap-3 mb-4 pr-8">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: 'var(--c-accent-soft)' }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" style={{ color: 'var(--c-accent)' }} aria-hidden="true">
             <path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" />
@@ -682,14 +709,16 @@ function OnboardingCard({ onCreateDeal }: { onCreateDeal: () => void }) {
         </div>
         <div>
           <h3 className="text-[14px] font-bold leading-tight" style={{ color: 'var(--c-ink)' }}>Добро пожаловать в Comisio</h3>
-          <p className="text-[12px]" style={{ color: 'var(--c-muted)' }}>Начните с 4 простых шагов</p>
+          <p className="mt-1 text-[12.5px] leading-snug" style={{ color: 'var(--c-muted)' }}>
+            Начните с трёх простых шагов: подключите Telegram-бота, добавьте первого клиента и создайте первую сделку. После этого задачи, показы и события начнут собираться в единую рабочую картину.
+          </p>
         </div>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {steps.map((step, i) => {
           const inner = (
             <div
-              className="flex items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
+              className="flex h-full items-start gap-2.5 rounded-[10px] border p-3 transition-all hover:-translate-y-px hover:shadow-sm"
               style={{ border: '1px solid var(--c-line-strong)', background: 'var(--c-surface)' }}
             >
               <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono-ui text-[10px] font-bold"
@@ -861,6 +890,14 @@ export default function DashboardPage() {
   const [blockOrder, setBlockOrder] = useState<BlockId[]>(loadBlockOrder)
   const [dragId, setDragId] = useState<BlockId | null>(null)
   const [dragOverId, setDragOverId] = useState<BlockId | null>(null)
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try { return localStorage.getItem(ONBOARDING_SEEN_KEY) === '1' } catch { return false }
+  })
+
+  function dismissOnboarding() {
+    try { localStorage.setItem(ONBOARDING_SEEN_KEY, '1') } catch { /* localStorage disabled */ }
+    setOnboardingDismissed(true)
+  }
 
   useEffect(() => { void loadDashboard() }, [])
 
@@ -1010,10 +1047,10 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-3.5">
 
-            {/* ── Onboarding (fresh account) ──────────────────────── */}
-            {deals.length === 0 && tasks.length === 0 && (
+            {/* ── Onboarding (fresh account, not dismissed) ──────── */}
+            {deals.length === 0 && tasks.length === 0 && !onboardingDismissed && (
               <div className="grid grid-cols-12">
-                <OnboardingCard onCreateDeal={() => setCreateOpen(true)} />
+                <OnboardingCard onCreateDeal={() => setCreateOpen(true)} onDismiss={dismissOnboarding} />
               </div>
             )}
 

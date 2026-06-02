@@ -315,10 +315,12 @@ export default function CalendarPage() {
             <div className="cal-inline-empty">
               <EmptyState
                 icon={EmptyIcons.calendar}
-                title="Нет событий"
-                text="Показы и задачи появятся здесь"
-                buttonText="+ Запланировать"
+                title="Календарь пока пуст"
+                text="Когда появятся задачи, показы и события по сделкам, они будут отображаться здесь. Можно также создать событие вручную."
+                buttonText="+ Создать событие"
                 onButtonClick={() => setCreateModal({ date: localYMD(new Date()) })}
+                secondaryText="Перейти к задачам"
+                secondaryHref="/app/tasks"
               />
             </div>
           </div>

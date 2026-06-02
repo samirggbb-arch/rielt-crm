@@ -672,3 +672,26 @@
   .mk-card.is-dragging { transform: none !important; }
 }
 
+
+/* ── Onboarding card dismiss button (FLOW-FIX-1C) ────────────────────────── */
+.dash-onboarding-dismiss {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  color: var(--c-muted-2);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.dash-onboarding-dismiss:hover {
+  color: var(--c-ink);
+  border-color: var(--c-line-strong);
+}

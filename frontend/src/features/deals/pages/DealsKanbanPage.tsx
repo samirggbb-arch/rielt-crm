@@ -585,10 +585,12 @@ export default function DealsKanbanPage() {
           ) : (
             <EmptyState
               icon={EmptyIcons.deals}
-              title="Нет сделок"
-              text="Создайте первую сделку и она появится в воронке"
-              buttonText="+ Новая сделка"
+              title="Сделок пока нет"
+              text="Создайте первую сделку из клиента или добавьте её вручную. Сделки помогут видеть этап, бюджет, задачи и показы по каждому клиенту."
+              buttonText="+ Создать сделку"
               onButtonClick={() => openCreate()}
+              secondaryText="Добавить клиента"
+              secondaryHref="/app/dashboard/clients/new"
             />
           )
         ) : viewMode === 'showings' ? (

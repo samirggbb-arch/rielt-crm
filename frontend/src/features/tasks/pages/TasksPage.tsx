@@ -469,10 +469,12 @@ export default function TasksPage() {
           ) : (
             <EmptyState
               icon={EmptyIcons.tasks}
-              title="Нет задач"
-              text="Создайте первую задачу — она появится здесь и на дашборде"
+              title="Задач пока нет"
+              text="Создайте задачу для клиента или сделки: звонок, показ, подготовка документов или следующий шаг по переговорам."
               buttonText="+ Создать задачу"
               onButtonClick={() => setCreateOpen(true)}
+              secondaryText="Перейти к сделкам"
+              secondaryHref="/app/deals"
             />
           )
         ) : taskGroups ? (

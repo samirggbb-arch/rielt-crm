@@ -402,8 +402,8 @@ export default function PropertiesListPage() {
           ) : (
             <EmptyState
               icon={EmptyIcons.properties}
-              title="Нет объектов"
-              text="Добавьте первый объект недвижимости"
+              title="Объектов пока нет"
+              text="Добавьте первый объект недвижимости: адрес, цену, параметры и фотографии. Потом его можно будет связать со сделкой."
               buttonText="+ Добавить объект"
               onButtonClick={() => setCreateOpen(true)}
             />

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 interface Props {
   icon: ReactNode
@@ -6,9 +7,26 @@ interface Props {
   text: string
   buttonText?: string
   onButtonClick?: () => void
+  // Optional secondary CTA — typically a "navigate elsewhere" suggestion
+  // (e.g. «Подключить Telegram» on the empty clients page). Use either
+  // `secondaryHref` for an internal route or `onSecondaryClick` for a
+  // handler. The text-only ghost styling intentionally de-emphasises it
+  // so the primary remains the obvious next step.
+  secondaryText?: string
+  secondaryHref?: string
+  onSecondaryClick?: () => void
 }
 
-export function EmptyState({ icon, title, text, buttonText, onButtonClick }: Props) {
+export function EmptyState({
+  icon,
+  title,
+  text,
+  buttonText,
+  onButtonClick,
+  secondaryText,
+  secondaryHref,
+  onSecondaryClick,
+}: Props) {
   return (
     <div
       className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-16 text-center"
@@ -21,7 +39,7 @@ export function EmptyState({ icon, title, text, buttonText, onButtonClick }: Pro
         {icon}
       </div>
       <h3 className="text-lg font-extrabold" style={{ color: 'var(--c-ink)' }}>{title}</h3>
-      <p className="mt-2 max-w-xs text-sm font-medium leading-6" style={{ color: 'var(--c-muted)' }}>{text}</p>
+      <p className="mt-2 max-w-md text-sm font-medium leading-6" style={{ color: 'var(--c-muted)' }}>{text}</p>
       {buttonText && onButtonClick && (
         <button
           type="button"
@@ -34,6 +52,26 @@ export function EmptyState({ icon, title, text, buttonText, onButtonClick }: Pro
         >
           {buttonText}
         </button>
+      )}
+      {secondaryText && (secondaryHref || onSecondaryClick) && (
+        secondaryHref ? (
+          <Link
+            to={secondaryHref}
+            className="mt-3 text-sm font-semibold underline-offset-2 hover:underline"
+            style={{ color: 'var(--c-accent)' }}
+          >
+            {secondaryText}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onSecondaryClick}
+            className="mt-3 text-sm font-semibold underline-offset-2 hover:underline"
+            style={{ color: 'var(--c-accent)' }}
+          >
+            {secondaryText}
+          </button>
+        )
       )}
     </div>
   )
