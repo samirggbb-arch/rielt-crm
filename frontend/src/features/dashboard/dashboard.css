@@ -666,11 +666,6 @@
     transform: none !important;
     animation: none !important;
   }
-  .deal-modal {
-    animation: none !important;
-    opacity: 1;
-    transform: none;
-  }
   .spotlight-overlay { animation: none !important; opacity: 1; }
   .spotlight-panel   { animation: none !important; transform: none; opacity: 1; }
   .mk-col.is-over    { transition: none !important; }

@@ -562,7 +562,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #C4CDF5, #2D5BFF);
+  background: linear-gradient(135deg, var(--c-accent-2), var(--c-accent));
   display: grid;
   place-items: center;
   font-size: 13px;
