@@ -16,7 +16,8 @@
     "build:backend": "npm run build --workspace backend",
     "build:frontend": "npm run build --workspace frontend",
     "start": "npm run start --workspace backend",
-    "dev:telegram": "npm run dev --workspace telegram-bot"
+    "dev:telegram": "npm run dev --workspace telegram-bot",
+    "predeploy:local": "bash scripts/pre-deploy.sh"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

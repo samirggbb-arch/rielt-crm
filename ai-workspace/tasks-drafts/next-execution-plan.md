@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅** → **1G.3 ✅** → **1G.4 ✅** → **1G.5 ✅** → **1G.6 ✅ (AI ledger invariants — 26 new tests across spend / refund / monthly_grant / topup / updateLedger paths; sign + audit discipline locked; backend total 396)** → **1G.7 (next: pre-deploy / pre-commit automation, P1)** → Playwright route smoke (после approval) → **FLOW-QA-1** → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅** → **1G.3 ✅** → **1G.4 ✅** → **1G.5 ✅** → **1G.6 ✅ (AI ledger invariants — 26 tests; backend total 396)** → **1G.7 ✅ (local pre-deploy automation; Block 1 complete)** → **FLOW-QA-1 next** → Playwright route smoke (после approval) → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -248,11 +248,11 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #6 — ARCH-REFACTOR-1G: QA / testing contracts (BL-111) 🔄 IN PROGRESS
+### #6 — ARCH-REFACTOR-1G: QA / testing contracts (BL-111) ✅ DONE
 
 | Поле | Значение |
 |---|---|
-| **Статус** | 🔄 1G.1/2/3/4/5/6 ✅ done 2026-06-02; 1G.7 next |
+| **Статус** | ✅ 1G.1/2/3/4/5/6/7 done 2026-06-02 — Block 1 complete |
 | **Тип** | architecture / qa |
 | **Приоритет** | P1 (1G.7 P1; Playwright P1) |
 | **BL** | BL-111 |
@@ -265,8 +265,9 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 - **1G.4 ✅ done 2026-06-02** — 45 new tests across `clients.ownership.test.ts` (11), `tasks.ownership.test.ts` (16), `properties.ownership.test.ts` (18). Covers dual Supabase/Prisma path on clients, controller-level Prisma on tasks (no service file), `fetchProperty` gate + photo rebuild atomicity on properties. **P0 ownership bypass found and fixed inline**: task `create` accepted `clientId` without `assertClientOwned` check — fix added the guard + `CLIENT_NOT_OWNED → 404` mapping; regression test locks it down. Total backend tests 292 → 337.
 - **1G.5 ✅ done 2026-06-02** — 30 new Telegram intake contract tests in `telegram-intake.contract.test.ts`. 8 flow sections: bot route auth, `/start` account-link anti-replay + atomic transaction, `/lead`/parsed-lead user resolution via `findSettingsByChatId`, **3-state AI coin invariant**, `parseLeadText` 3-state contract, `spendAiCredits` ledger discipline, bot env safety, safe-error wrapper. No bugs found. Total backend tests 337 → 367.
 - **1G.6 ✅ done 2026-06-02** — 26 new AI ledger invariant tests in `ai-ledger.contract.test.ts`. 7 sections: spendAiCredits deeper (transaction, anti-race updateMany, Prisma.Decimal cost fields, metadata, audit), refundAiCredits (positive delta to purchasedCreditsBalance only — survives period reset), grantMonthlyCredits (both upsert branches reset monthlyCreditsUsed:0), grantPurchasedCredits/topup (purchasedCreditsBalance only — never raises monthly limit), updateLedgerProviderUsage (ledger-only, no balance mutation), cross-function sign discipline (exactly ONE negative creditsDelta = `-cost` in spend; ledger type labels stable: usage/refund/topup ×1 writer, monthly_grant ×2 writers — grantMonthly + ensureAiCreditAccount first-time provisioning; every writer sets creditsBalanceAfter), audit discipline (entityType + actorUserId + kebab-dot eventType). Inconsistency noted (not fixed, out of scope): ensureAiCreditAccount audit uses category:'ai' while grantMonthlyCredits uses category:'billing' — deferred to billing-cleanup ticket. Total backend tests 367 → **396**. All pass. Build clean.
+- **1G.7 ✅ done 2026-06-02** — lightweight pre-deploy automation: `scripts/pre-deploy.sh` + root alias `npm run predeploy:local`. Checks branch/dirty tree, Prisma destructive-command drift, raw `cm-overlay`, imports from feature pages, legacy `#2D5BFF` in app CSS, narrow secret logging patterns, then runs backend tests, backend build, frontend build, EU gateway HMAC test. No runtime/Prisma/Telegram/EU gateway/dependency/Playwright/Husky/CI/CD/deploy changes.
 - **Playwright route smoke tests** (P1, medium risk) — **requires explicit user approval** to add `@playwright/test`.
-- **1G.7** pre-deploy / pre-commit checklist automation (P1, low risk) — `scripts/pre-deploy.sh`; husky pre-commit hook requires approval.
+- **Husky/pre-commit hooks** — deferred; requires explicit approval.
 
 **Цель:**
 - Flow QA checklist (lead → client → deal → task → showing → result; Telegram lead intake; Dashboard daily; Mobile 390/430/768) as written runbook
@@ -446,7 +447,7 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | P1 | ARCH-REFACTOR-1D | Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors (BL-100) | architecture | P1 | ⬜ todo |
 | — | ARCH-REFACTOR-1E | UI primitives: 9 primitives shipped (StatusBadge/NoticeBanner canary migrated) (BL-101) | architecture | P1 | ✅ done 2026-06-01 |
 | — | ARCH-REFACTOR-1F | CSS split (15 files) + heavy component extraction (CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet) + dead CSS cleanup (BL-102) | architecture | P1 | ✅ done 2026-06-02 |
-| 🔄 | ARCH-REFACTOR-1G | 1G.1 ✅ QA contracts doc; 1G.2 ✅ Zod (53); 1G.3 ✅ deals ownership (25); 1G.4 ✅ clients/tasks/properties (45 + P0 fix); 1G.5 ✅ Telegram intake (30); 1G.6 ✅ AI ledger invariants (26 — sign + audit discipline locked, total 396 tests). 1G.7 (pre-deploy automation) next. | architecture | P1 | 🔄 1G.6 done 2026-06-02 |
+| ✅ | ARCH-REFACTOR-1G | 1G.1 ✅ QA contracts doc; 1G.2 ✅ Zod (53); 1G.3 ✅ deals ownership (25); 1G.4 ✅ clients/tasks/properties (45 + P0 fix); 1G.5 ✅ Telegram intake (30); 1G.6 ✅ AI ledger invariants (26 — sign + audit discipline locked, total 396 tests); 1G.7 ✅ local pre-deploy automation. | architecture | P1 | ✅ Block 1 complete 2026-06-02 |
 | **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после 1B-1G** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |

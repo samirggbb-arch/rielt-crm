@@ -1,6 +1,6 @@
 # Comisio QA / Testing Contracts
 
-**Version:** 1.0 (ARCH-REFACTOR-1G.1 — 2026-06-02)
+**Version:** 1.1 (ARCH-REFACTOR-1G complete / Block 1 closure — 2026-06-02)
 **Owner:** frontend + backend agents
 **Scope:** What to verify before merging code, before deploying, and before declaring a refactor "done". Central reference for QA discipline after the 1A–1F architecture stabilization.
 
@@ -16,20 +16,20 @@
 - [4. API / Zod contract checklist](#4-api--zod-contract-checklist)
 - [5. Frontend architecture invariants](#5-frontend-architecture-invariants)
 - [6. Validation command matrix](#6-validation-command-matrix-by-change-type)
-- [7. Automated testing plan (1G.2 ✅ / 1G.3 ✅ / 1G.4 ✅ / 1G.5 ✅ / 1G.6 ✅ / 1G.7 next)](#7-future-automated-testing-plan-1g2-1g7)
+- [7. Automated testing plan (1G.2 ✅ / 1G.3 ✅ / 1G.4 ✅ / 1G.5 ✅ / 1G.6 ✅ / 1G.7 ✅)](#7-automated-testing-plan-1g2-1g7-complete)
 - [8. Anti-patterns to catch in review](#8-anti-patterns-to-catch-in-review)
 
 ---
 
 ## 1. Status & scope
 
-**1G.1 (this document)**: defines QA contracts as written runbook + future automation roadmap. No new tests added.
+**ARCH-REFACTOR-1G status:** complete. 1G.1 created this QA contracts runbook, 1G.2–1G.6 added backend regression coverage, and 1G.7 added lightweight local pre-deploy automation. **Block 1 is complete as of 2026-06-02.**
 
-**Out of scope for 1G.1**:
+**Still out of scope / deferred after Block 1**:
 - Adding Playwright / Cypress / Vitest (heavy frameworks require explicit approval).
-- Writing E2E tests (1G.4).
-- Implementing pre-commit hooks (1G.7).
-- Changing build commands or CI configuration.
+- Writing E2E tests / Playwright route smoke.
+- Implementing Husky / pre-commit hooks.
+- Changing CI/CD configuration.
 - Modifying any runtime code.
 
 **In scope**:
@@ -37,7 +37,7 @@
 - The 9-layer API/Zod contract checklist (Section 4) — codifies the P0-1 Zod lesson.
 - 16 frontend architecture invariants (Section 5).
 - Validation command matrix by change type (Section 6).
-- Staged automation plan 1G.2–1G.7 (Section 7).
+- Completed automation plan 1G.2–1G.7 (Section 7).
 
 ---
 
@@ -56,6 +56,7 @@ Inventoried from `package.json` files on 2026-06-02:
 | `npm run build:frontend` | frontend only | |
 | `npm run start` | `npm run start --workspace backend` | Production server startup |
 | `npm run dev:telegram` | `npm run dev --workspace telegram-bot` | Telegram bot only |
+| `npm run predeploy:local` | `bash scripts/pre-deploy.sh` | Local pre-deploy validation: branch/dirty checks, architecture grep checks, backend tests/build, frontend build, EU gateway HMAC test |
 
 ### Frontend (`frontend/package.json`)
 | Script | Command | Notes |
@@ -96,18 +97,19 @@ Inventoried from `package.json` files on 2026-06-02:
 
 ### What we have today (sufficient for QA contracts)
 - Full root build: `npm run build` (catches type errors + bundle errors across backend + frontend).
-- Backend tests: `npm run test --workspace backend` (13 files, native Node test).
-- EU gateway tests: `npm run test --workspace eu-gateway` (1 file, HMAC).
+- Backend tests: `npm run test --workspace backend` (396 tests documented after 1G.6/1G.7 validation, native Node test).
+- EU gateway tests: `npm --prefix eu-gateway test` (1 file, HMAC; `eu-gateway` is not a root npm workspace).
 - Frontend ESLint: `npm run lint --workspace frontend` (available but not gated).
+- Local pre-deploy script: `npm run predeploy:local` (no migrations, no deploy, no Telegram calls, no env secrets).
 
 ### What is missing
 - Frontend unit tests / component tests / smoke tests.
 - E2E tests for any flow (no Playwright/Cypress).
 - Frontend route-render smoke (compile-time only catches TS, not runtime errors).
-- API contract test that simulates the P0-1 Zod lesson (verify schema accepts every UI-sent field).
 - Telegram bot unit tests.
-- CI pipeline (GitHub Actions). No `.github/workflows/` indexed in this repo yet.
-- Pre-commit hooks.
+- Pre-commit hooks / Husky.
+- Playwright route smoke tests (requires explicit approval).
+- CI/CD expansion beyond the existing GitHub Actions workflows (`quality.yml`, `deploy.yml`) remains deferred.
 
 ---
 
@@ -242,15 +244,15 @@ Use this table when planning a PR. Required = must pass before merge. Optional =
 | **Backend route/service change** | `npm run build --workspace backend`, `npm run test --workspace backend` | Manual QA for affected feature flow; if API contract changed, run **Section 4 checklist** end-to-end | Push to `dev` → manual smoke on test.evometr.ru API |
 | **Prisma migration change** | `npm run build --workspace backend`, `npm run test --workspace backend`, review migration SQL for **additive-only** (no DROP COLUMN / DROP TABLE) | Manual: shadow-DB diff if Prisma's auto-shadow is unreliable | **Never** `db push` to staging/prod. Use `db:migrate:deploy` on production only after review. |
 | **Telegram bot change** | None automated (no tests) | Manual: deploy on staging Telegram bot → run `/start` + `/lead` flow end-to-end | Production: verify `CRM_API_URL` includes `/api`, `NODE_OPTIONS=--dns-result-order=ipv4first`, `drainPendingUpdates: true` |
-| **EU Gateway change** | `npm run build --workspace eu-gateway`, `npm run test --workspace eu-gateway` (HMAC roundtrip) | Manual: hit `/health` on staging gateway | Production: verify HMAC shared secret unchanged unless rotation planned |
+| **EU Gateway change** | `npm --prefix eu-gateway run build`, `npm --prefix eu-gateway test` (HMAC roundtrip) | Manual: hit `/health` on staging gateway | Production: verify HMAC shared secret unchanged unless rotation planned |
 | **Docs-only change** | None | Verify `git status` shows only `*.md` / `*.docx` files | None |
 | **Production rollout** | Full root `npm run build`; backend tests; gateway tests | All 12 flows from Section 3 on staging | Post-deploy: `https://api.comisio.ru/api/health` → 200; `https://comisio.ru` → 200; `https://ai-gateway.evometr.ru/health` → 200; Telegram `/start RIELT-XXXXX` → linking works; AI coin spend on one test action → ledger updated |
 
 ---
 
-## 7. Future automated testing plan (1G.2–1G.7)
+## 7. Automated testing plan (1G.2–1G.7 complete)
 
-Staged plan. Each sub-block is its own future task; do **not** implement them now.
+Staged plan. 1G.2–1G.7 are now complete. Deferred items after Block 1 are listed explicitly and still require separate approval/scope.
 
 ### 1G.2 — Lightweight frontend smoke script
 **Goal:** detect a regression that breaks `npm run build` early via a thin Node script that boots Vite preview + curls every `/app/*` route. No new dependency.
@@ -352,12 +354,28 @@ Total backend tests: 292 → **337** (45 new). All pass. Backend build clean.
 **Goal:** unit tests that lock down the 3-state coin-spend invariant in `ai-credits.service.ts` + verify CSV export field ordering, providerCost > 0 on success, callStatus discipline.
 **Result:** delivered as `backend/test/ai-ledger.contract.test.ts` (26 tests, source-scan pattern). See block above for details. CSV export coverage NOT included (CSV admin export is in `admin-ai-usage.controller.ts`, not the service file) — deferred to a future audit if/when the export is exercised by real billing audits.
 
-### 1G.7 — Pre-deploy / pre-commit checklist automation
-**Goal:** a `scripts/pre-deploy.sh` that runs: backend tests + frontend build + gateway test + grep for `console.log("…secret…")` + grep for `db push` strings + git status clean check. Optional pre-commit hook via husky.
-**Priority:** P1
-**Files likely touched:** `scripts/pre-deploy.sh`, `.husky/pre-commit` (optional), `package.json` script.
-**Risk:** Low — purely additive shell script.
-**Dependencies:** husky needs explicit approval.
+### 1G.7 — Pre-deploy checklist automation ✅ done 2026-06-02
+**Goal:** add a lightweight local script that validates the repo before a staging pre-deploy without runtime changes or external calls.
+**Result:** `scripts/pre-deploy.sh` + root alias `npm run predeploy:local`.
+
+**Checks included:**
+- branch must be `dev`;
+- working tree must be clean except explicitly allowed local untracked artifacts (`ai-workspace/.DS_Store`, `ai-workspace/architecture/comisio-developer-handbook.docx`);
+- destructive Prisma drift checks: no `prisma migrate reset`; `db:push` guard must still fail; `db:push:force-dev` must route through `backend/scripts/db-push-guard.sh`;
+- no raw `cm-overlay` outside `ModalShell.tsx`;
+- no imports from `@/features/*/pages/*` outside router usage;
+- no `#2D5BFF` in app CSS surfaces (legacy TSX edit/new pages remain deferred);
+- narrow secret logging grep for obvious `process.env.*TOKEN/SECRET/KEY/PASSWORD/DATABASE_URL` or direct api/bearer token logs;
+- `npm test --workspace backend`;
+- `npm run build --workspace backend`;
+- `npm run build --workspace frontend`;
+- `npm --prefix eu-gateway test`.
+
+**Explicitly not included:** migrations, `prisma db push`, `prisma migrate reset`, staging/production deploy, real Telegram calls, Playwright, Husky/pre-commit hooks, dependency additions, CI/CD changes.
+
+**Known deferred cleanup:** `test.evometr.ru` still exists in CSP/smoke references and should be handled in a future scoped cleanup, not in 1G.7.
+
+**Block 1 closure:** ARCH-REFACTOR-1A→1G is complete. Next recommended block: FLOW-QA-1 manual end-to-end realtor workflow QA.
 
 ---
 

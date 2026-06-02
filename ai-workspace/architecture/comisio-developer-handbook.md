@@ -257,12 +257,13 @@ npm run dev:telegram          # → telegram-bot long polling (нужен TELEGR
 npm run build                 # backend + frontend
 npm run build:backend         # tsc → backend/dist/
 npm run build:frontend        # tsc -b && vite build → frontend/dist/
+npm run predeploy:local       # local pre-deploy: branch/dirty checks + BE tests/build + FE build + EU gateway test
 ```
 
 ### Tests
 ```bash
-npm test --workspace backend                  # node:test runner (214 tests baseline as of 2026-05-31)
-npm run test --workspace eu-gateway           # HMAC tests
+npm test --workspace backend                  # node:test runner (396 tests after ARCH-REFACTOR-1G.6/1G.7)
+npm --prefix eu-gateway test                  # HMAC tests (eu-gateway is not a root npm workspace)
 # Frontend unit tests — пока нет (planned ARCH-REFACTOR-1G)
 ```
 
@@ -844,12 +845,12 @@ AI action → Coin cost → ledger entry → user balance updated → admin fina
 | API contract change (new field/endpoint) | Both above + manual: send payload, check DB, check response |
 | Prisma migration | Review SQL (`--create-only`) + `npx prisma generate` + tests + `migrate dev` locally |
 | Telegram bot change | No automated tests yet; manual smoke test in staging Telegram |
-| EU gateway change | `npm test --workspace eu-gateway` (HMAC tests) + manual E2E |
+| EU gateway change | `npm --prefix eu-gateway test` (HMAC tests) + manual E2E |
 | Full check before merge | `npm run build` (root, runs backend + frontend) + `npm test --workspace backend` |
 
 ### Test baselines
 - Backend: **214 tests** as of 2026-05-31 (node:test runner)
-- Frontend: **build clean** as bar (TypeScript via `tsc -b` + Vite); no unit tests yet (planned ARCH-REFACTOR-1G)
+- Frontend: **build clean** as bar (TypeScript via `tsc -b` + Vite); no unit tests yet (Playwright/component tests require explicit approval)
 - EU gateway: HMAC test suite
 
 ### Rules
@@ -1153,9 +1154,10 @@ EOF
 4. **ARCH-REFACTOR-1E — UI primitives** (BL-101, ✅ done 2026-06-01) — StatusBadge/NoticeBanner with canary; other primitives exported.
 5. **ARCH-REFACTOR-1F — CSS / page split** (BL-102, ✅ done 2026-06-02) — `index.css` → import hub; 6 styles/* + 9 features/* CSS files; CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet extracted; dead modal CSS + App.css removed; last CSS `#2D5BFF` swapped.
 
-6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111)
-   - **1G.1 ✅ done 2026-06-02:** [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — 12-flow manual QA runbook, 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, staged automation plan (1G.2–1G.7).
-   - **1G.2–1G.7 staged (not started):** lightweight FE smoke script (1G.2), backend API contract regression tests (1G.3, P0), Playwright route smoke (1G.4 — requires approval), Telegram intake regression tests (1G.5, P0), AI ledger invariant tests (1G.6, P0), pre-deploy/pre-commit checklist automation (1G.7).
+6. **ARCH-REFACTOR-1G — QA / testing contracts ✅ complete / Block 1 closed 2026-06-02** (BL-111)
+   - **1G.1 ✅:** [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — 12-flow manual QA runbook, 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix.
+   - **1G.2–1G.6 ✅:** backend regression coverage for Zod contracts, Deals ownership, Clients/Tasks/Properties ownership + P0 task `clientId` fix, Telegram intake, and AI ledger invariants. Backend total documented at **396 tests**.
+   - **1G.7 ✅:** `scripts/pre-deploy.sh` + `npm run predeploy:local` for local pre-deploy validation. Runs branch/dirty checks, architecture greps, backend tests/build, frontend build, and EU gateway HMAC test. No runtime behavior, Prisma, Telegram, EU gateway, dependency, Husky, Playwright, or CI/CD changes.
 
 7. **FLOW-QA-1 — End-to-end realtor workflow QA** (BL-103)
    lead → client → deal → task → showing → result; Telegram intake; Dashboard daily; Mobile.

@@ -1945,3 +1945,111 @@ After 1G.6:
 
 After 1G.1 + 1G.2 + 1G.3 + 1G.4 + 1G.5 + 1G.6, Comisio has **396 backend tests** covering: QA contracts doc, validator-layer Zod regression, service-layer ownership for all 4 CRUD entities (with 1 P0 fix shipped in 1G.4), Telegram intake end-to-end, AND now the full AI ledger mutation surface. The 1G arc has full backend regression coverage for every financially or security-load-bearing service path. Remaining sub-blocks (1G.7 pre-deploy automation, Playwright route smoke) are P1 and not on the critical path.
 
+
+---
+
+## ARCH-REFACTOR-1G.7 Lightweight pre-deploy automation + Block 1 closure ✅ 2026-06-02
+
+**Type:** script/docs only
+**Scope:** local validation script + documentation sync
+**Branch:** `dev`
+
+### Goal
+
+Close ARCH-REFACTOR-1G and Block 1 safely by adding a lightweight local pre-deploy gate that agents can run before pushing `dev` to staging. This block intentionally avoided runtime product behavior, Prisma, Telegram, EU gateway runtime, dependencies, Playwright, Husky/pre-commit hooks, CI/CD, and deploy commands.
+
+### What changed
+
+**New script:** `scripts/pre-deploy.sh`
+
+The script runs from repo root and validates:
+- current branch is `dev`;
+- working tree is clean except explicitly allowed local untracked artifacts (`ai-workspace/.DS_Store`, `ai-workspace/architecture/comisio-developer-handbook.docx`);
+- no `prisma migrate reset` drift;
+- backend `db:push` guard still fails and `db:push:force-dev` still routes through `backend/scripts/db-push-guard.sh`;
+- no raw `cm-overlay` outside `ModalShell.tsx`;
+- no imports from `@/features/*/pages/*` outside router usage;
+- no legacy `#2D5BFF` in app CSS surfaces (legacy TSX edit/new pages remain deferred);
+- no obvious secret logging pattern using a narrow grep;
+- `npm test --workspace backend`;
+- `npm run build --workspace backend`;
+- `npm run build --workspace frontend`;
+- `npm --prefix eu-gateway test`.
+
+**Root script added:** `npm run predeploy:local` → `bash scripts/pre-deploy.sh`.
+
+### Validation state
+
+- Backend tests: **396 pass**.
+- Backend build: clean.
+- Frontend build: clean.
+- EU gateway HMAC test: pass.
+- Telegram bot: unchanged; no test/build script exists.
+- Known Vite warning: frontend build still warns that one chunk is larger than 500kB after minification; no runtime change made in this block.
+
+### Files changed
+
+```
+NEW
+  scripts/pre-deploy.sh
+
+MODIFIED
+  package.json
+
+MODIFIED (docs only)
+  AGENTS.md
+  ai-workspace/architecture/comisio-qa-testing-contracts.md
+  ai-workspace/architecture/comisio-developer-handbook.md
+  ai-workspace/current-status.md
+  ai-workspace/tasks-drafts/next-execution-plan.md
+  ai-workspace/tasks-drafts/backlog.md
+  ai-workspace/tasks-drafts/product-roadmap.md
+  ai-workspace/history/completed-work.md
+```
+
+### What was NOT touched
+
+- No backend runtime changes.
+- No frontend runtime changes.
+- No Prisma schema or migrations.
+- No database commands, `prisma db push`, or `prisma migrate reset`.
+- No Telegram bot runtime changes or real Telegram calls.
+- No EU gateway runtime changes.
+- No dependencies.
+- No Playwright.
+- No Husky / pre-commit hooks.
+- No CI/CD changes.
+- No production/main/deploy commands.
+
+### Deferred after Block 1
+
+- Playwright route smoke requires explicit approval.
+- Husky/pre-commit hooks require explicit approval.
+- CI/CD setup/expansion deferred.
+- FLOW-QA-1 manual end-to-end realtor workflow is the next product QA block.
+- MOBILE-PASS-1 remains after architecture hardening.
+- PROPERTY-QUICKVIEW-1 remains after architecture hardening.
+- Backend architecture audit remains a future block.
+- Landing redesign / SEO foundation remains future work.
+- Telegram Mini App theme cleanup deferred.
+- Legacy edit/new pages polish deferred.
+- ConfirmDialog adoption deferred.
+- ActionSheet broad adoption deferred.
+- Modal focus trap / return-focus deferred.
+- Dashboard deep extraction deferred.
+- Settings sensitive component extraction deferred.
+- Shared primitive CSS relocation deferred unless cascade-safe.
+- Hardcoded `test.evometr.ru` cleanup in CSP/smoke scripts remains a future scoped cleanup candidate.
+
+### Block 1 closure
+
+ARCH-REFACTOR-1A→1G is complete:
+- 1A page primitives;
+- 1B ModalShell + 10 modal migration;
+- 1C utils/constants;
+- 1D token unification;
+- 1E UI primitives;
+- 1F CSS split + heavy component extraction + dead-CSS cleanup;
+- 1G QA/testing contracts + backend regression coverage + local pre-deploy automation.
+
+**Next recommended block:** FLOW-QA-1 — manual end-to-end realtor workflow QA on staging/local.
