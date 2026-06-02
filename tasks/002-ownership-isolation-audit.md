@@ -94,3 +94,48 @@ Create:
 
 ```text
 instructions/audits/ownership-isolation-audit.md
+
+Report format:
+
+# Ownership and Isolation Audit
+
+## Summary
+
+Short overview of risk level.
+
+## High-risk findings
+
+For each finding:
+
+- ID
+- Severity: Critical / High / Medium / Low
+- File
+- Function / route
+- Problem
+- Why it matters
+- Recommended fix
+- Suggested test
+
+## Medium-risk findings
+
+Same structure.
+
+## Low-risk findings
+
+Same structure.
+
+## Safe areas
+
+List areas that already have good ownership protection.
+
+## Prisma vs Supabase notes
+
+Explain where ownership is handled through Prisma, Supabase, or both.
+
+## Recommended implementation order
+
+Give a numbered list of safe follow-up tasks.
+
+## Claude Code fix prompts
+
+For each high-risk issue, provide a small isolated prompt that can be used later to fix it.
