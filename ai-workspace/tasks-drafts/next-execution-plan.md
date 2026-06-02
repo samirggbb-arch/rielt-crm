@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-06-01
+**Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C (next) → 1D (parallel after 1C starts) → 1E → 1F → 1G → FLOW-QA-1** → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G (next) → FLOW-QA-1** → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -213,51 +213,50 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #4 — ARCH-REFACTOR-1E: UI primitives (BL-101)
+### #4 — ARCH-REFACTOR-1E: UI primitives (BL-101) ✅ DONE
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo |
+| **Статус** | ✅ done — 2026-06-01 |
 | **Тип** | architecture |
 | **Приоритет** | P1 |
 | **BL** | BL-101 |
-| **Зависимости** | ARCH-REFACTOR-1C, ARCH-REFACTOR-1D |
 
-**Цель:** добавить недостающие UI primitives в `components/comisio/`:
-- `data/StatusBadge`, `data/LiquidCard`, `data/LiquidRow`, `data/Pagination`
-- `feedback/NoticeBanner`, `feedback/EmptyInline`, `feedback/Skeleton` standardization
-- `controls/FormField`, `controls/Toggle`, `controls/CopyableToken`
-
-Расщепить `components/comisio/` на подпапки `page/`, `data/`, `feedback/`, `controls/`, `modal/`. Migrate inline `cl-card` / `tk-row` / `pr-card` / `in-card` → `<LiquidCard>` где возможно.
+**Результат:** 9 primitives shipped в `components/comisio/`: `StatusBadge`, `NoticeBanner`, `EmptyInline`, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle`. StatusBadge + NoticeBanner — canary migrated. Остальные — exported, broad adoption deferred per page. Subfolder split (`page/`/`data/`/`feedback/`/`controls/`) отложен — flat structure пока приемлема.
 
 ---
 
-### #5 — ARCH-REFACTOR-1F: CSS / page split (BL-102)
+### #5 — ARCH-REFACTOR-1F: CSS / page split (BL-102) ✅ DONE
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo |
+| **Статус** | ✅ done — 2026-06-02 |
 | **Тип** | architecture |
 | **Приоритет** | P1 |
 | **BL** | BL-102 |
-| **Зависимости** | ARCH-REFACTOR-1E |
 
-**Цель:**
-- Split `frontend/src/index.css` (~6800 строк) на `styles/tokens.css` + `styles/app.css` + feature-scoped CSS modules. Index.css оставить только tokens + app-level primitives.
-- Extract `CreateDealModal`, `CreatePropertyModal`, `DealCard`, `PropertyCard` из page файлов в `features/*/components/`.
-- Remove dead CSS classes (legacy `cl-page-head` / `cl-page-h1` / `cl-page-crumbs` после ClientsListPage миграции на dk-page-head; legacy auth/landing classes если возможно).
+**Результат:**
+- 1F.1 audit — CSS namespaces / large files / cleanup candidates classified.
+- 1F.2 split — `index.css` (7064 lines) → 50-line import hub; 6 `styles/*.css` + 9 `features/*/<feature>.css` files. No CSS deletion, no class renames.
+- 1F.3A — `CreateDealModal` extracted (5 importers updated).
+- 1F.3B — `CreatePropertyModal` + `PropertyCard` extracted; `properties/helpers.ts` + `CATEGORY_CONFIG` in constants.
+- 1F.3C — `CreateTaskPanel` extracted + last raw `cm-overlay` migrated to ModalShell.
+- 1F.3D — `NavGroup` + `MobileMoreSheet` extracted from DashboardLayout.
+- 1F.4 — dead `.deal-modal*` / `.dm-header*` / `.dm-body` / outer `.dm-footer` / `.dv-modal` removed; `App.css` deleted (unused Vite template); last CSS `#2D5BFF` swapped в `.mms-avatar`.
+
+**Deferred:** Shared `dk-*` / `cl-notice*` primitives subset stays inline в feature CSS (cascade works via global chain). DashboardPage inner components, legacy edit/new pages, Landing redesign, Telegram theme cleanup, focus trap, `window.confirm` → `ConfirmDialog`, `ActionSheet` broad adoption.
 
 ---
 
-### #6 — ARCH-REFACTOR-1G: QA / testing contracts (BL-111)
+### #6 — ARCH-REFACTOR-1G: QA / testing contracts (BL-111) 🔵 NEXT
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo |
+| **Статус** | ⬜ todo — **next P1** |
 | **Тип** | architecture / qa |
 | **Приоритет** | P1 |
 | **BL** | BL-111 |
-| **Зависимости** | ARCH-REFACTOR-1F |
+| **Зависимости** | ARCH-REFACTOR-1F ✅ |
 
 **Цель:**
 - Flow QA checklist (lead → client → deal → task → showing → result; Telegram lead intake; Dashboard daily; Mobile 390/430/768) as written runbook
@@ -435,9 +434,9 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | — | ARCH-REFACTOR-1B | ModalShell + stack-aware topmost behavior + ConfirmDialog/ActionSheet exports + 10 modal migration (BL-098) | architecture | P0 | ✅ done 2026-06-01 |
 | **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (BL-099)** | **architecture** | **P1** | **⬜ todo — next** |
 | P1 | ARCH-REFACTOR-1D | Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors (BL-100) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1E | UI primitives: StatusBadge/NoticeBanner/EmptyInline/LiquidCard/LiquidRow/Pagination/FormField/Toggle (BL-101) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1F | CSS / page split: split `index.css`, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard (BL-102) | architecture | P1 | ⬜ todo |
-| P1 | ARCH-REFACTOR-1G | QA / testing contracts: flow QA checklist, smoke checks, API contract regression (BL-111) | architecture | P1 | ⬜ todo |
+| — | ARCH-REFACTOR-1E | UI primitives: 9 primitives shipped (StatusBadge/NoticeBanner canary migrated) (BL-101) | architecture | P1 | ✅ done 2026-06-01 |
+| — | ARCH-REFACTOR-1F | CSS split (15 files) + heavy component extraction (CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet) + dead CSS cleanup (BL-102) | architecture | P1 | ✅ done 2026-06-02 |
+| **P1** | **ARCH-REFACTOR-1G** | **QA / testing contracts: flow QA checklist, smoke checks, API contract regression (BL-111)** | **architecture** | **P1** | **⬜ todo — next** |
 | **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после 1B-1G** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |

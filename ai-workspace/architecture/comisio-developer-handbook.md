@@ -119,10 +119,11 @@ Comisio (внутри код = RieltCRM, public brand = Comisio / comisio.ru) �
 │   │   ├── store/                ← Zustand stores (authStore, toastStore, dashboardOrderStore)
 │   │   ├── router/               ← React Router config
 │   │   ├── types/                ← TS types per entity
-│   │   ├── utils/                ← date.ts, formatContact.ts (more in ARCH-REFACTOR-1C)
+│   │   ├── utils/                ← date.ts, money.ts, numbers.ts, text.ts, formatContact.ts (1C ✅)
+│   │   ├── styles/               ← system-level CSS (1F.2 ✅): tokens/base/utilities/primitives/layout/modals
 │   │   ├── i18n/                 ← react-i18next
 │   │   ├── config/api.ts         ← runtime API URL detection
-│   │   ├── index.css             ← monolithic (~6800 строк, разойдётся в ARCH-REFACTOR-1F)
+│   │   ├── index.css             ← import hub only (50 lines) — DO NOT add rules here
 │   │   └── main.tsx
 │   ├── public/                   ← manifest.json, offline.html, favicon, icons
 │   ├── index.html
@@ -432,7 +433,7 @@ export default function MyFeaturePage() {
 
 ## 8. Feature folder workflow
 
-**Status:** **TARGET** — это куда движется проект. **CURRENT:** некоторые features частично соответствуют (есть `pages/`, `components/`), но `constants.ts` / `utils.ts` пока не везде; status maps дублируются в QuickViews. Чистится в ARCH-REFACTOR-1C/1F.
+**Status:** **CURRENT** — структура реализована после ARCH-REFACTOR-1C/1F. Все целевые pages имеют `constants.ts`, дублирующиеся status maps централизованы, тяжёлые компоненты вынесены из page файлов в `components/`.
 
 ```
 features/<feature>/
@@ -457,9 +458,25 @@ features/<feature>/
 - Generic formatting (`formatMoney`, `dateTimeRu`, `formatPhone`) — `src/utils/`
 - **Один файл с >500 строк mixed concerns — кандидат на split**
 
-### Текущие исключения, которые надо чинить в 1E/1F (см. backlog BL-101/102)
-- `CreateDealModal` экспортируется из `pages/DealsKanbanPage.tsx` — должен переехать в `components/CreateDealModal.tsx`
-- `DealCard`, `PropertyCard`, `CreatePropertyModal` живут inline в page файлах
+### CSS placement rule (after 1F)
+- New global / utility / primitive / layout / modal CSS → corresponding `frontend/src/styles/*.css` file.
+- New feature-scoped CSS → `frontend/src/features/<feature>/<feature>.css`. If creating a new feature folder, add the `@import` line to `index.css`.
+- **Never add CSS rules to `index.css`** — it is a 50-line `@import` hub only.
+- Modal CSS goes in `styles/modals.css`. Inner classes `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` / `.dm-stage-pill` / `.dm-rent-box` / `.ss-*` / `.dv-*` are active and styled inside ModalShell body. Outer-shell classes (`.deal-modal`, `.dm-header`, `.dm-body`, etc.) were deleted in 1F.4 — do not re-introduce them.
+- Cross-feature shared classes that visually live in feature CSS (`.dk-page-head`, `.cl-notice*`, etc.) — leave them where they are; cascade works via global import chain.
+
+### Post-1F status
+- ✅ `CreateDealModal` lives in `features/deals/components/CreateDealModal.tsx` (was inline in DealsKanbanPage).
+- ✅ `CreatePropertyModal` lives in `features/properties/components/CreatePropertyModal.tsx`.
+- ✅ `PropertyCard` lives in `features/properties/components/PropertyCard.tsx`.
+- ✅ `CreateTaskPanel` lives in `features/tasks/components/CreateTaskPanel.tsx` (now on ModalShell).
+- ✅ `NavGroup` + `MobileMoreSheet` live in `components/layout/{NavGroup,MobileMoreSheet}.tsx`.
+
+### Still deferred (page-specific, low priority)
+- `DealCard` is inline in `DealsKanbanPage.tsx` — extraction deferred (not on the critical path).
+- `DashboardPage` inner components — deferred to a focused "Dashboard 2.0" pass.
+- Legacy edit/new pages (ClientEditPage, ClientNewPage, DealEditPage, PropertyEditPage) — wait for their polish pass.
+- Sensitive settings components (`ApiKeyRow`) — extraction would require careful one-time-reveal preservation.
 - Status maps дублируются в `DealQuickView`, `ClientQuickView`, `TaskQuickView`, `ShowingQuickView`, page файлах
 
 ---
@@ -1130,22 +1147,13 @@ EOF
 
 В порядке исполнения. Каждый блок имеет BL номер в `ai-workspace/tasks-drafts/backlog.md` и подробности в `ai-workspace/tasks-drafts/next-execution-plan.md`.
 
-1. **ARCH-REFACTOR-1B — ModalShell** (BL-098, ✅ done 2026-06-01)
-   ModalShell с stack-aware topmost ESC/backdrop + refcounted scroll lock; ConfirmDialog/ActionSheet exported (adoption deferred); все 10 целевых модалов мигрированы. Focus trap, return-focus, broad confirm() replacement — deferred.
+1. **ARCH-REFACTOR-1B — ModalShell** (BL-098, ✅ done 2026-06-01) — ModalShell + 10 modal migration. Focus trap, return-focus, broad confirm() replacement deferred.
+2. **ARCH-REFACTOR-1C — Utils / constants** (BL-099, ✅ done 2026-06-01) — `utils/{money,numbers,text,date}.ts` + feature `constants.ts`.
+3. **ARCH-REFACTOR-1D — Token unification** (BL-100, ✅ done 2026-06-01) — app shell `#2D5BFF` removed.
+4. **ARCH-REFACTOR-1E — UI primitives** (BL-101, ✅ done 2026-06-01) — StatusBadge/NoticeBanner with canary; other primitives exported.
+5. **ARCH-REFACTOR-1F — CSS / page split** (BL-102, ✅ done 2026-06-02) — `index.css` → import hub; 6 styles/* + 9 features/* CSS files; CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet extracted; dead modal CSS + App.css removed; last CSS `#2D5BFF` swapped.
 
-2. **ARCH-REFACTOR-1C — Utils / constants** (BL-099, **next P1**)
-   `utils/{money,date,text,contact,numbers}.ts`, feature `constants.ts` (`STATUS_LABELS`, `STAGE_LABELS`, status maps dedup), `Icon` helper promotion.
-
-3. **ARCH-REFACTOR-1D — Token unification** (BL-100, parallel with 1C)
-   Remove `#2D5BFF` from user-facing UI; normalize Tailwind status colors via `StatusBadge` / `cm-tone-*`.
-
-4. **ARCH-REFACTOR-1E — UI primitives** (BL-101)
-   `StatusBadge`, `NoticeBanner`, `EmptyInline`, `Skeleton` standardization, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle`.
-
-5. **ARCH-REFACTOR-1F — CSS / page split** (BL-102)
-   Split `index.css` ~6800 lines into `styles/tokens.css` + feature-scoped CSS; extract `CreateDealModal` / `CreatePropertyModal` / `DealCard` / `PropertyCard` from page files.
-
-6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111)
+6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111, **next P1**)
    Flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage).
 
 7. **FLOW-QA-1 — End-to-end realtor workflow QA** (BL-103)
@@ -1196,19 +1204,55 @@ EOF
 
 **Watch:** если step 5 (Zod) пропущен — backend будет работать в dev (where validate may be permissive), но fail в prod silently. Test the schema pass-through explicitly.
 
-### 23.2 Add a new `/app/*` page
+### 23.2 Add a new `/app/*` page (after 1F)
 
 ```
-1. frontend/src/features/<feature>/pages/<Feature>Page.tsx ← new
+1. frontend/src/features/<feature>/                       ← create feature folder
+   ├── pages/<Feature>Page.tsx                            ← page composition (PageHead + KpiStrip + ...)
+   ├── components/                                        ← feature-specific reusable components
+   ├── constants.ts                                       ← STATUS_LABELS, tone maps (if duplicated)
+   ├── helpers.ts                                         ← pure data-shape helpers (optional)
+   └── <feature>.css                                      ← feature-scoped CSS (`.<feature>-*` namespace)
+
+2. frontend/src/index.css                                 ← add @import './features/<feature>/<feature>.css';
+   (Feature CSS files load AFTER styles/* so they can override primitives.
+    Add the import in alphabetic / logical order with existing feature imports.)
+
+3. frontend/src/features/<feature>/pages/<Feature>Page.tsx
    - compose PageHead + GlassControlCluster + KpiStrip + InsightBanner + FilterTabs/ViewSwitch
    - import from '@/components/comisio'
+   - if needed: NoticeBanner, StatusBadge, EmptyInline from same barrel
    - page root: <div className="<feature>-page"> with min-height + transparent bg
-2. frontend/src/router/index.tsx               ← add { path: 'app/<feature>', element: <FeaturePage /> }
-3. (optional) frontend/src/components/layout/DashboardLayout.tsx ← add to nav if /app menu item
-4. npm run build --workspace frontend
+   - use existing `.app-ambient-canvas` already applied by DashboardLayout <main>
+   - format money via formatMoney/formatCurrencyRub/formatCompactMoney from '@/utils/money'
+   - parse number inputs via parseNumberInput from '@/utils/numbers'
+   - format dates via formatLocalDate/formatShortDateRu from '@/utils/date'
+   - text helpers (clampText, normalizeWhitespace, initials, joinNonEmpty) from '@/utils/text'
+
+4. frontend/src/features/<feature>/components/
+   - any reusable card/row/modal → its own file from day one (do not inline into page)
+   - any modal → use <ModalShell> from '@/components/comisio' (no raw cm-overlay)
+
+5. frontend/src/router/index.tsx              ← add { path: 'app/<feature>', element: <FeaturePage /> }
+
+6. (optional) frontend/src/components/layout/DashboardLayout.tsx
+   - add to mainNav or analyticsNav array if it's a top-level /app menu item
+
+7. npm run build --workspace frontend         ← MUST pass
 ```
 
-Reference implementations: `ClientsListPage.tsx`, `TasksPage.tsx` — оба composите из primitives ровно по шаблону. См. также [Section 7](#7-frontend-development-workflow) для mini example.
+**Reference implementations**:
+- `ClientsListPage.tsx` + `clients.css` + `clients/constants.ts` + `clients/components/ClientQuickView.tsx` — full Comisio 2.0 flow with QuickView modal.
+- `PropertiesListPage.tsx` + `properties.css` + `properties/constants.ts` + `properties/helpers.ts` + `properties/components/{PropertyCard,CreatePropertyModal}.tsx` — page + card + modal extraction pattern (post-1F.3).
+- `TasksPage.tsx` + `tasks.css` + `tasks/components/CreateTaskPanel.tsx` — page + panel-on-ModalShell pattern.
+
+**Anti-patterns**:
+- ❌ Inlining `CreateXModal` definition inside `<Feature>Page.tsx`. Always extract into `features/<feature>/components/` from day one.
+- ❌ Importing components from another page file (`import { X } from '@/features/.../pages/...'`). Always import from `components/`.
+- ❌ Adding CSS rules to `index.css`. Only `@import` chain belongs there.
+- ❌ Hand-rolling `<div className="cm-overlay">…</div>`. Always use `<ModalShell>`.
+- ❌ Hand-rolling status badges with `rounded-[5px] px-2 py-0.5 text-[11px] font-semibold cm-tone-*`. Use `<StatusBadge tone="…" />`.
+- ❌ Hand-rolling notice divs with `cl-notice cl-notice-ok|err`. Use `<NoticeBanner tone="ok|err">`.
 
 ### 23.3 Add a new shared primitive
 

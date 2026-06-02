@@ -5,14 +5,14 @@
 
 ---
 
-## TL;DR — где мы сейчас (2026-06-01)
+## TL;DR — где мы сейчас (2026-06-02)
 
-- **Comisio 2.0 visual rollout + quality fixes + ARCH-REFACTOR-1A + ARCH-REFACTOR-1B завершены.** Все 7 основных `/app/*` страниц композируются из shared Comisio primitives (PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch). Все 10 целевых модалов мигрированы на shared `<ModalShell>` (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDeal, CreateProperty). `ModalShell` владеет overlay/ESC/backdrop/portal/ARIA/scroll-lock/stack-aware topmost behavior — локальные модальные workaround'ы не используются.
-- Quality fixes пройдены: brand/accent/shell (1A), typography/motion/skeleton/AI-copy (1B), modal visual pass (1C).
-- **Architecture documented:** `ai-workspace/architecture/comisio-frontend-architecture.md` фиксирует frontend архитектурные правила, refactor roadmap, agent execution protocol, z-index ladder, API contract hygiene, AI foundation план. AGENTS.md обновлён короткой operational summary с ссылкой на полный документ.
-- **Developer handbook published:** `ai-workspace/architecture/comisio-developer-handbook.md` (22 sections) — практический guide по работе с кодом: repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging, common pitfalls, git workflow, agent execution protocol. Architecture doc says *why*; handbook says *how*.
-- **Следующая задача — ARCH-REFACTOR-1C (Utils/constants):** перенос `utils/{money,date,text,contact,numbers}` + feature `constants.ts` + dedup status maps. 1D Token unification может стартовать параллельно после старта 1C. 1E UI primitives после 1C/1D. 1F CSS/page split после стабилизации модалов и primitives.
-- После refactor 1C-1G → FLOW-QA-1 → growth foundation (SEO + referral).
+- **Comisio 2.0 visual rollout + ARCH-REFACTOR-1A→1F завершены.** Frontend architecture stabilized: shared page primitives, ModalShell + 10 modal migration, utils/constants extraction, token unification, UI primitives, CSS split + heavy component extraction + dead-CSS cleanup.
+- **`frontend/src/index.css` теперь 50-line import hub.** CSS живёт в `styles/{tokens,base,utilities,primitives,layout,modals}.css` + 9 feature CSS файлов под `features/<feature>/<feature>.css`. Dead modal-shell CSS + `App.css` удалены в 1F.4; последний `#2D5BFF` literal в `.mms-avatar` свапнут на `var(--c-accent)`.
+- **Тяжёлые компоненты вынесены:** `CreateDealModal`, `CreatePropertyModal`, `PropertyCard`, `CreateTaskPanel` (последний raw `cm-overlay` мигрирован на ModalShell), `NavGroup`, `MobileMoreSheet`. Все imports обновлены.
+- **Architecture / handbook updated:** `comisio-frontend-architecture.md` Section 6.5 описывает новую CSS архитектуру; `comisio-developer-handbook.md` Section 23.2 содержит обновлённый "Add a new /app/* page" recipe.
+- **Следующая задача — ARCH-REFACTOR-1G (QA / testing contracts, BL-111):** flow QA checklist, frontend smoke checks, API contract regression tests (включая P0-1 Zod lesson coverage).
+- После 1G → FLOW-QA-1 → MOBILE-PASS-1 → PROPERTY-QUICKVIEW-1 → AI foundation → growth (SEO + referral).
 
 ---
 
@@ -190,12 +190,12 @@ p.aiUsageLedger.findFirst({
 | ✅ done | ARCHITECTURE-DOCS-1 | `comisio-frontend-architecture.md` — frontend architecture rules + refactor roadmap + agent execution protocol | 2026-06-01 |
 | ✅ done | DEV-HANDBOOK-1 | `comisio-developer-handbook.md` — practical codebase guide (repo map, local setup, env vars, workflows, debugging, QA checklist) | 2026-06-01 |
 | ✅ done | ARCH-REFACTOR-1B | ModalShell + stack-aware topmost behavior + ConfirmDialog/ActionSheet exports + z-index ladder; все 10 целевых модалов мигрированы (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDeal, CreateProperty) | 2026-06-01 |
-| **P1** | **ARCH-REFACTOR-1C** | **Утилиты и константы: `utils/money/date/text/contact/numbers`, feature `constants.ts`, dedup status maps** | **ближайший sprint** |
-| **P1** | **ARCH-REFACTOR-1D** | **Token unification: убрать `#2D5BFF` из user-facing UI, нормализовать Tailwind status colors через `StatusBadge`** | **после 1A** (можно параллельно с 1C) |
-| **P1** | **ARCH-REFACTOR-1E** | **UI primitives: StatusBadge, NoticeBanner, EmptyInline, Skeleton std, LiquidCard, LiquidRow, Pagination, CopyableToken, FormField, Toggle** | **после 1C/1D** |
-| **P1** | **ARCH-REFACTOR-1F** | **CSS / page split: split `index.css` ~6800 строк, extract CreateDealModal/CreatePropertyModal/DealCard/PropertyCard в `features/*/components/`** | **после 1E** |
-| **P1** | **ARCH-REFACTOR-1G** | **QA / testing contracts: flow QA checklist, frontend smoke checks, API contract regression tests** | **после 1F** |
-| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после ARCH-REFACTOR-1 core (1B-1G)** |
+| ✅ done | ARCH-REFACTOR-1C | Утилиты и константы: `utils/{money,numbers,text,date}.ts` + feature `constants.ts` для deals/clients/tasks/properties | 2026-06-01 |
+| ✅ done | ARCH-REFACTOR-1D | Token unification — app shell `#2D5BFF` user-facing usage removed; legacy CSS literal `.mms-avatar` swapped в 1F.4 | 2026-06-01 |
+| ✅ done | ARCH-REFACTOR-1E | UI primitives — StatusBadge + NoticeBanner canary migrated; EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle exported | 2026-06-01 |
+| ✅ done | ARCH-REFACTOR-1F | CSS / page split — `index.css` → import hub; 6 styles/* + 9 features/* CSS files; extracted CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet; dead modal CSS + App.css removed | 2026-06-02 |
+| **P1** | **ARCH-REFACTOR-1G** | **QA / testing contracts: flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage)** | **ближайший sprint — next** |
+| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после 1G** |
 | ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
 | ✅ done | CLIENT-QUICKVIEW-1 | Client quick-view modal — MODAL-FIRST (BL-087) | реализован 2026-05-30 (LIQUID-GLASS-1) |

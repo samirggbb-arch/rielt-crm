@@ -69,35 +69,48 @@ Dashboard остаётся на своём bespoke `dash-kpi-card` / `ai-command
 
 ```
 frontend/src/
+  index.css              ← import hub ONLY (50 lines, @import chain)
+  styles/                ← system-level CSS (1F ✅)
+    tokens.css           ← fonts + @tailwind + :root + theme vars
+    base.css             ← body, scrollbar, dark coercion, theme switcher, founder lab
+    utilities.css        ← .num, .mono-*, motion tokens, reduced-motion
+    primitives.css       ← .kpi-card theme, .comisio-card, .skeleton*
+    layout.css           ← nav, header, footer, mobile, .app-ambient-canvas, .mms-*
+    modals.css           ← .dm-* inner + .ss-* + .dv-* + entire .cm-* layer
   components/
     comisio/
-      page/              ← PageHead, GlassControlCluster
-      data/              ← KpiStrip, KpiCube, LiquidCard, LiquidRow, StatusBadge
-      feedback/          ← InsightBanner, NoticeBanner, EmptyInline, Skeleton
-      controls/          ← FilterTabs, ViewSwitch, FormField, Toggle, CopyableToken
-      modal/             ← ModalShell, ConfirmDialog, ActionSheet
+      modal/             ← ModalShell, ConfirmDialog, ActionSheet (1B ✅)
+      PageHead.tsx, GlassControlCluster.tsx, KpiStrip.tsx, InsightBanner.tsx,
+        FilterTabs.tsx, ViewSwitch.tsx                            ← 1A ✅
+      StatusBadge.tsx, NoticeBanner.tsx, EmptyInline.tsx,
+        LiquidCard.tsx, LiquidRow.tsx, Pagination.tsx,
+        CopyableToken.tsx, FormField.tsx, Toggle.tsx              ← 1E ✅
       index.ts
-    ui/                  ← legacy primitives (Button, Input, Select) — migrate over time
-    layout/              ← DashboardLayout, AppFooter, BottomNav, FAB, MobileMoreSheet
+    ui/                  ← legacy primitives (Button, Input, Select, Skeleton) — migrate over time
+    layout/              ← DashboardLayout, AppFooter, BottomNav, FAB,
+                          NavGroup.tsx (1F.3D), MobileMoreSheet.tsx (1F.3D)
   features/
-    dashboard/
-    deals/
-    clients/
-    tasks/
-    properties/
-    calendar/
-    integrations/
-    settings/
+    dashboard/           ← dashboard.css + DashboardPage
+    deals/               ← deals.css + components/CreateDealModal.tsx (1F.3A),
+                          DealQuickView.tsx, ScheduleShowingModal.tsx, CreateTaskModal.tsx,
+                          ShowingQuickView.tsx, DealForm.tsx; constants.ts (with SALES_COLUMNS/RENT_COLUMNS/statusFromStage)
+    clients/             ← clients.css + components/ClientQuickView.tsx; constants.ts; pages/
+    tasks/               ← tasks.css + components/{TaskQuickView,CreateTaskPanel (1F.3C)}.tsx; constants.ts
+    properties/          ← properties.css + components/{PhotoUpload,CreatePropertyModal (1F.3B),PropertyCard (1F.3B)}.tsx;
+                          constants.ts (CATEGORY_CONFIG); helpers.ts
+    calendar/            ← calendar.css
+    integrations/        ← integrations.css
+    settings/            ← settings.css
+    auth/                ← auth.css
     ai/                  ← future: AI primitives + ai action API client
-  utils/                 ← shared formatting (money, date, text, contact, numbers, status)
-  styles/                ← future: split index.css into tokens + feature CSS
+  utils/                 ← money, numbers, text, date, formatContact (1C ✅)
 ```
 
-**Current vs target**
-- `components/comisio/` сейчас одноуровневая (`PageHead.tsx`, `KpiStrip.tsx`, ...). Подкаталоги (`page/`, `data/`, ...) — целевая структура, появится в 1E когда добавятся LiquidCard/StatusBadge/ModalShell и количество компонентов перерастёт плоский вариант.
-- `components/ui/` существует и содержит `Button`, `Input`, `Select`, `Skeleton` — постепенно мигрирует под `comisio/controls/` или остаётся как legacy слой.
-- `features/ai/` — целевая папка, будет создана в AI foundation блоке.
-- `styles/` — целевая папка для CSS split, делается в 1F.
+**Current vs target (status as of 1F ✅)**
+- `components/comisio/` flat structure (one level) — kept because all primitives fit. The `page/`/`data/`/`feedback/`/`controls/` subfolders from the original target are deferred until the directory truly outgrows flat (currently ~15 files, comfortable).
+- `components/ui/` still holds legacy `Button` / `Input` / `Select` / `Skeleton` — kept; migration to `comisio/controls/` deferred.
+- `features/ai/` not yet created — pending AI foundation block.
+- `styles/` ✅ created and populated in 1F.2. `index.css` is now a 50-line import hub.
 
 **Принцип:** не двигать файлы преждевременно. Структура меняется когда количество компонентов в категории достигает 4-5+.
 
@@ -181,6 +194,59 @@ features/<feature>/
 - **Status colors:** overdue/cancelled → `--c-rose-soft`; warning/amber → `--c-amber-soft`; done/success → `--c-green-soft`; active/primary → `--c-accent` / `--c-accent-soft`. **Никогда** full saturated red block для overdue.
 - **Dark mode parity:** каждый новый glass surface определяет `[data-theme="dark"] .your-class { background: var(--c-glass-2); ... }`. Light-only ship'ить нельзя.
 - **`AI ·` label:** для system insight banners — preferred style. Personifying verbs ("AI-ассистент обнаружил…") избегать когда данные — derived counts, не LLM inference.
+
+---
+
+## 6.5. CSS architecture (after 1F)
+
+`frontend/src/index.css` is a **thin import hub**. All CSS rules live in dedicated files. Splitting was done in 1F.2; dead-CSS cleanup + App.css removal + token swap in 1F.4.
+
+**File map**
+
+| File | Owns | Examples |
+|---|---|---|
+| `styles/tokens.css` | Google Fonts `@import`, `@tailwind` directives, `:root` + `[data-theme="dark"]` token defs | `--c-*`, `--bg-*` (Telegram legacy), `--text-*` (Telegram legacy), `--motion-*`, `--ease-*` |
+| `styles/base.css` | body/scrollbar, dark-mode Tailwind coercion, theme switcher, user dropdown, calendar legend, Founder Lab `[data-founder-lab]` rules | `body`, `[data-theme="dark"] .bg-white`, `.theme-switcher-compact`, `.user-dropdown` |
+| `styles/utilities.css` | tabular-nums + mono typography utilities, motion tokens, universal press/lift transitions, reduced-motion, mobile tappable min-heights | `.num`, `.mono-num`, `.mono-label`, `.cl-card:active`/lift, `@media (prefers-reduced-motion)` |
+| `styles/primitives.css` | shared visual primitives | `.kpi-card` theme-aware, `.comisio-card*`, `.skeleton*` |
+| `styles/layout.css` | app shell chrome | `.desktop-nav-pill`, `.nav-*`, `.mobile-app-header`, `.bottom-nav*`, `.mms-*`, `.spotlight-*`, `.app-footer*`, `.app-ambient-canvas` |
+| `styles/modals.css` | modal layer (in this order: `.dm-*` inner → `.ss-*` → `.dv-*` → `.cm-*`) | `.dm-section`, `.dm-input`, `.dm-grid`, `.dm-field`, `.dm-btn`, `.dm-footer-right`, `.dm-error`, `.dm-stage-pill`, `.dm-rent-box`, `.ss-*`, `.dv-meta*`, `.dv-info*`, `.dv-task*`, `.dv-showing*`, `.dv-notes-text`, `.dv-open-btn`, `.cm-overlay`, `.cm-shell*`, `.cm-action`, `.cm-tone-*` |
+| `features/<feature>/<feature>.css` | feature-scoped rules | `.dk-*` (deals.css), `.cl-*` + `.cqv-*` (clients.css), `.tk-*` (tasks.css), `.pr-*` (properties.css), `.cal-*` (calendar.css), `.st-*` (settings.css), `.in-*` (integrations.css), `.dash-*`/`.ai-*`/`.dlr-*`/`.nlc-*`/`.rdc-*` (dashboard.css) |
+| `features/auth/auth.css` | `.auth-*` legacy auth shell | |
+
+**Import order** (in `index.css`):
+
+```css
+@import './styles/tokens.css';      /* fonts + @tailwind + roots — must be first */
+@import './styles/base.css';        /* dark coercion targets @tailwind utilities */
+@import './styles/utilities.css';
+@import './styles/primitives.css';
+@import './styles/layout.css';
+@import './styles/modals.css';
+@import './features/auth/auth.css';
+@import './features/dashboard/dashboard.css';
+@import './features/deals/deals.css';        /* carries shared dk-* used by other pages */
+@import './features/clients/clients.css';    /* carries shared cl-notice* / cl-pagination / cl-page-btn */
+@import './features/tasks/tasks.css';
+@import './features/integrations/integrations.css';
+@import './features/properties/properties.css';
+@import './features/calendar/calendar.css';
+@import './features/settings/settings.css';
+```
+
+**Rules**
+
+1. **Do NOT add rules to `index.css`.** It is an `@import` hub only.
+2. **Style destination**:
+   - global / utility / primitive / app-shell rule → appropriate `styles/*.css` file.
+   - feature-scoped rule → `features/<feature>/<feature>.css`.
+   - modal rule → `styles/modals.css` (and only `.dm-*` inner + `.ss-*` + `.dv-*` + `.cm-*` are accepted there; outer-shell selectors are dead).
+3. **Dead-CSS deletion policy**: never delete a selector without a source scan: `grep -rln '\.classname' frontend/src --include="*.tsx" --include="*.ts"`. If zero TSX hits, also check selector chains in other CSS (`grep -rn '\.classname' frontend/src --include="*.css"`).
+4. **Class rename policy**: do not rename a CSS class without updating every TSX callsite in the same commit. Use `replace_all` only when the search string is precise.
+5. **Cross-feature shared classes deviation** (1F.2 documented): shared `.dk-*` primitives subset (`dk-page-head`, `dk-kpi-*`, `dk-ai-banner`, `dk-view-switch`) live in `features/deals/deals.css` (not `styles/primitives.css`) because extracting would fragment cascade into 6+ disconnected pieces. Same for shared `.cl-notice*` / `.cl-pagination` / `.cl-page-btn` in `features/clients/clients.css`. **Cascade works correctly** because feature CSS loads in the global chain. Future maintainers may relocate this subset only with careful selector-by-selector cascade verification.
+6. **Telegram legacy tokens** (`--bg-primary/secondary`, `--text-primary/secondary/tertiary`, `--accent`) live in `tokens.css` and **must not be removed** — Telegram Mini App pages still consume them via `tg.themeParams`.
+7. **Mobile bottom-sheet** behavior is owned by the `.cm-overlay` media query in `modals.css`. New modals get it for free via `<ModalShell>`. Do NOT hand-roll mobile-sheet CSS.
+8. **`.dm-*` outer-shell classes are dead** (1F.4 removed `.deal-modal`, `.dm-header`, `.dm-hicon`, `.dm-htitle`, `.dm-hsub`, `.dm-hclose`, `.dm-body`, outer `.dm-footer`, `.dv-modal`). Do not re-introduce them. Inner `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` / `.dm-stage-pill` / `.dm-rent-box` are active and styled inside ModalShell body.
 
 ---
 
@@ -286,8 +352,9 @@ components/comisio/modal/
 6. ✅ `TaskQuickView` (1B.3)
 7. ✅ `ClientQuickView` (1B.4)
 8. ✅ `DealQuickView` (1B.5 — drove systemic stack fix)
-9. ✅ `CreateDealModal` (1B.6, остаётся inline в DealsKanbanPage; extraction отложена до 1F)
-10. ✅ `CreatePropertyModal` (1B.6, остаётся inline в PropertiesListPage; extraction отложена до 1F)
+9. ✅ `CreateDealModal` (1B.6 ModalShell migration; extracted into `features/deals/components/CreateDealModal.tsx` in 1F.3A)
+10. ✅ `CreatePropertyModal` (1B.6 ModalShell migration; extracted into `features/properties/components/CreatePropertyModal.tsx` in 1F.3B)
+11. ✅ `CreateTaskPanel` (1F.3C — last raw `cm-overlay` wrapper migrated to ModalShell; extracted into `features/tasks/components/CreateTaskPanel.tsx`)
 
 **Правила для новых модалов и cleanup blocks**
 - Use `ModalShell` для любого нового modal. **Не добавлять локальные ESC/backdrop/scroll-lock workaround'ы** — module-level `modalStack` уже решает topmost behavior. Если поведение неправильное, починить `ModalShell.tsx` системно.
@@ -504,11 +571,11 @@ frontend/src/features/ai/
 |---|---|---|
 | **ARCH-REFACTOR-1A** Shared page primitives | ✅ complete | PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch — Clients/Tasks/Properties/Integrations/Calendar/Settings/Deals migrated |
 | **ARCH-REFACTOR-1B** ModalShell | ✅ complete | ModalShell with stack-aware topmost behavior; ConfirmDialog/ActionSheet exported (adoption deferred); z-index 200/240 ladder; all 10 target modals migrated. Focus trap deferred. |
-| **ARCH-REFACTOR-1C** Utils/constants | 📋 next | `money/date/text/contact/numbers` utils, feature `constants.ts`, status maps dedup, Icon helper promotion |
-| **ARCH-REFACTOR-1D** Token unification | 📋 planned | Удалить `#2D5BFF` из user-facing UI, reduce legacy `--bg-*` / `--text-*`, нормализовать Tailwind status colors через `StatusBadge` / `cm-tone-*` |
-| **ARCH-REFACTOR-1E** UI primitives | 📋 planned | StatusBadge, NoticeBanner, EmptyInline, Skeleton standardization, LiquidCard, LiquidRow, Pagination, CopyableToken, FormField, Toggle |
-| **ARCH-REFACTOR-1F** CSS/page split | 📋 planned | Split `index.css` 6800+ lines на feature-scoped, move feature CSS, extract large page components (CreateDealModal, CreatePropertyModal, DealCard, PropertyCard), remove dead classes |
-| **ARCH-REFACTOR-1G** QA/testing contracts | 📋 planned | Flow QA checklist, frontend smoke checks, API contract regression tests |
+| **ARCH-REFACTOR-1C** Utils/constants | ✅ complete | `utils/money/numbers/text/date.ts` + feature `constants.ts` for deals/clients/tasks/properties; deduplicated formatMoney/parseNumberInput/initials and status maps |
+| **ARCH-REFACTOR-1D** Token unification | ✅ complete | App shell `#2D5BFF` user-facing usage removed (`DashboardLayout`, `Spinner`, `ErrorBoundary`, `LanguageSwitcher`, `AppSectionPage`, `PhotoUpload`, `Button` primary); CSS `.mms-avatar` literal swapped in 1F.4 |
+| **ARCH-REFACTOR-1E** UI primitives | ✅ complete | StatusBadge + NoticeBanner shipped with canary migrations; EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle exported (broad adoption deferred per page) |
+| **ARCH-REFACTOR-1F** CSS/page split | ✅ complete | `index.css` split into 6 `styles/*.css` + 9 `features/*/<feature>.css` (1F.2); extracted CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet (1F.3); dead modal-shell CSS + App.css removed, last CSS `#2D5BFF` swapped (1F.4). Shared `dk-*`/`cl-*` primitives subset stays in feature CSS (deviation documented) |
+| **ARCH-REFACTOR-1G** QA/testing contracts | 📋 **next** | Flow QA checklist, frontend smoke checks, API contract regression tests |
 
 **После refactor**
 - **FLOW-QA-1** — end-to-end realtor workflow QA

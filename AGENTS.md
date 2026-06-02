@@ -353,7 +353,7 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 ## COMISIO FRONTEND ARCHITECTURE — Shared primitives, modals, refactor protocol
 
-**Status:** ARCH-REFACTOR-1A complete (page primitives shipped). ARCH-REFACTOR-1B complete (ModalShell + all 10 target modals migrated). ARCH-REFACTOR-1C (utils/constants) is next; 1D (token unification) can run in parallel after 1C starts.
+**Status:** ARCH-REFACTOR-1A→1F complete. 1A page primitives, 1B ModalShell + 10 modal migration, 1C utils/constants, 1D token unification, 1E UI primitives (StatusBadge/NoticeBanner/EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle), 1F CSS split + heavy component extraction + dead-CSS cleanup. **Next: ARCH-REFACTOR-1G** (QA / testing contracts).
 
 **Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
 
@@ -382,7 +382,59 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 `ConfirmDialog` and `ActionSheet` are exported next to `ModalShell` but global adoption of `window.confirm()` callsites and `ActionSheet` usage is deferred to a later cleanup block. Focus trap, return-focus-on-close, and background `inert`/`aria-hidden` remain deferred.
 
-Inner content classes `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` stay until the CSS split block (1F). Do not delete `.dm-*` CSS globally.
+Inner content classes `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` stay (active — they style ModalShell body content). Dead outer-shell classes (`.deal-modal`, `.dm-header`, `.dm-body`, `.dm-footer`, `.dv-modal`, etc.) were removed in 1F.4 — do not re-introduce them.
+
+### Frontend CSS architecture (1F ✅ complete)
+
+`frontend/src/index.css` is now an **import hub only** — 50-line file with `@import` chain. Do NOT add CSS rules here.
+
+| File | Owns |
+|---|---|
+| `styles/tokens.css` | Google Fonts `@import`, `@tailwind` directives, `:root` + `[data-theme="dark"]` token defs (`--c-*`, `--bg-*`, `--text-*` legacy, motion vars) |
+| `styles/base.css` | body/scrollbar, dark-mode Tailwind coercion, theme-switcher, user dropdown, calendar legend, Founder Lab `[data-founder-lab]` rules |
+| `styles/utilities.css` | `.num`/`.numeric`/`.mono-num`/`.mono-label`, motion tokens + reduced-motion + universal press/lift transitions, mobile tappable min-heights |
+| `styles/primitives.css` | `.kpi-card` theme-aware, `.comisio-card` system, `.skeleton*` foundation |
+| `styles/layout.css` | desktop nav pill, mobile header, bottom nav, MMS sheet (`.mms-*`), spotlight, app footer, `.app-ambient-canvas` |
+| `styles/modals.css` | `.dm-*` inner content + `.ss-*` schedule-showing + `.dv-*` QuickView + entire `.cm-*` ModalShell layer (in that order — `.dm-*` before `.cm-*`) |
+| `features/<feature>/<feature>.css` | All `.dk-*` / `.cl-*` / `.tk-*` / `.pr-*` / `.cal-*` / `.st-*` / `.in-*` / `.cqv-*` / `.dash-*` / `.nlc-*` / `.rdc-*` / `.dlr-*` page-specific rules |
+| `features/auth/auth.css` | `.auth-*` |
+
+**Rules for new CSS:**
+- New global / utility / primitive / layout rule → put in the appropriate `styles/*.css` file.
+- New feature-scoped rule → put in `features/<feature>/<feature>.css`. Never extend `index.css`.
+- New modal styling → goes in `styles/modals.css`; prefer ModalShell + existing `.cm-*` / `.dm-*` classes over inventing new ones.
+- Do NOT delete CSS without a source scan (`grep -rln <class>` against `frontend/src --include="*.tsx"`). Cross-feature consumers (e.g. `<NoticeBanner>` reading `.cl-notice*` from `clients.css`) work transparently via the import chain.
+- Do NOT rename classes without updating all TSX callsites in the same commit.
+- Do NOT touch Telegram legacy tokens (`--bg-*` / `--text-*` / `--accent`) — Telegram Mini App still consumes them.
+
+**Deferred (documented for future maintainers):**
+- Shared `.dk-*` primitives subset (`dk-page-head`, `dk-kpi-*`, `dk-ai-banner`, `dk-view-switch`) stays inline in `features/deals/deals.css` rather than `styles/primitives.css` — splitting would fragment cascade into 6+ pieces. Same for shared `.cl-notice*`/`.cl-pagination`/`.cl-page-btn` in `features/clients/clients.css`. Cascade is correct because feature CSS loads after primitives.css.
+
+### Frontend large-file / component extraction (1F.3 ✅ complete)
+
+Extracted these inline components into feature/component files:
+
+| Component | New location | Was inline in |
+|---|---|---|
+| `CreateDealModal` | `features/deals/components/CreateDealModal.tsx` | DealsKanbanPage (5 importers updated) |
+| `CreatePropertyModal` | `features/properties/components/CreatePropertyModal.tsx` | PropertiesListPage |
+| `PropertyCard` | `features/properties/components/PropertyCard.tsx` | PropertiesListPage |
+| `CreateTaskPanel` | `features/tasks/components/CreateTaskPanel.tsx` (now on ModalShell, last raw `cm-overlay` gone) | TasksPage |
+| `NavGroup` (+ `NavItem` type) | `components/layout/NavGroup.tsx` | DashboardLayout |
+| `MobileMoreSheet` | `components/layout/MobileMoreSheet.tsx` | DashboardLayout |
+
+Shared data/helpers also extracted: `features/deals/constants.ts` now exports `SALES_COLUMNS`/`RENT_COLUMNS`/`statusFromStage`; `features/properties/constants.ts` exports `CATEGORY_CONFIG`; new `features/properties/helpers.ts` for `getCategory`/`getRooms`/`getPricePerMeter`/`statusLabel`.
+
+**Rule:** do NOT import shared components from page files (e.g., never `import { X } from '@/features/.../pages/...'`). Always extract into `features/<feature>/components/` first. Page files own page composition; components own re-usable UI.
+
+**Deferred:**
+- `DashboardPage` inner-component extraction — wait for a focused "Dashboard 2.0" pass.
+- Legacy edit/new pages (ClientEditPage, ClientNewPage, DealEditPage, PropertyEditPage) — wait for their polish pass.
+- Landing redesign and Telegram Mini App theme cleanup.
+- Settings sensitive components (`ApiKeyRow` reveal lifetime preserve byte-for-byte).
+- Modal focus trap / return-focus-on-close.
+- `window.confirm()` → `ConfirmDialog` global migration.
+- `ActionSheet` broad adoption.
 
 ### Z-index ladder
 

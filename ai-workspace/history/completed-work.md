@@ -1288,3 +1288,119 @@ ClientQuickView чистится — локальный `closeOnEscape={!nestedO
 
 До 1B каждый модал копи-пастил overlay/ESC/backdrop/stopPropagation механики. После 1B все новые модалы используют один `<ModalShell>` с системно правильным nested behavior — невозможно случайно закрыть parent modal через ESC в child. Системный stack означает, что добавление нового модального paттерна (например ConfirmDialog adoption) не требует обдумывания nested edge cases — они уже решены.
 
+
+---
+
+## ARCH-REFACTOR-1C..1F Frontend architecture stabilization ✅ 2026-06-01 / 2026-06-02
+
+Cumulative result of five back-to-back refactor blocks. Each individual commit retains full retrospective in commit message; this entry summarizes the end state.
+
+### ARCH-REFACTOR-1C Utils / constants ✅ 2026-06-01
+
+**Created**
+- `frontend/src/utils/money.ts` — `formatMoney`, `formatCurrencyRub`, `formatCompactMoney`, `formatPricePerMeter` (all guard null/undefined/NaN → '—').
+- `frontend/src/utils/numbers.ts` — `isFiniteNumber`, `parseNumberInput`, `safePercent`, `safeAverage`, `clampNumber`.
+- `frontend/src/utils/text.ts` — `normalizeWhitespace`, `clampText`, `previewText`, `joinNonEmpty`, `hasUsefulText`, `initials`.
+- Extended `frontend/src/utils/date.ts` — `formatShortDateRu`, `isToday`.
+- `frontend/src/features/{deals,clients,tasks,properties}/constants.ts` — DEAL_TYPE_LABELS, STAGE_LABELS_COMPACT, STAGE_COLORS, SHOWING_RESULT_*, Client STATUS_LABELS/STATUS_TONE, Task STATUS_LABELS/PRIORITY_LABELS/PRIORITY_OPTIONS, Property STATUS_LABELS/TYPE_LABELS/TYPE_OPTIONS/CATEGORY_ORDER.
+
+**Deduplicated** local helpers and maps in DealQuickView, ClientQuickView, TaskQuickView, ShowingQuickView, ScheduleShowingModal, DealsKanbanPage, ClientsListPage, TasksPage, PropertiesListPage. **Deferred:** legacy pages (DashboardPage / Telegram / Admin / Edit pages) keep local helpers until their polish pass.
+
+### ARCH-REFACTOR-1D Token unification ✅ 2026-06-01
+
+**App shell `#2D5BFF` → `var(--c-accent)` / `var(--c-accent-2)` / `var(--c-accent-soft)` / `var(--c-accent-glow)`** in:
+- `components/Spinner.tsx`, `components/ErrorBoundary.tsx`, `components/LanguageSwitcher.tsx`.
+- `components/layout/DashboardLayout.tsx` (5 literals + 5 legacy `var(--bg-*)`/`var(--text-*)` token refs swapped to `--c-*`).
+- `components/ui/Button.tsx` primary variant.
+- `features/properties/components/PhotoUpload.tsx`.
+- `features/dashboard/AppSectionPage.tsx`.
+
+**Last CSS `#2D5BFF` literal** in `.mms-avatar` gradient swapped в 1F.4 (after CSS split).
+
+**Deferred:** Landing (41), Telegram Mini App (11), ClientNewPage / ClientEditPage (13), legacy form primitive `focus:ring-blue-500` — all explicitly out of scope.
+
+### ARCH-REFACTOR-1E UI primitives ✅ 2026-06-01
+
+**Shipped 9 primitives** under `frontend/src/components/comisio/`:
+- StatusBadge.tsx — wraps `rounded-[5px] px-2 py-0.5 text-[11px] font-semibold cm-tone-*` pattern.
+- NoticeBanner.tsx — wraps `.cl-notice .cl-notice-{ok|err}` markup.
+- EmptyInline.tsx — compact inline placeholder.
+- LiquidCard.tsx + LiquidRow.tsx — thin wrappers (no migration in this block).
+- Pagination.tsx — numbered ClientsListPage-style.
+- CopyableToken.tsx — token row with copy-to-clipboard (no migration; sensitive Settings flows preserved).
+- FormField.tsx — `<label>` shell wrapping `.dm-field` markup.
+- Toggle.tsx — thin `.st-toggle` wrapper.
+
+**Canary migrations**: StatusBadge in DealQuickView/ClientQuickView/TaskQuickView (5 spots). NoticeBanner in ClientsListPage/TasksPage/PropertiesListPage (7 spots). Other primitives exported, broad adoption deferred per page.
+
+### ARCH-REFACTOR-1F CSS / page split + extraction + cleanup ✅ 2026-06-02
+
+**1F.1 audit** (read-only): documented index.css section map (7064 lines), namespace usage, risky CSS order dependencies, large-file extraction candidates, dead-CSS candidates.
+
+**1F.2 CSS split** (no deletion):
+- `frontend/src/index.css` 7064 → 50-line import hub (only `@import` chain + comment).
+- Created 6 system CSS files under `frontend/src/styles/`: `tokens.css` (150), `base.css` (504), `utilities.css` (203), `primitives.css` (186), `layout.css` (839), `modals.css` (712).
+- Created 9 feature CSS files: `auth/auth.css` (66), `dashboard/dashboard.css` (679), `deals/deals.css` (1026), `clients/clients.css` (501), `tasks/tasks.css` (318), `integrations/integrations.css` (376), `properties/properties.css` (417), `calendar/calendar.css` (490), `settings/settings.css` (606).
+- Total 7,073 lines across 15 files (vs 7,064 source + 9 separator blanks). 940 class definitions preserved bit-exact.
+- **Deviation documented**: shared `dk-*` primitives subset (dk-page-head, dk-kpi-*, dk-ai-banner, dk-view-switch) stays inline в `deals.css` rather than `primitives.css` — extracting would fragment cascade into 6+ pieces. Same for shared `cl-notice*` / `cl-pagination` / `cl-page-btn` в `clients.css`. Cascade works correctly via global import chain.
+
+**1F.3 component extraction**:
+- 1F.3A: `CreateDealModal` → `features/deals/components/CreateDealModal.tsx` (5 importers updated: DealsKanbanPage, ClientQuickView, ClientEditPage, DashboardPage, DashboardLayout). Shared `SALES_COLUMNS`/`RENT_COLUMNS`/`statusFromStage` moved into `features/deals/constants.ts`.
+- 1F.3B: `CreatePropertyModal` + `PropertyCard` → `features/properties/components/`. New `features/properties/helpers.ts` for `getCategory`/`getRooms`/`getPricePerMeter`/`statusLabel`. `CATEGORY_CONFIG` moved into `features/properties/constants.ts`.
+- 1F.3C: `CreateTaskPanel` → `features/tasks/components/CreateTaskPanel.tsx`. **Last raw `<div className="cm-overlay">` wrapper migrated to ModalShell**. Helper `toDateInputValue` replaced by `localYMD` from `@/utils/date`.
+- 1F.3D: `NavGroup` (+ `NavItem` type) → `components/layout/NavGroup.tsx`. `MobileMoreSheet` (+ `MobileMoreSheetProps`) → `components/layout/MobileMoreSheet.tsx`. DashboardLayout: 972 → 818 lines.
+
+**Page file size reductions**:
+| Page | Before | After | Δ |
+|---|---|---|---|
+| DealsKanbanPage.tsx | 1174 | 751 | -423 |
+| PropertiesListPage.tsx | 810 | 490 | -320 |
+| TasksPage.tsx | 639 | 524 | -115 |
+| DashboardLayout.tsx | 972 | 818 | -154 |
+
+**1F.4 dead CSS + token cleanup**:
+- Deleted from `modals.css`: `.deal-modal-overlay`, `.deal-modal`, `.dm-header`, `.dm-hicon`, `.dm-htitle`, `.dm-hsub`, `.dm-hclose`, `.dm-body`, outer `.dm-footer` (kept `.dm-footer-right`), `.dv-modal`, `@keyframes dealModalIn`/`dealModalInMobile`, mobile `@media (max-width: 479px)` block (all rules were for dead classes).
+- Deleted from `dashboard.css`: dead `prefers-reduced-motion` rule for `.deal-modal`.
+- **Deleted `frontend/src/App.css`** (184 lines, Vite default template, not imported anywhere).
+- Swapped `#C4CDF5` / `#2D5BFF` literals в `.mms-avatar` gradient → `var(--c-accent-2)` / `var(--c-accent)`.
+
+**Active CSS preserved**: `.dm-section`, `.dm-input`, `.dm-grid`, `.dm-field`, `.dm-btn`, `.dm-footer-right`, `.dm-error`, `.dm-stage-pill`, `.dm-rent-box`, `.ss-*`, `.dv-meta*`, `.dv-info*`, `.dv-task*`, `.dv-showing*`, `.dv-notes-text`, `.dv-open-btn`, all `.cm-*`, all feature namespaces, Telegram legacy `--bg-*`/`--text-*` tokens.
+
+**CSS bundle size**: 196.68 → **194.42 kB** (-2.26 kB, -1.1%).
+
+**1F.5 docs sync** (this entry).
+
+### What was NOT touched
+- Backend / Prisma / migrations — zero changes across 1C/1D/1E/1F.
+- API endpoints, payload shapes, validation, business logic — all preserved byte-for-byte.
+- Telegram Mini App pages — legacy `--bg-*`/`--text-*` tokens kept, theme system intact.
+- Landing page — deferred to dedicated landing/SEO pass.
+- Legacy edit/new pages (ClientEditPage, ClientNewPage, DealEditPage, PropertyEditPage) — deferred.
+- AdminPage, DashboardPage internals — deferred.
+- ApiKeyRow / Telegram bot token reveal flow — sensitive lifetime preserved verbatim.
+- Privacy filters `@rieltcrm.local` / `@comisio.local` — preserved.
+- Internal package name `bieltcrm-frontend` — preserved per spec.
+- Production / main — never touched.
+
+### Build status
+- `npm run build --workspace frontend` clean across all five blocks.
+- Frontend modules: 276 (pre-1C) → 299 (post-1F.4). +23 modules from 17 new TS files (utils/constants/helpers/primitives) + 6 extracted components + 9 CSS files.
+- CSS final: 194.42 kB.
+
+### Deferred items recorded
+- Shared `dk-*`/`cl-*` primitives relocation to `primitives.css` (1F.2 deviation; documented in `index.css` header + architecture doc Section 6.5 + handbook).
+- DashboardPage inner-component extraction (focused "Dashboard 2.0" pass).
+- Legacy edit/new pages polish.
+- Landing redesign (SEO foundation block).
+- Telegram Mini App theme cleanup.
+- Settings sensitive components (ApiKeyRow reveal lifetime preserve).
+- Modal focus trap + return-focus-on-close.
+- `window.confirm()` → `ConfirmDialog` global migration (11 callsites).
+- `ActionSheet` broad adoption.
+- `components/comisio/` subfolder split (`page/`/`data/`/`feedback/`/`controls/`) — flat structure pока приемлема.
+- Legacy `Button`/`Input`/`Select` form primitives migration to `comisio/controls/`.
+
+### Why it matters
+
+The frontend codebase entered Phase 4 with `index.css` at 6800+ lines mixing tokens, app shell, modal layer, and 8 feature stylesheets in one file. After 1F: CSS is feature-scoped, system-level styles live in `styles/`, dead modal-shell selectors are gone, the last raw `cm-overlay` wrapper is migrated to ModalShell, and 6 heavy components moved from page files into proper `components/` folders. New screens can now follow a clean recipe (handbook Section 23.2): create a feature folder with its CSS + constants + helpers + components, import primitives from `@/components/comisio`, use ModalShell for any modal. The 1A/1B/1C/1D/1E/1F stack is the architectural foundation that enables QA contracts (1G) and the FLOW-QA / Mobile / AI / SEO blocks to proceed without recurring refactor debt.
+

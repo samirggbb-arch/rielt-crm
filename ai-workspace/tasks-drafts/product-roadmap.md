@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅ (ModalShell + 10 модалов мигрированы 2026-06-01)** → **1C utils (next P1)** → 1D token unification (parallel) → 1E UI primitives → 1F CSS/page split → 1G QA contracts → FLOW-QA-1. Modal foundation + page primitives + docs готовы; следующее — utils/constants cleanup.
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A ✅** → **DOCS-1 ✅** → **HANDBOOK-1 ✅** → **1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅ (CSS split + heavy component extraction + dead-CSS cleanup; index.css → 50-line import hub; 15 CSS files; 6 components extracted; 2026-06-02)** → **1G QA contracts (next P1)** → FLOW-QA-1. Frontend architecture stabilized — следующее — QA / regression coverage.
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
@@ -320,11 +320,11 @@
 | ARCHITECTURE-DOCS-1 | Frontend architecture document (`ai-workspace/architecture/comisio-frontend-architecture.md`, 17 sections) + AGENTS.md operational summary | documentation | **P0** | ✅ done 2026-06-01 | BL-112 |
 | DEV-HANDBOOK-1 | Practical developer handbook (`ai-workspace/architecture/comisio-developer-handbook.md`, 22 sections: repo map, setup, env, workflows, QA, debugging) + AGENTS.md handbook reference | documentation | **P0** | ✅ done 2026-06-01 | BL-113 |
 | ARCH-REFACTOR-1B | `ModalShell` with stack-aware topmost ESC/backdrop + refcounted body scroll lock + `ConfirmDialog`/`ActionSheet` exports + all 10 target modals migrated (GoogleSync, CreateEvent, ScheduleShowing, CreateTask, 4 QuickViews, CreateDealModal, CreatePropertyModal). Focus trap, return-focus, broad `confirm()`/`ActionSheet` adoption — deferred | architecture | **P0** | ✅ done 2026-06-01 | BL-098 |
-| ARCH-REFACTOR-1C | Утилиты и константы — `utils/{money,date,text,contact,numbers}` + feature `constants.ts` (`STATUS_LABELS`/`STAGE_LABELS`/status maps dedup) | architecture | **P1** | 📋 next | BL-099 |
-| ARCH-REFACTOR-1D | Token unification — убрать оставшиеся `#2D5BFF` из user-facing UI; нормализовать Tailwind status colors через `StatusBadge` / `cm-tone-*` | architecture | P1 | planned | BL-100; можно параллельно с 1C |
-| ARCH-REFACTOR-1E | UI primitives — `StatusBadge`, `NoticeBanner`, `EmptyInline`, `Skeleton` std, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle` | architecture | P1 | planned | BL-101; после 1C/1D |
-| ARCH-REFACTOR-1F | CSS / page split — split `index.css` ~6800 строк; extract `CreateDealModal`/`CreatePropertyModal`/`DealCard`/`PropertyCard` в `features/*/components/` | architecture | P1 | planned | BL-102; после 1E |
-| ARCH-REFACTOR-1G | QA / testing contracts — flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage) | architecture | P1 | planned | BL-111; после 1F |
+| ARCH-REFACTOR-1C | Утилиты и константы — `utils/{money,numbers,text,date}` + feature `constants.ts` (status/stage label maps + dedup) | architecture | P1 | ✅ done 2026-06-01 | BL-099 |
+| ARCH-REFACTOR-1D | Token unification — app shell `#2D5BFF` removed (DashboardLayout / Spinner / ErrorBoundary / LanguageSwitcher / AppSectionPage / PhotoUpload / Button primary); CSS literal в `.mms-avatar` swapped в 1F.4 | architecture | P1 | ✅ done 2026-06-01 | BL-100 |
+| ARCH-REFACTOR-1E | UI primitives — 9 primitives в `components/comisio/` (StatusBadge + NoticeBanner canary migrated; остальные exported, broad adoption deferred) | architecture | P1 | ✅ done 2026-06-01 | BL-101 |
+| ARCH-REFACTOR-1F | CSS split + heavy component extraction + dead-CSS cleanup — `index.css` → 50-line import hub; 6 `styles/*.css` + 9 `features/*/<feature>.css`; 6 components extracted; `.deal-modal*`/`.dm-header*`/`.dv-modal`/`App.css` deleted; last CSS `#2D5BFF` swapped | architecture | P1 | ✅ done 2026-06-02 | BL-102 |
+| **ARCH-REFACTOR-1G** | **QA / testing contracts — flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage)** | **architecture** | **P1** | **📋 next** | BL-111 |
 | ARCH-REFACTOR-1 | Зонтичная задача — общий чекпоинт после завершения 1A..1G | architecture | P1 | 🔄 разбита на 1A..1G | BL-085 |
 
 **Миссия:** перед финальным крупным `dev → main` production rollout — выполнить полный архитектурный обзор и очистку **всего проекта**. Цель: реальный разработчик должен уметь добавить кнопку, модал, API route, или Telegram bot behavior без переписывания половины приложения.
