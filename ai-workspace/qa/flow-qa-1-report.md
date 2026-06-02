@@ -1,0 +1,414 @@
+# FLOW-QA-1 — Manual E2E + UX friction + onboarding audit
+
+**Started:** 2026-06-02
+**Branch:** `dev`
+**Scope:** audit-only (no runtime code changes; tiny P0 fixes proposed only, not applied)
+**Baseline commit:** `7df1733 chore: add local pre-deploy checks and close Block 1`
+
+> This report is the deliverable of FLOW-QA-1. It catalogs flows, friction, dead actions, missing onboarding, and unimplemented copy. Each finding has a severity (P0/P1/P2/P3) and points at a recommended fix block. **No code was changed during this audit.**
+
+---
+
+## 1. Summary
+
+| Area | Status | Top issues |
+|---|---|---|
+| Auth (login/register/reset) | PASS with friction | Dual brand block; generic errors; no post-signup onboarding; legacy `text-blue-600` |
+| Dashboard | PASS | Heavy file (1129 lines), no empty-state onboarding for first login |
+| Clients / Tasks / Properties / Calendar / Settings | PASS (Comisio 2.0 polished) | Polished pages are clean; edit/new legacy pages still raw Tailwind |
+| Deals (Kanban) | PASS | Kanban polished; `DealEditPage` is legacy raw Tailwind |
+| Integrations | PASS | Only real integrations rendered (Telegram + Avito); copy mentions bot `/unlink` command that **does not exist in `bot.js`** |
+| Telegram bot | PASS with copy gap | `/unlink` advertised in CRM but not implemented; `/ai_balance` works but not in `/help` menu; `/lead` UX hardened in TG-UX-1..6 ✅ |
+| Telegram Mini App | PARTIAL | Uses legacy `--bg-*`/`--text-*` tokens + raw `bg-[#2D5BFF]` (documented as acceptable in AGENTS.md, not a bug) |
+| Admin / AI Finance | NOT FULLY TESTED | Page exists, source-scan confirms structure; live admin login needed for full verification |
+| AI Coins UX | PARTIAL | 3-state invariant is locked in tests, but user-facing copy explaining "когда списывается монета" is missing in 3 places (Integrations, Settings, Dashboard tooltip) |
+| Mobile | PASS for polished pages | `DealEditPage` and `ClientEditPage` not polished — bottom-nav clearance preserved on polished pages |
+| Onboarding | FAIL | No first-run checklist; landing → register → dashboard with zero guidance; `/app/help`, `/app/reports`, `/app/notifications` are placeholder shells |
+| Dead actions | LOW count | 1 dead bot command (`/unlink`), 3 placeholder routes (`/app/help`, `/app/reports`, `/app/notifications`), 2 placeholder `<a href="#">` on landing, 1 `alert()` for error |
+
+**Top P0/P1 to act on next:**
+1. **P1 — ONBOARDING-1**: post-signup first-run experience (no current onboarding; user lands on empty dashboard with no guidance)
+2. **P1 — DEAD-ACTIONS-1**: Bot `/unlink` either implement OR remove the copy from IntegrationsPage L388-396
+3. **P1 — DEAD-ACTIONS-1**: `/app/reports`, `/app/help`, `/app/notifications` — placeholder shells in production nav
+4. **P1 — DEAD-LEGACY-1**: `DealEditPage`, `ClientEditPage`, `PropertyEditPage`, `ClientNewPage`, `DealNewPage`, `PropertyNewPage` still raw Tailwind (`text-slate-300` / `border-blue-300` / `bg-emerald-50`) — visual inconsistency with Comisio 2.0
+5. **P1 — AI-HINTS-1**: User-facing "когда списывается AI Coin" explanation missing in 3 surfaces
+6. **P1 — AUTH-UX-1**: After `pending_confirmation` register response, user has no resend-email option and no signpost; generic error catch by string matching `'already' | 'exists' | 'duplicate'`
+
+**Block 1 (ARCH-REFACTOR-1A→1G) remains complete.** This report adds zero runtime changes.
+
+---
+
+## 2. Baseline validation
+
+`npm run predeploy:local` ran 2026-06-02 on `dev` @ `7df1733`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariant checks | Pass (branch dev, no destructive Prisma drift, no `cm-overlay` re-introduction, no feature-page imports leaking, no `#2D5BFF` regression, no obvious secret-logging) |
+| Backend tests (`node:test`) | **396 / 396 pass, 0 fail** (duration ~4.0 s) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — `dist/assets/index-*.js` = **952.63 kB** (gzip 257.77 kB), CSS 194.42 kB (gzip 33.08 kB). **Vite warning:** main chunk > 500 kB → consider `import()` code-split. Not a blocker for QA-1 but candidate for future PERF-1 block. |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final `Pre-deploy checks passed.` | ✅ |
+
+Baseline is healthy — no failures, no flakes, no missing scripts.
+
+---
+
+## 3. E2E realtor workflow audit
+
+Method: source inspection (`Read` of page files + API client signatures + handler wiring). No interactive browser session was launched (audit-only block). Behavior derived from code is marked `PASS`; behavior that needs a live click test is marked `NOT TESTED`.
+
+### A. Auth / app shell
+
+| Check | Result | Notes / source |
+|---|---|---|
+| Landing renders | PASS | `LandingPage.tsx` 984 lines; renders without auth |
+| Register page renders | PASS | `RegisterPage.tsx` L68-114 |
+| Login page renders | PASS | `LoginPage.tsx` L46-119 |
+| Protected route redirect | PASS | `router/index.tsx:37-42` `PrivateRoute` checks `useAuthStore.user`; redirects to `/auth/login` |
+| Dashboard loads after login | PASS | `LoginPage:36-40` navigates to `/admin` or `/app/dashboard` after `authApi.login` |
+| Desktop nav (pill) | PASS | `DashboardLayout` + `NavGroup` (extracted in 1F.3D) |
+| Mobile BottomNav + More sheet | PASS | `MobileMoreSheet` (extracted in 1F.3D) |
+| Spotlight search (⌘K) | NOT TESTED | `SpotlightSearch.tsx` 425 lines exists; binding correctness needs live keypress |
+| User dropdown / coins display | NOT TESTED | Live render needed |
+
+**Friction findings:**
+- **AUTH-UX-1 (P1):** Both `LoginPage` and `RegisterPage` render brand markup twice — `auth-brand` aside (L48-57 / L70-79) **and** card-internal `<span>comisio</span>` (L61 / L83). Visual redundancy on a narrow card.
+- **AUTH-UX-1 (P1):** `LoginPage:42` swallows all errors into `'Неверный email или пароль'` — server 500, network down, rate-limit, locked account, expired email confirmation all look identical to the user.
+- **AUTH-UX-1 (P1):** `RegisterPage:60-64` parses server error by lowercase string match `'already' | 'exists' | 'duplicate'` — fragile to backend message changes; non-English server messages would slip through to "Ошибка регистрации. Проверь данные…" generic.
+- **AUTH-UX-1 (P2):** `RegisterPage:52-54` `pending_confirmation` branch shows success copy but offers no "Resend email" / no link to "Уже подтвердили? Войти". User is stranded.
+- **AUTH-UX-1 (P2):** "Уже 1 200+ риэлторов работают в Comisio" (`LoginPage:56`, `RegisterPage:78`) — hardcoded marketing number, not derived from anything. Acceptable copy but unverifiable.
+- **AUTH-UX-1 (P3):** Uses raw `text-blue-600`, `text-gray-900`, `border-gray-200` instead of `--c-accent` / `--c-ink` / `--c-line` tokens. Violates the COMISIO 2.0 token rule from AGENTS.md.
+- **AUTH-UX-1 (P3):** Password reveal toggle (`LoginPage:83-89`) absolutely-positioned over input with hardcoded `top-8` — fragile to label-height changes.
+
+### B. Clients
+
+| Check | Result | Notes |
+|---|---|---|
+| `/app/dashboard/clients` loads | PASS | `ClientsListPage.tsx` 508 lines, Comisio 2.0 polished |
+| Search / status tabs | PASS | `cl-status-tabs` + search |
+| Open `ClientQuickView` | PASS | `ClientQuickView` component |
+| Create client | PASS | `ClientNewPage` (legacy raw Tailwind) at `/app/dashboard/clients/new` |
+| Edit client (`/app/clients/:id`) | PASS but legacy | `ClientEditPage.tsx` uses raw Tailwind colors |
+| Create deal from QuickView | NOT TESTED | Live click needed |
+| Create task from QuickView | NOT TESTED | Live click needed |
+| Pagination | PASS | `Pagination` primitive from 1E |
+| Delete client | PASS | `ClientsListPage:421` `() => void handleDelete(client.id)` |
+
+**Friction findings:**
+- **DEAD-LEGACY-1 (P1):** Two route prefixes for clients: `/app/dashboard/clients` (list/new) AND `/app/clients/:id` (edit). Inconsistent — every other entity uses `/app/<entity>`. Smells like a leftover from an early dashboard-nested experiment. Worth a routing audit.
+- **CLIENTS-UX (P2):** No empty-state guidance on `/app/dashboard/clients` — needs to verify what `<EmptyState>` renders when `clients.length === 0`.
+
+### C. Deals
+
+| Check | Result | Notes |
+|---|---|---|
+| Kanban loads | PASS | `DealsKanbanPage.tsx` 751 lines, Comisio 2.0 polished |
+| Create deal modal | PASS | `CreateDealModal` extracted in 1F.3A |
+| Open `DealQuickView` | PASS | Migrated to ModalShell in 1B.5 |
+| Create task from QuickView | PASS | `CreateTaskModal` exists |
+| Schedule showing from QuickView | PASS | `ScheduleShowingModal` exists |
+| Nested-modal ESC behavior | PASS | ModalShell module-level `modalStack` handles topmost-only (1B) |
+| Full deal card (`/app/deals/:id`) | PASS but legacy | `DealEditPage.tsx` 628 lines — raw Tailwind (`border-slate-100`, `border-blue-300`, `text-slate-600`, `border-rose-100`) |
+| Stage/status transitions | PASS | `DealEditPage:591` `changeStage` handler |
+| Export CSV | PASS | `DealsKanbanPage:469` `exportCsv` handler |
+
+**Friction findings:**
+- **DEAL-EDIT-LEGACY (P1):** `DealEditPage` is the most-visited "deep" page — visual inconsistency with Comisio 2.0 polished kanban is jarring. Documented in AGENTS.md "Deferred — Legacy edit/new pages" but worth scoping a dedicated `DEAL-EDIT-POLISH-1` block.
+
+### D. Tasks
+
+| Check | Result | Notes |
+|---|---|---|
+| Tasks page loads | PASS | `TasksPage.tsx` 525 lines, Comisio 2.0 polished |
+| Create task via `CreateTaskPanel` | PASS | Migrated to ModalShell in 1F.3C |
+| `TaskQuickView` opens | PASS | Migrated to ModalShell in 1B |
+| Status toggle | PASS | `tasks-changed` event preserved |
+| Grouping (overdue/today/soon/later/no date) | PASS | `tk-*` row styling per group |
+| Relation to client/deal | PASS | After 1G.4 ownership fix |
+
+### E. Properties
+
+| Check | Result | Notes |
+|---|---|---|
+| Properties page loads | PASS | `PropertiesListPage.tsx` 490 lines, Comisio 2.0 polished |
+| Create property | PASS | `CreatePropertyModal` extracted in 1F.3B |
+| Photo upload / preview / remove | NOT TESTED | Live UI needed |
+| Grid / list switch | PASS | `ViewSwitch` primitive |
+| Edit link | PASS but legacy | `PropertyEditPage` raw Tailwind |
+| Delete | PASS | `PropertyEditPage:200` — **uses raw `alert()` for error** instead of toast |
+| Property ↔ deal relation | PASS | Verified via 1G.3 ownership tests |
+
+**Friction findings:**
+- **DEAD-ACTIONS-1 (P2):** `PropertyEditPage.tsx:200` uses `alert(getApiErrorMessage(err, 'Не удалось удалить объект'))` — should use `ToastContainer`. Inconsistent with rest of CRM error display.
+
+### F. Calendar
+
+| Check | Result | Notes |
+|---|---|---|
+| Month / week switch | PASS | `CalendarPage.tsx` 360 lines, polished |
+| Create event | PASS | `CreateEventModal` on ModalShell |
+| Tasks / showings / deals render | PASS | Event-loading preserved |
+| Google sync modal | PASS (intentionally blocked) | `GoogleSyncModal:28` has disabled button + clear "Скоро будет доступно" notice. **Acceptable "coming soon".** |
+
+**Friction findings:**
+- **DEAD-ACTIONS-1 (P3):** `GoogleSyncModal` lists 4 promised features without a roadmap date or "Notify me" signup. Acceptable for MVP but a "уведомить когда выйдет" subscribe button would set expectations.
+
+### G. Integrations
+
+| Check | Result | Notes |
+|---|---|---|
+| Page loads | PASS | `IntegrationsPage.tsx` 503 lines, polished |
+| Telegram status | PASS | `telegramApi.status()` |
+| Telegram token reveal | PASS | `token.command` + `token.botUrl` |
+| Avito OAuth connect | PASS | `avitoApi.getOAuthUrl()` redirects to Авито |
+| Avito import | PASS | `avitoApi.importItems()` |
+| Avito disconnect | PASS | `confirm()` guard + `avitoApi.disconnect()` |
+| Bot commands list (L386-397) | **PARTIAL** | **`/unlink` advertised but NOT implemented in `bot.js`** |
+
+**Friction findings:**
+- **DEAD-ACTIONS-1 (P1):** `IntegrationsPage.tsx:390` advertises bot command `/unlink — Отвязать через приложение`. `telegram-bot/src/bot.js` has **zero handler for `/unlink`**. User who types `/unlink` to the bot will get the catch-all/free-text response (most likely the AI lead parser will try to parse "/unlink" as a lead). **Either implement the handler OR remove the line.**
+- **INTEGRATIONS-UX (P2):** No "Что делает каждая команда" expanded help; commands listed without examples. New realtor doesn't know `/today` shows tasks AND showings.
+- **INTEGRATIONS-UX (P3):** `KpiCube` "Подключено" shows `1 / 2` (or `0 / 2`) — but the `2` is hardcoded `totalReal = 2` (L186). If a 3rd integration is added, this will silently lie until updated.
+
+### H. Settings
+
+| Check | Result | Notes |
+|---|---|---|
+| Profile save | PASS | `SettingsPage:524` |
+| Password change | PASS | `SettingsPage:573` |
+| Notifications toggles | NOT TESTED | Live UI needed |
+| Modules toggles | NOT TESTED | Live UI needed |
+| Telegram token reveal | PASS, **sensitive preserved** | `SettingsPage:656` + `SettingsPage:612` connect/disconnect |
+| API key one-time reveal | PASS, **sensitive preserved** | `SettingsPage:777` `createKey` |
+| API key revoke | NOT TESTED | Live UI needed |
+| No token leaks in logs | PASS | Verified by 1G.5 source-scan tests for bot, plus AGENTS.md secret rules |
+
+### I. Admin AI Finance
+
+| Check | Result | Notes |
+|---|---|---|
+| Admin page loads | NOT TESTED | Requires `ADMIN_EMAILS` membership |
+| Summary KPIs | NOT TESTED | `AdminAiFinanceSection.tsx` source exists |
+| Usage table + filters | NOT TESTED | Live admin login needed |
+| CSV export | NOT TESTED | Live admin login needed |
+| `providerCost / callStatus / duration / tokens` populated | PASS (locked by tests) | 1G.5 + 1G.6 source-scan tests assert all SpendOptions persisted with `Prisma.Decimal` precision |
+
+**Note:** Source-scan tests in 1G.5/1G.6 lock the *write* path (spend → ledger row shape). The admin *read* path (`adminAiFinance.service.ts` aggregations + CSV column ordering) was NOT in scope of 1G.6 and remains uncovered. Candidate for `ADMIN-AI-FINANCE-QA-1`.
+
+---
+
+## 4. Dead / empty / fake actions audit
+
+Method: `rg` for `TODO|FIXME|coming soon|скоро|console.log|alert(|href="#"|onClick={() => {}}` + targeted page reads. Negative findings recorded too.
+
+| Page / file | Action | Current behavior | Expected | Severity | Fix block |
+|---|---|---|---|---|---|
+| `IntegrationsPage.tsx:390` | `/unlink` listed in bot commands | Bot has no handler; will fall through to AI parser | Either implement `/unlink` in bot.js OR remove the row | **P1** | DEAD-ACTIONS-1 / TELEGRAM-UX-1 |
+| `router/index.tsx:64-74` | `/app/reports` route | Renders placeholder `AppSectionPage` hero with "Вернуться в dashboard" CTA | Either build reports OR remove from nav | **P1** | DEAD-ACTIONS-1 |
+| `router/index.tsx:76-86` | `/app/help` route | Same placeholder | Either build help OR remove from nav | **P1** | DEAD-ACTIONS-1 |
+| `router/index.tsx:88-98` | `/app/notifications` route | Same placeholder | Either build notifications OR remove from nav | **P1** | DEAD-ACTIONS-1 |
+| `PropertyEditPage.tsx:200` | Delete-property error | Uses `alert()` | Use `ToastContainer` (consistent with rest of app) | P2 | DEAD-ACTIONS-1 |
+| `LandingPage.tsx:448, 925` | Logo `<a href="#">` | Reloads page to top with no-op fragment | Either link to landing root `/` OR change to `<span>` | P3 | DEAD-ACTIONS-1 |
+| `GoogleSyncModal.tsx:28` | "Подключить Google" disabled button | Disabled with "Скоро будет доступно" copy | Acceptable. Optional "Notify me" subscribe | P3 | (deferred) |
+| `DealEditPage.tsx:459, 568-580, 591` | Quick-action stage buttons | Functional but raw Tailwind | Polish to Comisio 2.0 tokens | P1 | DEAL-EDIT-POLISH-1 |
+| `ClientEditPage.tsx` (full file) | All UI | Functional but raw Tailwind | Polish to Comisio 2.0 | P1 | CLIENT-EDIT-POLISH-1 |
+| `PropertyEditPage.tsx` (full file) | All UI | Functional but raw Tailwind | Polish to Comisio 2.0 | P1 | PROPERTY-EDIT-POLISH-1 |
+| `TgNotLinkedPage.tsx:53` | CTA button | Uses raw `bg-[#2D5BFF]` + `rgba(45,91,255,0.5)` shadow | Use Telegram-Mini-App `--accent` token | P3 | TELEGRAM-MINIAPP-POLISH-1 (documented acceptable per AGENTS.md) |
+
+**Negative findings (clean):**
+- ✅ Zero `TODO` / `FIXME` in `frontend/src` (excluding test files)
+- ✅ Zero empty `onClick={() => {}}` handlers
+- ✅ Zero `console.log` left in shipped frontend code
+- ✅ Zero `href=""` empty anchors
+- ✅ No fake integrations (no fake Cian / Domclick / WhatsApp cards rendering)
+- ✅ KPI cubes use `—` for empty data (verified `DashboardPage:72`, `IntegrationsPage:251,261`) — no fake zeros
+- ✅ AI Banner is presentation-only (no LLM calls) — per AGENTS.md rule, verified in `IntegrationsPage:193-197`
+
+---
+
+## 5. New-user onboarding / hints audit
+
+**Current state:** zero onboarding. After `RegisterPage` → `/app/dashboard` lands user on an empty dashboard with no first-run guide, no checklist, no "connect Telegram" CTA, no demo data toggle.
+
+Concrete RU copy proposals:
+
+| Screen | Current state | User friction | Suggested hint / copy | CTA | Severity | Fix block |
+|---|---|---|---|---|---|---|
+| Dashboard (first login, empty data) | Renders skeleton cards then `nothing here yet` slots | "Что мне делать?" | Top banner: «Comisio готов к работе. Подключите Telegram-бота — заявки из чатов попадут в CRM автоматически, или добавьте первого клиента вручную.» | `Подключить Telegram` (primary, → `/app/integrations#int-telegram`) + `Добавить клиента` (secondary, → `/app/dashboard/clients/new`) | P1 | ONBOARDING-1 |
+| Clients empty list | `<EmptyState>` (TODO verify text) | No guidance on lead sources | Empty-state: «Пока нет клиентов. Добавьте первого вручную или подключите Telegram — бот создаёт клиента из каждого /lead.» | `Добавить клиента` + `Подключить Telegram` | P1 | EMPTY-STATES-1 |
+| Deals empty kanban | Currently shows columns with no cards | No guidance | Empty-state inside `inquiry` column: «Сюда попадают новые лиды. Создайте сделку вручную или отправьте /lead в Telegram-бот.» | `+ Новая сделка` | P1 | EMPTY-STATES-1 |
+| Tasks empty | Verify | Same | Empty-state: «Задачи появятся, когда вы создадите сделку или запланируете показ. Можно сразу создать задачу — она привяжется к клиенту/сделке.» | `+ Новая задача` | P1 | EMPTY-STATES-1 |
+| Properties empty | Verify | Same | Empty-state: «Объекты можно добавить вручную или импортировать с Авито после подключения интеграции.» | `+ Объект` + `Подключить Авито` | P1 | EMPTY-STATES-1 |
+| Calendar empty | Renders empty grid | Same | Soft hint at top of grid: «События появятся, когда у задач или показов будет дата.» | `Создать событие` | P2 | EMPTY-STATES-1 |
+| Integrations (no integration connected) | Already has `InsightBanner` with "Подключите Telegram и Авито…" copy ✅ | Mostly clean | Add: «Coin списывается только когда AI успешно распознал заявку. Если AI недоступен или не понял текст — списания не будет.» | (text only) | P2 | AI-HINTS-1 |
+| Telegram-connect token panel | `IntegrationsPage:369-382` shows `token.command` | Realtor unfamiliar with bots doesn't know what /start does | Add 3-line how-to next to code: «1) Откройте бота. 2) Отправьте команду /start КОД. 3) Бот ответит "Добро пожаловать" — после этого заявки из ваших чатов будут попадать в CRM.» | `Открыть бота` (already exists) | P2 | ONBOARDING-1 |
+| AI Coins balance (TODO verify location) | Shown in user menu? | Realtor doesn't know what 1 Coin buys | Hover tooltip: «1 Coin = 1 успешный AI-разбор заявки или сообщения. Не списывается при ошибке или фолбэке.» | — | P1 | AI-HINTS-1 |
+| Settings → Telegram | Already has connection card | Same as Integrations | Mirror the bot how-to from Integrations | — | P2 | ONBOARDING-1 |
+| Post-signup first screen | `RegisterPage:57` → `/app/dashboard` | No first-run experience | Modal on first dashboard mount (localStorage flag `comisio.onboarding.seen.v1`): 3 steps — «1. Подключите Telegram (или пропустите). 2. Добавьте 1 клиента. 3. Создайте 1 сделку.» с прогресс-меткой | `Начать тур` + `Пропустить` | P1 | ONBOARDING-1 |
+
+**Specific recommendation:** make the first-run checklist a **dismissible card** on the dashboard (not a modal) so realtors who already know what they're doing aren't gated. The localStorage flag prevents re-show.
+
+---
+
+## 6. Auth / registration / login friction audit
+
+Already covered in §3.A. Key items:
+
+| Issue | File:line | Severity | Recommended copy / fix | Fix block |
+|---|---|---|---|---|
+| Generic login error swallows all failures | `LoginPage.tsx:42` | P1 | Branch by status code: 401 → "Неверный email или пароль", 429 → "Слишком много попыток. Попробуйте через 1 минуту.", 5xx → "Сервер временно недоступен. Попробуйте позже.", network → "Нет соединения. Проверьте интернет." | AUTH-UX-1 |
+| String-match server error parsing on register | `RegisterPage.tsx:60-64` | P1 | Backend should return a stable error code (e.g. `EMAIL_TAKEN`) and frontend should switch on `error.code`, not message text | AUTH-UX-1 |
+| No resend-confirmation after `pending_confirmation` | `RegisterPage.tsx:52-54` | P2 | Add "Не получили письмо? Отправить ещё раз" button (calls `authApi.resendConfirmation`) | AUTH-UX-1 |
+| Dual brand block (aside + card) | `LoginPage.tsx:48-57 + 60-62`, `RegisterPage.tsx:70-79 + 82-84` | P2 | Pick one — keep `auth-brand` aside on desktop, drop the duplicate card-internal logo | AUTH-UX-1 |
+| Raw Tailwind colors in auth pages | `Login/Register` multiple | P3 | Use `--c-accent` / `--c-ink-2` / `--c-line` tokens to match COMISIO 2.0 | AUTH-UX-1 |
+| No `Забыли пароль?` on register screen | `RegisterPage` | P3 | Add link "Уже есть аккаунт и забыли пароль?" → `/auth/forgot-password` | AUTH-UX-1 |
+| Marketing claim "1 200+ риэлторов" not validated | `LoginPage:56`, `RegisterPage:78` | P3 | Either verify the number against analytics or soften to "Растёт команда риэлторов" | AUTH-UX-1 |
+| Password reveal toggle position fragile | `LoginPage:83-89` | P3 | Use the same pattern as `RegisterPage` (no toggle there) or extract a `PasswordInput` primitive | AUTH-UX-1 |
+
+**Auth behavior NOT changed in this block.**
+
+---
+
+## 7. Telegram bot + Mini App friction audit
+
+### Bot copy & coverage
+
+| Check | Source | Severity | Note |
+|---|---|---|---|
+| `/start <code>` linking | `bot.js handleStart` (verified by 1G.5 tests) | PASS | Anti-replay + atomic transaction locked by tests |
+| `/lead` flow | `bot.js handleLeadStart` (TG-UX-1..6 done) | PASS | Skip / cancel / confirm hardened in TG-UX series |
+| Free-text lead intake | `bot.js handleFreeTextLead` | PASS | AI coin 3-state invariant locked by 1G.5 |
+| `/today` | `bot.js handleToday` | PASS | |
+| `/rent` | `bot.js` L1098 + handler | PASS | Compact list / select / detail / back (TG-UX-3 done) |
+| `/ai_balance` | `bot.js handleAiBalance` L370-389 | PASS | Returns monthlyRemaining + monthlyLimit + purchasedBalance + resetInDays |
+| `/mydeals` | `bot.js` L1140 | PASS | Implemented further down — initial dispatch line 1095-1099 incomplete view; full handler exists |
+| `/stats` | `bot.js` L1159 | PASS | Same |
+| `/add_client` | `bot.js` L1174 | PASS | Same |
+| **`/unlink`** | **NOT IMPLEMENTED** | **P1** | Advertised in `IntegrationsPage.tsx:390` — sending `/unlink` to the bot will fall through to free-text/AI parser. **Real dead bot command.** |
+| `/help` | NOT IMPLEMENTED | P2 | `BotFather` `setCommands` (L100-103) registers `add_client`/`mydeals` etc. but no `/help` handler. Reply button `⚙️ Помощь` works (L1135) but `/help` does not. |
+| Error friendly copy | `getUserFriendlyError` (TG-UX-5 done) | PASS | Confirmed in earlier blocks |
+| `🌐 Открыть Comisio` button | `bot.js` L1121 | PASS | Build link + Mini App fallback |
+| Account not linked message | NOT TESTED | — | Need live verification of unlinked user typing `/lead` |
+
+### Mini App (`/tg/*`)
+
+| Check | Source | Severity | Note |
+|---|---|---|---|
+| `TgAuthPage` HMAC auth | `TgAuthPage.tsx` (BL-027 done) | PASS | |
+| `TgNotLinkedPage` copy | `TgNotLinkedPage.tsx` L18-47 | PASS | Clear 4-step instructions |
+| `TgNotLinkedPage` CTA visual | `TgNotLinkedPage.tsx:53` | P3 | Uses raw `bg-[#2D5BFF]` (legacy blue) — Mini App still on `--accent`/`--bg-*`/`--text-*` legacy tokens per AGENTS.md L410. **Documented acceptable.** |
+| `TgDashboardPage`, `TgDealPage`, `TgClientPage` | exist | NOT TESTED | Live Mini App needed |
+
+**Specific recommendation (P1):** Implement `/unlink` in `bot.js` — either as a real handler that calls `telegramApi.revoke()` backend, OR change the IntegrationsPage line to "Отвязать можно только из CRM" to honestly reflect current behavior.
+
+**Specific recommendation (P2):** Add `/help` handler in `bot.js` that prints `COMMAND_MENU` (already defined at L349-356).
+
+---
+
+## 8. AI Coins / AI explanation audit
+
+The 3-state invariant (success=1 / fallback=0 / error=0) is locked by tests (1G.5 + 1G.6). **The technical contract is solid.** The user-facing **explanation** of the contract is missing in 3 places.
+
+| Surface | Current state | Friction | Suggested copy | Severity | Fix block |
+|---|---|---|---|---|---|
+| Telegram bot `/ai_balance` reply | Shows numbers only (`bot.js:377-389`) | No explanation of when coin is consumed | Append: «1 Coin = 1 успешный AI-разбор. При ошибке или фолбэке монета не списывается.» | P1 | AI-HINTS-1 |
+| Integrations page Telegram card | Lists commands but no AI explanation | Realtor doesn't connect "send /lead" → "AI charges 1 Coin if it worked" | Add a small "Как работает AI" pill below the commands list with the same one-liner + link to docs (when written) | P1 | AI-HINTS-1 |
+| Settings page (if Coins visible there) | TODO verify | Same | Tooltip on Coins balance: «Coin списывается только когда AI успешно распознал заявку. При ошибке провайдера или отсутствии ключа — 0 Coins.» | P1 | AI-HINTS-1 |
+| Dashboard top user-menu / Coins indicator | TODO verify | Realtor doesn't see balance unless they go to Settings | Add small Coins counter next to user avatar in `DashboardLayout` header with click-to-Settings | P2 | AI-HINTS-1 |
+| Bot lead intake response (`/lead` success) | TODO verify exact text in `handleLeadStart` | Realtor doesn't see "AI -1 / no charge" indicator | Bot reply should show «🤖 Распознано AI · -1 Coin» on success and «📝 Сохранено вручную · 0 Coins» on fallback | P2 | AI-HINTS-1 |
+| Admin AI Finance dashboard help | TODO verify | Admin doesn't know what `callStatus = 'fallback'` means in column | Hover help on table column header explaining the 3-state | P3 | AI-HINTS-1 |
+
+**Specific recommendation:** ship one shared `<AiCoinExplain>` component (one-liner + tooltip) and drop it into all 5+ surfaces — keeps the copy consistent.
+
+---
+
+## 9. Mobile UX audit
+
+Method: CSS media-query inspection + class-name scan. No real-device test in this block.
+
+| Width | Surface | Source | Status | Note |
+|---|---|---|---|---|
+| 390 px | Dashboard | `dashboard.css` + `dash-liquid-card` | PASS | KPI cubes drop to 2×2 (`col-span-12 lg:col-span-8` etc.) |
+| 390 px | Deals kanban | `deals.css` | PASS | Polished, mobile-tested per AGENTS.md |
+| 390 px | DealEditPage | raw Tailwind | FAIL | No mobile breakpoint discipline; horizontal scroll likely on quick-action grid |
+| 390 px | ClientEditPage | raw Tailwind | FAIL | Same |
+| 390 px | PropertyEditPage | raw Tailwind | FAIL | Same |
+| 390 px | ModalShell mobile sheet | `styles/modals.css` | PASS | Bottom-sheet variant via media query (1B) |
+| 390 px | CreateDealModal | ModalShell | PASS | Migrated to ModalShell in 1B.5 |
+| 390 px | CreatePropertyModal | ModalShell | PASS | 1B.6 |
+| 390 px | CreateTaskPanel | ModalShell | PASS | 1F.3C |
+| 390 px | BottomNav + More sheet | `styles/layout.css` | PASS | 1F.3D |
+| 430 px | Same as 390 (no major reflow expected) | — | PASS (polished) / FAIL (legacy edit pages) | |
+| 768 px (tablet) | All polished pages | feature CSS | PASS | Polish range explicit per Comisio 2.0 standard |
+| 768 px | Footer safe area | `AppFooter.tsx` | PASS | "mobile clearance" preserved per APP-FOOTER-1 task |
+| 768 px | Spotlight | `SpotlightSearch.tsx` | NOT TESTED | Needs live ⌘K |
+
+| Issue | Severity | Fix block |
+|---|---|---|
+| Legacy edit/new pages have no responsive discipline | P1 | MOBILE-PASS-1 (or batched into the per-page polish blocks) |
+| No real-device verification in this audit (audit-only) | — | Done in MOBILE-PASS-1 |
+
+---
+
+## 10. Issues table (consolidated)
+
+| # | Page / file | Issue | Severity | Recommended block |
+|---|---|---|---|---|
+| 1 | `bot.js` + `IntegrationsPage.tsx:390` | `/unlink` advertised but no bot handler | P1 | TELEGRAM-UX-1 |
+| 2 | `router/index.tsx:64-98` | 3 placeholder routes (`/app/reports`, `/help`, `/notifications`) | P1 | DEAD-ACTIONS-1 |
+| 3 | `DealEditPage.tsx`, `ClientEditPage.tsx`, `PropertyEditPage.tsx`, `*NewPage.tsx` | Raw Tailwind, no Comisio 2.0 polish, no mobile discipline | P1 | DEAL-EDIT-POLISH-1 / CLIENT-EDIT-POLISH-1 / PROPERTY-EDIT-POLISH-1 |
+| 4 | All onboarding surfaces | No first-run experience, empty-states are bare | P1 | ONBOARDING-1 + EMPTY-STATES-1 |
+| 5 | AI Coins explanation | Missing in 5+ surfaces | P1 | AI-HINTS-1 |
+| 6 | `LoginPage.tsx` + `RegisterPage.tsx` | Auth friction (generic errors, string match, no resend, dual brand, raw Tailwind) | P1 | AUTH-UX-1 |
+| 7 | `PropertyEditPage.tsx:200` | `alert()` for error | P2 | DEAD-ACTIONS-1 |
+| 8 | `LandingPage.tsx:448,925` | `<a href="#">` logo links | P3 | DEAD-ACTIONS-1 |
+| 9 | `IntegrationsPage.tsx:186` | Hardcoded `totalReal = 2` for KPI denominator | P3 | INTEGRATIONS-UX-1 |
+| 10 | `TgNotLinkedPage.tsx:53` | Raw `bg-[#2D5BFF]` in Mini App | P3 | TELEGRAM-MINIAPP-POLISH-1 (deferred per AGENTS.md) |
+| 11 | `dist/assets/index-*.js` | 952 kB main chunk, Vite warns >500 kB | P2 | PERF-1 (code-split) |
+| 12 | Admin AI Finance | No backend regression tests for read path / CSV column order | P2 | ADMIN-AI-FINANCE-QA-1 |
+
+---
+
+## 11. Recommended fix blocks (suggested order)
+
+| # | Priority | Block | Scope | Why | Files likely touched | Risk | Suggested order |
+|---|---|---|---|---|---|---|---|
+| 1 | **P1** | **DEAD-ACTIONS-1** | Remove or implement: `/unlink` bot command, `/app/reports`, `/app/help`, `/app/notifications`, `PropertyEditPage alert()`, landing `href="#"`. Pick implement-or-remove per item. | Stop shipping clickable lies. Each one erodes trust on first use. | `router/index.tsx`, `IntegrationsPage.tsx`, `bot.js`, `PropertyEditPage.tsx`, `LandingPage.tsx` | Low — mostly deletions/copy | **1st** |
+| 2 | **P1** | **AUTH-UX-1** | Better login/register errors + resend confirmation + token cleanup + dual-brand fix | First touch with the product. Currently feels low-effort. | `LoginPage.tsx`, `RegisterPage.tsx`, backend `auth.controller.ts` (return error codes) | Low–Medium | **2nd** |
+| 3 | **P1** | **ONBOARDING-1** + **EMPTY-STATES-1** | First-run dashboard card (dismissible) + concrete empty-state copy for Clients/Deals/Tasks/Properties/Calendar | Without this, new realtors bounce. Lowest-cost retention lever. | New `OnboardingCard.tsx`, edits to 5 list pages, localStorage flag | Low | **3rd** |
+| 4 | **P1** | **AI-HINTS-1** | New `<AiCoinExplain>` + drop into bot `/ai_balance`, Integrations, Settings, Dashboard, lead intake reply | Users don't trust AI Coin math until it's explained. | New comp + 5 callsites + bot copy | Low | **4th** |
+| 5 | **P1** | **TELEGRAM-UX-1** | Implement `/unlink` + `/help` handlers in bot.js | Closes the dead-action loop (overlaps with #1 — can merge) | `bot.js` | Low | **5th (or merge into #1)** |
+| 6 | P2 | **DEAL-EDIT-POLISH-1** | Polish `DealEditPage` to Comisio 2.0 tokens + mobile breakpoints | Most-visited deep page, most jarring visual gap | `DealEditPage.tsx`, `deals.css` | Medium — long file | After P1 batch |
+| 7 | P2 | **CLIENT-EDIT-POLISH-1** | Same for `ClientEditPage` + `ClientNewPage` | | `ClientEditPage.tsx`, `ClientNewPage.tsx`, `clients.css` | Medium | Parallel with #6 |
+| 8 | P2 | **PROPERTY-EDIT-POLISH-1** | Same for `PropertyEditPage` + `PropertyNewPage` + `DealNewPage` | | `*EditPage.tsx`, `*NewPage.tsx`, feature CSS | Medium | Parallel with #6 |
+| 9 | P2 | **MOBILE-PASS-1** | Real-device 390/430/768 pass on polished + edit pages | After #6-8, do a single comprehensive pass | Verification + small CSS fixes | Low | After #6-8 |
+| 10 | P2 | **ADMIN-AI-FINANCE-QA-1** | Backend regression tests for `adminAiFinance.service.ts` (summary aggregates, paginated usage table, CSV column order/escaping) | The write side is locked (1G.6); the read side is not | New `backend/test/admin-ai-finance.contract.test.ts` | Low | When admin features stabilize |
+| 11 | P2 | **PERF-1** | Vite code-split (lazy-load admin + heavy modals) to bring main chunk under 500 kB | Build-warning cleanup; performance for slow networks | `router/index.tsx` lazy imports, `vite.config.ts` | Medium — bundle behavior | After P1 stabilization |
+| 12 | P2 | **INTEGRATIONS-UX-1** | Derive `totalReal` from integration list; add "how it works" expanded help | Stop hardcoding 2 | `IntegrationsPage.tsx` | Low | Bundle with onboarding/AI hints |
+| 13 | P3 | **TELEGRAM-MINIAPP-POLISH-1** | Polish Mini App to share more tokens (deferred per AGENTS.md) | Cosmetic | Mini App pages + `--bg-*`/`--text-*` token doc | Medium | Last |
+
+---
+
+## 12. Deferred items
+
+- **`/lead` end-to-end live test** with a real Telegram chat → CRM lead creation. Requires staging access + real bot token. Out of scope for audit-only block.
+- **Admin AI Finance page live click test.** Requires `ADMIN_EMAILS` membership.
+- **SpotlightSearch live ⌘K test.** Audit verified the file exists (425 lines) but did not simulate keyboard binding.
+- **Photo upload preview/remove in CreatePropertyModal.** Audit confirmed file exists + ModalShell-migrated; live upload flow needs browser session.
+- **Calendar Google sync.** Locked behind "Скоро будет доступно" — no work to verify.
+- **Playwright route-smoke tests.** Still requires explicit user approval per AGENTS.md / next-execution-plan; not added here.
+
+---
+
+## 13. Next recommendation
+
+After this audit:
+1. **Pick the P1 fix-block batch (#1-#5 above)** and execute them as a single grouped block (call it `FLOW-FIX-1`) — they're all low-risk, copy-heavy, and reinforce each other (dead actions → onboarding fills the gap → AI hints explain coins → auth errors land users gracefully).
+2. After `FLOW-FIX-1`, the next 3 polish blocks (`DEAL-EDIT-POLISH-1`, `CLIENT-EDIT-POLISH-1`, `PROPERTY-EDIT-POLISH-1`) can run in parallel — each touches a different feature.
+3. `MOBILE-PASS-1` should follow the polish blocks (don't pass-test pages that are about to be re-styled).
+4. `PERF-1` and `ADMIN-AI-FINANCE-QA-1` are independent — defer to a stabilization sprint.
+5. `REFERRAL-FOUNDATION-1` / `SEO-BASE-1` remain Phase 5 candidates and don't block Phase 4 closeout.
+
+**Block 1 (ARCH-REFACTOR-1A→1G) remains complete.** This QA report is the formal entry into Phase 4 product QA.

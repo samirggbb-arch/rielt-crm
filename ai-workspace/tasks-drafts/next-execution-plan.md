@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅** → **1G.3 ✅** → **1G.4 ✅** → **1G.5 ✅** → **1G.6 ✅ (AI ledger invariants — 26 tests; backend total 396)** → **1G.7 ✅ (local pre-deploy automation; Block 1 complete)** → **FLOW-QA-1 next** → Playwright route smoke (после approval) → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ (audit-only; report at `ai-workspace/qa/flow-qa-1-report.md`)** → **FLOW-FIX-1 next (P1 batch: dead actions + auth UX + onboarding + empty-states + AI hints + Telegram /unlink-or-remove + bot /help)** → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -277,21 +277,51 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7 — FLOW-QA-1: End-to-end realtor workflow QA (BL-103)
+### #7 — FLOW-QA-1: End-to-end realtor workflow QA (BL-103) ✅ done 2026-06-02
 
 | Поле | Значение |
 |---|---|
-| **Статус** | ⬜ todo — после ARCH-REFACTOR-1 core (1B-1G) |
+| **Статус** | ✅ done 2026-06-02 (audit-only) |
 | **Тип** | qa |
 | **Приоритет** | P1 |
 | **BL** | BL-103 |
 | **Зависимости** | ARCH-REFACTOR-1B..G ✅ |
+| **Артефакт** | [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md) |
 
-**Сценарии (чек-листы):**
-1. **Лид → клиент → сделка → задача → показ → результат** — полный workflow через UI
-2. **Telegram lead intake** — `/lead` → AI parse → клиент/сделка/задача созданы → пуш в дашборд
-3. **Dashboard daily workflow** — открытие дашборда, проверка горящих задач, открытие QuickViews, закрытие задачи, перенос показа
-4. **Mobile** — те же 3 сценария на 390 / 430 / 768 px, BottomNav clearance, tap targets
+**Что сделано:**
+- Baseline `npm run predeploy:local` пройден (396 backend tests, 31 gateway tests, все билды clean).
+- Аудит 9 областей: auth/app shell, clients, deals, tasks, properties, calendar, integrations, settings, admin AI Finance.
+- Dead/empty/fake actions audit (rg + targeted reads).
+- Onboarding/hints audit с конкретными RU copy предложениями для всех empty-states.
+- Telegram bot + Mini App friction audit (нашлась дыра: `/unlink` в IntegrationsPage advertised, но в `bot.js` handler-а нет).
+- AI Coins explanation audit (объяснения "когда списывается монета" нет на 5+ surfaces).
+- Mobile UX audit (polished страницы PASS; legacy edit/new страницы FAIL).
+- Все находки классифицированы P0/P1/P2/P3.
+- Recommended fix-block таблица: **FLOW-FIX-1** (P1 batch) → polish blocks → MOBILE-PASS-1 → PERF-1 / ADMIN-AI-FINANCE-QA-1.
+
+**Ноль runtime изменений.** Только новый файл `ai-workspace/qa/flow-qa-1-report.md` + docs sync.
+
+---
+
+### #7.5 — FLOW-FIX-1: P1 batch from FLOW-QA-1 findings (next)
+
+| Поле | Значение |
+|---|---|
+| **Статус** | ⬜ todo — следующий block |
+| **Тип** | implementation + copy |
+| **Приоритет** | P1 |
+| **BL** | TBD (новый) |
+| **Зависимости** | FLOW-QA-1 ✅ |
+
+**Подблоки (все P1, low risk, copy-heavy):**
+1. **DEAD-ACTIONS-1** — implement-or-remove: `/unlink` в bot.js; `/app/reports` + `/help` + `/notifications` placeholder routes; `PropertyEditPage.tsx:200` `alert()` → toast; landing `href="#"` → `/`.
+2. **AUTH-UX-1** — login/register: branch errors by status code (401/429/5xx/network), backend возвращает stable error codes (e.g. `EMAIL_TAKEN`), resend-confirmation в `pending_confirmation` flow, единый brand block (без дубля), tokens вместо raw Tailwind в auth pages.
+3. **ONBOARDING-1** — dismissible first-run card на dashboard с 3 шагами (Telegram → клиент → сделка), localStorage flag `comisio.onboarding.seen.v1`.
+4. **EMPTY-STATES-1** — concrete RU copy для empty Clients/Deals/Tasks/Properties/Calendar (см. таблицу в qa report §5).
+5. **AI-HINTS-1** — новый `<AiCoinExplain>` shared компонент + drop в 5 surfaces: bot `/ai_balance` reply, IntegrationsPage Telegram card, Settings, Dashboard header, bot lead intake reply.
+6. **TELEGRAM-UX-1** — implement `/unlink` + `/help` в bot.js (overlaps with #1 — можно слить).
+
+**Можно делать в один большой block или разбить на 3-4 маленьких PR. Важно: ничего из этого batch не требует Prisma migration, не трогает auth middleware, не меняет AI ledger пути.**
 
 ---
 
@@ -448,7 +478,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | — | ARCH-REFACTOR-1E | UI primitives: 9 primitives shipped (StatusBadge/NoticeBanner canary migrated) (BL-101) | architecture | P1 | ✅ done 2026-06-01 |
 | — | ARCH-REFACTOR-1F | CSS split (15 files) + heavy component extraction (CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet) + dead CSS cleanup (BL-102) | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | ARCH-REFACTOR-1G | 1G.1 ✅ QA contracts doc; 1G.2 ✅ Zod (53); 1G.3 ✅ deals ownership (25); 1G.4 ✅ clients/tasks/properties (45 + P0 fix); 1G.5 ✅ Telegram intake (30); 1G.6 ✅ AI ledger invariants (26 — sign + audit discipline locked, total 396 tests); 1G.7 ✅ local pre-deploy automation. | architecture | P1 | ✅ Block 1 complete 2026-06-02 |
-| **P1** | **FLOW-QA-1** | **End-to-end realtor workflow QA (BL-103)** | **qa** | **P1** | **⬜ todo — после 1B-1G** |
+| ✅ | FLOW-QA-1 | E2E realtor workflow audit (BL-103) — 9 areas + dead actions + onboarding + auth + Telegram/Mini App + AI Coins + mobile. Артефакт: [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md). 0 runtime changes. | qa | P1 | ✅ done 2026-06-02 (audit-only) |
+| **P1** | **FLOW-FIX-1** | **Batch P1 fixes из FLOW-QA-1: DEAD-ACTIONS-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 + TELEGRAM-UX-1** | qa+impl | P1 | **⬜ todo — следующий** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

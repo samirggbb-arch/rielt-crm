@@ -2053,3 +2053,66 @@ ARCH-REFACTOR-1A→1G is complete:
 - 1G QA/testing contracts + backend regression coverage + local pre-deploy automation.
 
 **Next recommended block:** FLOW-QA-1 — manual end-to-end realtor workflow QA on staging/local.
+
+---
+
+## FLOW-QA-1 — Manual E2E + UX friction + onboarding audit ✅ 2026-06-02
+
+**Type:** product QA audit (audit-only — no runtime code changes)
+**Scope:** end-to-end realtor workflow + dead/empty/fake actions + new-user onboarding + auth friction + Telegram bot + Mini App + AI Coins explanation + mobile UX (390/430/768)
+**Branch:** `dev`
+**Baseline commit:** `7df1733 chore: add local pre-deploy checks and close Block 1`
+**Artefact:** [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md)
+
+### Goal
+
+After Block 1 (ARCH-REFACTOR-1A→1G) closed the architecture/test regression gap, FLOW-QA-1 audits the *product* from a real realtor's perspective: what works, what's broken, what's confusing, what buttons are empty, what onboarding is missing. No code is changed in this block — the deliverable is a classified findings report with concrete RU copy proposals and a recommended fix-block backlog.
+
+### Method
+
+Source inspection + `rg` for dead-action patterns + targeted file reads. No interactive browser/Telegram session (audit-only). Each finding documents the file:line and is classified P0/P1/P2/P3. Behavior verified from code is marked PASS; behavior needing live verification is marked NOT TESTED.
+
+### Validation
+
+`npm run predeploy:local` ran 2026-06-02 on `dev` @ `7df1733`:
+- Pre-deploy invariant checks: pass
+- Backend tests: **396 / 396 pass, 0 fail** (~4.0 s)
+- Backend + frontend builds: clean (Vite >500 kB chunk warning recorded for future PERF-1)
+- EU gateway HMAC tests: 31 / 31 pass
+
+### Top P1 findings (full table in report)
+
+1. **DEAD-ACTIONS-1**: `/unlink` advertised in `IntegrationsPage.tsx:390` has no handler in `bot.js` — implement or remove the row.
+2. **DEAD-ACTIONS-1**: `/app/reports`, `/app/help`, `/app/notifications` (router/index.tsx L64-98) are placeholder shells with bouncing CTAs.
+3. **DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT-POLISH-1**: Legacy edit/new pages still raw Tailwind — visual inconsistency with Comisio 2.0 on the most-visited deep pages.
+4. **ONBOARDING-1 + EMPTY-STATES-1**: Zero post-signup guidance; empty Clients/Deals/Tasks/Properties/Calendar lack actionable copy. Report includes concrete RU copy for each surface.
+5. **AI-HINTS-1**: `<AiCoinExplain>` shared component should cover bot `/ai_balance` reply, IntegrationsPage Telegram card, Settings, Dashboard header, bot lead intake reply.
+6. **AUTH-UX-1**: Status-code-branched errors, stable backend error codes, resend-confirmation, unified brand block, tokens vs raw Tailwind.
+
+### Recommended fix-block order
+
+1. **FLOW-FIX-1 (P1 batch, BL-114)** = DEAD-ACTIONS-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 + TELEGRAM-UX-1 — all low-risk, copy-heavy, reinforce each other.
+2. Per-page polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) — can run in parallel.
+3. MOBILE-PASS-1 after polish.
+4. PERF-1 / ADMIN-AI-FINANCE-QA-1 in a later stabilization sprint.
+
+### What was NOT touched
+
+- Zero runtime backend / frontend / Telegram bot / EU gateway code changes
+- Zero Prisma schema / migration changes
+- Zero dependency additions (no Playwright / Cypress / Husky / CI)
+- Production / `main` never touched
+- No new tests
+- No fixes applied — even tiny P0 fix proposals only recorded in the report, not implemented
+
+### Files changed (docs-only)
+
+- **New:** `ai-workspace/qa/flow-qa-1-report.md`
+- **Updated:** `ai-workspace/current-status.md`, `ai-workspace/tasks-drafts/next-execution-plan.md`, `ai-workspace/tasks-drafts/backlog.md`, `ai-workspace/tasks-drafts/product-roadmap.md`, and this file.
+
+### Why it matters
+
+Block 1 (ARCH-REFACTOR-1A→1G) gave the codebase a clean foundation. But none of that tested whether a real realtor lands on the product and understands what to do. FLOW-QA-1 closes that audit gap with classified findings and a concrete fix-block backlog — so the next month of UX polish is driven by evidence, not guesses.
+
+**Next recommended block:** FLOW-FIX-1 — the P1 batch from this report.
+

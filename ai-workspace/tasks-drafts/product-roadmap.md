@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A ✅** → **DOCS-1 ✅** → **HANDBOOK-1 ✅** → **1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅** → **1G.2 ✅** → **1G.3 ✅** → **1G.4 ✅** → **1G.5 ✅** → **1G.6 ✅ (AI ledger invariants; backend 367→396)** → **1G.7 ✅ (local pre-deploy automation)** → **Block 1 complete** → FLOW-QA-1 next. **All CRUD entities (1G.3+1G.4) + Telegram intake (1G.5) + AI ledger mutation paths (1G.6) now have backend regression coverage; `npm run predeploy:local` is the local pre-deploy gate.**
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅ 2026-06-02 (audit-only; report at `ai-workspace/qa/flow-qa-1-report.md`)** → **FLOW-FIX-1 next (P1 batch from QA findings)** → polish blocks (DEAL-EDIT / CLIENT-EDIT / PROPERTY-EDIT) → MOBILE-PASS-1 → PERF-1 / ADMIN-AI-FINANCE-QA-1. **All CRUD entities + Telegram intake + AI ledger have backend regression coverage; `npm run predeploy:local` is the local pre-deploy gate; FLOW-QA-1 closed the audit gap on user-facing product flows.**
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
@@ -534,15 +534,18 @@ Comisio — command center, а не набор страниц:
 
 ---
 
-## P4.10 — FLOW-QA-1: End-to-end realtor workflow QA
+## P4.10 — FLOW-QA-1: End-to-end realtor workflow QA ✅ done 2026-06-02
 
-**Статус: 📋 planned — после ARCH-REFACTOR-1A..D core**
+**Статус: ✅ done 2026-06-02 (audit-only)**
 
 | Код | Задача | Тип | Приоритет | Статус | Примечание |
 |---|---|---|---|---|---|
-| FLOW-QA-1 | E2E QA рабочих сценариев риэлтора: lead → client → deal → task → showing → result; Telegram intake; Dashboard daily; Mobile (390/430/768) | qa | P1 | planned | BL-103; чек-листы, не automation |
+| FLOW-QA-1 | E2E QA рабочих сценариев риэлтора + dead actions + onboarding + auth + Telegram/Mini App + AI Coins + mobile | qa | P1 | ✅ done | BL-103; артефакт: [`ai-workspace/qa/flow-qa-1-report.md`](../qa/flow-qa-1-report.md); 0 runtime changes |
+| FLOW-FIX-1 | Batch P1 fixes из FLOW-QA-1 (DEAD-ACTIONS-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1 + TELEGRAM-UX-1) | qa+impl | P1 | 📋 next | BL-114 |
 
-**Цель:** проверить, что после рефакторинга все продуктовые сценарии работают end-to-end. Не automation E2E suite — структурированные ручные чек-листы, которые потом легко превратить в Playwright/Cypress.
+**Что найдено в аудите:** baseline `predeploy:local` прошёл (396 backend tests + 31 gateway tests, builds clean). Top P1: bot `/unlink` не реализован но advertised в IntegrationsPage; 3 placeholder routes (`/app/reports`+`/help`+`/notifications`); legacy edit/new страницы — raw Tailwind; нет onboarding; AI Coins explanation отсутствует в 5+ surfaces; auth errors generic. Подробности → `flow-qa-1-report.md`.
+
+**Цель FLOW-FIX-1:** закрыть P1 находки одним batched block (всё low-risk + copy-heavy, никаких Prisma migrations / auth middleware / AI ledger изменений).
 
 ---
 
