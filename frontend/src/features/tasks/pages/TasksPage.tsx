@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
-import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
+import { CreateTaskPanel } from '@/features/tasks/components/CreateTaskPanel'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import {
   PageHead,
@@ -42,13 +42,6 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
       {children}
     </svg>
   )
-}
-
-function toDateInputValue(value: Date) {
-  const year = value.getFullYear()
-  const month = String(value.getMonth() + 1).padStart(2, '0')
-  const day = String(value.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 function isSameDay(date: Date, day: Date) {
@@ -166,114 +159,6 @@ function TaskRow({
         </button>
       </div>
     </article>
-  )
-}
-
-function CreateTaskPanel({
-  clients,
-  saving,
-  onCreate,
-  onClose,
-}: {
-  clients: Client[]
-  saving: boolean
-  onCreate: (data: { title: string; description: string; priority: TaskPriority; dueDate: string; dueTime: string; clientId: string }) => void
-  onClose?: () => void
-}) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [priority, setPriority] = useState<TaskPriority>('medium')
-  const [dueDate, setDueDate] = useState(toDateInputValue(new Date()))
-  const [dueTime, setDueTime] = useState('')
-  const [clientId, setClientId] = useState('')
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!title.trim()) return
-    onCreate({ title, description, priority, dueDate, dueTime, clientId })
-    setTitle('')
-    setDescription('')
-    setPriority('medium')
-    setDueDate(toDateInputValue(new Date()))
-    setDueTime('')
-    setClientId('')
-    onClose?.()
-  }
-
-  return (
-    <form onSubmit={submit} className="cm-shell md" style={{ animation: 'none' }}>
-      <div className="cm-shell-head">
-        <div className="cm-shell-icon" aria-hidden="true">
-          <Icon><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></Icon>
-        </div>
-        <div>
-          <div className="cm-shell-title">Новая задача</div>
-          <div className="cm-shell-sub">Появится в задачах, календаре и на дашборде</div>
-        </div>
-        {onClose ? (
-          <button type="button" className="cm-shell-close" onClick={onClose} aria-label="Закрыть">
-            <Icon><path d="M18 6 6 18M6 6l12 12" /></Icon>
-          </button>
-        ) : null}
-      </div>
-      <div className="cm-shell-body">
-        <div className="cm-field">
-          <label className="cm-label">Название</label>
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Например: Перезвонить покупателю"
-            className="cm-input"
-          />
-        </div>
-        <div className="cm-field">
-          <label className="cm-label">Заметка</label>
-          <textarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Контекст или следующий шаг"
-            rows={3}
-            className="cm-textarea"
-          />
-        </div>
-        <div className="cm-grid cm-grid-2">
-          <div className="cm-field">
-            <label className="cm-label">Приоритет</label>
-            <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className="cm-select">
-              <option value="low">Низкий</option>
-              <option value="medium">Средний</option>
-              <option value="high">Высокий</option>
-            </select>
-          </div>
-          <div className="cm-field">
-            <label className="cm-label">Клиент</label>
-            <select value={clientId} onChange={(event) => setClientId(event.target.value)} className="cm-select">
-              <option value="">Без клиента</option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>{client.fullName}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="cm-grid cm-grid-2">
-          <div className="cm-field">
-            <label className="cm-label">Дата</label>
-            <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="cm-input" />
-          </div>
-          <div className="cm-field">
-            <label className="cm-label">Время</label>
-            <input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} className="cm-input" />
-          </div>
-        </div>
-      </div>
-      <div className="cm-shell-footer">
-        {onClose ? <button type="button" className="cm-action ghost" onClick={onClose} disabled={saving}>Отмена</button> : null}
-        <div className="cm-spacer" />
-        <Button type="submit" loading={saving} disabled={!title.trim()} className="justify-center">
-          + Создать задачу
-        </Button>
-      </div>
-    </form>
   )
 }
 
@@ -617,11 +502,12 @@ export default function TasksPage() {
       </main>
 
       {createOpen ? (
-        <div className="cm-overlay" onClick={() => setCreateOpen(false)} role="dialog" aria-modal="true" aria-label="Новая задача">
-          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 520, margin: 'auto' }}>
-            <CreateTaskPanel clients={clients} saving={saving} onCreate={createTask} onClose={() => setCreateOpen(false)} />
-          </div>
-        </div>
+        <CreateTaskPanel
+          clients={clients}
+          saving={saving}
+          onCreate={createTask}
+          onClose={() => setCreateOpen(false)}
+        />
       ) : null}
 
       {quickViewTask && (
