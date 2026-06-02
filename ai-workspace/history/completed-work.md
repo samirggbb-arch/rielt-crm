@@ -2550,6 +2550,142 @@ Source scans post-fix:
 
 **Next recommended block:** FLOW-FIX-1D = AI-HINTS-1. Создать `<AiCoinExplain>` shared component с безопасной one-liner «AI Coins списываются только при успешном распознавании заявки» и положить его в 5 surfaces: bot `/ai_balance` reply, IntegrationsPage Telegram card, Settings, Dashboard header (рядом с Coin-balance индикатором), bot lead-intake reply. Это закроет последнюю «копия / explanation» категорию из FLOW-QA-1.
 
+---
+
+## FLOW-FIX-1D / AI-HINTS-1 — Единое объяснение AI Coins policy ✅ 2026-06-02
+
+**Тип:** небольшой P1 UX/copy-блок (frontend + минимальные bot copy-додавки)
+**Скоуп:** §10 issue #5 + §8 «AI Coins / AI explanation audit» из FLOW-QA-1. **Этот блок завершает FLOW-FIX-1 (BL-114) полностью.**
+**Ветка:** `dev`
+**Baseline commit:** FLOW-FIX-1C (`c765dd2 feat: add onboarding and improved empty states`)
+**Родительский backlog item:** BL-114
+
+### Цель
+
+После FLOW-FIX-1A (dead actions), 1B (auth errors), 1C (onboarding + empty states) — четвёртый и последний шаг по FLOW-QA-1 рекомендациям. Технический контракт «когда списывается AI Coin» зафиксирован тестами 1G.5 (Telegram intake) и 1G.6 (AI ledger), но пользователи нигде не видели этого правила в явном виде. AI-HINTS-1 добавляет единый компонент с этим объяснением и расставляет его по ключевым surfaces без изменения самой логики списания.
+
+### 3-state policy (зафиксирована тестами 1G.5/1G.6)
+
+| Ситуация | aiUsed | Coins charged | callStatus |
+|---|---|---|---|
+| Провайдер success | true | -1 | 'success' |
+| Провайдер error caught | false | 0 | 'error' (fallback parser runs) |
+| Нет API key / local fallback | false | 0 | 'fallback' |
+| Race (parse OK, spend threw) | — | 0 | + warning `coins_spend_failed` |
+
+### Что сделано
+
+#### 1. Новый shared компонент
+
+[frontend/src/components/comisio/AiCoinExplain.tsx](frontend/src/components/comisio/AiCoinExplain.tsx) (~110 строк):
+- Два варианта: **`card`** (glass-карточка с заголовком + полный body, используется где есть место для блока) и **`compact`** (однострочник с 🪙 иконкой, для узких surfaces — dropdown, settings rows)
+- Pure presentational: zero state, zero effects, zero API calls, zero new dependencies
+- Использует существующие токены Comisio 2.0 (`--c-glass`, `--c-line`, `--c-muted`, `--c-ink`, `--c-accent`, `--c-accent-soft`)
+- Export из `components/comisio/index.ts` под отдельной секцией с маркером `(FLOW-FIX-1D / AI-HINTS-1)`
+
+**Тексты (точно по ТЗ):**
+- `card` title: «Как списываются AI Coins»
+- `card` body: «AI Coin списывается только если AI успешно распознал заявку. Если провайдер недоступен, произошла ошибка или сработал fallback-сценарий — списания не будет.»
+- `compact`: «AI Coin списывается только при успешном распознавании заявки.»
+
+#### 2. Размещение в 4 frontend surfaces
+
+| Surface | Variant | Файл:строка | Логика |
+|---|---|---|---|
+| DashboardLayout user-dropdown coins block | `compact` | `DashboardLayout.tsx:365` | Внутри уже существующего `coinsBlock`, после `resetInDays` строки, на разделительной линии. Показывается только при открытии profile-меню — header остаётся чистым. |
+| IntegrationsPage Telegram card | `card` | `IntegrationsPage.tsx:401` | Под списком команд бота (`/lead`, `/today`, `/unlink`). Пользователь видит политику сразу при работе с интеграцией. |
+| SettingsPage Telegram card (**connected** branch) | `compact` | `SettingsPage.tsx:621` | Под существующим уведомлением «Вы получаете уведомления о новых клиентах…». |
+| SettingsPage Telegram card (**disconnected** branch) | `compact` | `SettingsPage.tsx:665` | Перед кнопкой «Подключить Telegram» — пользователь видит политику ДО подключения. Важно для consent. |
+
+#### 3. Telegram bot copy (2 минимальные додавки)
+
+**`handleAiBalance`** (`bot.js:370-391`):
+- После строк с балансом добавлена курсивная footer-строка: «AI Coin списывается только при успешном распознавании. Если AI не смог разобрать текст, списания не будет.»
+- Только для non-blocked branch; blocked branch остался без изменений
+
+**`buildLeadCardLines`** (`bot.js:557`):
+- Существующая explanatory строка для fallback-ветки расширена: «AI сейчас недоступен, поэтому я распознал только очевидные поля. Coin не списан — проверьте перед сохранением.»
+- Одно добавление: «Coin не списан —». Текст до и после остался прежним.
+
+#### 4. Что НЕ тронуто в bot copy (намеренно)
+
+- **Lead-intake success card** (`🤖 Распознано AI` header). Header сам по себе является визуальным сигналом «1 Coin charged» по документированной политике. Добавление текста на success-карточке только загромождало бы parse-результат.
+- **`aiSkipped` reply** («🪙 Недостаточно Comisio Coins для AI-парсинга. Пополните баланс или создайте лида вручную: /lead»). Уже корректно объясняет ситуацию.
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+- Pre-deploy инварианты: pass
+- Backend tests: **406 / 406 pass** (бэкенд не трогался)
+- Backend build (`tsc`): clean
+- Frontend build (`tsc -b && vite build`): clean — main chunk **959.96 kB** (gzip 259.32 kB), CSS 194.94 kB. **+1.8 kB vs 1C baseline 958.17 kB** — ожидаемо: новый AiCoinExplain компонент + 4 точки внедрения + 1 import строка в DashboardLayout + RU копии.
+- EU gateway HMAC tests: 31 / 31 pass
+- Final `Pre-deploy checks passed.` ✅
+
+Source scans post-fix:
+- `AiCoinExplain` — определён в 1 файле, экспортирован из barrel-а, импортирован в 3 файлах, использован в 4 surfaces ✅
+- `spendAiCredits` / `refundAiCredits` / `providerCost` / `callStatus` в frontend/bot — только в AdminAiFinanceSection (admin-only, документированно out-of-scope) ✅
+- `#2D5BFF` в `*.css` — 0 hits ✅
+- `console.log` / `alert(` / `href="#"` / empty `onClick` в frontend и bot — только legitimate startup-логирование в bot.js (pre-existing, проверено 1G.5 source-scan тестами; не leak секретов) ✅
+
+### Что НЕ тронуто в 1D
+
+- `spendAiCredits` / `refundAiCredits` / `ai-credits.service.ts` / AI ledger logic — ноль изменений
+- AI провайдер (`claude.service.ts`) / EU gateway / HMAC sign+verify — ноль изменений
+- Telegram lead parsing logic (`parseLeadText`, `handleFreeTextLead` parse-flow, `handleIntakeLead` parse-flow, `aiConfirmKeyboard`) — ноль изменений
+- Auth middleware / JWT / ownership / Prisma schema / migrations / `db push` — ноль изменений
+- Telegram token reveal / API key reveal (sensitive) — preserved byte-for-byte
+- `CopyableToken` — не использовался где не был
+- Dependencies — ни одного нового npm-пакета
+- Lead-intake success card / `aiSkipped` reply / TgDashboardPage Mini App / AdminUserBillingDrawer — без изменений
+- Production / `main` — не тронуты
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/components/comisio/AiCoinExplain.tsx` | Новый файл — ~110 строк, 2 варианта, pure presentational |
+| `frontend/src/components/comisio/index.ts` | +1 export (+ маркерный комментарий) |
+| `frontend/src/components/layout/DashboardLayout.tsx` | +1 import + ~3 строки в `coinsBlock` (compact-вариант) |
+| `frontend/src/features/integrations/IntegrationsPage.tsx` | +1 import + 1 строка (`<AiCoinExplain />`) после команд бота |
+| `frontend/src/features/settings/SettingsPage.tsx` | +1 import + 2 точки внедрения в Telegram subsection (connected + disconnected branches) |
+| `telegram-bot/src/bot.js` | 2 copy-додавки: `/ai_balance` footer + `buildLeadCardLines` fallback string |
+| `ai-workspace/qa/flow-qa-1-report.md` | Appendix «FLOW-FIX-1D / AI-HINTS-1 status» |
+| `ai-workspace/current-status.md` | TL;DR + table row (1D done; FLOW-FIX-1 фикс полностью закрыт) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.5 (все 4 sub-блока ✅) + execution table |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-114 финальный summary (все 4 sub-блока) |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+До 1D пользователи видели число баланса AI Coins (на dashboard dropdown, в settings, в `/ai_balance` боте), но **нигде не было явного объяснения, когда монета списывается**. Это порождало:
+1. Подозрение что AI «съел монету» даже если результат был fallback-парсингом (а на самом деле не съел)
+2. Непонимание для нового пользователя на странице Integrations: «зачем мне это, что это вообще делает с моими деньгами»
+3. Беспокойство при ошибке провайдера — «AI выдал ошибку, но монету уже списало?»
+
+После 1D:
+1. **При открытии user-dropdown** пользователь видит баланс + одну строку про правило списания
+2. **При подключении Telegram** в Settings (disconnected branch) пользователь видит правило ДО клика «Подключить» — это honest consent
+3. **На Integrations** card-вариант под командами объясняет полную политику в контексте управления интеграциями
+4. **В Telegram бот** `/ai_balance` ответ теперь самодостаточный — пользователь спросил «сколько у меня монет?» — получил и сумму, и правило
+5. **При fallback-парсинге в боте** строка «Coin не списан» убирает двусмысленность — пользователь явно видит что fallback не стоил ему денег
+
+Технический контракт остался тот же — он зафиксирован тестами 1G.5/1G.6 и работает корректно. 1D просто **сделал политику видимой пользователю в момент, когда она применяется**.
+
+### Что осталось за рамками FLOW-FIX-1
+
+FLOW-QA-1 нашёл 12 продуктовых проблем. FLOW-FIX-1A+1B+1C+1D закрыли 8 из них (DEAD-ACTIONS-1 + TELEGRAM-UX-1 + AUTH-UX-1 + ONBOARDING-1 + EMPTY-STATES-1 + AI-HINTS-1). Остались:
+- **Legacy edit/new страницы polish** (DealEditPage, ClientEditPage, PropertyEditPage, `*NewPage.tsx`) — raw Tailwind, не Comisio 2.0 → отдельные блоки DEAL-EDIT-POLISH-1 / CLIENT-EDIT-POLISH-1 / PROPERTY-EDIT-POLISH-1, можно параллельно
+- **Mobile UX pass** на real device (390/430/768) — MOBILE-PASS-1, после polish-блоков
+- **Vite bundle > 500 kB warning** — PERF-1 (code-split lazy admin/heavy modals)
+- **Admin AI Finance read-path regression tests** — ADMIN-AI-FINANCE-QA-1
+- **IntegrationsPage hardcoded `totalReal = 2` KPI denominator** — INTEGRATIONS-UX-1 (cosmetic)
+- **Marketing claim «1 200+ риэлторов» в auth pages** — оставлен как есть, неподтверждённый
+- **Telegram Mini App polish** (use shared tokens) — TELEGRAM-MINIAPP-POLISH-1, documented acceptable per AGENTS.md
+
+**Next recommended block:** на выбор — DEAL-EDIT-POLISH-1 (most-visited deep page, самый видимый визуальный gap) или MOBILE-PASS-1 (real-device verification полированных страниц). Независимы от текущего скоупа FLOW-FIX-1 и могут идти в любом порядке.
+
 
 
 

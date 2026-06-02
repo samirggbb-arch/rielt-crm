@@ -15,6 +15,7 @@ import FounderVisualSandbox from '@/components/internal/FounderVisualSandbox'
 import { AppFooter } from '@/components/layout/AppFooter'
 import { NavGroup, type NavItem } from '@/components/layout/NavGroup'
 import { MobileMoreSheet } from '@/components/layout/MobileMoreSheet'
+import { AiCoinExplain } from '@/components/comisio'
 
 const _FOUNDER_EMAIL = 'me@samirgb.ru'
 function isFounderLabActive(email: string | undefined): boolean {
@@ -360,6 +361,9 @@ export default function DashboardLayout() {
                 Обновятся через {coinsBalance.resetInDays} дн.
               </span>
             )}
+            <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--c-line)' }}>
+              <AiCoinExplain variant="compact" />
+            </div>
           </>
         )}
       </div>

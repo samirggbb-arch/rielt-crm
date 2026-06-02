@@ -46,3 +46,6 @@ export { Pagination } from './Pagination'
 export { CopyableToken } from './CopyableToken'
 export { FormField } from './FormField'
 export { Toggle } from './Toggle'
+
+// AI Coins explanation (FLOW-FIX-1D / AI-HINTS-1).
+export { AiCoinExplain } from './AiCoinExplain'

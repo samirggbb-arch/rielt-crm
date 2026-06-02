@@ -7,6 +7,7 @@ import {
   KpiStrip,
   KpiCube,
   InsightBanner,
+  AiCoinExplain,
 } from '@/components/comisio'
 import type { AvitoAccountStatus } from '@/types/avito'
 
@@ -396,6 +397,8 @@ export default function IntegrationsPage() {
                   ))}
                 </div>
               </div>
+
+              <AiCoinExplain />
 
               <div className="in-actions">
                 {tgConnected ? (

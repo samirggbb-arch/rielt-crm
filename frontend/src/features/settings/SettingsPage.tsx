@@ -14,6 +14,7 @@ import {
   KpiStrip,
   KpiCube,
   InsightBanner,
+  AiCoinExplain,
 } from '@/components/comisio'
 import type { ApiKey, AppModules, NotificationPrefs, SettingsProfile, SettingsResponse, TeamMember } from '@/types/settings'
 
@@ -616,6 +617,9 @@ export default function SettingsPage() {
                       <p style={{ marginTop: 10, fontSize: 12, color: 'var(--c-muted)', fontWeight: 600 }}>
                         Вы получаете уведомления о новых клиентах, показах и закрытых сделках прямо в Telegram.
                       </p>
+                      <div style={{ marginTop: 10 }}>
+                        <AiCoinExplain variant="compact" />
+                      </div>
                     </>
                   ) : (
                     <>
@@ -657,6 +661,9 @@ export default function SettingsPage() {
                           {telegramLoading ? 'Создаём…' : 'Подключить Telegram'}
                         </button>
                       )}
+                      <div style={{ marginTop: 12 }}>
+                        <AiCoinExplain variant="compact" />
+                      </div>
                     </>
                   )}
                 </Card>

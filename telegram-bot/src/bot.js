@@ -386,6 +386,10 @@ async function handleAiBalance(chatId) {
     if (data.resetInDays > 0) {
       lines.push(`Обновятся: через ${data.resetInDays} дн.`)
     }
+    // AI-HINTS-1: policy reminder. Mirrors the 3-state invariant locked by the
+    // 1G.5/1G.6 backend tests — copy-only, no behaviour change here.
+    lines.push('')
+    lines.push('<i>AI Coin списывается только при успешном распознавании. Если AI не смог разобрать текст, списания не будет.</i>')
     await send(chatId, lines.join('\n'))
   } catch (err) {
     // messageForError on the backend translates TELEGRAM_NOT_LINKED to Russian before returning,
@@ -554,7 +558,7 @@ function buildLeadCardLines(parsed, { isFallback = false, sourceLabel = null, is
   const lines = []
   lines.push(isFallback ? '📝 <b>Черновик по шаблону</b>' : '🤖 <b>Распознано AI</b>')
   if (sourceLabel) lines.push(`<i>${sourceLabel}</i>`)
-  if (isFallback) lines.push('<i>AI сейчас недоступен, поэтому я распознал только очевидные поля. Проверьте перед сохранением.</i>')
+  if (isFallback) lines.push('<i>AI сейчас недоступен, поэтому я распознал только очевидные поля. Coin не списан — проверьте перед сохранением.</i>')
   lines.push('')
   lines.push(`Имя: ${parsed.name || 'не найдено'}`)
   lines.push(`Телефон: ${parsed.phone || 'не найден'}`)
