@@ -1,12 +1,11 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { propertiesApi } from '@/api/properties'
 import { avitoApi } from '@/api/avito'
 import { getApiErrorMessage } from '@/api/errors'
 import { showToast } from '@/store/toastStore'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
-import { PhotoUpload, type UploadedPhoto } from '../components/PhotoUpload'
 import {
   PageHead,
   GlassControlCluster,
@@ -15,60 +14,26 @@ import {
   InsightBanner,
   FilterTabs,
   ViewSwitch,
-  ModalShell,
   NoticeBanner,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
 import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
-import { parseNumberInput } from '@/utils/numbers'
 import {
-  STATUS_LABELS,
-  TYPE_LABELS,
-  TYPE_OPTIONS,
+  CATEGORY_CONFIG,
   CATEGORY_ORDER,
+  TYPE_LABELS,
 } from '@/features/properties/constants'
-import type { ListingCategory, Property, PropertyStatus, PropertyType, PropertiesListParams } from '@/types/property'
+import { getPricePerMeter, statusLabel } from '@/features/properties/helpers'
+import { CreatePropertyModal } from '@/features/properties/components/CreatePropertyModal'
+import { PropertyCard } from '@/features/properties/components/PropertyCard'
+import type { ListingCategory, Property, PropertyStatus, PropertiesListParams } from '@/types/property'
 
 interface LocationState { notice?: string }
 
 type ViewMode = 'grid' | 'list'
 
 const LIMIT = 24
-
-const CATEGORY_CONFIG: Record<ListingCategory, {
-  title: string
-  shortTitle: string
-  subtitle: string
-  addLabel: string
-  toneClass: string
-  rentLike: boolean
-}> = {
-  residential: {
-    title: 'Жилая недвижимость',
-    shortTitle: 'Жилая',
-    subtitle: 'квартиры, дома, студии, пентхаусы',
-    addLabel: 'Добавить жильё',
-    toneClass: '',
-    rentLike: false,
-  },
-  rent: {
-    title: 'Аренда',
-    shortTitle: 'Аренда',
-    subtitle: 'долгосрочная, посуточная, краткосрочная',
-    addLabel: 'Добавить аренду',
-    toneClass: 'tone-rent',
-    rentLike: true,
-  },
-  commercial: {
-    title: 'Коммерческая недвижимость',
-    shortTitle: 'Коммерция',
-    subtitle: 'офисы, ретейл, склады, производство',
-    addLabel: 'Добавить объект',
-    toneClass: 'tone-commercial',
-    rentLike: false,
-  },
-}
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -80,291 +45,6 @@ function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; 
 
 const formatPrice = formatCurrencyRub
 const fmtKpi = formatCompactMoney
-
-function getCategory(property: Property): ListingCategory {
-  return property.listingCategory ?? (property.propertyType === 'commercial' ? 'commercial' : 'residential')
-}
-
-function getRooms(property: Property) {
-  if (getCategory(property) === 'commercial') return property.propertyType === 'land' ? 'Участок' : 'Коммерция'
-  if (!property.bedrooms) return property.propertyType === 'apartment' ? 'Студия' : TYPE_LABELS[property.propertyType]
-  return `${property.bedrooms}-комн.`
-}
-
-function getPricePerMeter(property: Property) {
-  if (!property.area) return null
-  return Math.round(property.price / property.area)
-}
-
-function statusLabel(property: Property, rentLike: boolean) {
-  if (rentLike && property.status === 'active') return 'Сдаётся'
-  if (rentLike && property.status === 'reserved') return 'Занято'
-  if (rentLike && property.status === 'sold') return 'Освобождается'
-  return STATUS_LABELS[property.status]
-}
-
-function PropertyCard({
-  property,
-  rentLike,
-  toneClass,
-  onOpen,
-  onDelete,
-  deleting,
-}: {
-  property: Property
-  rentLike: boolean
-  toneClass: string
-  onOpen: () => void
-  onDelete: () => void
-  deleting: boolean
-}) {
-  const pricePerMeter = getPricePerMeter(property)
-  const photoCount = property.photos.length
-
-  return (
-    <article className="pr-card">
-      <button type="button" onClick={onOpen} className={`pr-hero ${toneClass}`} aria-label={`Открыть ${property.address}`}>
-        {property.thumbnail ? (
-          <img src={property.thumbnail} alt="" />
-        ) : (
-          <span className="pr-hero-empty" aria-hidden="true">
-            <Icon><path d="M3 21V8l9-5 9 5v13" /><path d="M9 21V12h6v9" /></Icon>
-          </span>
-        )}
-        <span className={`pr-hero-status is-${property.status}`}>
-          <span className="pr-dot" />
-          {statusLabel(property, rentLike)}
-        </span>
-        <span className="pr-hero-rooms">{getRooms(property)}</span>
-        {photoCount > 0 ? (
-          <span className="pr-hero-photos">
-            <Icon><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 15-5-5L5 21" /></Icon>
-            {photoCount}
-          </span>
-        ) : null}
-      </button>
-
-      <div className="pr-body">
-        <div className="pr-price-row">
-          <div className="pr-price">
-            {formatPrice(property.price)}
-            {rentLike ? <span className="pr-price-unit">/ мес</span> : null}
-          </div>
-          {pricePerMeter ? <span className="pr-ppm">{fmtKpi(pricePerMeter)} ₽/м²</span> : null}
-        </div>
-
-        <div className="pr-addr">{property.address}</div>
-
-        <div className="pr-meta">
-          <span className="pr-mchip">
-            <Icon><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></Icon>
-            {TYPE_LABELS[property.propertyType]}
-          </span>
-          {property.area ? <span className="pr-mchip">{property.area} м²</span> : null}
-          {property.bedrooms ? <span className="pr-mchip">{property.bedrooms} комн.</span> : null}
-          {property.bathrooms ? <span className="pr-mchip">{property.bathrooms} сан.</span> : null}
-        </div>
-
-        <div className="pr-foot">
-          <span className="pr-foot-date">
-            Обновлено {new Date(property.updatedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}
-          </span>
-          <div className="pr-actions">
-            <Link
-              to={`/app/properties/${property.id}`}
-              onClick={(event) => event.stopPropagation()}
-              className="pr-act-btn"
-              title="Редактировать"
-              aria-label="Редактировать"
-            >
-              <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
-            </Link>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onDelete() }}
-              disabled={deleting}
-              className="pr-act-btn danger"
-              title="Удалить"
-              aria-label="Удалить"
-            >
-              <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 15h10l1-15" /></Icon>
-            </button>
-          </div>
-        </div>
-      </div>
-    </article>
-  )
-}
-
-function CreatePropertyModal({
-  category,
-  onClose,
-  onCreated,
-}: {
-  category: ListingCategory
-  onClose: () => void
-  onCreated: (property: Property) => void
-}) {
-  const config = CATEGORY_CONFIG[category]
-  const [photos, setPhotos] = useState<UploadedPhoto[]>([])
-  const [propertyType, setPropertyType] = useState<PropertyType>(category === 'commercial' ? 'commercial' : 'apartment')
-  const [status, setStatus] = useState<PropertyStatus>('active')
-  const [address, setAddress] = useState('')
-  const [price, setPrice] = useState('')
-  const [area, setArea] = useState('')
-  const [bedrooms, setBedrooms] = useState('')
-  const [bathrooms, setBathrooms] = useState('')
-  const [description, setDescription] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    setPropertyType(category === 'commercial' ? 'commercial' : 'apartment')
-  }, [category])
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-
-    const parsedPrice = parseNumberInput(price)
-    if (!address.trim()) {
-      setError('Укажи адрес объекта')
-      return
-    }
-    if (parsedPrice === null || Number.isNaN(parsedPrice) || parsedPrice < 0) {
-      setError('Укажи корректную цену')
-      return
-    }
-
-    setSaving(true)
-    try {
-      const res = await propertiesApi.create({
-        address: address.trim(),
-        listingCategory: category,
-        propertyType: category === 'commercial' ? 'commercial' : propertyType,
-        price: parsedPrice,
-        area: parseNumberInput(area),
-        bedrooms: parseNumberInput(bedrooms),
-        bathrooms: parseNumberInput(bathrooms),
-        description: description.trim() || null,
-        status,
-        photos: photos.map((photo) => ({ storagePath: photo.storagePath, publicUrl: photo.publicUrl })),
-      })
-      onCreated(res.data)
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Не удалось создать объект'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <ModalShell
-      open
-      onClose={onClose}
-      size="xl"
-      shellStyle={{ maxWidth: 880 }}
-      title={config.addLabel}
-      subtitle={config.title}
-      icon={
-        <Icon className="h-4 w-4">
-          <path d="M3 10.5 12 3l9 7.5" />
-          <path d="M5 9.5V20h14V9.5" />
-        </Icon>
-      }
-      footer={
-        <div className="flex justify-end gap-3" style={{ width: '100%' }}>
-          <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
-          <Button type="submit" form="create-property-form" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
-            <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
-            Сохранить объект
-          </Button>
-        </div>
-      }
-    >
-      <form id="create-property-form" onSubmit={handleSubmit}>
-        <section>
-                <h3 className="text-lg font-extrabold text-slate-950">Фотографии</h3>
-                <div className="mt-3 border-t border-slate-100 pt-4">
-                  <PhotoUpload photos={photos} onChange={setPhotos} maxSizeMb={10} />
-                </div>
-              </section>
-
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Основная информация</h3>
-                <div className="mt-3 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Тип объекта</span>
-                    <select
-                      value={propertyType}
-                      onChange={(event) => setPropertyType(event.target.value as PropertyType)}
-                      disabled={category === 'commercial'}
-                      className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-semibold text-slate-950 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50 disabled:bg-slate-50"
-                    >
-                      {TYPE_OPTIONS.filter((option) => category === 'commercial' ? option.value === 'commercial' : option.value !== 'commercial').map((option) => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Статус</span>
-                    <select
-                      value={status}
-                      onChange={(event) => setStatus(event.target.value as PropertyStatus)}
-                      className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-semibold text-slate-950 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50"
-                    >
-                      <option value="active">{category === 'rent' ? 'Сдаётся' : 'Продаётся'}</option>
-                      <option value="reserved">{category === 'rent' ? 'Занята' : 'Бронь'}</option>
-                      <option value="sold">{category === 'rent' ? 'Освобождается' : 'Продан'}</option>
-                      <option value="draft">Черновик</option>
-                      <option value="archived">Архив</option>
-                    </select>
-                  </label>
-
-                  <label className="block md:col-span-2">
-                    <span className="text-sm font-extrabold text-slate-900">Адрес</span>
-                    <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Москва, ул. Арбат, 12, кв. 47" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                  </label>
-
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">{category === 'rent' ? 'Ставка в месяц' : 'Цена'}</span>
-                    <input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={category === 'rent' ? '85 000' : '18 500 000'} className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                  </label>
-
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Площадь, м²</span>
-                    <input value={area} onChange={(event) => setArea(event.target.value)} inputMode="decimal" placeholder="68" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                  </label>
-                </div>
-              </section>
-
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Параметры</h3>
-                <div className="mt-3 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Комнат</span>
-                    <input value={bedrooms} onChange={(event) => setBedrooms(event.target.value)} inputMode="numeric" placeholder="2" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                  </label>
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Санузлов</span>
-                    <input value={bathrooms} onChange={(event) => setBathrooms(event.target.value)} inputMode="numeric" placeholder="1" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                  </label>
-                </div>
-              </section>
-
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Описание</h3>
-                <div className="mt-3 border-t border-slate-100 pt-4">
-                  <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} maxLength={2000} placeholder="Планировка, ремонт, условия показа, преимущества объекта..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base font-medium text-slate-950 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50" />
-                </div>
-              </section>
-
-        {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</div>}
-      </form>
-    </ModalShell>
-  )
-}
 
 export default function PropertiesListPage() {
   const location = useLocation()
