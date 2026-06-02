@@ -269,12 +269,35 @@ Staged plan. Each sub-block is its own future task; do **not** implement them no
 
 Total backend tests: 214 → **267** (53 new). All pass. Backend build clean.
 
-### 1G.3 — Backend route-level / service-layer contract tests (next P0)
-**Goal:** extend the validator-layer coverage from 1G.2 with route/service tests that exercise ownership middleware, admin guard, response shape, and error mapping. Will likely need a small test-DB harness or careful Prisma mocking.
+### 1G.3 — Backend route-level / service-layer contract tests ✅ done 2026-06-02
+**Goal:** extend the validator-layer coverage from 1G.2 with service-layer ownership filters, response-mapper field coverage, route auth-middleware mounting, and controller error mapping.
+**Result:** Pattern established with **25 new tests in `backend/test/deals.ownership.test.ts`**, covering Deals as the first reference entity. Uses source-scan via `fs.readFileSync` + pure-function patterns matching existing repo style (see `adminAiFinance.service.test.ts` + `tasks.controller.test.ts`) — no Prisma mock, no test DB, no supertest.
+
+Contracts now locked:
+- Routes: `deals.routes.ts` mounts `authMiddleware` at router level; all 8 endpoints registered.
+- Service ownership: `fetchDeal(id, userId)` is the single ownership gate; uses `where: { id, userId }` and throws `NOT_FOUND` on miss.
+- Every mutation in deals.service (`updateDeal`, `patchDealStatus`, `patchDealStage`, `performRentAction`, `deleteDeal`, `createDealTask`, `completeDealTask`, `createDealShowing`, `updateDealShowing`) calls `fetchDeal` before any Prisma write.
+- `createDeal` attaches `userId` to the new row + resolves `clientId`/`propertyId` ownership via `resolveOwnedClientId`/`resolveOwnedPropertyId`.
+- `updateDeal` re-verifies client/property ownership when those fields change.
+- `listDeals` filters by `userId`.
+- Ownership helpers in `utils/ownership.ts` (`assertClientOwned`, `assertPropertyOwned`, `assertDealOwned`) use `where: { id, userId }` and throw `<ENTITY>_NOT_OWNED`.
+- `resolveOwnedClientId`/`resolveOwnedPropertyId` short-circuit on null/undefined/empty (no DB call).
+- Controller error mapping: `NOT_FOUND` → HTTP 404 on every handler; `CLIENT_NOT_OWNED`/`PROPERTY_NOT_OWNED` → HTTP 400.
+- Every controller call to `dealsService.*` passes `req.userId!` (no ownership bypass via body field or hard-coded string).
+- Response mapper `mapDeal` exposes 23 frontend-expected fields (id, userId, title, dealType, clientId, propertyId, amount, commissionPercent, commissionAmount, status, pipelineStage, probability, expectedCloseDate, closedAt, rentDetails, notes, createdAt, updatedAt, client, property, tasks, activities, showings).
+- `mapDeal` derived fields: `commissionAmount = Math.round((budget ?? 0) * commission / 100)`, `rentDetails ?? {}`, `pipelineStage: deal.stage`.
+- Admin guard: `isAdmin.middleware.ts` calls `checkAdminAccess(req.userId!)` and responds 403 on failure; `admin.routes.ts` mounts both `authMiddleware` + `isAdminMiddleware`.
+
+Total backend tests: 267 → **292** (25 new). All pass. Backend build clean.
+
+**Pattern reference for future blocks (clients/tasks/properties):** copy `deals.ownership.test.ts` as the template — same source-scan + mapper-mirror approach, swap entity names.
+
+### 1G.5 — Telegram intake regression tests (next P0)
+**Goal:** integration test that simulates the Telegram `/lead` flow → verifies client+deal+task are created with the right shape AND that AI coin spend honors the 3-state invariant (success/fallback/error → 1/0/0 coins).
 **Priority:** P0
-**Files likely touched:** `backend/test/controllers/*.test.ts` or extension of existing controller tests; possibly a `backend/test/helpers/test-db.ts`.
-**Risk:** Medium — needs isolated test DB or Prisma mock pattern.
-**Dependencies:** 1G.2 ✅ done.
+**Files likely touched:** `backend/test/integration/telegram-intake.test.ts` (new), test fixtures for forwarded message JSON.
+**Risk:** Medium — needs a stubbed Telegram bot API and a stubbed EU gateway HMAC client.
+**Dependencies:** 1G.2 ✅ + 1G.3 ✅ (pattern established).
 
 ### 1G.4 — Playwright route smoke tests
 **Goal:** a small Playwright test per `/app/*` page: login → navigate → assert that the page renders the expected primitive markers (PageHead h1 text, KpiStrip cube count, no error boundary).

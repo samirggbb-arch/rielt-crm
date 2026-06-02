@@ -1565,3 +1565,119 @@ MODIFIED (docs only)
 
 After 1G.1 codified the **discipline** (manual runbook + 9-layer checklist), 1G.2 codifies the **enforcement** at the lowest possible layer: Zod schema parsing. Any future PR that adds a frontend field without extending the corresponding `CreateXSchema` will fail one of these tests when CI eventually runs them (or in local `npm test --workspace backend`). The next sub-block (1G.3) will extend this coverage to route/service-layer concerns (ownership, admin guard, response shape) — but the validator layer is the single highest-leverage place for the P0-1 class of bugs, and that's now locked.
 
+
+---
+
+## ARCH-REFACTOR-1G.3 Deals service-layer / route / mapper contract tests ✅ 2026-06-02
+
+25 new backend tests that lock down the **second layer** of contracts after 1G.2's Zod validator layer: service-layer ownership filters, response mapper field coverage, route auth-middleware mounting, controller error mapping, and admin guard sanity.
+
+### What was added
+
+**New file:** `backend/test/deals.ownership.test.ts` (25 tests)
+
+Following the existing repo pattern (source-scan via `fs.readFileSync` + pure-function mirrors). No Prisma mock library. No test DB. No supertest. No new dependency. Identical style to `adminAiFinance.service.test.ts` and `tasks.controller.test.ts`.
+
+### Contracts now locked
+
+**Routes**
+- `deals.routes.ts` imports `authMiddleware` and calls `router.use(authMiddleware)` at router level — every endpoint protected.
+- All 8 expected route definitions present (GET/POST `/`, GET/PUT/DELETE `/:id`, PATCH `/:id/status`, PATCH `/:id/stage`, POST `/:id/rent-action`).
+
+**Service-layer ownership**
+- `fetchDeal(id, userId)` is the single ownership gate; uses `prisma.deal.findFirst({ where: { id, userId } })` and throws `NOT_FOUND` on miss.
+- Every mutation (`updateDeal`, `patchDealStatus`, `patchDealStage`, `performRentAction`, `deleteDeal`, `createDealTask`, `completeDealTask`, `createDealShowing`, `updateDealShowing`) calls `await fetchDeal(id, userId)` before any Prisma write — verified by regex per function.
+- `listDeals(userId)` filters with `prisma.deal.findMany({ where: { userId } })`.
+- `createDeal` attaches `userId` to the new row + resolves `clientId`/`propertyId` ownership via `resolveOwnedClientId`/`resolveOwnedPropertyId`.
+- `updateDeal` re-verifies client/property ownership when those fields change (so a user cannot reassign their deal to another user's client).
+
+**Ownership helpers (`utils/ownership.ts`)**
+- `assertClientOwned` / `assertPropertyOwned` / `assertDealOwned` each use `where: { id, userId }` and throw `<ENTITY>_NOT_OWNED`.
+- `resolveOwnedClientId` / `resolveOwnedPropertyId` short-circuit on null/undefined/empty without DB call.
+
+**Controller error mapping**
+- `getOne`, `update`, `patchStatus`, `patchStage`, `rentAction`, `remove` all map `NOT_FOUND` → HTTP 404 (verified by regex per handler).
+- `CLIENT_NOT_OWNED` / `PROPERTY_NOT_OWNED` → HTTP 400 (user-correctable, never 500).
+- Every `dealsService.*(...)` call in the controller passes `req.userId!` — no ownership bypass via body field or hard-coded string.
+
+**Response mapper (`mapDeal`)**
+- Exposes all 23 frontend-expected top-level fields: `id, userId, title, dealType, clientId, propertyId, amount, commissionPercent, commissionAmount, status, pipelineStage, probability, expectedCloseDate, closedAt, rentDetails, notes, createdAt, updatedAt, client, property, tasks, activities, showings` — verified by regex per field.
+- Derived field correctness: `commissionAmount = Math.round((budget ?? 0) * commission / 100)`, `rentDetails ?? {}`, `pipelineStage: deal.stage`.
+- Nested `client` subset: id/fullName/phone/email.
+- Nested `property` subset: id/address/price/type (mapped as propertyType in frontend type).
+
+**Admin guard**
+- `isAdmin.middleware.ts` calls `checkAdminAccess(req.userId!)` and responds 403 on failure.
+- `admin.routes.ts` mounts both `authMiddleware` + `isAdminMiddleware`.
+
+### Bugs found
+
+**None.** All current source matches the asserted contracts. The tests **lock the safe state** — any future refactor that drops `userId` from a `where` clause, removes the `fetchDeal` ownership gate, changes a field from `mapDeal`, or maps `NOT_FOUND` to anything other than 404 will fail one of these tests.
+
+### Bugs deferred
+
+None at the Deals layer. Replicate the same pattern for clients/tasks/properties — file template is ready to be copy-pasted with entity-name swap.
+
+### Pattern reference for future blocks
+
+`backend/test/deals.ownership.test.ts` is the **template**. To replicate for clients/tasks/properties:
+
+1. Copy the file → `backend/test/{clients,tasks,properties}.ownership.test.ts`.
+2. Swap `deal` → `client` / `task` / `property` (entity names).
+3. Swap `fetchDeal` → the corresponding fetcher in that service.
+4. Swap `mapDeal` → the corresponding mapper; update the `EXPECTED_*_FIELDS` list to match the entity's frontend type.
+5. Update mutations list (e.g. clients has `updateClient`, `deleteClient`, etc.).
+6. Adjust controller error-mapping handlers as appropriate.
+
+Each entity should produce ~20-30 contract tests with this pattern.
+
+### Source-scan vs Prisma-mock tradeoff (rationale)
+
+The source-scan approach (`fs.readFileSync` + regex) has trade-offs vs. a Prisma mock library:
+
+**Pros**:
+- No new dependency; uses pure Node + existing repo style.
+- Fast to write (no test fixture setup); fast to run (no DB).
+- Catches refactor regressions at the file level (if someone removes the `userId` from a where clause, the test fails).
+- Documents the contract in human-readable form (regex shows exactly what pattern is required).
+- Aligns with existing `adminAiFinance.service.test.ts` source-scan tests.
+
+**Cons**:
+- Doesn't exercise actual code at runtime — relies on AST patterns.
+- Regex maintenance: if Prisma syntax changes (e.g. `findFirst` → `findFirstOrThrow`), tests need updates.
+- Doesn't verify Prisma actually receives the correct args at runtime.
+
+**Verdict**: source-scan is the right tool for **architectural invariants** (ownership filter exists, mapper exposes field). Future blocks could add Prisma-mocked tests if specific runtime behavior needs verification (e.g. transaction rollback semantics).
+
+### Commands run
+
+- `npm test --workspace backend` → **292 tests pass, 0 fail** (was 267 before this block).
+- `npm run build --workspace backend` → clean.
+
+### Files changed
+
+```
+NEW
+  backend/test/deals.ownership.test.ts                        (25 tests)
+
+MODIFIED (docs only)
+  ai-workspace/architecture/comisio-qa-testing-contracts.md   (1G.3 marked ✅, 1G.5 reframed as next)
+  ai-workspace/current-status.md                              (TL;DR)
+  ai-workspace/tasks-drafts/next-execution-plan.md            (sequence + sub-blocks)
+  ai-workspace/tasks-drafts/backlog.md                        (BL-111)
+  ai-workspace/tasks-drafts/product-roadmap.md                (Phase 4)
+  ai-workspace/history/completed-work.md                      (this entry)
+```
+
+### What was NOT touched
+- Zero frontend changes.
+- Zero runtime/route/controller/service code changes (only `deals.ownership.test.ts` added, plus docs).
+- Zero Prisma schema/migration changes.
+- Zero Telegram bot / EU gateway changes.
+- Zero database operations.
+- Production / `main` never touched.
+
+### Why it matters
+
+After 1G.1 (manual runbook + checklist), 1G.2 (Zod validator layer), 1G.3 closes the next leak point: the path between the validator and Prisma. The most dangerous class of backend bugs — silent ownership bypass — is now caught at the source-scan level for the Deals entity. A future refactor that drops `userId` from `fetchDeal`'s where clause, removes the `fetchDeal` call from a mutation, or breaks `mapDeal`'s field list will fail a test in the `npm test --workspace backend` run before review. The pattern is ready to replicate for clients/tasks/properties — the template lives at `backend/test/deals.ownership.test.ts`.
+
