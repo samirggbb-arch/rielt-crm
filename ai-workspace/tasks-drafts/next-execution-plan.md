@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅ 2026-06-02 (legacy ClientEditPage переписан на Comisio 2.0 primitives + `.ce-*` token-based feature CSS; 6 хардкод-литералов `#2D5BFF` устранены; поведение байт-в-байт)** → **PROPERTY-EDIT-POLISH-1 next (последняя legacy edit-страница)** → MOBILE-PASS-1 → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅** → **PROPERTY-EDIT-POLISH-1 ✅ 2026-06-03 (legacy PropertyEditPage переписан на Comisio 2.0 primitives + `.pe-*` token-based feature CSS; PropertyForm/PhotoUpload не тронуты; поведение байт-в-байт)** → **MOBILE-PASS-1 next (real-device verification всего полированного surface)** → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -393,9 +393,46 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.8 — PROPERTY-EDIT-POLISH-1 (staged)
+### #7.8 — PROPERTY-EDIT-POLISH-1 ✅ done 2026-06-03
 
-Тот же шаблон, что 7.6 и 7.7: scoped `.pe-*` feature CSS, переписать на shared primitives, сохранить поведение байт-в-байт. Это последняя legacy edit-страница.
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 |
+| **Тип** | architecture / polish |
+| **Приоритет** | P1 |
+| **BL** | BL-117 |
+| **Зависимости** | DEAL-EDIT-POLISH-1 ✅ + CLIENT-EDIT-POLISH-1 ✅ (тот же шаблон) |
+
+**Что сделано:**
+- Legacy `PropertyEditPage` (563 строки raw Tailwind, 5 `blue-Tailwind` references + hero `bg-gradient-to-br from-blue-100 via-slate-100 to-indigo-100` + хардкод `STATUS_BADGES` Tailwind-strings + `bg-emerald-500` activity dot + `bg-white` page bg) переписан на Comisio 2.0.
+- Shared primitives: `PageHead` (crumbs + title с inline `StatusBadge` для статуса + тип-badge accent + subtitle тип/статус/цена + `GlassControlCluster` actions back/edit/import/delete), `KpiStrip × KpiCube × 4` (Цена / Площадь / Цена за м² / Фото), `StatusBadge` (status tones: draft→slate, active→green, reserved→amber, sold→slate, archived→slate), `NoticeBanner` (consolidated notice/error/importNotice с автотоном).
+- ~180 строк нового `.pe-*` namespace добавлены в `features/properties/properties.css`: `.pe-hero-card`/`.pe-hero` с token-based gradient placeholder, `.pe-hero-meta` glass overlay, `.pe-aside-card`/`.pe-status-grid`/`.pe-status-btn.is-active` accent-token, `.pe-stat`, `.pe-tabs/.pe-tab.is-active`, `.pe-overview-card`/`.pe-card-title`/`.pe-detail-row`, `.pe-avito-card` композит с `.pe-avito-connected`/`.pe-avito-publication`/`.pe-avito-stats-grid` (green-token для подключённого состояния), `.pe-edit-card` glass shell обёртка, `.pe-photos-grid`/`.pe-photo-tile` responsive 2→3→4 col, `.pe-activity-list`/`.pe-history-row`/`.pe-history-dot` + `.is-success` вариант (green-token вместо `bg-emerald-500`), `.pe-activity-hint`, `.pe-empty`, `.pe-loading`.
+
+**Поведение сохранено байт-в-байт:**
+- Все `propertiesApi.*` + `avitoApi.*` вызовы с теми же payload-shape
+- **Photos mapping** `photos.map((p) => ({ storagePath: p.storagePath, publicUrl: p.publicUrl }))` в `handleSubmit` И в `handleStatus` (для preserving photos при status change) — байт-в-байт
+- 4 tabs (overview/edit/photos/activity) с той же логикой `setTab`
+- `?avitoConnected=1` / `?avitoError` URL OAuth-redirect handling без изменений
+- Все Avito-flows: handleConnect/Disconnect/Publish/Sync/Stats/Import — те же handlers, те же loading states
+- `confirm('Удалить объект?...')` сохранён
+- **PropertyForm не тронут** — обёртка `.pe-edit-card` стилизована, props `(initial, onSubmit, onCancel, onDelete, isSubmitting, isDeleting, submitLabel, serverError)` без изменений
+- **PhotoUpload не тронут** — он внутри PropertyForm, scope не выходит за пределы PropertyEditPage
+- Local helpers (`formatPrice`, `formatDate`, `pricePerMeter`) — не тронуты
+- Loading + load-error states retained
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / PropertyForm / PhotoUpload изменений.**
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS bundle 206.40 → **211.72 kB** (+5.3 kB новые `.pe-*` правила), JS bundle 955.35 → 953.19 kB (**−2.16 kB**).
+
+**Файлы:** `frontend/src/features/properties/pages/PropertyEditPage.tsx` (полный rewrite), `frontend/src/features/properties/properties.css` (+~180 строк).
+
+**Все ключевые legacy edit-страницы Phase 4 закрыты: DealEditPage ✅ + ClientEditPage ✅ + PropertyEditPage ✅.**
+
+---
+
+### #7.9 — MOBILE-PASS-1 (next)
+
+Real-device verification всего полированного `/app/*` surface на 390/430/768. Теперь когда все ключевые deep-страницы Comisio 2.0, имеет смысл провести системный mobile QA перед растущей нагрузкой пользователей.
 
 ---
 
@@ -559,7 +596,8 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | FLOW-FIX-1D / AI-HINTS-1 | Новый `<AiCoinExplain>` shared component (card + compact) в 4 frontend surfaces + 2 bot copy додавки. 0 изменений в AI ledger / spendAiCredits / провайдере / парсинге / auth / Prisma. **FLOW-FIX-1 (BL-114) полностью закрыт.** | qa+impl | P1 | ✅ done 2026-06-02 |
 | ✅ | DEAL-EDIT-POLISH-1 | Legacy `DealEditPage` переписан на Comisio 2.0 primitives (PageHead + KpiStrip + StatusBadge + NoticeBanner + GlassControlCluster) + ~160 строк новых `.de-*` token-based feature CSS в `deals.css`. Поведение байт-в-байт сохранено (все API-вызовы, payload-shape, `statusFromStage` mapping, `window.prompt`/`confirm`). 0 backend / Prisma / AI ledger / Telegram / auth изменений. JS bundle −3.7 kB. | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | CLIENT-EDIT-POLISH-1 | `ClientEditPage` (397 строк raw Tailwind, 6 хардкод-литералов `#2D5BFF`, custom avatar gradient) переписан на Comisio 2.0 primitives + ~140 строк `.ce-*` token-based feature CSS. **Поведение байт-в-байт сохранено** (clientsApi/dealsApi, `?mode=edit`, `addComment` format, `tg://`/`tel:` deeplinks, `confirm`). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −0.87 kB. | architecture | P1 | ✅ done 2026-06-02 |
-| **P1** | **PROPERTY-EDIT-POLISH-1** | **Тот же шаблон: PropertyEditPage → Comisio 2.0 primitives + `.pe-*` feature CSS (последняя legacy edit-страница)** | implementation | P1 | **⬜ todo — следующий** |
+| ✅ | PROPERTY-EDIT-POLISH-1 | `PropertyEditPage` (563 строки raw Tailwind, 5 blue-Tailwind references, hero blue-gradient) переписан на Comisio 2.0 primitives + ~180 строк `.pe-*` token-based feature CSS. **PropertyForm + PhotoUpload не тронуты — оборачивающая `.pe-edit-card` стилизована, контракт сохранён.** Поведение байт-в-байт (propertiesApi/avitoApi, photos mapping в handleSubmit/handleStatus, 4 tabs, OAuth redirect, confirm). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −2.16 kB. | architecture | P1 | ✅ done 2026-06-03 |
+| **P1** | **MOBILE-PASS-1** | **Real-device verification всего полированного `/app/*` surface на 390/430/768 — все ключевые deep-страницы теперь Comisio 2.0** | qa | P1 | **⬜ todo — следующий** |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

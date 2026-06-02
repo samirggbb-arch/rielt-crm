@@ -3012,6 +3012,178 @@ Real-device QA остаётся за MOBILE-PASS-1.
 
 **Next recommended block:** PROPERTY-EDIT-POLISH-1 — тот же шаблон, низкий риск, закрывает последний крупный визуальный долг в edit-страницах.
 
+---
+
+## PROPERTY-EDIT-POLISH-1 — Polish legacy PropertyEditPage to Comisio 2.0 ✅ 2026-06-03
+
+**Тип:** P1 architecture/polish block (frontend-only)
+**Скоуп:** legacy `frontend/src/features/properties/pages/PropertyEditPage.tsx` (563 строки raw Tailwind) → Comisio 2.0 visual standard. **Поведение байт-в-байт сохранено** — это чисто визуальный рефакторинг без изменения бизнес-логики. **PropertyForm и PhotoUpload не тронуты.**
+**Ветка:** `dev`
+**Baseline commit:** CLIENT-EDIT-POLISH-1 (`c2a5c1a feat: polish client edit page`)
+**Родительский backlog item:** BL-117
+
+### Цель
+
+После DEAL-EDIT-POLISH-1 + CLIENT-EDIT-POLISH-1 — последний шаг в серии edit-page polish-блоков. PropertiesListPage уже на Comisio 2.0 (PAGE-POLISH-1E), но `PropertyEditPage` оставалась raw Tailwind с 5 `blue-Tailwind` references (back link hover, quick-status active state, tabs active state, activity dot) + hero gradient `from-blue-100 via-slate-100 to-indigo-100` + хардкод `STATUS_BADGES` map с Tailwind строками. Тот же визуальный cliff, что был с DealEditPage и ClientEditPage до полировки.
+
+После PROPERTY-EDIT-POLISH-1 все три ключевые legacy deep edit-страницы Phase 4 закрыты: **DealEditPage ✅ + ClientEditPage ✅ + PropertyEditPage ✅**. Остались только NewPages (ClientNewPage, DealNewPage, PropertyNewPage) — отдельные блоки, возможно объединимые в один sprint.
+
+### Что сделано
+
+#### 1. Shared primitives задействованы
+
+| Primitive | Где использован |
+|---|---|
+| `PageHead` | crumbs «CRM › Объекты › Карточка» + title `property.address` с inline `StatusBadge`-ами для статуса (с tone-map) и типа объекта (accent) + subtitle `{TYPE_LABELS} · {STATUS_LABELS} · {formatPrice}` + `GlassControlCluster` actions back / edit / import / delete |
+| `KpiStrip × KpiCube × 4` | Цена / Площадь / Цена за м² / Фото (с `delta="в карточке"`) |
+| `StatusBadge` | Status tones map: draft→slate, active→green, reserved→amber, sold→slate, archived→slate. Type badge через accent-tone. Также используется в hero overlay. |
+| `NoticeBanner` | **Consolidated** error/notice/importNotice банер с автотоном по приоритету (`serverError` → `'err'`, иначе `'ok'`). Заменяет три отдельных inline-div-блока. |
+| `GlassControlCluster` | Header actions row (back / edit / import / delete danger) — единый дизайн с остальными `/app/*` страницами |
+
+Status-tone map заменил Tailwind-строки (`'bg-emerald-100 text-emerald-700 border-emerald-300'`) на типизированный `StatusBadgeTone`.
+
+#### 2. Новый `.pe-*` namespace в feature CSS
+
+~180 строк добавлено в `frontend/src/features/properties/properties.css` под маркером PROPERTY-EDIT-POLISH-1. Все классы scope-локальны для PropertyEditPage:
+
+- **Layout:** `.pe-page`, `.pe-top-grid` (1100px breakpoint для hero + aside, 1.35fr / 0.65fr), `.pe-banner-spacer`
+- **Hero:** `.pe-hero-card` (token glass shell), `.pe-hero` (height 280px с token-based gradient placeholder `var(--c-accent-soft)` → `var(--c-glass)` → `var(--c-surface-2)` вместо `from-blue-100 via-slate-100 to-indigo-100`), `.pe-hero-placeholder` (icon center), `.pe-hero-status` (top-left badge overlay), `.pe-hero-meta` (bottom glass card overlay с `backdrop-filter: blur(8px)`), `.pe-hero-price/.pe-hero-sub/.pe-hero-date`
+- **Aside:** `.pe-aside`, `.pe-aside-card`, `.pe-aside-title` (uppercase label), `.pe-status-grid` (2-col), `.pe-status-btn` + `.is-active` (accent-token вместо `border-blue-200 bg-blue-50 text-blue-700`), `.pe-aside-stats` (2-col), `.pe-stat`/`.pe-stat-label`/`.pe-stat-value`
+- **Tabs:** `.pe-tabs` (border-bottom, gap 2px, flex-wrap), `.pe-tab`, `.pe-tab.is-active` (accent underline вместо `border-blue-600 text-blue-600`), `.pe-tab-body`
+- **Overview:** `.pe-overview-grid` (1100px breakpoint для main + summary aside), `.pe-overview-card`, `.pe-card-title`, `.pe-card-text` (с `white-space: pre-line` для description), `.pe-detail-list`/`.pe-detail-row`
+- **Avito section:** `.pe-avito-card` (col-span-2 в overview grid), `.pe-avito-head`/`.pe-avito-head-status`, `.pe-avito-grid` (900px breakpoint для state + publication), `.pe-avito-state`/`.pe-avito-connected` (green-token подключённое состояние), `.pe-avito-dot`/`.pe-avito-name`/`.pe-avito-meta`, `.pe-avito-actions` (button cluster wrap), `.pe-avito-publication` (glass sub-card), `.pe-avito-pub-label`/`.pe-avito-pub-row`/`.pe-avito-pub-error`, `.pe-avito-feed`, `.pe-avito-stats-head` (border-top divider), `.pe-avito-stats-grid` (2-col), `.pe-avito-stats-foot`
+- **Edit tab wrapper:** `.pe-edit-card` (max-width 880px glass shell — **PropertyForm internals не тронуты**)
+- **Photos tab:** `.pe-photos-grid` (responsive 2 → 3 (720+) → 4 (1100+) col), `.pe-photo-tile` (4:3 aspect ratio, overflow hidden)
+- **Activity tab:** `.pe-activity-list`, `.pe-history-row` (с border-top между строками), `.pe-history-dot` (accent default) + `.is-success` вариант (green-token вместо `bg-emerald-500`), `.pe-history-title`/`.pe-history-meta`, `.pe-activity-hint` (dashed-border glass card)
+- **Empty/Loading:** `.pe-empty` (grid col-span-full dashed glass), `.pe-loading` (token-based card matching `.de-loading`/`.ce-loading`)
+
+Все используют CSS-токены (`--c-glass`, `--c-glass-hi`, `--c-line`, `--c-line-strong`, `--c-ink`, `--c-muted`, `--c-muted-2`, `--c-accent`, `--c-accent-soft`, `--c-green`, `--c-green-soft`, `--c-rose`, `--c-surface`, `--c-surface-2`). Никаких хардкод-hex, никакого `bg-blue-*`/`text-blue-*`/`border-blue-*`/`#2D5BFF`.
+
+#### 3. Page background
+
+Старое: `<div className="min-h-screen bg-white px-4 py-5 sm:px-6 lg:px-7">`. Новое: `<div className="pe-page">` (transparent — наследует `.app-ambient-canvas` от `DashboardLayout`). Соответствует AGENTS.md COMISIO 2.0 VISUAL STANDARD.
+
+### Поведение сохранено байт-в-байт
+
+Все нижеперечисленное прошло code-inspection после rewrite:
+
+- **API вызовы**: `propertiesApi.getById(id)` (mount), `propertiesApi.update(id, payload)` (handleSubmit + handleStatus) с теми же payload-shape (`{ address, propertyType, price, area, bedrooms, bathrooms, description, status, photos: [{ storagePath, publicUrl }] }`), `propertiesApi.delete(id)` (handleDelete), все `avitoApi.*` flows (getAccount/getPublication/getOAuthUrl/disconnect/publishProperty/syncPrice/getStats/importItems) — без изменений.
+- **Photos mapping** в `handleSubmit` И `handleStatus`: `photos.map((p) => ({ storagePath: p.storagePath, publicUrl: p.publicUrl }))` — байт-в-байт. Это critical preservation — при status change существующие фото сохраняются через этот mapping (PropertyForm не вызывается).
+- **`?avitoConnected=1` / `?avitoError`** URL search-param OAuth-redirect handling — те же conditional branches, тот же `window.history.replaceState` cleanup.
+- **`PropertyForm` props контракт**: `initial={property}`, `onSubmit={handleSubmit}`, `onCancel={() => setTab('overview')}`, `onDelete={handleDelete}`, `isSubmitting={isSubmitting}`, `isDeleting={isDeleting}`, `submitLabel="Сохранить объект"`, `serverError={serverError}` — все props те же, тип/signature не изменён.
+- **`PhotoUpload`** — не тронут (он внутри `PropertyForm`; scope не выходит за PropertyEditPage).
+- **4 tabs** (overview/edit/photos/activity) — те же `setTab` handlers, тот же `Tab` type union, та же conditional render логика.
+- **Quick-status grid** (5 буттонов с conditional `disabled={statusSaving || isActive}`) — handler `handleStatus(option.value)` тот же; payload preserving всех существующих property полей включая photos — байт-в-байт.
+- **Blocking dialog**: `confirm('Удалить объект? Это также удалит все связанные фотографии.')` сохранён (замена на ConfirmDialog была бы behavior change вне scope; явно отмечено комментарием в коде).
+- **Loading/loadError states**: `loading` + `loadError` checks retained; новые UI-классы (`.pe-loading`, `NoticeBanner tone="err"` + `PageHead` для not-found) рендерятся в тех же conditional branches.
+- **Navigation**: `useNavigate()` + `navigate('/app/properties', { state: { notice: 'Объект удалён' } })` после delete — без изменений.
+- **Notice consolidation**: было `(notice || importNotice || serverError)` → один inline-div с tone-conditional; стало `consolidatedNotice = serverError || notice || importNotice` + `consolidatedTone: 'err' | 'ok'` → один `NoticeBanner`. Логика приоритета та же (`serverError` доминирует), UI consolidated в один banner.
+- **`handleImportStub`** дублируется в header и в Avito section — те же handler-ы, тот же `importLoading` state. Преимущество: один loading state работает на оба места одинаково.
+- **No secrets / tokens / logging added**: source-scan чист.
+
+### Mobile responsiveness (TASK 6)
+
+Code-level expectations checked:
+
+- ✅ `.pe-top-grid` стэкается ниже 1100px (single column для hero + aside)
+- ✅ `GlassControlCluster` actions — already responsive (flex-wrap встроен)
+- ✅ `KpiStrip × KpiCube × 4` — already 4→2→1 col responsive (existing primitive)
+- ✅ `.pe-hero` высота 280px → 200px на mobile (<639px), price font-size 22→18px
+- ✅ `.pe-hero-meta` flex-direction column → row на 640+
+- ✅ `.pe-status-grid` 2-col fixed (компактно для 5 кнопок)
+- ✅ `.pe-aside-stats` 2-col fixed
+- ✅ `.pe-overview-grid` 1100px breakpoint для main + summary; ниже всё в одну колонку
+- ✅ `.pe-avito-grid` 900px breakpoint для state + publication
+- ✅ `.pe-avito-actions` flex-wrap
+- ✅ `.pe-avito-stats-grid` 2-col fixed
+- ✅ `.pe-tabs` `flex-wrap: wrap` — на узких экранах табы переносятся
+- ✅ `.pe-photos-grid` responsive 2→3→4 col
+- ✅ `.pe-edit-card` `max-width: 880px` + width 100% на узких
+- ✅ `PropertyForm` not touched (его responsive поведение преsedрвед)
+- ✅ `NoticeBanner`, `PageHead` already responsive primitives
+
+Real-device QA остаётся за MOBILE-PASS-1 — теперь это natural next block.
+
+### Source scans (post-fix)
+
+| Scan | Результат |
+|---|---|
+| `#2D5BFF` / `bg-blue` / `text-blue` / `border-blue` / `ring-blue` в `PropertyEditPage.tsx` + `properties.css` | **0 hits** (все 5 blue-Tailwind references устранены, hero blue-gradient заменён на token-based) |
+| `alert(` / `console.log` / `href="#"` / empty `onClick` в `PropertyEditPage.tsx` | **0 hits** |
+| `from '@/features/.*/pages/'` в `frontend/src/features/properties` + `frontend/src/components` | **0 hits** (1F.3 invariant preserved) |
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — main chunk **953.19 kB** (gzip 258.17 kB), CSS **211.72 kB** (gzip 35.14 kB). **JS bundle уменьшился на 2.16 kB** vs CLIENT-EDIT-POLISH-1 baseline 955.35 kB (raw Tailwind в PropertyEditPage заменён на компактные token-based классы). **CSS bundle вырос на 5.3 kB** (~180 строк новых `.pe-*` правил, что меньше реального текста — vite оптимизирует). |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+### Что НЕ тронуто в PROPERTY-EDIT-POLISH-1
+
+- Backend / Prisma / migrations / `db push` / `migrate reset`
+- `propertiesApi.*` + `avitoApi.*` функции — все вызовы и payload-shape байт-в-байт
+- **`PropertyForm`** компонент — props/signature/internals без изменений; только wrapping `.pe-edit-card` обёртка стилизована
+- **`PhotoUpload`** компонент — не тронут (внутри `PropertyForm`)
+- **Photos `{ storagePath, publicUrl }` mapping** в `handleSubmit` И `handleStatus` — байт-в-байт preserve
+- Other properties components: `PropertiesListPage`, `PropertyCard`, `CreatePropertyModal`, `PropertyForm`, `PhotoUpload`, `helpers.ts`, `constants.ts` — не тронуты
+- Other deep edit pages: `DealEditPage` (DEAL-EDIT-POLISH-1 ✅), `ClientEditPage` (CLIENT-EDIT-POLISH-1 ✅), `DealNewPage`, `ClientNewPage`, `PropertyNewPage` — out of scope
+- Auth / ownership / Prisma schema / EU gateway / AI ledger / Telegram bot
+- Local helpers (`formatPrice`, `formatDate`, `pricePerMeter`) — сохранены / переименованы (local `Metric` удалён в пользу `.pe-stat` + `KpiCube`)
+- `confirm('Удалить объект?...')` — сохранён (замена была бы behavior change вне scope)
+- Routes — `/app/properties/:id` тот же
+- `?avitoConnected=1` / `?avitoError` URL pattern — preserved
+- Dependencies — никаких новых пакетов
+- Production / `main`
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/properties/pages/PropertyEditPage.tsx` | Полный rewrite на Comisio 2.0 primitives + `.pe-*` classes. Поведение байт-в-байт. ~563 → ~573 строки. |
+| `frontend/src/features/properties/properties.css` | +~180 строк новых scope-локальных `.pe-*` правил. |
+| `ai-workspace/current-status.md` | TL;DR + table row (PROPERTY-EDIT-POLISH-1 done; MOBILE-PASS-1 next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.8 done + #7.9 + execution table row |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-117 done; новый BL-118 MOBILE-PASS-1 |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+После DEAL-EDIT-POLISH-1 и CLIENT-EDIT-POLISH-1 две из трёх ключевых deep edit-страниц были полированы. PropertyEditPage оставалась последней legacy edit-страницей с raw Tailwind. Пользователь, работающий с объектами недвижимости (важная категория для риэлторского CRM), при переходе на full edit-страницу попадал в визуально несогласованную область — `bg-blue-50` quick-status active state, `border-blue-600 text-blue-600` tabs, blue-gradient hero placeholder, хардкод emerald/amber тоны.
+
+После PROPERTY-EDIT-POLISH-1:
+- Page-bg прозрачный, наследует общий ambient canvas
+- PageHead идентичен DealEditPage / ClientEditPage и другим `/app/*` страницам
+- KpiStrip — тот же визуальный язык по всем ключевым deep страницам
+- Status tones единые между списком, QuickView (если есть) и edit (через `StatusBadge`)
+- Hero placeholder использует общий accent-soft градиент — связность с остальной CRM
+- Avito section card — token-based, выглядит как часть Comisio
+- 4 tabs / inputs / cards / actions — единый дизайн с deals и clients edit-страницами
+
+**Все три ключевые legacy deep edit-страницы Phase 4 закрыты:**
+- DealEditPage ✅ (DEAL-EDIT-POLISH-1, 2026-06-02)
+- ClientEditPage ✅ (CLIENT-EDIT-POLISH-1, 2026-06-02)
+- PropertyEditPage ✅ (PROPERTY-EDIT-POLISH-1, 2026-06-03)
+
+Технический контракт с объектом остался прежним — тесты 1G.4 на ownership и mapper-shape для properties продолжают работать.
+
+### Что осталось за рамками PROPERTY-EDIT-POLISH-1
+
+- **MOBILE-PASS-1** (BL-118) — real-device verification всего полированного `/app/*` surface. Теперь когда все deep страницы Comisio 2.0, имеет смысл провести системный mobile QA.
+- **ClientNewPage / DealNewPage / PropertyNewPage** — отдельные `*-NEW-POLISH-1` блоки. Возможно объединимы в один sprint (one «new-pages polish» block).
+- **PROPERTY-QUICKVIEW-1** — уже планировался отдельно (BL-090), не относится к edit-странице.
+- **PERF-1** — Vite bundle code-split, independent.
+- **ADMIN-AI-FINANCE-QA-1** — backend read-path regression tests, independent.
+
+**Next recommended block:** MOBILE-PASS-1 — real-device QA полированных страниц. После завершения серии edit-page polish-блоков это естественный следующий шаг для проверки, что все Comisio 2.0 surfaces работают корректно на узких экранах.
+
 
 
 

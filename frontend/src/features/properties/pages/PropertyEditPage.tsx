@@ -4,11 +4,21 @@ import { propertiesApi } from '@/api/properties'
 import { avitoApi } from '@/api/avito'
 import { getApiErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
+import {
+  PageHead,
+  GlassControlCluster,
+  KpiStrip,
+  KpiCube,
+  StatusBadge,
+  NoticeBanner,
+  type StatusBadgeTone,
+} from '@/components/comisio'
 import { PropertyForm } from '../components/PropertyForm'
 import type { UploadedPhoto } from '../components/PhotoUpload'
 import type { AvitoAccountStatus, AvitoPublication, AvitoStatsSummary } from '@/types/avito'
 import type { Property, PropertyStatus, PropertyType } from '@/types/property'
 
+// ─── Local types & constants ─────────────────────────────────────────────────
 type Tab = 'overview' | 'edit' | 'photos' | 'activity'
 
 const TYPE_LABELS: Record<PropertyType, string> = {
@@ -34,14 +44,15 @@ const STATUS_OPTIONS: { value: PropertyStatus; label: string }[] = [
   { value: 'archived', label: 'Архив' },
 ]
 
-const STATUS_BADGES: Record<PropertyStatus, string> = {
-  draft: 'bg-slate-100 text-slate-600 border-slate-300',
-  active: 'bg-emerald-100 text-emerald-700 border-emerald-300',
-  reserved: 'bg-amber-100 text-amber-700 border-amber-300',
-  sold: 'bg-slate-200 text-slate-600 border-slate-300',
-  archived: 'bg-slate-100 text-slate-400 border-slate-300',
+const STATUS_TONES: Record<PropertyStatus, StatusBadgeTone> = {
+  draft: 'slate',
+  active: 'green',
+  reserved: 'amber',
+  sold: 'slate',
+  archived: 'slate',
 }
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 function Icon({ children, className = 'h-5 w-5' }: { children: React.ReactNode; className?: string }) {
   return (
     <svg
@@ -72,15 +83,7 @@ function pricePerMeter(property: Property) {
   return Math.round(property.price / property.area)
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="text-sm font-semibold text-slate-400">{label}</div>
-      <div className="mt-1.5 text-lg font-extrabold text-slate-950">{value}</div>
-    </div>
-  )
-}
-
+// ─── Page ────────────────────────────────────────────────────────────────────
 export default function PropertyEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -124,7 +127,7 @@ export default function PropertyEditPage() {
       avitoApi.getPublication(id).then((res) => setAvitoPublication(res.data)).catch(() => setAvitoPublication(null)),
     ])
 
-    // Handle redirect back from Avito OAuth
+    // Handle redirect back from Avito OAuth — behaviour preserved byte-for-byte.
     const params = new URLSearchParams(window.location.search)
     if (params.get('avitoConnected') === '1') {
       setNotice('Авито успешно подключён')
@@ -191,6 +194,8 @@ export default function PropertyEditPage() {
   }
 
   async function handleDelete() {
+    // Behaviour-preserving: keep window.confirm — replacing with a custom dialog
+    // would be a behavior change outside PROPERTY-EDIT-POLISH-1 scope.
     if (!id || !confirm('Удалить объект? Это также удалит все связанные фотографии.')) return
     setIsDeleting(true)
     try {
@@ -291,114 +296,148 @@ export default function PropertyEditPage() {
     }
   }
 
-  if (loading) return <div className="p-8 text-sm font-semibold text-slate-400">Загрузка объекта...</div>
+  // ─── Render ──────────────────────────────────────────────────────────────
+  if (loading) {
+    return <div className="pe-loading">Загрузка объекта…</div>
+  }
 
   if (loadError || !property) {
     return (
-      <div className="p-8">
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-600">
-          {loadError || 'Объект не найден'}
+      <div className="pe-page">
+        <PageHead
+          crumbs="CRM › Объекты › Карточка"
+          title="Объект не найден"
+          actions={
+            <GlassControlCluster>
+              <Link to="/app/properties">
+                <Button type="button" variant="secondary">К списку объектов</Button>
+              </Link>
+            </GlassControlCluster>
+          }
+        />
+        <div className="pe-banner-spacer">
+          <NoticeBanner tone="err">{loadError || 'Объект не найден'}</NoticeBanner>
         </div>
-        <Link to="/app/properties" className="mt-4 inline-flex text-sm font-semibold text-blue-600 hover:underline">
-          Назад к объектам
-        </Link>
       </div>
     )
   }
 
-  return (
-    <div className="min-h-screen bg-white px-4 py-5 sm:px-6 lg:px-7">
-      <div className="mb-5 flex flex-col gap-3 border-b border-slate-100 pb-4 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Link to="/app/properties" className="text-slate-500 hover:text-blue-600">Объекты</Link>
-            <span className="text-slate-300">·</span>
-            <span className="text-slate-950">Карточка объекта</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-normal text-slate-950">{property.address}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => setTab('edit')}>
-            <Icon className="h-4 w-4"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
-            Редактировать
-          </Button>
-          <Button variant="secondary" onClick={handleImportStub} loading={importLoading}>
-            <Icon className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Icon>
-            Импорт
-          </Button>
-          <Button variant="danger" onClick={handleDelete} loading={isDeleting}>
-            Удалить
-          </Button>
-        </div>
-      </div>
+  const subtitle = [
+    TYPE_LABELS[property.propertyType],
+    STATUS_LABELS[property.status],
+    formatPrice(property.price),
+  ].join(' · ')
 
-      {(notice || importNotice || serverError) && (
-        <div className={`mb-6 rounded-xl border px-4 py-3 text-sm font-semibold ${
-          serverError ? 'border-red-200 bg-red-50 text-red-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        }`}>
-          {serverError || notice || importNotice}
+  const headerActions = (
+    <GlassControlCluster>
+      <Link to="/app/properties">
+        <Button type="button" variant="secondary">К списку</Button>
+      </Link>
+      <Button type="button" variant="secondary" onClick={() => setTab('edit')}>
+        Редактировать
+      </Button>
+      <Button type="button" variant="secondary" onClick={handleImportStub} loading={importLoading}>
+        Импорт
+      </Button>
+      <Button type="button" variant="danger" onClick={() => void handleDelete()} loading={isDeleting}>
+        Удалить
+      </Button>
+    </GlassControlCluster>
+  )
+
+  const consolidatedNotice = serverError || notice || importNotice
+  const consolidatedTone: 'ok' | 'err' = serverError ? 'err' : 'ok'
+
+  return (
+    <div className="pe-page">
+      <PageHead
+        crumbs="CRM › Объекты › Карточка"
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            {property.address}
+            <StatusBadge tone={STATUS_TONES[property.status]}>{STATUS_LABELS[property.status]}</StatusBadge>
+            <StatusBadge tone="accent">{TYPE_LABELS[property.propertyType]}</StatusBadge>
+          </span>
+        }
+        subtitle={subtitle}
+        actions={headerActions}
+      />
+
+      {consolidatedNotice && (
+        <div className="pe-banner-spacer">
+          <NoticeBanner tone={consolidatedTone}>{consolidatedNotice}</NoticeBanner>
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="relative h-[280px] bg-gradient-to-br from-blue-100 via-slate-100 to-indigo-100">
+      <KpiStrip>
+        <KpiCube label="Цена" value={formatPrice(property.price)} />
+        <KpiCube label="Площадь" value={property.area ? `${property.area} м²` : '—'} />
+        <KpiCube label="Цена за м²" value={meterPrice ? formatPrice(meterPrice) : '—'} />
+        <KpiCube label="Фото" value={String(property.photos.length)} delta="в карточке" />
+      </KpiStrip>
+
+      <div className="pe-top-grid">
+        <section className="pe-hero-card">
+          <div className="pe-hero">
             {property.thumbnail ? (
-              <img src={property.thumbnail} alt="" className="h-full w-full object-cover" />
+              <img src={property.thumbnail} alt="" />
             ) : (
-              <div className="absolute inset-0 flex items-center justify-center text-white/60">
-                <Icon className="h-24 w-24"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /><path d="M9 20v-6h6v6" /></Icon>
+              <div className="pe-hero-placeholder">
+                <Icon className="h-24 w-24">
+                  <path d="M3 10.5 12 3l9 7.5" />
+                  <path d="M5 9.5V20h14V9.5" />
+                  <path d="M9 20v-6h6v6" />
+                </Icon>
               </div>
             )}
-            <div className="absolute left-4 top-4">
-              <span className={`rounded-lg border px-3 py-1.5 text-xs font-extrabold ${STATUS_BADGES[property.status]}`}>
-                {STATUS_LABELS[property.status]}
-              </span>
+            <div className="pe-hero-status">
+              <StatusBadge tone={STATUS_TONES[property.status]}>{STATUS_LABELS[property.status]}</StatusBadge>
             </div>
-            <div className="absolute bottom-4 left-4 right-4 flex flex-col gap-3 rounded-xl bg-white/90 p-4 backdrop-blur sm:flex-row sm:items-end sm:justify-between">
+            <div className="pe-hero-meta">
               <div>
-                <div className="text-2xl font-extrabold text-slate-950">{formatPrice(property.price)}</div>
-                <div className="mt-1 text-sm font-semibold text-slate-500">{TYPE_LABELS[property.propertyType]}</div>
+                <div className="pe-hero-price">{formatPrice(property.price)}</div>
+                <div className="pe-hero-sub">{TYPE_LABELS[property.propertyType]}</div>
               </div>
-              <div className="text-sm font-bold text-slate-500">
-                Создано {formatDate(property.createdAt)}
-              </div>
+              <div className="pe-hero-date">Создан {formatDate(property.createdAt)}</div>
             </div>
           </div>
         </section>
 
-        <aside className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-sm font-bold uppercase tracking-wide text-slate-400">Быстрое управление</div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {STATUS_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  disabled={statusSaving || property.status === option.value}
-                  onClick={() => void handleStatus(option.value)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-bold transition disabled:cursor-default ${
-                    property.status === option.value
-                      ? 'border-blue-200 bg-blue-50 text-blue-700'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
+        <aside className="pe-aside">
+          <div className="pe-aside-card">
+            <div className="pe-aside-title">Быстрое управление</div>
+            <div className="pe-status-grid">
+              {STATUS_OPTIONS.map((option) => {
+                const isActive = property.status === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={statusSaving || isActive}
+                    onClick={() => void handleStatus(option.value)}
+                    className={`pe-status-btn${isActive ? ' is-active' : ''}`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <Metric label="Площадь" value={property.area ? `${property.area} м²` : 'Не указана'} />
-            <Metric label="Комнат" value={property.bedrooms ? String(property.bedrooms) : 'Студия'} />
-            <Metric label="Санузлы" value={property.bathrooms ? String(property.bathrooms) : 'Не указано'} />
-            <Metric label="Цена за м²" value={meterPrice ? formatPrice(meterPrice) : 'Не указана'} />
+          <div className="pe-aside-stats">
+            <div className="pe-stat">
+              <div className="pe-stat-label">Комнат</div>
+              <div className="pe-stat-value">{property.bedrooms ? String(property.bedrooms) : 'Студия'}</div>
+            </div>
+            <div className="pe-stat">
+              <div className="pe-stat-label">Санузлы</div>
+              <div className="pe-stat-value">{property.bathrooms ? String(property.bathrooms) : '—'}</div>
+            </div>
           </div>
         </aside>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2 border-b border-slate-100">
+      <div className="pe-tabs" role="tablist" aria-label="Разделы объекта">
         {[
           { value: 'overview', label: 'Обзор' },
           { value: 'edit', label: 'Редактирование' },
@@ -408,95 +447,133 @@ export default function PropertyEditPage() {
           <button
             key={item.value}
             type="button"
+            role="tab"
+            aria-selected={tab === item.value}
             onClick={() => setTab(item.value as Tab)}
-            className={`border-b-2 px-4 py-2.5 text-sm font-extrabold transition ${
-              tab === item.value ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
+            className={`pe-tab${tab === item.value ? ' is-active' : ''}`}
           >
             {item.label}
           </button>
         ))}
       </div>
 
-      <div className="mt-6">
+      <div className="pe-tab-body">
         {tab === 'overview' && (
-          <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="text-lg font-extrabold text-slate-950">Описание объекта</h2>
-              <p className="mt-4 whitespace-pre-line text-base leading-7 text-slate-600">
-                {property.description || 'Описание пока не заполнено. Добавь детали планировки, ремонта, условий показа и преимущества объекта.'}
+          <div className="pe-overview-grid">
+            <div className="pe-overview-card">
+              <h2 className="pe-card-title">Описание объекта</h2>
+              <p className="pe-card-text">
+                {property.description || 'Описание пока не заполнено. Добавьте детали планировки, ремонта, условий показа и преимущества объекта.'}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="text-lg font-extrabold text-slate-950">Публикация</h2>
-              <div className="mt-4 space-y-3 text-sm font-semibold text-slate-600">
-                <div className="flex justify-between gap-4"><span>Статус</span><span>{STATUS_LABELS[property.status]}</span></div>
-                <div className="flex justify-between gap-4"><span>Фотографии</span><span>{property.photos.length}</span></div>
-                <div className="flex justify-between gap-4"><span>Обновлено</span><span>{formatDate(property.updatedAt)}</span></div>
+
+            <div className="pe-overview-card">
+              <h2 className="pe-card-title">Публикация</h2>
+              <div className="pe-detail-list">
+                <div className="pe-detail-row"><span>Статус</span><span>{STATUS_LABELS[property.status]}</span></div>
+                <div className="pe-detail-row"><span>Фотографии</span><span>{property.photos.length}</span></div>
+                <div className="pe-detail-row"><span>Обновлено</span><span>{formatDate(property.updatedAt)}</span></div>
               </div>
-              <Button className="mt-6 w-full" onClick={() => setTab('edit')}>Открыть управление</Button>
+              <div style={{ marginTop: 16 }}>
+                <Button type="button" className="w-full" onClick={() => setTab('edit')}>
+                  Открыть управление
+                </Button>
+              </div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5 xl:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-extrabold text-slate-950">Авито</h2>
-                <div className="text-sm font-semibold text-slate-500">
-                  {avitoAccount?.connected ? `Подключён: ${avitoAccount.profileName || avitoAccount.avitoUserId}` : 'Аккаунт не подключён'}
+
+            <div className="pe-avito-card">
+              <div className="pe-avito-head">
+                <h2 className="pe-card-title" style={{ marginBottom: 0 }}>Авито</h2>
+                <div className="pe-avito-head-status">
+                  {avitoAccount?.connected
+                    ? `Подключён: ${avitoAccount.profileName || avitoAccount.avitoUserId}`
+                    : 'Аккаунт не подключён'}
                 </div>
               </div>
 
-              <div className="mt-5 grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
-                <div className="space-y-4">
+              <div className="pe-avito-grid">
+                <div className="pe-avito-state">
                   {avitoAccount?.connected ? (
                     <>
-                      <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
-                        <div className="min-w-0">
-                          <div className="text-sm font-extrabold text-emerald-800">
+                      <div className="pe-avito-connected">
+                        <span className="pe-avito-dot" aria-hidden="true" />
+                        <div style={{ minWidth: 0 }}>
+                          <div className="pe-avito-name">
                             {avitoAccount.profileName || `ID: ${avitoAccount.avitoUserId}`}
                           </div>
-                          <div className="text-xs font-medium text-emerald-600">Авито подключён</div>
+                          <div className="pe-avito-meta">Авито подключён</div>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-3">
-                        <Button type="button" onClick={() => void handlePublishAvito()} loading={avitoPublishing}>Опубликовать на Авито</Button>
-                        <Button type="button" variant="secondary" onClick={() => void handleSyncAvitoPrice()} loading={avitoSyncing}>Обновить цену</Button>
-                        <Button type="button" variant="secondary" onClick={() => void handleImportStub()} loading={importLoading}>Импорт с Авито</Button>
-                        <Button type="button" variant="secondary" onClick={() => void handleDisconnectAvito()} loading={avitoDisconnecting}>Отключить</Button>
+                      <div className="pe-avito-actions">
+                        <Button type="button" onClick={() => void handlePublishAvito()} loading={avitoPublishing}>
+                          Опубликовать на Авито
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={() => void handleSyncAvitoPrice()} loading={avitoSyncing}>
+                          Обновить цену
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={() => void handleImportStub()} loading={importLoading}>
+                          Импорт с Авито
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={() => void handleDisconnectAvito()} loading={avitoDisconnecting}>
+                          Отключить
+                        </Button>
                       </div>
                     </>
                   ) : (
-                    <div className="space-y-3">
-                      <p className="text-sm font-medium text-slate-500">
+                    <>
+                      <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: 'var(--c-muted)' }}>
                         Подключите свой аккаунт Авито — объявления будут публиковаться от вашего имени.
                       </p>
                       <Button type="button" onClick={() => void handleConnectAvito()} loading={avitoConnecting}>
                         Подключить через Авито
                       </Button>
-                    </div>
+                    </>
                   )}
                 </div>
 
-                <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <div className="pe-avito-publication">
                   <div>
-                    <div className="text-xs font-extrabold uppercase tracking-wide text-slate-400">Публикация</div>
-                    <div className="mt-2 text-sm font-semibold text-slate-600">Статус: {avitoPublication?.sync_status || 'не создана'}</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-600">Объявление: {avitoPublication?.external_item_id || 'ещё нет id'}</div>
-                    {avitoPublication?.last_error ? <div className="mt-2 text-sm font-semibold text-rose-600">{avitoPublication.last_error}</div> : null}
-                    {avitoAccount?.feedToken ? <div className="mt-2 break-all text-xs font-medium text-slate-500">Feed token: {avitoAccount.feedToken}</div> : null}
+                    <div className="pe-avito-pub-label">Публикация</div>
+                    <div className="pe-avito-pub-row">Статус: {avitoPublication?.sync_status || 'не создана'}</div>
+                    <div className="pe-avito-pub-row">Объявление: {avitoPublication?.external_item_id || 'ещё нет id'}</div>
+                    {avitoPublication?.last_error ? (
+                      <div className="pe-avito-pub-error">{avitoPublication.last_error}</div>
+                    ) : null}
+                    {avitoAccount?.feedToken ? (
+                      <div className="pe-avito-feed">Feed token: {avitoAccount.feedToken}</div>
+                    ) : null}
                   </div>
 
-                  <div className="border-t border-slate-200 pt-4">
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="secondary" size="sm" onClick={() => void handleLoadAvitoStats(7)} loading={avitoStatsLoading}>Статистика 7 дней</Button>
-                      <Button type="button" variant="secondary" size="sm" onClick={() => void handleLoadAvitoStats(30)} loading={avitoStatsLoading}>Статистика 30 дней</Button>
+                  <div className="pe-avito-stats-head">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void handleLoadAvitoStats(7)} loading={avitoStatsLoading}>
+                      Статистика 7 дней
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void handleLoadAvitoStats(30)} loading={avitoStatsLoading}>
+                      Статистика 30 дней
+                    </Button>
+                  </div>
+
+                  <div className="pe-avito-stats-grid">
+                    <div className="pe-stat">
+                      <div className="pe-stat-label">Просмотры</div>
+                      <div className="pe-stat-value">{String(avitoStats?.views ?? 0)}</div>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3">
-                      <Metric label="Просмотры" value={String(avitoStats?.views ?? 0)} />
-                      <Metric label="Контакты" value={String(avitoStats?.contacts ?? 0)} />
-                      <Metric label="Сообщения" value={String(avitoStats?.messages ?? 0)} />
-                      <Metric label="Звонки" value={String(avitoStats?.calls ?? 0)} />
+                    <div className="pe-stat">
+                      <div className="pe-stat-label">Контакты</div>
+                      <div className="pe-stat-value">{String(avitoStats?.contacts ?? 0)}</div>
                     </div>
-                    <div className="mt-3 text-sm font-semibold text-slate-600">Расход: {avitoStats ? formatPrice(avitoStats.spend) : '0 ₽'}</div>
+                    <div className="pe-stat">
+                      <div className="pe-stat-label">Сообщения</div>
+                      <div className="pe-stat-value">{String(avitoStats?.messages ?? 0)}</div>
+                    </div>
+                    <div className="pe-stat">
+                      <div className="pe-stat-label">Звонки</div>
+                      <div className="pe-stat-value">{String(avitoStats?.calls ?? 0)}</div>
+                    </div>
+                  </div>
+
+                  <div className="pe-avito-stats-foot">
+                    Расход: {avitoStats ? formatPrice(avitoStats.spend) : '0 ₽'}
                   </div>
                 </div>
               </div>
@@ -505,7 +582,7 @@ export default function PropertyEditPage() {
         )}
 
         {tab === 'edit' && (
-          <div className="max-w-3xl rounded-xl border border-slate-200 bg-white p-5">
+          <div className="pe-edit-card">
             <PropertyForm
               initial={property}
               onSubmit={handleSubmit}
@@ -520,40 +597,38 @@ export default function PropertyEditPage() {
         )}
 
         {tab === 'photos' && (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="pe-photos-grid">
             {property.photos.length > 0 ? property.photos.map((photo) => (
-              <div key={photo.id} className="aspect-[4/3] overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                {photo.publicUrl ? <img src={photo.publicUrl} alt="" className="h-full w-full object-cover" /> : null}
+              <div key={photo.id} className="pe-photo-tile">
+                {photo.publicUrl ? <img src={photo.publicUrl} alt="" /> : null}
               </div>
             )) : (
-              <div className="col-span-full rounded-xl border border-slate-200 bg-white p-10 text-center text-sm font-semibold text-slate-500">
-                Фото пока не добавлены. Перейди во вкладку редактирования, чтобы загрузить изображения.
+              <div className="pe-empty">
+                Фото пока не добавлены. Перейдите во вкладку «Редактирование», чтобы загрузить изображения.
               </div>
             )}
           </div>
         )}
 
         {tab === 'activity' && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="text-lg font-extrabold text-slate-950">История объекта</h2>
-            <div className="mt-5 space-y-4">
-              <div className="flex gap-3">
-                <div className="mt-1 h-2.5 w-2.5 rounded-full bg-blue-600" />
-                <div>
-                  <div className="text-sm font-bold text-slate-900">Объект создан</div>
-                  <div className="text-sm text-slate-500">{formatDate(property.createdAt)}</div>
-                </div>
+          <div className="pe-activity-list">
+            <h2>История объекта</h2>
+            <div className="pe-history-row">
+              <span className="pe-history-dot" aria-hidden="true" />
+              <div>
+                <div className="pe-history-title">Объект создан</div>
+                <div className="pe-history-meta">{formatDate(property.createdAt)}</div>
               </div>
-              <div className="flex gap-3">
-                <div className="mt-1 h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                <div>
-                  <div className="text-sm font-bold text-slate-900">Последнее обновление</div>
-                  <div className="text-sm text-slate-500">{formatDate(property.updatedAt)}</div>
-                </div>
+            </div>
+            <div className="pe-history-row">
+              <span className="pe-history-dot is-success" aria-hidden="true" />
+              <div>
+                <div className="pe-history-title">Последнее обновление</div>
+                <div className="pe-history-meta">{formatDate(property.updatedAt)}</div>
               </div>
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-sm font-medium text-slate-500">
-                Здесь будут публикации Авито, импорты, обновления цены и входящие сообщения после подключения ленты активности к новым таблицам Avito.
-              </div>
+            </div>
+            <div className="pe-activity-hint">
+              Здесь будут публикации Авито, импорты, обновления цены и входящие сообщения после подключения ленты активности к новым таблицам Avito.
             </div>
           </div>
         )}
