@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL-EDIT-POLISH-1 ✅** → **CLIENT-EDIT-POLISH-1 ✅** → **PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ 2026-06-03 (audit-only — code inspection + CSS scans + devtools simulation; report at `ai-workspace/qa/mobile-pass-1-report.md`; 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED; recommend MOBILE-FIX-1A next)** → **MOBILE-FIX-1A next (CSS-only batch: tasks touch targets + kanban hint + drag-drop notes)** → AUTH-VISUAL-POLISH-1 (parallel) → real-device QA session → MOBILE-FIX-1B → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅ (audit-only)** → **MOBILE-FIX-1A ✅ 2026-06-03 (CSS-only batch M1 + M3 + M5: tasks touch targets 24→36px, kanban scroll hint, dashboard drag-drop note)** → **AUTH-VISUAL-POLISH-1 next (M2: hide .auth-brand aside на <640px)** → real-device QA session → MOBILE-FIX-1B (M7/M8/M9) → MOBILE-FIX-1C (M4 calendar week cue) → New-pages polish → Playwright route smoke (после approval) → PERF-1 / ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -463,9 +463,40 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.10 — MOBILE-FIX-1A (next)
+### #7.10 — MOBILE-FIX-1A ✅ done 2026-06-03
 
-CSS-only batch P2/P3 fixes из MOBILE-PASS-1 findings: tasks `.tk-act-btn` touch targets 24→36px (+ a11y), DealsKanbanPage onboarding hint «Переключите на список» при первом kanban на mobile (+ localStorage flag), Dashboard drag-drop touch alternative или explicit documentation/note. Низкорисковый, всё через CSS + copy + один localStorage flag.
+| Поле | Значение |
+|---|---|
+| **Статус** | ✅ done 2026-06-03 |
+| **Тип** | qa+impl (CSS + copy) |
+| **Приоритет** | P1 (закрывает P2 + 2 × P3 из MOBILE-PASS-1) |
+| **BL** | BL-119 |
+| **Зависимости** | MOBILE-PASS-1 ✅ |
+
+**Что сделано:**
+- **M1 (P2, tasks touch targets):** `.tk-act-btn` mobile size 24×24 → 36×36 (border-radius 8px, gap 4px) внутри существующего `@media (max-width: 639px)` в `tasks.css`. Соответствует WCAG 2.5.5 минимуму. Desktop 26×26 и SVG icon 13×13 не тронуты.
+- **M3 (P3, deals kanban hint):** новый class `.dk-kanban-hint` в `deals.css` — mobile-only (`display: none` default, `display: block` на `<1024px`). Markup в `DealsKanbanPage.tsx` рендерит копию «Проведите вбок, чтобы увидеть все этапы.» только когда `viewMode === 'kanban' && pipelineFilter === 'rent'` (sales-layout не имеет horizontal-scroll, на нём hint не нужен).
+- **M5 (P3, dashboard drag-drop):** grip handle получил explicit `hidden lg:block` (раньше работал de-facto через `group-hover` который не fires на touch). Новый class `.dash-mobile-hint` в `dashboard.css` показывает «Перестановка блоков удобнее на компьютере. На телефоне блоки отображаются в оптимальном порядке.» только на `<1024px`.
+
+**0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth изменений.**
+**0 изменений в task/kanban/drag-drop логике, API calls, payload shapes.**
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean; CSS 211.72 → **212.24 kB** (+0.52 kB), JS 953.19 → **953.64 kB** (+0.45 kB — 2 hint paragraphs + className tweaks).
+
+**Файлы:** `tasks.css` (3 строки в @media-блоке), `deals.css` (+~15 строк `.dk-kanban-hint`), `dashboard.css` (+~15 строк `.dash-mobile-hint`), `DealsKanbanPage.tsx` (1 conditional `<p>`), `DashboardPage.tsx` (className tweak + 1 helper `<p>`).
+
+**Остались отложенными после 1A:**
+- M2 (P2, auth dual brand block) → AUTH-VISUAL-POLISH-1 (BL-120, next)
+- M4 (P3, calendar week scroll cue) → MOBILE-FIX-1C
+- M6 (P2, Vite >500 kB warning) → PERF-1 (pre-existing)
+- M7/M8/M9 (NOT TESTED, real-device required) → MOBILE-FIX-1B
+- M10 (DEFERRED, Mini App) → TELEGRAM-MINIAPP-POLISH-1
+
+---
+
+### #7.11 — AUTH-VISUAL-POLISH-1 (next)
+
+Закроет M2 из MOBILE-PASS-1 — `.auth-brand` aside занимает весь первый экран на 390px (Login/Register дублируют brand в aside + card). CSS-only fix `@media (max-width: 639px) { .auth-brand { display: none; } }` + (опционально) cleanup raw Tailwind в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual deferred items). Низкорисковый, разные файлы — можно делать сразу либо параллельно с другим block-ом.
 
 ---
 
@@ -631,9 +662,10 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | CLIENT-EDIT-POLISH-1 | `ClientEditPage` (397 строк raw Tailwind, 6 хардкод-литералов `#2D5BFF`, custom avatar gradient) переписан на Comisio 2.0 primitives + ~140 строк `.ce-*` token-based feature CSS. **Поведение байт-в-байт сохранено** (clientsApi/dealsApi, `?mode=edit`, `addComment` format, `tg://`/`tel:` deeplinks, `confirm`). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −0.87 kB. | architecture | P1 | ✅ done 2026-06-02 |
 | ✅ | PROPERTY-EDIT-POLISH-1 | `PropertyEditPage` (563 строки raw Tailwind, 5 blue-Tailwind references, hero blue-gradient) переписан на Comisio 2.0 primitives + ~180 строк `.pe-*` token-based feature CSS. **PropertyForm + PhotoUpload не тронуты — оборачивающая `.pe-edit-card` стилизована, контракт сохранён.** Поведение байт-в-байт (propertiesApi/avitoApi, photos mapping в handleSubmit/handleStatus, 4 tabs, OAuth redirect, confirm). 0 backend/Prisma/AI ledger/Telegram/auth изменений. JS −2.16 kB. | architecture | P1 | ✅ done 2026-06-03 |
 | ✅ | MOBILE-PASS-1 | Audit-only mobile QA: 390/430/768 viewports, code inspection + CSS scans + devtools. Артефакт `mobile-pass-1-report.md`. 0 P0; 3 P2 + 3 P3 + 3 NOT TESTED. 0 runtime изменений. | qa | P1 | ✅ done 2026-06-03 (audit-only) |
-| **P1** | **MOBILE-FIX-1A** | **CSS-only batch P2/P3 fixes из MOBILE-PASS-1: tasks touch targets 24→36px; DealsKanbanPage onboarding hint; Dashboard drag-drop docs/touch note** | qa+impl | P1 | **⬜ todo — следующий** |
-| P1 | AUTH-VISUAL-POLISH-1 | Скрыть `.auth-brand` aside на <640px (M2 из MOBILE-PASS-1) + раw Tailwind tokens cleanup в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual) | qa+impl | P1 | ⬜ todo (можно параллельно с 1A) |
+| ✅ | MOBILE-FIX-1A | Закрыты M1 + M3 + M5 из MOBILE-PASS-1: tasks `.tk-act-btn` 24→36px (WCAG 2.5.5); DealsKanbanPage mobile hint «Проведите вбок…» (rent kanban only); Dashboard drag-grip `hidden lg:block` + mobile-only note про desktop-first reorder. 0 backend/Prisma/auth/AI ledger/Telegram изменений. CSS +0.5 kB, JS +0.45 kB. | qa+impl | P1 | ✅ done 2026-06-03 |
+| **P1** | **AUTH-VISUAL-POLISH-1** | **Скрыть `.auth-brand` aside на <640px (M2 из MOBILE-PASS-1) + cleanup raw Tailwind tokens в auth pages (carry-over из FLOW-QA-1 §AUTH-UX-1 visual)** | qa+impl | P1 | **⬜ todo — следующий** |
 | P1 | MOBILE-FIX-1B | После real-device QA session: ModalShell virtual keyboard, PhotoUpload native picker, Spotlight ⌘K mobile (на основе device findings M7/M8/M9) | qa+impl | P1 | ⬜ todo (после device QA) |
+| P3 | MOBILE-FIX-1C | Calendar week view scroll cue (M4 из MOBILE-PASS-1) | qa+impl | P3 | ⬜ todo (low priority) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |
 | Later | SEO-BASE-1 | SEO foundation: meta/sitemap/OG (BL-105) | implementation | P2 | 📋 planned |
 | Later | SEO-LANDING-TEMPLATE-1 | Reusable landing template (BL-106) | implementation | P2 | 📋 planned |

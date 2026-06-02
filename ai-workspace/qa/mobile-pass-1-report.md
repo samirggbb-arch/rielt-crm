@@ -465,3 +465,40 @@ Baseline healthy. No regressions from edit-pages polish series.
 **Если выбрать один follow-up block прямо сейчас:** **MOBILE-FIX-1A** — низкорисковый CSS-only batch, закрывает 3 P2/P3 находки за один проход.
 
 **Block 1 + FLOW-FIX-1 + DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 всё complete и validated.** MOBILE-PASS-1 — это audit, ничего runtime не сломалось.
+
+---
+
+## Appendix — MOBILE-FIX-1A status (2026-06-03)
+
+Закрыты P2/P3 находки **M1 + M3 + M5** одним низкорисковым CSS-only batch (плюс несколько строк JSX-копий). Остальные находки (M2 / M4 / M6 / M7 / M8 / M9 / M10) остались отложенными к соответствующим follow-up блокам.
+
+### Что исправлено
+
+| ID | Severity | Что сделано | Файлы |
+|---|---|---|---|
+| M1 | P2 | TasksPage `.tk-act-btn` mobile touch targets: 24×24 → **36×36** + `border-radius: 8px` + `.tk-actions { gap: 4px }` внутри существующего `@media (max-width: 639px)` блока. SVG icon (13×13) и desktop размер (26×26) не тронуты. | `frontend/src/features/tasks/tasks.css` (3 строки в @media-блоке) |
+| M3 | P3 | DealsKanbanPage — добавлен mobile-only hint «Проведите вбок, чтобы увидеть все этапы.» (Russian copy по ТЗ). Новый class `.dk-kanban-hint` (`display: none` по default, `display: block` на `<1024px`). Hint рендерится только когда `viewMode === 'kanban'` AND `pipelineFilter === 'rent'` (sales-layout использует `grid repeat(5)` без horizontal-scroll). | `frontend/src/features/deals/deals.css` (+~15 строк), `frontend/src/features/deals/pages/DealsKanbanPage.tsx` (1 conditional `<p>`) |
+| M5 | P3 | Dashboard drag-drop: grip handle получил explicit `hidden lg:block` (было только de-facto скрыто через `group-hover`, который не fires на touch — но в коде это было неявно). Добавлена mobile-only подсказка «Перестановка блоков удобнее на компьютере. На телефоне блоки отображаются в оптимальном порядке.» через новый class `.dash-mobile-hint` (`display: block` только на `<1024px`). | `frontend/src/features/dashboard/dashboard.css` (+~15 строк), `frontend/src/features/dashboard/DashboardPage.tsx` (className tweak + 1 helper `<p>`) |
+
+### Что НЕ тронуто (intentional)
+
+- **M2 (P2, auth dual brand block):** отложено к **AUTH-VISUAL-POLISH-1** (BL-120, parallel)
+- **M4 (P3, Calendar week scroll cue):** отложено к **MOBILE-FIX-1C** (отдельный block либо bundle)
+- **M6 (P2, Vite >500 kB):** отложено к **PERF-1** (pre-existing, не mobile-specific)
+- **M7/M8/M9 (NOT TESTED, real-device required):** отложены к **MOBILE-FIX-1B** после real-device QA
+- **M10 (DEFERRED, Telegram Mini App):** отложено к **TELEGRAM-MINIAPP-POLISH-1**
+- Task logic, kanban data logic, drag-drop logic, dashboard block persistence — **0 изменений**
+- Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth — **0 изменений**
+
+### Валидация (2026-06-03 post-fix)
+
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+- Backend tests: **406 / 406 pass** (бэкенд не трогался)
+- Backend + frontend builds: clean
+- Frontend bundle: JS 953.19 → **953.64 kB** (+0.45 kB — 2 hint paragraphs + className tweak); CSS 211.72 → **212.24 kB** (+0.52 kB — `.dk-kanban-hint` + `.dash-mobile-hint` + 2 media query rules)
+- EU gateway HMAC tests: 31 / 31 pass
+- Source scans clean: TASKS/DEALS/DASHBOARD не содержат `alert`/`console.log`/`href="#"`/empty `onClick`; pre-existing blue-Tailwind hits в `DealsKanbanPage.tsx:416` (STATUS_TONE map) + `DealForm.tsx:29` + `constants.ts:28/39` (STAGE_PILLS) — **out of MOBILE-FIX-1A scope**, не введены этим блоком.
+
+### Next recommended block
+
+**AUTH-VISUAL-POLISH-1** (BL-120) — закрывает M2 (auth dual brand block hide на <640px). CSS-only, ~5 строк, разные файлы — можно делать прямо сейчас или параллельно с real-device QA session.

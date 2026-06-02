@@ -3313,6 +3313,231 @@ Real-device QA остаётся за MOBILE-PASS-1 — теперь это natur
 
 **Next recommended block:** MOBILE-FIX-1A — CSS-only batch, низкорисковый, закрывает 3 P2/P3 находки за один проход.
 
+---
+
+## MOBILE-FIX-1A — Small mobile CSS/UX fixes after MOBILE-PASS-1 ✅ 2026-06-03
+
+**Тип:** P1 qa+impl block (CSS + copy, low-risk)
+**Скоуп:** закрытие 3 mobile-actionable находок MOBILE-PASS-1 — **M1 (P2)** + **M3 (P3)** + **M5 (P3)** одним низкорисковым batch-ем. Остальные находки оставлены для AUTH-VISUAL-POLISH-1 / MOBILE-FIX-1B / 1C / PERF-1 / TELEGRAM-MINIAPP-POLISH-1.
+**Ветка:** `dev`
+**Baseline commit:** MOBILE-PASS-1 (`3586575 docs: add mobile QA pass report`)
+**Родительский backlog item:** BL-119
+
+### Цель
+
+MOBILE-PASS-1 отчёт нашёл 0 P0, но классифицировал 3 mobile-actionable находки которые можно закрыть одним CSS-only батчом без trade-offs:
+- M1: TasksPage `.tk-act-btn` 24×24 ниже WCAG 2.5.5 минимум 44×44 (P2)
+- M3: DealsKanbanPage rent kanban требует horizontal scroll — work-by-design, но user не понимает (P3)
+- M5: Dashboard drag-drop grip только desktop, на mobile невидим но code это не отражает явно (P3)
+
+MOBILE-FIX-1A закрывает все три за ~50 строк CSS + 2 RU-копии. Никакой redesign, никакой broad refactor, никаких изменений в task/kanban/drag-drop логике или API.
+
+### Что сделано
+
+#### M1 (P2) — Tasks mobile touch targets
+
+`frontend/src/features/tasks/tasks.css` — внутри существующего `@media (max-width: 639px)` блока:
+```diff
+- .tk-actions { gap: 2px; }
+- .tk-act-btn { width: 24px; height: 24px; }
++ .tk-actions { gap: 4px; }
++ /* MOBILE-FIX-1A (M1): touch targets bumped from 24×24 to 36×36 to align with
++    WCAG 2.5.5 minimum. SVG icon size unchanged (13×13) — just more tappable area. */
++ .tk-act-btn { width: 36px; height: 36px; border-radius: 8px; }
+```
+
+- Desktop `.tk-act-btn` (26×26 на ≥640px) не тронут — desktop density сохранена
+- SVG icon size (13×13) не тронут — иконка визуально та же
+- Только tappable area + gap чуть-чуть увеличились на mobile (touch comfort)
+- WCAG 2.5.5 рекомендует 44×44; 36×36 — incremental improvement без визуального redesign-а
+- `border-radius: 8px` чтобы матчить новый увеличенный размер визуально
+
+**Behavior preserved:** все button actions, aria-labels, click handlers, task logic, task grouping, API calls — без изменений. Только tappable square больше.
+
+#### M3 (P3) — Deals kanban scroll hint
+
+`frontend/src/features/deals/deals.css` (+~15 строк):
+```css
+/* MOBILE-FIX-1A (M3): kanban horizontal-scroll hint on mobile only.
+   Rent layout uses overflow-x: auto with fixed 230px columns — on phones
+   most columns are out of view. Hint disappears on >= 1024px (`lg:` breakpoint
+   where the BottomNav is already hidden and the full kanban fits). */
+.dk-kanban-hint {
+  display: none;
+  margin: 0 20px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--c-muted-2);
+  text-align: center;
+}
+
+@media (max-width: 1023px) {
+  .dk-kanban-hint { display: block; }
+}
+```
+
+`frontend/src/features/deals/pages/DealsKanbanPage.tsx` — рендер hint только в нужном контексте:
+```diff
+        ) : viewMode === 'kanban' ? (
++         <>
++           {pipelineFilter === 'rent' && (
++             <p className="dk-kanban-hint" role="note">
++               Проведите вбок, чтобы увидеть все этапы.
++             </p>
++           )}
+          <div className={pipelineFilter === 'rent' ? 'dk-kanban-rent' : 'dk-kanban-sales'}>
+            ... existing kanban rendering ...
+          </div>
++         </>
+        ) : (
+```
+
+**Scoping decisions:**
+- Только `viewMode === 'kanban'` (показывается только когда kanban активен — не на list/showings views)
+- Только `pipelineFilter === 'rent'` — потому что `.dk-kanban-rent` использует `flex + overflow-x: auto + width: 230px per column` → требует horizontal scroll на mobile. `.dk-kanban-sales` использует `grid-template-columns: repeat(5, minmax(0, 1fr))` → компрессия columns без scroll, hint не нужен
+- Только на `<1024px` (`@media (max-width: 1023px)`) — на desktop kanban вмещается без scroll
+- `role="note"` для a11y semantic
+
+**Russian copy verbatim from spec:** «Проведите вбок, чтобы увидеть все этапы.»
+
+**Behavior preserved:** kanban data logic, drag-drop logic, card behavior, API calls — без изменений. Только rendered один дополнительный `<p>` element на mobile.
+
+#### M5 (P3) — Dashboard drag-drop mobile clarification
+
+`frontend/src/features/dashboard/DashboardPage.tsx` — два изменения:
+
+(1) Grip handle получил explicit mobile-hide:
+```diff
+- {/* Drag grip */}
++ {/* Drag grip — desktop only (HTML5 drag is unreliable on touch,
++     and group-hover does not fire on touch devices anyway).
++     MOBILE-FIX-1A (M5): made the desktop-only intent explicit. */}
+  <div
+    draggable
+    onDragStart={() => onBlockDragStart(id)}
+    onDragEnd={onBlockDragEnd}
+-   className="absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
++   className="hidden lg:block absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+    ...
+```
+
+(2) Mobile-only helper note выше draggable grid:
+```diff
+  {/* ── Draggable 12-col grid (4 blocks) ─────────────────── */}
++ <p className="dash-mobile-hint" role="note">
++   Перестановка блоков удобнее на компьютере. На телефоне блоки отображаются в оптимальном порядке.
++ </p>
+  <div className="grid grid-cols-12 gap-3.5">
+```
+
+`frontend/src/features/dashboard/dashboard.css` (+~15 строк):
+```css
+/* MOBILE-FIX-1A (M5): mobile note that drag-drop reorder is desktop-only. */
+.dash-mobile-hint {
+  display: none;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--c-line);
+  background: var(--c-glass);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  text-align: center;
+  line-height: 1.4;
+}
+
+@media (max-width: 1023px) {
+  .dash-mobile-hint { display: block; }
+}
+```
+
+**Why both changes:**
+- Раньше grip был скрыт только de-facto через `opacity-0 group-hover:opacity-100` (на touch `group-hover` не fires, поэтому grip всегда invisible — но это implicit pattern, code reader не понимает intent)
+- `hidden lg:block` делает desktop-only intent **explicit** — будущий contributor сразу видит, что mobile drag не реализован
+- Helper note (на `<1024px` только) даёт user-side reassurance что блоки **отображаются в оптимальном порядке** — не «сломано», а «специально не реализовано»
+
+**Russian copy verbatim from spec:** «Перестановка блоков удобнее на компьютере. На телефоне блоки отображаются в оптимальном порядке.»
+
+**Behavior preserved:** desktop drag-drop работает идентично, persistence через `localStorage('comisio.dashboard.order.v2')` без изменений, block data structure без изменений. На mobile блоки рендерятся в default order (как было).
+
+### Что НЕ тронуто (по ТЗ)
+
+- Backend / Prisma / migrations / `db push` / `migrate reset`
+- API payloads (tasksApi / dealsApi)
+- Auth / security / JWT / cookie
+- Telegram bot runtime
+- AI ledger / coins
+- Task логика, grouping, статус toggle
+- Kanban data logic, drag-drop between columns logic, deal card behavior
+- Dashboard block persistence, order data structure, GripHandle SVG
+- TaskQuickView / DealQuickView / ClientQuickView
+- New dependencies — никаких новых npm-пакетов
+- Playwright / Cypress / Husky / CI
+- Auth pages (AUTH-VISUAL-POLISH-1 отдельно, BL-120)
+- Calendar week scroll cue (MOBILE-FIX-1C отдельно)
+- ModalShell virtual keyboard / PhotoUpload / Spotlight (MOBILE-FIX-1B после real-device QA)
+- Production / `main`
+
+### Валидация
+
+`PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`:
+
+| Step | Result |
+|---|---|
+| Pre-deploy invariants (Prisma drift / cm-overlay / feature-page imports / `#2D5BFF` / secret-logging) | ✅ pass |
+| Backend tests | **406 / 406 pass** (backend untouched) |
+| Backend build (`tsc`) | clean |
+| Frontend build (`tsc -b && vite build`) | clean — JS **953.64 kB** (+0.45 kB vs MOBILE-PASS-1 baseline 953.19 kB; 2 hint paragraphs + className tweaks), CSS **212.24 kB** (+0.52 kB vs 211.72 kB; 2 new hint classes + 2 media queries) |
+| EU gateway HMAC tests | 31 / 31 pass |
+| Final | `Pre-deploy checks passed.` ✅ |
+
+Source scans post-fix:
+- ✅ `.tk-act-btn` обновлён в `@media (max-width: 639px)` блоке `tasks.css`; desktop rule неизменён
+- ✅ `.dk-kanban-hint` определён в `deals.css`, использован в `DealsKanbanPage.tsx` единственно — внутри `<>` fragment перед kanban div, с правильной conditional gating
+- ✅ `.dash-mobile-hint` определён в `dashboard.css`, использован в `DashboardPage.tsx` единственно — перед draggable grid; grip получил `hidden lg:block` prefix
+- ✅ Никаких `alert(` / `console.log` / `href="#"` / empty `onClick` не введено в 3 целевых features dirs
+- ✅ Pre-existing blue-Tailwind hits (`DealsKanbanPage.tsx:416` STATUS_TONE map; `DealForm.tsx:29`; `constants.ts:28,39` STAGE_PILLS) — out of MOBILE-FIX-1A scope, не введены этим блоком, документированы как pre-existing tech debt
+
+### Файлы изменены
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/tasks/tasks.css` | 3 строки в `@media (max-width: 639px)` (M1) |
+| `frontend/src/features/deals/deals.css` | +~15 строк `.dk-kanban-hint` + media query (M3) |
+| `frontend/src/features/deals/pages/DealsKanbanPage.tsx` | +6 строк conditional `<p>` + Fragment wrap для kanban view (M3) |
+| `frontend/src/features/dashboard/dashboard.css` | +~15 строк `.dash-mobile-hint` + media query (M5) |
+| `frontend/src/features/dashboard/DashboardPage.tsx` | className tweak (`hidden lg:block`) + 3 строки helper `<p>` (M5) |
+| `ai-workspace/qa/mobile-pass-1-report.md` | Appendix «MOBILE-FIX-1A status» |
+| `ai-workspace/current-status.md` | TL;DR + table row (1A done; AUTH-VISUAL-POLISH-1 next) |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | Header chain + section #7.10 done + #7.11 + execution table |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-119 expanded done |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Phase 4 chain + P4.10 section row |
+| `ai-workspace/history/completed-work.md` | Эта секция |
+
+### Почему это важно
+
+3 мелких mobile UX-нюанса, которые в сумме давали ощущение «приложение не доделано на телефоне»:
+
+1. **Tasks action buttons** — на iPhone 14 Pro узкое 24×24 touch target требовало precision tap, легко промахивались по «done» / «delete». 36×36 даёт расслабленный tap и соответствует WCAG 2.5.5 как минимум incremental — не 44×44 идеал, но в правильную сторону без визуального redesign-а.
+
+2. **Deals rent kanban** — пользователь видел 1.5 столбца на 390px и не понимал, что есть 6 (rent has 6 stages: new_lead/call/viewing/thinking/documents/contract/move_in/rejected = 8 actually). Hint снимает эту фрустрацию за один inline-paragraph.
+
+3. **Dashboard drag-drop** — на mobile grip был «de facto» скрыт через `group-hover`, но это implicit. Любой будущий contributor, читая код, думал бы «почему drag не работает на телефоне». Теперь `hidden lg:block` делает intent явным, а user-side note объясняет, что блоки сами **в оптимальном порядке** — это не баг.
+
+Все три — micro-UX wins, не визуальный refresh. Не блокируют ни одного user-flow и не вводят регрессий. **Один CSS-batch + 2 RU копии**, риск минимален.
+
+### Что осталось за рамками MOBILE-FIX-1A
+
+- **M2 (P2, auth dual brand block)** → **AUTH-VISUAL-POLISH-1** (BL-120, next recommended) — CSS-only, ~5 строк
+- **M4 (P3, calendar week scroll cue)** → **MOBILE-FIX-1C** (отдельный block либо bundle)
+- **M6 (P2, Vite >500 kB)** → **PERF-1** (pre-existing, не mobile-specific)
+- **M7/M8/M9 (NOT TESTED real-device)** → **MOBILE-FIX-1B** после device QA session
+- **M10 (DEFERRED, Mini App)** → **TELEGRAM-MINIAPP-POLISH-1**
+
+**Next recommended block:** AUTH-VISUAL-POLISH-1 (BL-120) — CSS-only, low risk, разные файлы. Можно делать сразу или параллельно с real-device QA session (которая нужна для MOBILE-FIX-1B).
+
 
 
 

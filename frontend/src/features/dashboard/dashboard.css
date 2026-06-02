@@ -695,3 +695,25 @@
   color: var(--c-ink);
   border-color: var(--c-line-strong);
 }
+
+/* MOBILE-FIX-1A (M5): mobile note that drag-drop reorder is desktop-only.
+   Block reorder uses HTML5 drag, which is unreliable on touch — на телефонах
+   handle скрыт через `hidden lg:block`. Эта подсказка показывается только на
+   <1024px, чтобы пользователь не искал способ переставить блоки. */
+.dash-mobile-hint {
+  display: none;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--c-line);
+  background: var(--c-glass);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  text-align: center;
+  line-height: 1.4;
+}
+
+@media (max-width: 1023px) {
+  .dash-mobile-hint { display: block; }
+}

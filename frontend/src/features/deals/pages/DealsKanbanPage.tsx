@@ -640,6 +640,12 @@ export default function DealsKanbanPage() {
             </div>
           )
         ) : viewMode === 'kanban' ? (
+          <>
+            {pipelineFilter === 'rent' && (
+              <p className="dk-kanban-hint" role="note">
+                Проведите вбок, чтобы увидеть все этапы.
+              </p>
+            )}
           <div className={pipelineFilter === 'rent' ? 'dk-kanban-rent' : 'dk-kanban-sales'}>
             {columns.map((column) => {
               const cards = byStage(column.stage)
@@ -691,6 +697,7 @@ export default function DealsKanbanPage() {
               )
             })}
           </div>
+          </>
         ) : (
           <div className="dk-list-wrap">
             <div className="dk-list-header">

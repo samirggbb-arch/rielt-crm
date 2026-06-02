@@ -1065,6 +1065,9 @@ export default function DashboardPage() {
             />
 
             {/* ── Draggable 12-col grid (4 blocks) ─────────────────── */}
+            <p className="dash-mobile-hint" role="note">
+              Перестановка блоков удобнее на компьютере. На телефоне блоки отображаются в оптимальном порядке.
+            </p>
             <div className="grid grid-cols-12 gap-3.5">
               {blockOrder.map(id => {
                 const isDragging = dragId === id
@@ -1077,12 +1080,14 @@ export default function DashboardPage() {
                     onDrop={() => onBlockDrop(id)}
                     style={isOver ? { outline: '2px solid var(--c-accent)', outlineOffset: '4px', borderRadius: '18px' } : undefined}
                   >
-                    {/* Drag grip */}
+                    {/* Drag grip — desktop only (HTML5 drag is unreliable on touch,
+                        and group-hover does not fire on touch devices anyway).
+                        MOBILE-FIX-1A (M5): made the desktop-only intent explicit. */}
                     <div
                       draggable
                       onDragStart={() => onBlockDragStart(id)}
                       onDragEnd={onBlockDragEnd}
-                      className="absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="hidden lg:block absolute top-2.5 right-2.5 z-20 cursor-grab rounded-[5px] p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                       style={{ color: 'var(--c-muted-2)', background: 'var(--c-surface)', border: '1px solid var(--c-line)' }}
                       title="Перетащить карточку"
                     >

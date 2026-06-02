@@ -1640,3 +1640,21 @@
   color: var(--c-muted);
   font-family: 'JetBrains Mono', monospace;
 }
+
+/* MOBILE-FIX-1A (M3): kanban horizontal-scroll hint on mobile only.
+   Rent layout uses overflow-x: auto with fixed 230px columns — on phones
+   most columns are out of view. Hint disappears on >= 1024px (`lg:` breakpoint
+   where the BottomNav is already hidden and the full kanban fits). */
+.dk-kanban-hint {
+  display: none;
+  margin: 0 20px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--c-muted-2);
+  text-align: center;
+}
+
+@media (max-width: 1023px) {
+  .dk-kanban-hint { display: block; }
+}
