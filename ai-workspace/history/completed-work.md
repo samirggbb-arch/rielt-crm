@@ -1490,3 +1490,78 @@ Not run — docs-only block.
 
 After 1A–1F, the frontend codebase has stable primitives, a clean CSS architecture, and extracted heavy components. The 1G.1 doc is the **discipline layer** on top: it tells future agents exactly how to verify a change before merging, what manual QA to run, what API/Zod contract layers to check (preventing the P0-1 class of bugs), and what 16 architecture invariants to defend in review. Without 1G.1, the 1A–1F gains would be temporary — drift would accumulate. Future sub-blocks 1G.2–1G.7 automate the most regression-prone parts (P0: backend API contract tests, Telegram intake tests, AI ledger invariants), but the runbook + checklists from 1G.1 are already enough for safer manual QA today.
 
+
+---
+
+## ARCH-REFACTOR-1G.2 Backend Zod contract regression tests ✅ 2026-06-02
+
+53 new backend tests at the validator layer, locking down the P0-1 silent-strip lesson.
+
+### What was added
+
+| New / extended file | Tests | Schema covered | Highlights |
+|---|---|---|---|
+| `backend/test/deals.contract.test.ts` (NEW) | 16 | `CreateDealSchema` + `UpdateDealSchema` | All 12 fields from `CreateDealModal` round-trip; full `rentDetails` object preserved verbatim (leaseTerm/deposit/residents/pets/children/tenantDecision/moveInDate); every `dealType` enum value; negative-amount and >100% commission rejection; UpdateDealSchema partial-shape sanity; silent-strip documented |
+| `backend/test/properties.contract.test.ts` (NEW) | 16 | `CreatePropertySchema` + `UpdatePropertySchema` | All 10 fields from `CreatePropertyModal`; photos array with both `storagePath` + `publicUrl` preserved; missing-`storagePath` rejected (would break image refs); every propertyType/listingCategory/status enum value; UpdatePropertySchema partial-shape |
+| `backend/test/clients.contract.test.ts` (NEW) | 13 | `CreateClientSchema` + `UpdateClientSchema` | All 6 fields; every status enum (Hot/Warm/Cold/Closed); UpdateClientSchema non-empty refinement (rejects `{}`); silent-strip documented (e.g. future `source`/`referredBy`/`monthlyBudget` would be dropped) |
+| `backend/test/tasks.controller.test.ts` (EXTENDED) | +8 | `UpdateTaskSchema` | Partial-shape; every status enum (open/in_progress/done/cancelled); null-clearing of description/dueAt; silent-strip documented |
+
+### Field-by-field coverage gained
+
+**Deals (CreateDealSchema)**: title, dealType, status, pipelineStage, clientId, propertyId, amount, commissionPercent, probability, expectedCloseDate, notes, rentDetails — including all rentDetails sub-keys (leaseTerm, deposit, residents, pets, children, tenantDecision, moveInDate).
+
+**Properties (CreatePropertySchema)**: address, propertyType, listingCategory, price, area, bedrooms, bathrooms, description, status, photos[].storagePath, photos[].publicUrl.
+
+**Clients (CreateClientSchema)**: fullName, phone, email, status, budget, notes.
+
+**Tasks (UpdateTaskSchema)**: status, title, description, priority, dueAt.
+
+### Bugs found
+
+**None.** All current frontend payloads round-trip through the schemas without silent strips. The schemas are in good shape today. The tests **lock that state** — any future agent who adds a UI field but forgets the schema gets a failing test.
+
+### Bugs deferred
+
+None — no contract gaps exist today at the validator layer. Route-level / service-layer / ownership middleware coverage is the next gap (1G.3).
+
+### Documentation-via-test pattern
+
+Each schema includes one "silently strips unknown fields" test that explicitly demonstrates Zod's default behavior with a payload containing extra fields. This makes the P0-1 lesson **visible at test review time**: reviewers see `monthlyBudgetFromUI` / `referredBy` / `extraDebugField` in the test and immediately understand the contract requirement.
+
+### Commands run
+
+- `npm test --workspace backend` → **267 tests pass, 0 fail** (was 214 before this block).
+- `npm run build --workspace backend` → clean.
+
+### Files changed
+
+```
+NEW (backend tests)
+  backend/test/deals.contract.test.ts                        (16 tests)
+  backend/test/properties.contract.test.ts                   (16 tests)
+  backend/test/clients.contract.test.ts                      (13 tests)
+
+MODIFIED (backend test)
+  backend/test/tasks.controller.test.ts                      (+8 UpdateTaskSchema tests; +1 import)
+
+MODIFIED (docs only)
+  ai-workspace/architecture/comisio-qa-testing-contracts.md  (1G.2 marked ✅ done, 1G.3 reframed)
+  ai-workspace/current-status.md                             (TL;DR)
+  ai-workspace/tasks-drafts/next-execution-plan.md           (sequence + sub-blocks)
+  ai-workspace/tasks-drafts/backlog.md                       (BL-111)
+  ai-workspace/tasks-drafts/product-roadmap.md               (Phase 4)
+  ai-workspace/history/completed-work.md                     (this entry)
+```
+
+### What was NOT touched
+- Zero frontend changes.
+- Zero runtime/route/controller/service code changes.
+- Zero Prisma schema/migration changes.
+- Zero Telegram bot / EU gateway changes.
+- Zero database operations (tests work purely against Zod schemas — no test DB needed).
+- Production / `main` never touched.
+
+### Why it matters
+
+After 1G.1 codified the **discipline** (manual runbook + 9-layer checklist), 1G.2 codifies the **enforcement** at the lowest possible layer: Zod schema parsing. Any future PR that adds a frontend field without extending the corresponding `CreateXSchema` will fail one of these tests when CI eventually runs them (or in local `npm test --workspace backend`). The next sub-block (1G.3) will extend this coverage to route/service-layer concerns (ownership, admin guard, response shape) — but the validator layer is the single highest-leverage place for the P0-1 class of bugs, and that's now locked.
+

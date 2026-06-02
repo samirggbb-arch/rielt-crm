@@ -259,12 +259,22 @@ Staged plan. Each sub-block is its own future task; do **not** implement them no
 **Risk:** Low — only checks HTTP 200 + non-empty HTML. Doesn't render React.
 **Dependencies:** none.
 
-### 1G.3 — Backend API contract regression tests
-**Goal:** add 1 test per API endpoint that verifies a representative payload survives the **full 9-layer journey** (Zod → service → Prisma → response). Specifically codifies the P0 Zod lesson.
+### 1G.2 — Backend Zod contract regression tests ✅ done 2026-06-02
+**Goal:** lock down the Zod schemas at the validator layer so any future agent who adds a UI field but forgets the backend schema gets a failing test. Codifies the P0-1 silent-strip lesson.
+**Result:** 53 new tests across 4 files using native `node --test`:
+- `backend/test/deals.contract.test.ts` (16 tests) — CreateDealSchema 12-field coverage + rentDetails passthrough + UpdateDealSchema partial-shape + enum coverage + silent-strip documentation.
+- `backend/test/properties.contract.test.ts` (16 tests) — CreatePropertySchema 10-field coverage + photos array round-trip + missing-storagePath rejection + UpdatePropertySchema partial-shape + every enum value.
+- `backend/test/clients.contract.test.ts` (13 tests) — CreateClientSchema 6-field coverage + every status enum + UpdateClientSchema non-empty refinement + silent-strip documentation.
+- `backend/test/tasks.controller.test.ts` extended (+8 tests) — UpdateTaskSchema partial-shape + every status enum + null-clearing + silent-strip documentation.
+
+Total backend tests: 214 → **267** (53 new). All pass. Backend build clean.
+
+### 1G.3 — Backend route-level / service-layer contract tests (next P0)
+**Goal:** extend the validator-layer coverage from 1G.2 with route/service tests that exercise ownership middleware, admin guard, response shape, and error mapping. Will likely need a small test-DB harness or careful Prisma mocking.
 **Priority:** P0
-**Files likely touched:** `backend/test/contracts/*.test.ts` (new test files), maybe a helper for spinning up the test DB.
-**Risk:** Medium — needs an isolated test DB or careful transaction rollback. Could be Prisma-mocked with `vitest-mock-extended`-equivalent for native node-test if simpler.
-**Dependencies:** none additional; uses existing `node --test` runner.
+**Files likely touched:** `backend/test/controllers/*.test.ts` or extension of existing controller tests; possibly a `backend/test/helpers/test-db.ts`.
+**Risk:** Medium — needs isolated test DB or Prisma mock pattern.
+**Dependencies:** 1G.2 ✅ done.
 
 ### 1G.4 — Playwright route smoke tests
 **Goal:** a small Playwright test per `/app/*` page: login → navigate → assert that the page renders the expected primitive markers (PageHead h1 text, KpiStrip cube count, no error boundary).

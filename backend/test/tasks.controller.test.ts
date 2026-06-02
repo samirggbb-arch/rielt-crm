@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CreateTaskSchema } from '../src/validators/schemas'
+import { CreateTaskSchema, UpdateTaskSchema } from '../src/validators/schemas'
 
 // ── Inline mapTask to test the mapping contract ──────────────────────────────
 // Mirrors the logic in tasks.controller.ts — kept in sync manually.
@@ -256,4 +256,64 @@ test('CreateTaskSchema preserves existing fields when clientId added', () => {
   assert.equal(result.data.title, 'Full task')
   assert.equal(result.data.priority, 'high')
   assert.equal(result.data.clientId, 'client-1')
+})
+
+// ── 9. UpdateTaskSchema contract (ARCH-REFACTOR-1G.2) ────────────────────────
+
+test('UpdateTaskSchema accepts partial update (only status)', () => {
+  const result = UpdateTaskSchema.safeParse({ status: 'done' })
+  assert.ok(result.success)
+  assert.equal(result.data.status, 'done')
+})
+
+test('UpdateTaskSchema accepts partial update (only title)', () => {
+  const result = UpdateTaskSchema.safeParse({ title: 'Renamed task' })
+  assert.ok(result.success)
+  assert.equal(result.data.title, 'Renamed task')
+})
+
+test('UpdateTaskSchema accepts partial update (priority + dueAt)', () => {
+  const result = UpdateTaskSchema.safeParse({ priority: 'high', dueAt: '2026-06-15T10:00:00' })
+  assert.ok(result.success)
+  assert.equal(result.data.priority, 'high')
+  assert.equal(result.data.dueAt, '2026-06-15T10:00:00')
+})
+
+test('UpdateTaskSchema accepts every status enum value', () => {
+  for (const status of ['open', 'in_progress', 'done', 'cancelled'] as const) {
+    const result = UpdateTaskSchema.safeParse({ status })
+    assert.ok(result.success, `status=${status} rejected`)
+    assert.equal(result.data.status, status)
+  }
+})
+
+test('UpdateTaskSchema accepts null description / dueAt (clearing fields)', () => {
+  const result = UpdateTaskSchema.safeParse({ description: null, dueAt: null })
+  assert.ok(result.success)
+  assert.equal(result.data.description, null)
+  assert.equal(result.data.dueAt, null)
+})
+
+test('UpdateTaskSchema rejects unknown status', () => {
+  const result = UpdateTaskSchema.safeParse({ status: 'pending' })
+  assert.equal(result.success, false)
+})
+
+test('UpdateTaskSchema rejects empty title', () => {
+  const result = UpdateTaskSchema.safeParse({ title: '' })
+  assert.equal(result.success, false)
+})
+
+test('UpdateTaskSchema silently strips unknown fields (Zod default behavior)', () => {
+  // P0-1 lesson reminder. UpdateTaskSchema is a flat z.object — unknown fields
+  // dropped. If a future TaskQuickView edit form adds `reminderAt` etc., the
+  // backend schema must explicitly include it.
+  const result = UpdateTaskSchema.safeParse({
+    status: 'in_progress',
+    reminderAt: '2026-06-02T08:00:00',
+    extraDebugField: true,
+  })
+  assert.ok(result.success)
+  assert.equal((result.data as Record<string, unknown>).reminderAt, undefined)
+  assert.equal((result.data as Record<string, unknown>).extraDebugField, undefined)
 })

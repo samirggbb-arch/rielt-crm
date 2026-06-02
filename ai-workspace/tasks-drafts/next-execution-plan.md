@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-02
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅ (QA contracts doc)** → **1G.3 (next: backend API contract regression, P0)** → 1G.2/1G.5/1G.6 → 1G.4 Playwright (после approval) → 1G.7 pre-deploy automation → **FLOW-QA-1** → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A ✅** → **ARCHITECTURE-DOCS-1 ✅** → **DEV-HANDBOOK-1 ✅** → **ARCH-REFACTOR-1B ✅** → **1C ✅** → **1D ✅** → **1E ✅** → **1F ✅** → **1G.1 ✅ (QA contracts doc)** → **1G.2 ✅ (Zod contract regression tests — 53 new tests)** → **1G.3 (next: route/service-layer tests, P0)** → 1G.5/1G.6 → 1G.4 Playwright (после approval) → 1G.7 pre-deploy automation → **FLOW-QA-1** → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -259,9 +259,9 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 | **Зависимости** | ARCH-REFACTOR-1F ✅ |
 
 **Sub-blocks (staged):**
-- **1G.1 ✅** — QA contracts doc shipped at [`ai-workspace/architecture/comisio-qa-testing-contracts.md`](../architecture/comisio-qa-testing-contracts.md). 12-flow manual QA runbook, 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, automation roadmap. Docs-only.
-- **1G.2** lightweight FE smoke script (P1, low risk) — `scripts/smoke-routes.sh` curl `/app/*` after `vite preview`.
-- **1G.3** backend API contract regression tests (**P0**, medium risk) — 1 test per endpoint codifying P0-1 Zod silent-strip lesson (`backend/test/contracts/*.test.ts`).
+- **1G.1 ✅ done 2026-06-02** — QA contracts doc at [`ai-workspace/architecture/comisio-qa-testing-contracts.md`](../architecture/comisio-qa-testing-contracts.md). 12-flow manual QA runbook, 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, automation roadmap. Docs-only.
+- **1G.2 ✅ done 2026-06-02** — 53 new backend Zod contract regression tests: deals (16), properties (16 incl. photos array), clients (13), tasks +8 for UpdateTaskSchema. Total backend tests 214 → 267. All pass. Build clean. Future silent-strip regressions will fail at validator layer.
+- **1G.3 (next P0)** route-level / service-layer contract tests — extend 1G.2 with ownership middleware + admin guard + response shape coverage. Likely needs a small test-DB harness or Prisma mocking.
 - **1G.4** Playwright route smoke tests (P1, medium risk) — **requires explicit user approval** to add `@playwright/test`.
 - **1G.5** Telegram intake regression tests (**P0**, medium risk) — `/lead` flow → client+deal+task creation with 3-state AI coin invariant.
 - **1G.6** AI ledger invariant tests (**P0**, low risk) — extends existing `ai-credits.service.test.ts`.
