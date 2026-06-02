@@ -575,7 +575,7 @@ frontend/src/features/ai/
 | **ARCH-REFACTOR-1D** Token unification | ✅ complete | App shell `#2D5BFF` user-facing usage removed (`DashboardLayout`, `Spinner`, `ErrorBoundary`, `LanguageSwitcher`, `AppSectionPage`, `PhotoUpload`, `Button` primary); CSS `.mms-avatar` literal swapped in 1F.4 |
 | **ARCH-REFACTOR-1E** UI primitives | ✅ complete | StatusBadge + NoticeBanner shipped with canary migrations; EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle exported (broad adoption deferred per page) |
 | **ARCH-REFACTOR-1F** CSS/page split | ✅ complete | `index.css` split into 6 `styles/*.css` + 9 `features/*/<feature>.css` (1F.2); extracted CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet (1F.3); dead modal-shell CSS + App.css removed, last CSS `#2D5BFF` swapped (1F.4). Shared `dk-*`/`cl-*` primitives subset stays in feature CSS (deviation documented) |
-| **ARCH-REFACTOR-1G** QA/testing contracts | 📋 **next** | Flow QA checklist, frontend smoke checks, API contract regression tests |
+| **ARCH-REFACTOR-1G** QA/testing contracts | 🔄 1G.1 ✅ done 2026-06-02 (QA runbook + invariants + API contract checklist + automation plan → see [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md)); 1G.2–1G.7 staged | Manual QA runbook (12 flows), 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, staged automation roadmap |
 
 **После refactor**
 - **FLOW-QA-1** — end-to-end realtor workflow QA
@@ -604,6 +604,8 @@ frontend/src/features/ai/
 ## Связанные документы
 
 - [AGENTS.md](../../AGENTS.md) — короткие операционные правила для агентов
+- [comisio-developer-handbook.md](comisio-developer-handbook.md) — практические recipes (how)
+- [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — QA runbook, API/Zod contract checklist, frontend invariants, future automation plan (1G.1 ✅)
 - [ai-workspace/current-status.md](../current-status.md) — текущий статус продукта
 - [ai-workspace/tasks-drafts/next-execution-plan.md](../tasks-drafts/next-execution-plan.md) — ближайшие задачи
 - [ai-workspace/tasks-drafts/backlog.md](../tasks-drafts/backlog.md) — все BL-задачи

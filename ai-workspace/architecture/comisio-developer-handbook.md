@@ -1153,8 +1153,9 @@ EOF
 4. **ARCH-REFACTOR-1E — UI primitives** (BL-101, ✅ done 2026-06-01) — StatusBadge/NoticeBanner with canary; other primitives exported.
 5. **ARCH-REFACTOR-1F — CSS / page split** (BL-102, ✅ done 2026-06-02) — `index.css` → import hub; 6 styles/* + 9 features/* CSS files; CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet extracted; dead modal CSS + App.css removed; last CSS `#2D5BFF` swapped.
 
-6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111, **next P1**)
-   Flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage).
+6. **ARCH-REFACTOR-1G — QA / testing contracts** (BL-111)
+   - **1G.1 ✅ done 2026-06-02:** [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — 12-flow manual QA runbook, 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, staged automation plan (1G.2–1G.7).
+   - **1G.2–1G.7 staged (not started):** lightweight FE smoke script (1G.2), backend API contract regression tests (1G.3, P0), Playwright route smoke (1G.4 — requires approval), Telegram intake regression tests (1G.5, P0), AI ledger invariant tests (1G.6, P0), pre-deploy/pre-commit checklist automation (1G.7).
 
 7. **FLOW-QA-1 — End-to-end realtor workflow QA** (BL-103)
    lead → client → deal → task → showing → result; Telegram intake; Dashboard daily; Mobile.
@@ -1473,6 +1474,7 @@ Checklist (in order):
 
 - [AGENTS.md](../../AGENTS.md) — operational rules для агентов (short)
 - [comisio-frontend-architecture.md](comisio-frontend-architecture.md) — architecture rules (long, "почему")
+- [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — QA runbook, API/Zod contract checklist, frontend invariants, automation plan (1G.1 ✅)
 - [ai-workspace/current-status.md](../current-status.md) — текущий статус продукта
 - [ai-workspace/tasks-drafts/next-execution-plan.md](../tasks-drafts/next-execution-plan.md) — ближайшие задачи
 - [ai-workspace/tasks-drafts/backlog.md](../tasks-drafts/backlog.md) — все BL задачи

@@ -353,11 +353,13 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 ## COMISIO FRONTEND ARCHITECTURE — Shared primitives, modals, refactor protocol
 
-**Status:** ARCH-REFACTOR-1A→1F complete. 1A page primitives, 1B ModalShell + 10 modal migration, 1C utils/constants, 1D token unification, 1E UI primitives (StatusBadge/NoticeBanner/EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle), 1F CSS split + heavy component extraction + dead-CSS cleanup. **Next: ARCH-REFACTOR-1G** (QA / testing contracts).
+**Status:** ARCH-REFACTOR-1A→1F complete. 1A page primitives, 1B ModalShell + 10 modal migration, 1C utils/constants, 1D token unification, 1E UI primitives, 1F CSS split + heavy component extraction + dead-CSS cleanup. **ARCH-REFACTOR-1G.1 (QA / testing contracts audit + runbook) ✅ complete** — see [comisio-qa-testing-contracts.md](ai-workspace/architecture/comisio-qa-testing-contracts.md). 1G.2–1G.7 (automation) staged.
 
 **Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
 
 **Practical developer handbook:** [ai-workspace/architecture/comisio-developer-handbook.md](ai-workspace/architecture/comisio-developer-handbook.md). Read it before complex tasks — covers repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging guide, common pitfalls. When the architecture doc says *why*, the handbook says *how*.
+
+**QA / testing contracts (1G.1 ✅):** [ai-workspace/architecture/comisio-qa-testing-contracts.md](ai-workspace/architecture/comisio-qa-testing-contracts.md). Read it before any PR that touches a product flow. Contains: 12-flow manual QA runbook, 9-layer API/Zod contract checklist (codifies the P0-1 silent-strip lesson), 16 frontend architecture invariants, validation command matrix by change type, staged automation plan (1G.2–1G.7).
 
 ### Shared primitives (`frontend/src/components/comisio/`)
 

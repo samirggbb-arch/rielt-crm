@@ -1404,3 +1404,89 @@ Cumulative result of five back-to-back refactor blocks. Each individual commit r
 
 The frontend codebase entered Phase 4 with `index.css` at 6800+ lines mixing tokens, app shell, modal layer, and 8 feature stylesheets in one file. After 1F: CSS is feature-scoped, system-level styles live in `styles/`, dead modal-shell selectors are gone, the last raw `cm-overlay` wrapper is migrated to ModalShell, and 6 heavy components moved from page files into proper `components/` folders. New screens can now follow a clean recipe (handbook Section 23.2): create a feature folder with its CSS + constants + helpers + components, import primitives from `@/components/comisio`, use ModalShell for any modal. The 1A/1B/1C/1D/1E/1F stack is the architectural foundation that enables QA contracts (1G) and the FLOW-QA / Mobile / AI / SEO blocks to proceed without recurring refactor debt.
 
+
+---
+
+## ARCH-REFACTOR-1G.1 QA / testing contracts (docs + audit) ✅ 2026-06-02
+
+After the 1A–1F frontend architecture stabilization, this block codifies the **QA contracts** that protect Comisio from future regressions. Docs/audit only — no runtime code added.
+
+### What was created
+
+**Main deliverable:** [ai-workspace/architecture/comisio-qa-testing-contracts.md](../architecture/comisio-qa-testing-contracts.md) — 9-section central reference.
+
+Sections:
+1. Status & scope — what's in/out for 1G.1.
+2. Discovered build/test scripts — inventory of root/frontend/backend/telegram-bot/eu-gateway `package.json` scripts. Documents what we have today (frontend build, backend `node --test`, gateway HMAC test) and what's missing (FE unit tests, E2E, CI pipeline).
+3. **Manual QA runbook — 12 product flows** — written step-by-step QA per critical flow:
+   1. Auth / app shell
+   2. Clients (incl. nested modal stack verification)
+   3. Deals (kanban drag, DealQuickView, nested CreateTask + ScheduleShowing)
+   4. Tasks (CreateTaskPanel on ModalShell, grouping logic)
+   5. Properties (photo upload, payload byte-for-byte)
+   6. Calendar (month/week, CreateEvent, GoogleSync)
+   7. Integrations (Telegram token reveal lifetime, Avito OAuth)
+   8. Settings (API key one-time display, no token leaks)
+   9. Telegram intake (`/start` linking, `/lead` parsing, 3-state AI coin invariant)
+   10. AI Finance / Admin (filters, CSV export, provider cost columns)
+   11. Mobile (390/430/768 viewports, bottom-sheet, safe-area)
+   12. Visual consistency (PageHead/KPI/AI banner consistency across pages, dark/light theme)
+4. **API / Zod contract checklist (9 layers)** — codifies the P0-1 silent-strip lesson. Mandatory checklist for every new entity field: Prisma → migration → backend Zod → service → response mapper → frontend type → form state → submit payload → end-to-end reload verification.
+5. **Frontend architecture invariants (16 items)** — what reviewers check on every PR: PageHead usage, ModalShell usage, no raw cm-overlay, no component imports from pages, feature folder discipline, `index.css` import hub, no `#2D5BFF` in new app UI, no destructive Prisma, no token logs, etc.
+6. **Validation command matrix by change type** — per change type (FE UI / CSS / modal / backend route / Prisma migration / Telegram bot / EU Gateway / docs / production rollout): required commands, optional checks, deploy/staging steps.
+7. **Future automated testing plan (1G.2–1G.7)** — staged plan with goal/priority/files/risk/dependencies for each future sub-block. P0 items: 1G.3 backend API contract regression tests, 1G.5 Telegram intake regression, 1G.6 AI ledger invariants. P1: 1G.2 lightweight FE smoke, 1G.4 Playwright (needs approval), 1G.7 pre-deploy automation.
+8. Anti-patterns to catch in review — 15 quick-check items for code review.
+9. Related documents.
+
+### Discovered scripts (inventory)
+
+- **Root:** `npm run build` (both BE+FE), `dev`/`dev:backend`/`dev:frontend`/`dev:telegram`.
+- **Frontend:** `dev`, `build` (= `tsc -b && vite build` — only automated FE check), `lint` (eslint, not gated), `preview`.
+- **Backend:** `dev`, `test` (native `node --test`, 13 test files), `build` (tsc), `start`, `db:migrate`, `db:migrate:deploy`, `db:generate`, `db:studio`. **`db:push` deliberately guarded with error exit** — safety net against destructive operations.
+- **Telegram bot:** `dev`/`start` (plain Node, no TypeScript build, no tests).
+- **EU Gateway:** `dev`, `build`, `start`, `test` (1 file — HMAC roundtrip).
+- **What we have today:** full root build, 13 backend tests, 1 gateway test.
+- **What is missing:** FE unit tests, E2E framework, CI pipeline (no `.github/workflows/`), pre-commit hooks, API contract regression tests, Telegram intake tests, AI ledger invariant tests.
+
+### Critical lessons codified in the new doc
+
+- **P0-1 Zod silent-strip lesson:** Zod `.object({})` silently strips unknown fields by default. Sending a new field from UI without updating the backend Zod schema results in field being dropped — build passes, API returns 200, but Prisma never sees the data. Symptom: "field sent from UI, not saved in DB." Fix: add field to Zod schema OR use `.strict()`. The 9-layer contract checklist (Section 4) makes this impossible to miss.
+- **Prisma migration discipline:** additive only. Never `db push`. Never `migrate reset`. Migration with `DROP COLUMN`/`DROP TABLE` requires explicit risk-acceptance + backup.
+- **ModalShell ownership:** modal stack / topmost ESC / backdrop / scroll lock are all owned by ModalShell. No local guards (`closeOnEscape={!childOpen}`) — that was the 1B.5 systemic fix.
+- **AI coin spend invariants:** provider success → `aiUsed: true, 1 coin, callStatus: 'success'`; no API key → `aiUsed: false, 0 coins, callStatus: 'fallback'`; provider error → `aiUsed: false, 0 coins, callStatus: 'error'`.
+- **Telegram production gotchas:** `CRM_API_URL` must include `/api` suffix; `NODE_OPTIONS=--dns-result-order=ipv4first`; `drainPendingUpdates: true`.
+- **Frontend architecture invariants:** 16 items in Section 5, designed to be greppable / catchable in PR review.
+
+### Files changed
+
+```
+NEW
+  ai-workspace/architecture/comisio-qa-testing-contracts.md   (~330 lines, 9 sections)
+
+MODIFIED (docs only)
+  AGENTS.md                                                   (status line; new reference to QA doc)
+  ai-workspace/architecture/comisio-frontend-architecture.md  (1G entry in refactor roadmap; related-docs links)
+  ai-workspace/architecture/comisio-developer-handbook.md     (1G entry expanded with sub-blocks; related-docs links)
+  ai-workspace/current-status.md                              (TL;DR + priority table)
+  ai-workspace/tasks-drafts/backlog.md                        (BL-111 detailed sub-blocks)
+  ai-workspace/tasks-drafts/next-execution-plan.md            (#6 entry expanded; sequence; summary table)
+  ai-workspace/tasks-drafts/product-roadmap.md                (Phase 4 + roadmap table)
+  ai-workspace/history/completed-work.md                      (this entry)
+```
+
+### What was NOT touched
+- Zero runtime code changes.
+- No new test framework / dependency.
+- No CI pipeline configuration.
+- No backend / Prisma / migration / API changes.
+- No frontend TSX / CSS changes.
+- No Telegram bot / EU gateway changes.
+- Production / `main` never touched.
+
+### Build status
+Not run — docs-only block.
+
+### Why it matters
+
+After 1A–1F, the frontend codebase has stable primitives, a clean CSS architecture, and extracted heavy components. The 1G.1 doc is the **discipline layer** on top: it tells future agents exactly how to verify a change before merging, what manual QA to run, what API/Zod contract layers to check (preventing the P0-1 class of bugs), and what 16 architecture invariants to defend in review. Without 1G.1, the 1A–1F gains would be temporary — drift would accumulate. Future sub-blocks 1G.2–1G.7 automate the most regression-prone parts (P0: backend API contract tests, Telegram intake tests, AI ledger invariants), but the runbook + checklists from 1G.1 are already enough for safer manual QA today.
+

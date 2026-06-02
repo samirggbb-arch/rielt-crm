@@ -1,0 +1,329 @@
+# Comisio QA / Testing Contracts
+
+**Version:** 1.0 (ARCH-REFACTOR-1G.1 — 2026-06-02)
+**Owner:** frontend + backend agents
+**Scope:** What to verify before merging code, before deploying, and before declaring a refactor "done". Central reference for QA discipline after the 1A–1F architecture stabilization.
+
+> The 1A–1F blocks rebuilt the frontend foundation (primitives, modals, utils, tokens, UI primitives, CSS split, component extraction). This document is the **contract** that keeps that foundation intact going forward.
+
+---
+
+## 0. Quick navigation
+
+- [1. Status & scope](#1-status--scope)
+- [2. Discovered build/test scripts](#2-discovered-buildtest-scripts)
+- [3. Manual QA runbook — 12 product flows](#3-manual-qa-runbook--12-product-flows)
+- [4. API / Zod contract checklist](#4-api--zod-contract-checklist)
+- [5. Frontend architecture invariants](#5-frontend-architecture-invariants)
+- [6. Validation command matrix](#6-validation-command-matrix-by-change-type)
+- [7. Future automated testing plan (1G.2–1G.7)](#7-future-automated-testing-plan-1g2-1g7)
+- [8. Anti-patterns to catch in review](#8-anti-patterns-to-catch-in-review)
+
+---
+
+## 1. Status & scope
+
+**1G.1 (this document)**: defines QA contracts as written runbook + future automation roadmap. No new tests added.
+
+**Out of scope for 1G.1**:
+- Adding Playwright / Cypress / Vitest (heavy frameworks require explicit approval).
+- Writing E2E tests (1G.4).
+- Implementing pre-commit hooks (1G.7).
+- Changing build commands or CI configuration.
+- Modifying any runtime code.
+
+**In scope**:
+- The 12-flow manual QA runbook (Section 3).
+- The 9-layer API/Zod contract checklist (Section 4) — codifies the P0-1 Zod lesson.
+- 16 frontend architecture invariants (Section 5).
+- Validation command matrix by change type (Section 6).
+- Staged automation plan 1G.2–1G.7 (Section 7).
+
+---
+
+## 2. Discovered build/test scripts
+
+Inventoried from `package.json` files on 2026-06-02:
+
+### Root (`package.json`)
+| Script | Command | Use case |
+|---|---|---|
+| `npm run dev` | `concurrently backend + frontend` | Local development (both servers, separate ports) |
+| `npm run dev:backend` | `npm run dev --workspace backend` | Backend only |
+| `npm run dev:frontend` | `npm run dev --workspace frontend -- --host 127.0.0.1` | Frontend only (127.0.0.1 lock for cookie parity) |
+| `npm run build` | `npm run build --workspace backend && npm run build --workspace frontend` | Full build for deploy |
+| `npm run build:backend` | backend only | |
+| `npm run build:frontend` | frontend only | |
+| `npm run start` | `npm run start --workspace backend` | Production server startup |
+| `npm run dev:telegram` | `npm run dev --workspace telegram-bot` | Telegram bot only |
+
+### Frontend (`frontend/package.json`)
+| Script | Command | Notes |
+|---|---|---|
+| `dev` | `vite` | Local dev server |
+| `build` | `tsc -b && vite build` | **Type-check + bundle**. The only automated check we have for FE today. |
+| `lint` | `eslint .` | ESLint (not gated; not in CI yet) |
+| `preview` | `vite preview` | Local preview of `dist/` |
+
+**Frontend has zero unit/integration tests. No Vitest/Jest/Playwright dependency.**
+
+### Backend (`backend/package.json`)
+| Script | Command | Notes |
+|---|---|---|
+| `dev` | `ts-node src/app.ts` | Local Express server |
+| `test` | `node --test -r ts-node/register "test/**/*.test.ts"` | **Native Node test runner**. 13 test files in `backend/test/` covering AI credits, AI parsing, AI provider cost router, admin AI Finance, audit log, gateway signing, Telegram init data, tasks controller, frontend-dist serving. |
+| `build` | `tsc` | Type-check + bundle to `dist/` |
+| `start` | `node dist/src/app.js` | Production start |
+| `db:migrate` | `prisma migrate dev` | Dev migration |
+| `db:migrate:deploy` | `prisma migrate deploy` | Production migration (additive) |
+| `db:generate` | `prisma generate` | Regenerate Prisma client (run by `postinstall` automatically) |
+| `db:studio` | `prisma studio` | DB GUI |
+| `db:push` | **Guarded with error exit** — "🚨 ЗАПРЕЩЕНО! `prisma db push` удаляет данные." | Safety net |
+| `db:push:force-dev` | bash guard + `db push` | Local-only escape hatch behind guard script |
+
+### Telegram bot (`telegram-bot/package.json`)
+| Script | Command | Notes |
+|---|---|---|
+| `dev` / `start` | `node src/bot.js` | Plain Node, no TypeScript build step. **No tests.** |
+
+### EU Gateway (`eu-gateway/package.json`)
+| Script | Command | Notes |
+|---|---|---|
+| `dev` | `tsx src/index.ts` | Fastify dev server |
+| `build` | `tsc` | Bundle |
+| `start` | `node dist/index.js` | Production start |
+| `test` | `node --import tsx/esm --test test/hmac.test.ts` | **1 test file** — HMAC signing roundtrip |
+
+### What we have today (sufficient for QA contracts)
+- Full root build: `npm run build` (catches type errors + bundle errors across backend + frontend).
+- Backend tests: `npm run test --workspace backend` (13 files, native Node test).
+- EU gateway tests: `npm run test --workspace eu-gateway` (1 file, HMAC).
+- Frontend ESLint: `npm run lint --workspace frontend` (available but not gated).
+
+### What is missing
+- Frontend unit tests / component tests / smoke tests.
+- E2E tests for any flow (no Playwright/Cypress).
+- Frontend route-render smoke (compile-time only catches TS, not runtime errors).
+- API contract test that simulates the P0-1 Zod lesson (verify schema accepts every UI-sent field).
+- Telegram bot unit tests.
+- CI pipeline (GitHub Actions). No `.github/workflows/` indexed in this repo yet.
+- Pre-commit hooks.
+
+---
+
+## 3. Manual QA runbook — 12 product flows
+
+For each flow: open in browser, perform the steps, verify the **Pass criteria**. Run before any PR that touches the relevant feature. Run all 12 before a production rollout.
+
+### Flow 1 — Auth / app shell
+**Steps:** logout → navigate to `/app/dashboard` → redirected to `/login` → login with valid credentials → land on dashboard → header pill shows nav links + clock + brand mark → BottomNav visible at <1024px → tap "Ещё" → MobileMoreSheet slides up → Spotlight ⌘K opens → ESC closes both.
+**Pass criteria:** redirect works, login persists session via httpOnly cookie, dashboard renders KPI cubes, nav active state highlights current route, MobileMoreSheet ESC + backdrop close, Spotlight overlay renders above everything (z-index 400).
+
+### Flow 2 — Clients
+**Steps:** `/app/clients` loads → search box filters list → status tabs (Hot / Warm / Cold / Closed) toggle → KPI cubes show counts → click a client card → ClientQuickView opens (560px modal) → "Задача" button → CreateTaskModal opens above ClientQuickView → ESC closes only CreateTaskModal → ClientQuickView still open → "Сделка" button → CreateDealModal opens above (z-index 240) → ESC closes only CreateDealModal → "Открыть карточку →" → navigates to `/app/clients/:id`.
+**Pass criteria:** filter logic preserved, nested modal stack works (ModalShell topmost only), `tasks-changed` event fires on task create (verify by re-opening client to see new task).
+
+### Flow 3 — Deals
+**Steps:** `/app/deals` loads → kanban renders → drag a card between columns → stage updates in DB and persists on reload → click "Новая сделка" → CreateDealModal opens → submit creates deal → click any deal card → DealQuickView opens → "Показ" → ScheduleShowingModal nested → ESC closes only ScheduleShowing → "Задача" → CreateTaskModal nested → same ESC behavior → switch view to table → switch to showings → search box filters.
+**Pass criteria:** drag-drop persists via `dealsApi.patchStage`, rollback on error, DealQuickView size 620px, footer 4 buttons (Закрыть / Показ / Задача / Открыть карточку →), nested modal stack discipline.
+
+### Flow 4 — Tasks
+**Steps:** `/app/tasks` loads → filter tabs (Активные / Сегодня / Просрочено / В работе / Готово / Все) work → search filters → "+" button → CreateTaskPanel opens (now on ModalShell, 520px) → fill title → submit creates task → task appears in list grouped under correct due-date heading (overdue / today / soon / later / no-due) → toggle task done → TaskQuickView opens on row click → edit + save → dashboard shows the updated count.
+**Pass criteria:** CreateTaskPanel ESC/backdrop close work (ModalShell-owned), payload `{title, description, priority, dueAt, clientId, status: 'open'}` byte-for-byte preserved, grouping logic intact (`isOverdue` / `isSameDay`), `tasks-changed` event dispatched.
+
+### Flow 5 — Properties
+**Steps:** `/app/properties` loads → 3 category tabs (Жилая / Аренда / Коммерция) switch counts → search + status filter → grid/list switch → "Новый объект" → CreatePropertyModal opens (880px) → upload 1 photo via PhotoUpload → preview thumbnail shows → submit → property prepended to list → click edit link → opens `/app/properties/:id` → click delete → `confirm()` dialog → property removed.
+**Pass criteria:** photo upload payload `{storagePath, publicUrl}[]` preserved, `propertiesApi.create` payload byte-for-byte preserved, category-aware status labels ("Сдаётся" vs "Продаётся" etc.), `pr-card` grid layout responsive.
+
+### Flow 6 — Calendar
+**Steps:** `/app/calendar` loads → month / week view switch → click empty day cell → CreateEventModal opens (task creation with date prefilled) → submit creates task → task event appears in calendar → click GoogleSync icon → GoogleSyncModal opens → Google brand gradient in icon visible → close.
+**Pass criteria:** task / deal / showing events render with correct colors, week view horizontal scroll inside `cal-shell` (no page-level overflow), `localYMD` + `toUTC` date utility correctness.
+
+### Flow 7 — Integrations
+**Steps:** `/app/integrations` loads → Telegram card shows current status (linked / not linked) → if not linked: "Создать токен" → token revealed once for 60 seconds → copy button works → page refresh hides token → if linked: "Отвязать" → `confirm()` → unlinks → Avito card → "Подключить Авито" opens OAuth URL → after callback: "Импорт" runs `avitoApi.importItems()` → notice "Импортировано: N" shows.
+**Pass criteria:** token reveal lifetime never exceeded (no leaks in console, network logs, DOM after timeout), unlink calls `settingsApi.disconnectTelegram`, Avito OAuth flow URL constructed correctly.
+
+### Flow 8 — Settings
+**Steps:** `/app/settings` loads → sidebar tabs (Профиль / Уведомления / Модули / Команда / Интеграции / API ключи / Биллинг / Опасная зона) work → edit profile name → save → upload avatar → preview shows → toggle a module → save → API keys tab → "Создать ключ" → key shown ONCE (one-time display) → copy → refresh page → key now masked → revoke key → `confirm()` → key removed → Telegram tab inside settings → bot token reveal expiry visible.
+**Pass criteria:** API key one-time display never re-renders the full token after the reveal window, no token appears in `console.log` / browser network history captions / DOM `data-*` attributes, `settingsApi.*` payloads unchanged, `confirm()` dialogs preserved (not migrated to ConfirmDialog yet).
+
+### Flow 9 — Telegram intake
+**Steps:** open `https://t.me/<bot> ?start=RIELT-XXXXX` → bot replies with linking confirmation → user account linked in DB → in Telegram, forward a lead message OR type `/lead Иван 89001234567 хочет 2-комнатную до 15млн` → bot replies "Создано: client + deal + task" → return to CRM → new client visible in `/app/clients`, new deal in `/app/deals`, new task in `/app/tasks` → admin AI Finance shows 1 coin spent with `actionType: 'lead_parse'` and `callStatus: 'success'` (or `fallback` if no API key) → raw parsed text available in deal/task notes if structured fields didn't fully extract.
+**Pass criteria:** invariants — provider success → `aiUsed: true, 1 coin, callStatus: success`; no API key → `aiUsed: false, 0 coins, callStatus: fallback`; provider error → `aiUsed: false, 0 coins, callStatus: error`. `CRM_API_URL` env must include `/api` suffix on prod. `NODE_OPTIONS=--dns-result-order=ipv4first` on prod.
+
+### Flow 10 — AI Finance / Admin
+**Steps:** as admin user → `/admin` → AI Finance section loads → filters (date range, user, model, actionType, callStatus) work → table shows duration / tokens / providerCost / coinsSpent / callStatus per row → click user row → drawer with full billing details opens → CSV export downloads → CSV contains expected columns.
+**Pass criteria:** `providerCost` / `callStatus` / `duration` / `tokens` fields present in every row (verify CSV header matches table columns), aggregation totals match sum of rows, admin guard rejects non-admin users.
+
+### Flow 11 — Mobile
+**Test viewports:** 390×844 (iPhone 14), 430×932 (iPhone 14 Pro Max), 768×1024 (iPad portrait).
+**Steps for each:** dashboard loads → BottomNav visible and fits → tap "Ещё" → MobileMoreSheet → tap each tile → navigates → ModalShell snaps to bottom-sheet on <540px width → safe-area-inset-bottom honored on iOS notch → Calendar week view scrolls horizontally inside `cal-shell` (no `<html>` overflow) → Settings sidebar tabs scroll horizontally → no page-level horizontal scrollbar.
+**Pass criteria:** no horizontal overflow at any viewport, ModalShell mobile bottom-sheet animation, tap targets ≥44px (`utilities.css` mobile min-heights), font sizes readable.
+
+### Flow 12 — Visual consistency
+**Steps:** open every `/app/*` page (Dashboard / Deals / Clients / Tasks / Properties / Calendar / Integrations / Settings) → toggle dark/light theme via theme switcher → verify:
+- `.app-ambient-canvas` purple/indigo gradient consistent across all pages.
+- `PageHead` (crumbs + h1 + actions cluster) renders the same on every page.
+- `KpiStrip` 4-cube grid identical.
+- `InsightBanner` AI banner identical (purple accent line on left).
+- `FilterTabs` / `ViewSwitch` identical.
+- `ModalShell` opens at consistent size / position / animation.
+- No `RieltCRM` literal user-facing strings in app shell / auth / PWA manifest (landing/legacy edit pages excluded).
+- No `#2D5BFF` literal in app shell CSS (only allowed in deferred-out-of-scope files).
+- Dark theme: text on every page meets contrast (no white-on-white, no slate-on-slate); status badges still readable.
+**Pass criteria:** zero visual drift between pages on the same primitive, theme switch never breaks layout, no broken images.
+
+---
+
+## 4. API / Zod contract checklist
+
+**The P0 Zod lesson** (2026-05-31, P0-1 bug):
+> Zod schemas with `.object({…})` **silently strip** unknown fields by default. Sending a new field from the UI without adding it to the backend Zod schema results in the field being dropped before reaching the service layer. The frontend build passes, the API responds 200, but the field never reaches Prisma. Symptom: "field sent from UI, not saved in DB."
+
+**Mandatory 9-layer checklist for every new field on an entity:**
+
+| # | Layer | What to verify | Catch tool |
+|---|---|---|---|
+| 1 | **Prisma schema** | Field exists in `backend/prisma/schema.prisma` with correct type/nullable/default | `npm run db:generate --workspace backend` |
+| 2 | **Migration** | Additive only (no DROP COLUMN). Reviewed before merge. Never `db push`. | Migration file in `backend/prisma/migrations/` |
+| 3 | **Backend Zod schema** | Body/query/params Zod schema in `backend/src/validators/<entity>.ts` includes the field | `npm run test --workspace backend` (if a controller test covers persistence) |
+| 4 | **Service layer** | Field passed through from controller to Prisma `create`/`update` call | Unit test or manual end-to-end flow |
+| 5 | **Response mapper** | Field included in API response (whether `select` clause OR raw return) | Frontend network tab |
+| 6 | **Frontend API type** | TypeScript type in `frontend/src/types/<entity>.ts` includes the field | `npm run build --workspace frontend` |
+| 7 | **Frontend form state** | New form state variable for the field | Manual QA Flow 2–8 |
+| 8 | **Frontend submit payload** | Field included in payload object passed to `<entity>Api.create()` / `update()` | Network tab "Payload" pane |
+| 9 | **Manual end-to-end** | Submit form → reload page → field persists | Flow 2–8 above |
+
+**P0 Zod lesson reminder**: the failure mode is **silent**. Frontend build passes. Backend logs no error. API returns 200. Only Prisma is missing the data. Always test by reloading the page (or refetching).
+
+**Extra rules**:
+- **Ownership check** preserved (`where: { id, userId }`) on every mutation that touches user-owned data.
+- **Admin guard** preserved on every `/admin/*` route (`isAdmin` middleware).
+- **CSV / export** mappers updated only if the field is intended to be exported (avoid leaking internal fields).
+- **API docs** updated if there's a separate OpenAPI / Postman collection (currently not maintained — relies on TypeScript types).
+- **No silent strip from Zod**: when in doubt, set `.strict()` on the Zod schema to make unknown fields a 400 error instead of a silent drop.
+
+---
+
+## 5. Frontend architecture invariants
+
+Sixteen invariants future agents must obey (verified by review, partially by `npm run build`):
+
+| # | Invariant | Verification |
+|---|---|---|
+| 1 | New `/app/*` page uses `PageHead` / `KpiStrip` / `InsightBanner` / `FilterTabs` / `ViewSwitch` where relevant | Read PR diff — no inline `<div className="dk-page-head">` |
+| 2 | New modals use `<ModalShell>` from `@/components/comisio` | grep `cm-overlay` in TSX — should be zero |
+| 3 | No raw `<div className="cm-overlay">` in any TSX | `grep -rn 'className="cm-overlay\|className=\`cm-overlay' frontend/src --include="*.tsx"` → 0 hits |
+| 4 | No component imports from `pages/*` | `grep -rn "from '@/features/.*/pages/" frontend/src --include="*.tsx"` → should only return page-to-page navigation, never component imports |
+| 5 | New reusable UI lives under `components/comisio/` | File tree check |
+| 6 | Feature components live under `features/<feature>/components/` | File tree check |
+| 7 | Feature constants live under `features/<feature>/constants.ts` | grep new `const STATUS_LABELS:` in TSX — should not appear if a shared map exists |
+| 8 | Shared utilities live under `utils/` (`money`, `numbers`, `text`, `date`, `formatContact`) | Don't re-define `formatMoney` / `parseNumberInput` / `initials` in components |
+| 9 | `frontend/src/index.css` stays as 50-line `@import` hub only | `wc -l frontend/src/index.css` should stay <80 |
+| 10 | New feature CSS goes to `features/<feature>/<feature>.css` | File tree check |
+| 11 | System CSS goes to `styles/*.css` | File tree check |
+| 12 | No `#2D5BFF` in new app UI (Landing/Telegram/legacy edit deferred) | `grep -rn '#2D5BFF' frontend/src/components frontend/src/features/{dashboard,deals,clients,tasks,properties,calendar,integrations,settings} --include="*.tsx"` → should stay zero |
+| 13 | No destructive Prisma commands (no `db push`, no `migrate reset`) | Backend `db:push` script has the guard — verify the guard is still active |
+| 14 | No backend ownership bypass — every entity mutation filters by `userId` | Review service files; backend tests cover some cases |
+| 15 | No token / secret `console.log` in any layer (frontend or backend) | grep `console.log` for `apiKey`, `token`, `bearer`, `secret` words |
+| 16 | No Telegram bot / EU AI gateway production behavior changes without explicit scope | Verify `telegram-bot/.env.example` + production env not touched; gateway tests still pass |
+
+---
+
+## 6. Validation command matrix (by change type)
+
+Use this table when planning a PR. Required = must pass before merge. Optional = recommended.
+
+| Change type | Required commands | Optional / Manual QA | Deploy / staging |
+|---|---|---|---|
+| **Frontend-only UI change** | `npm run build --workspace frontend` | `npm run lint --workspace frontend`, Manual QA Flow 1 + the affected flow (2–8) | Push to `dev` → verify on test.evometr.ru |
+| **Frontend CSS change** | `npm run build --workspace frontend` | Visual smoke (Flow 12), mobile viewports (Flow 11), dark/light theme | Same |
+| **Modal change** | `npm run build --workspace frontend` | Open the modal + the modal that wraps it (if nested); verify ESC + backdrop + form submit + scroll lock | Same |
+| **Backend route/service change** | `npm run build --workspace backend`, `npm run test --workspace backend` | Manual QA for affected feature flow; if API contract changed, run **Section 4 checklist** end-to-end | Push to `dev` → manual smoke on test.evometr.ru API |
+| **Prisma migration change** | `npm run build --workspace backend`, `npm run test --workspace backend`, review migration SQL for **additive-only** (no DROP COLUMN / DROP TABLE) | Manual: shadow-DB diff if Prisma's auto-shadow is unreliable | **Never** `db push` to staging/prod. Use `db:migrate:deploy` on production only after review. |
+| **Telegram bot change** | None automated (no tests) | Manual: deploy on staging Telegram bot → run `/start` + `/lead` flow end-to-end | Production: verify `CRM_API_URL` includes `/api`, `NODE_OPTIONS=--dns-result-order=ipv4first`, `drainPendingUpdates: true` |
+| **EU Gateway change** | `npm run build --workspace eu-gateway`, `npm run test --workspace eu-gateway` (HMAC roundtrip) | Manual: hit `/health` on staging gateway | Production: verify HMAC shared secret unchanged unless rotation planned |
+| **Docs-only change** | None | Verify `git status` shows only `*.md` / `*.docx` files | None |
+| **Production rollout** | Full root `npm run build`; backend tests; gateway tests | All 12 flows from Section 3 on staging | Post-deploy: `https://api.comisio.ru/api/health` → 200; `https://comisio.ru` → 200; `https://ai-gateway.evometr.ru/health` → 200; Telegram `/start RIELT-XXXXX` → linking works; AI coin spend on one test action → ledger updated |
+
+---
+
+## 7. Future automated testing plan (1G.2–1G.7)
+
+Staged plan. Each sub-block is its own future task; do **not** implement them now.
+
+### 1G.2 — Lightweight frontend smoke script
+**Goal:** detect a regression that breaks `npm run build` early via a thin Node script that boots Vite preview + curls every `/app/*` route. No new dependency.
+**Priority:** P1
+**Files likely touched:** `scripts/smoke-routes.sh` (new), `package.json` (add `smoke:fe` script).
+**Risk:** Low — only checks HTTP 200 + non-empty HTML. Doesn't render React.
+**Dependencies:** none.
+
+### 1G.3 — Backend API contract regression tests
+**Goal:** add 1 test per API endpoint that verifies a representative payload survives the **full 9-layer journey** (Zod → service → Prisma → response). Specifically codifies the P0 Zod lesson.
+**Priority:** P0
+**Files likely touched:** `backend/test/contracts/*.test.ts` (new test files), maybe a helper for spinning up the test DB.
+**Risk:** Medium — needs an isolated test DB or careful transaction rollback. Could be Prisma-mocked with `vitest-mock-extended`-equivalent for native node-test if simpler.
+**Dependencies:** none additional; uses existing `node --test` runner.
+
+### 1G.4 — Playwright route smoke tests
+**Goal:** a small Playwright test per `/app/*` page: login → navigate → assert that the page renders the expected primitive markers (PageHead h1 text, KpiStrip cube count, no error boundary).
+**Priority:** P1
+**Files likely touched:** `e2e/` (new top-level folder), `playwright.config.ts`, `package.json` (add `e2e` script + `@playwright/test` devDep).
+**Risk:** Medium — adds heavy dependency. Requires CI runner with browsers.
+**Dependencies:** explicit user approval to add Playwright; staging API access.
+
+### 1G.5 — Telegram intake regression tests
+**Goal:** integration test that simulates the Telegram `/lead` flow → verifies client+deal+task are created with the right shape AND that AI coin spend honors the 3-state invariant (success/fallback/error → 1/0/0 coins).
+**Priority:** P0
+**Files likely touched:** `backend/test/integration/telegram-intake.test.ts` (new), test fixtures for forwarded message JSON.
+**Risk:** Medium — needs a stubbed Telegram bot API and a stubbed EU gateway HMAC client.
+**Dependencies:** 1G.3 first (so contract harness exists).
+
+### 1G.6 — AI ledger invariant tests
+**Goal:** unit tests that lock down the 3-state coin-spend invariant in `ai-credits.service.ts` + verify CSV export field ordering, providerCost > 0 on success, callStatus discipline.
+**Priority:** P0
+**Files likely touched:** `backend/test/ai-credits-invariants.test.ts` (new) — adds to existing `ai-credits.service.test.ts`.
+**Risk:** Low — extends existing test patterns.
+**Dependencies:** none.
+
+### 1G.7 — Pre-deploy / pre-commit checklist automation
+**Goal:** a `scripts/pre-deploy.sh` that runs: backend tests + frontend build + gateway test + grep for `console.log("…secret…")` + grep for `db push` strings + git status clean check. Optional pre-commit hook via husky.
+**Priority:** P1
+**Files likely touched:** `scripts/pre-deploy.sh`, `.husky/pre-commit` (optional), `package.json` script.
+**Risk:** Low — purely additive shell script.
+**Dependencies:** husky needs explicit approval.
+
+---
+
+## 8. Anti-patterns to catch in review
+
+Quick checklist for code review on any PR after 1F:
+
+- ❌ `<div className="dk-page-head">` markup inline in a new page — use `<PageHead>` primitive.
+- ❌ `<div className="cm-overlay">…</div>` wrapper in a new modal — use `<ModalShell>`.
+- ❌ `closeOnEscape={!childOpen}` local nested-modal guard — module-level `modalStack` handles topmost.
+- ❌ New `function formatMoney` / `function parseNumberInput` / `function initials` in a component — import from `@/utils/`.
+- ❌ Local `STATUS_LABELS` map in a new component when a shared one exists — import from `@/features/<feature>/constants`.
+- ❌ New CSS rule added to `index.css` — must go to `styles/*.css` or `features/<feature>/<feature>.css`.
+- ❌ `import { X } from '@/features/.../pages/...'` — extract `X` into `components/` first.
+- ❌ `#2D5BFF` hex literal in a new TSX — use `var(--c-accent)`.
+- ❌ `console.log(apiKey)` or any secret-bearing log — never log secrets.
+- ❌ `prisma db push` invoked anywhere — use `db:migrate`.
+- ❌ Migration with `DROP COLUMN` / `DROP TABLE` without explicit risk-acceptance + backup.
+- ❌ Zod schema without the new field — silently strips, leads to P0-1-class bug.
+- ❌ `console.log` left in code from debug session — remove before merge.
+- ❌ TODO / FIXME with no ticket reference — link to BL-XXX in backlog or remove.
+- ❌ New feature added without manual QA notes in PR description.
+
+---
+
+## 9. Related documents
+
+- [comisio-frontend-architecture.md](./comisio-frontend-architecture.md) — frontend architecture rules (why).
+- [comisio-developer-handbook.md](./comisio-developer-handbook.md) — practical recipes (how).
+- [AGENTS.md](../../AGENTS.md) — short operational summary + agent rules.
+- [ai-workspace/current-status.md](../current-status.md) — what is live, what's next.
+- [backend/prisma/schema.prisma](../../backend/prisma/schema.prisma) — source of truth for fields.
+- [backend/test/](../../backend/test/) — current backend test suite (13 files).
+- [eu-gateway/test/hmac.test.ts](../../eu-gateway/test/hmac.test.ts) — HMAC roundtrip test.

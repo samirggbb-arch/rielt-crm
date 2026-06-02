@@ -11,7 +11,7 @@
 - **`frontend/src/index.css` теперь 50-line import hub.** CSS живёт в `styles/{tokens,base,utilities,primitives,layout,modals}.css` + 9 feature CSS файлов под `features/<feature>/<feature>.css`. Dead modal-shell CSS + `App.css` удалены в 1F.4; последний `#2D5BFF` literal в `.mms-avatar` свапнут на `var(--c-accent)`.
 - **Тяжёлые компоненты вынесены:** `CreateDealModal`, `CreatePropertyModal`, `PropertyCard`, `CreateTaskPanel` (последний raw `cm-overlay` мигрирован на ModalShell), `NavGroup`, `MobileMoreSheet`. Все imports обновлены.
 - **Architecture / handbook updated:** `comisio-frontend-architecture.md` Section 6.5 описывает новую CSS архитектуру; `comisio-developer-handbook.md` Section 23.2 содержит обновлённый "Add a new /app/* page" recipe.
-- **Следующая задача — ARCH-REFACTOR-1G (QA / testing contracts, BL-111):** flow QA checklist, frontend smoke checks, API contract regression tests (включая P0-1 Zod lesson coverage).
+- **ARCH-REFACTOR-1G.1 ✅ done 2026-06-02:** [`comisio-qa-testing-contracts.md`](architecture/comisio-qa-testing-contracts.md) — 12-flow manual QA runbook, 9-layer API/Zod contract checklist (codifies P0-1 silent-strip lesson), 16 frontend architecture invariants, validation command matrix by change type, staged automation plan 1G.2–1G.7. **Следующая задача — 1G.3 backend API contract regression tests (P0)** или одно из staged sub-blocks по приоритету.
 - После 1G → FLOW-QA-1 → MOBILE-PASS-1 → PROPERTY-QUICKVIEW-1 → AI foundation → growth (SEO + referral).
 
 ---
@@ -194,8 +194,8 @@ p.aiUsageLedger.findFirst({
 | ✅ done | ARCH-REFACTOR-1D | Token unification — app shell `#2D5BFF` user-facing usage removed; legacy CSS literal `.mms-avatar` swapped в 1F.4 | 2026-06-01 |
 | ✅ done | ARCH-REFACTOR-1E | UI primitives — StatusBadge + NoticeBanner canary migrated; EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle exported | 2026-06-01 |
 | ✅ done | ARCH-REFACTOR-1F | CSS / page split — `index.css` → import hub; 6 styles/* + 9 features/* CSS files; extracted CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet; dead modal CSS + App.css removed | 2026-06-02 |
-| **P1** | **ARCH-REFACTOR-1G** | **QA / testing contracts: flow QA checklist, frontend smoke checks, API contract regression tests (P0-1 Zod lesson coverage)** | **ближайший sprint — next** |
-| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после 1G** |
+| 🔄 in progress | ARCH-REFACTOR-1G | 1G.1 ✅ done (QA contracts doc); 1G.2–1G.7 staged (lightweight FE smoke, backend API contract regression P0, Playwright route smoke, Telegram intake regression P0, AI ledger invariants P0, pre-deploy/pre-commit automation) | 1G.1 ✅ 2026-06-02; следующие — по приоритету |
+| **P1** | **FLOW-QA-1** | **QA полного workflow риэлтора: lead → client → deal → task → showing → result + Telegram intake + Dashboard daily + Mobile** | **после 1G.3** |
 | ✅ done | P0-AUDIT-FIXES | Audit P0 fixes: task-client relation, Spotlight tg: privacy, CreateDealModal Escape/backdrop | 2026-05-31 |
 | ✅ done | FOUNDER-LAB-v0.1 | Приватный визуальный sandbox — 8 ползунков, `[data-founder-lab="on"]`, ⌘⇧D | реализован 2026-05-30 |
 | ✅ done | CLIENT-QUICKVIEW-1 | Client quick-view modal — MODAL-FIRST (BL-087) | реализован 2026-05-30 (LIQUID-GLASS-1) |
