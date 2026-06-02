@@ -1768,3 +1768,118 @@ After 1G.4:
 2. **One real P0 was caught and fixed.** The 1G.3 pattern paid for itself on the first replication. The tasks `create` handler had asymmetric ownership checks (dealId guarded, clientId unguarded); the fix is now permanent.
 3. **The next sub-block (1G.5 Telegram intake regression) has a clean baseline** — no other ownership gaps remain across the standard CRUD surface. Telegram-specific intake bugs (e.g. AI coin spend mis-accounting on fallback) can be tackled without worrying about base CRUD ownership.
 
+
+---
+
+## ARCH-REFACTOR-1G.5 Telegram intake contract regression tests ✅ 2026-06-02
+
+30 new backend contract tests that lock down the Telegram intake flow: bot route authentication, `/start` account linking, AI lead parsing, AI coin spending discipline, AI usage ledger fields, and Telegram bot environment safety. Uses source-scan pattern matching 1G.3/1G.4 — no Prisma mocking, no Telegram network, no test DB.
+
+### What was added
+
+**New file:** `backend/test/telegram-intake.contract.test.ts` (30 tests in 8 sections)
+
+### 3-state AI coin policy (codified in test header + verified by tests)
+
+| State | Trigger | `aiUsed` | Coins | Ledger |
+|---|---|---|---|---|
+| **1. Provider success** | Claude/gateway returned valid response | `true` | **1** | yes (callStatus `success`, full usage) |
+| **2. Provider error/timeout** | `parseLeadText` caught exception → `fallbackParse` | `false` | **0** | **no** |
+| **3. No API key** | neither `AI_GATEWAY_URL+SECRET` nor `ANTHROPIC_API_KEY` set | `false` | **0** | **no** |
+| **4. Race (parse OK, spend threw)** | `spendAiCredits` failed after parse succeeded | `true` | **0** + warning `coins_spend_failed` | no |
+
+Policy = "charge only on AI provider success". No double-charge. No charge on fallback or provider error. Race condition leaks a free parse but never an over-charge.
+
+### Contracts locked (8 sections, 30 tests)
+
+**A. Bot route auth (4 tests)**
+- `hasBotAccess` reads `process.env.TELEGRAM_BOT_SECRET` and compares to `x-telegram-bot-secret` request header.
+- `Boolean(secret && header === secret)` guard ensures truthy-empty bypass impossible when env is unset.
+- 15 bot intake handlers (botLink, botCreateLead, botParseLead, botCreateParsedLead, botStatus, botToday, botStats, botRentDeals, botScheduleShowing, botRentAction, botRentStage, botPendingReminders, botPendingPostShowing, botPendingFollowUps, botGetAiBalance) all call `hasBotAccess` + `botUnauthorized` first.
+- `botUnauthorized` responds HTTP 401.
+- `/webhook/test` only registered when `NODE_ENV !== 'production'`.
+
+**B. Account-link `/start` flow (3 tests)**
+- `linkChatByToken` looks up token, throws `TOKEN_INVALID` (missing or already used) or `TOKEN_EXPIRED`.
+- userSettings upsert + telegramLinkToken mark-used run inside single `prisma.$transaction` (anti-replay).
+- Token normalized to uppercase before lookup so `/start RIELT-xxxxx` and `/start RIELT-XXXXX` resolve to the same token.
+
+**C. /lead manual + parsed-lead ownership (3 tests)**
+- `createLeadFromTelegram` resolves user via `findSettingsByChatId(input.chatId)` (never trusts chatId).
+- All entity creation calls pass `settings.userId` (verified per call: `clientsService.createClient`, `dealsService.createDeal`, `dealTask.create`).
+- `createParsedLeadFromTelegram` delegates to `createLeadFromTelegram` — single creation path, no duplicated logic.
+
+**D. 3-state AI coin invariant in parseIntakeMessage (5 tests)**
+- `spendAiCredits` is inside `if (parseResult.aiUsed)` guard — never unconditional.
+- Spend call passes 8 required fields: `provider: 'anthropic'`, `model`, `inputTokens`, `outputTokens`, `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus: 'success'`.
+- Fallback branch (else) does NOT contain `spendAiCredits` + adds `warnings.push('fallback_low_confidence')`.
+- Race-condition `try/catch` keeps `coinsSpent = 0` and adds `coins_spend_failed` warning; `coinsSpent = 1` only after successful `await spendAiCredits`.
+- `checkAiBalance` called BEFORE `parseLeadText` to avoid paying provider for unspendable result.
+
+**E. parseLeadText 3-state contract (4 tests)**
+- No-API-key path: `if (!gatewayUrl && !directApiKey)` short-circuit returns `aiUsed: false, durationMs: 0, model: 'local-fallback'`.
+- Provider error catch returns `aiUsed: false, model: 'local-fallback'` (prevents charging).
+- Success path populates `inputTokens/outputTokens/providerCostUsd/providerCostRub/durationMs`.
+- EU gateway path uses `computeGatewaySignature` + `x-gateway-timestamp` + `x-gateway-signature` headers (HMAC, not bare API key).
+
+**F. spendAiCredits ledger discipline (4 tests)**
+- Writes `aiUsageLedger` row with `type: 'usage'` + `creditsDelta: -cost`.
+- All SpendOptions persisted: provider, model, inputTokens, outputTokens, cachedInputTokens, durationMs, callStatus, relatedEntityType, relatedEntityId.
+- Decimal fields (`providerCostUsd`, `providerCostRub`) wrapped in `new Prisma.Decimal()`.
+- Atomic `prisma.$transaction` with anti-race conditional `updateMany` (constrains monthlyCreditsUsed + purchasedCreditsBalance); throws `InsufficientCreditsError` when `updated.count === 0` (concurrent spend won the race).
+- `isAiBlocked` checked at pre-check AND in the `updateMany` WHERE clause (block mid-flight cannot be overridden).
+
+**G. Telegram bot env safety (3 tests)**
+- `CRM_API_URL` read from `process.env` with `http://127.0.0.1:5001/api` default — never hardcoded prod URL.
+- No `api.comisio.ru` / `api.evometr.ru` literals anywhere in `bot.js`.
+- No secret leak patterns: no template-literal interpolation of `BOT_TOKEN/TELEGRAM_BOT_SECRET/...`; no `process.env.SECRET` inside `console.*`; no bare `token`/`secret` identifier as first console.X argument. (Carefully scoped to ignore harmless `console.error('TELEGRAM_BOT_SECRET is required')` string-only mentions.)
+
+**H. parseIntakeFromTelegram safe-error wrapper (2 tests)**
+- Catches both `InsufficientCreditsError` and `AiBlockedError` and returns `aiSkipped: true` response (no 500).
+- Resolves user via `findSettingsByChatId(chatId)` + passes `userId: settings.userId` to `parseIntakeMessage`.
+
+### Bugs found
+
+**None.** The audit confirmed the architecture matches the documented 3-state coin policy. The tests lock the safe state — any future refactor that drops the `aiUsed` guard, omits a SpendOptions field, removes the atomic transaction, or hardcodes a production URL will fail.
+
+### Files changed
+
+```
+NEW (backend test)
+  backend/test/telegram-intake.contract.test.ts              (30 tests, 8 sections)
+
+MODIFIED (docs only)
+  ai-workspace/architecture/comisio-qa-testing-contracts.md  (1G.5 marked ✅ + 8-section breakdown + 3-state policy table; 1G.6 reframed)
+  ai-workspace/current-status.md                             (TL;DR)
+  ai-workspace/tasks-drafts/next-execution-plan.md           (sequence + sub-blocks)
+  ai-workspace/tasks-drafts/backlog.md                       (BL-111)
+  ai-workspace/tasks-drafts/product-roadmap.md               (Phase 4)
+  ai-workspace/history/completed-work.md                     (this entry)
+```
+
+### What was NOT touched
+- Zero runtime backend code changes (audit found no bugs; all assertions match existing source).
+- Zero frontend changes.
+- Zero Prisma schema/migration changes.
+- Zero Telegram bot runtime changes.
+- Zero EU gateway changes.
+- Zero database operations.
+- Production / `main` never touched.
+
+### Commands run + results
+
+- `npm test --workspace backend` → **367 tests pass, 0 fail** (was 337 pre-block; +30 new).
+- `npm run build --workspace backend` → clean.
+- Telegram bot has no `test` or `build` script — only `dev`/`start` running `node src/bot.js` directly. No bot-level tests added; bot.js is exercised by the source-scan tests in this file.
+
+### Why it matters
+
+After 1G.5:
+1. **The 3-state AI coin invariant is codified in source-scan tests.** Future refactors of `ai-intake.service.ts`, `claude.service.ts`, or `ai-credits.service.ts` will fail tests immediately if the policy is broken — preventing financial leaks (charge on fallback) or financial double-charges (race condition).
+2. **The Telegram bot route auth gate is locked.** All 15 bot intake handlers are required by test to call `hasBotAccess` first — making it impossible to silently expose a new bot endpoint without auth.
+3. **`/start` token replay is impossible.** Token must be missing-or-used → `TOKEN_INVALID`, expired → `TOKEN_EXPIRED`, and the use-and-mark must be atomic.
+4. **Lead creation always uses `findSettingsByChatId(chatId)` → `settings.userId`.** A future refactor that trusts `chatId` directly as a user identifier (e.g. via a body field) will fail tests.
+5. **Bot env safety**: hardcoded URLs and secret-logging patterns are caught at test time, not in prod.
+
+After 1G.1 + 1G.2 + 1G.3 + 1G.4 + 1G.5, Comisio has **367 backend tests** covering: QA contracts doc, validator-layer Zod schema regression, service-layer ownership for all 4 CRUD entities (with 1 P0 fix shipped), and Telegram intake (auth + linking + lead creation + AI coin invariant + ledger discipline + bot env). The remaining sub-blocks (1G.6 AI ledger invariants, 1G.7 pre-deploy automation, Playwright route smoke) are smaller scope and not on the critical path.
+

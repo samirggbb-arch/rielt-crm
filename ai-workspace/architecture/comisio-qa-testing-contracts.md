@@ -303,12 +303,28 @@ Total backend tests: 267 → **292** (25 new). All pass. Backend build clean.
 
 Total backend tests: 292 → **337** (45 new). All pass. Backend build clean.
 
-### 1G.5 — Telegram intake regression tests (next P0)
-**Goal:** integration test that simulates the Telegram `/lead` flow → verifies client+deal+task are created with the right shape AND that AI coin spend honors the 3-state invariant (success/fallback/error → 1/0/0 coins).
+### 1G.5 — Telegram intake regression tests ✅ done 2026-06-02
+**Goal:** lock down the Telegram intake flow (bot auth, account linking, AI parse, lead creation, AI coin 3-state invariant, AI ledger discipline, bot env safety).
+**Result:** 30 new tests in `backend/test/telegram-intake.contract.test.ts` using source-scan + call-relationship pattern (no Prisma mock, no Telegram network, no test DB). Total backend tests 337 → **367**. All pass. Build clean.
+
+**Coverage organized by 8 flow sections:**
+- **A. Bot route auth (4 tests)**: `hasBotAccess` reads `TELEGRAM_BOT_SECRET` env + `x-telegram-bot-secret` header; Boolean() guard prevents truthy-empty bypass; every bot intake handler (15 listed) calls `hasBotAccess` first; `/webhook/test` only registered when NODE_ENV !== 'production'.
+- **B. Account-link `/start` flow (3 tests)**: `linkChatByToken` checks `TOKEN_INVALID` (missing or already-used) + `TOKEN_EXPIRED`; atomic `prisma.$transaction` for userSettings upsert + token mark-used (anti-replay); token normalized to uppercase before lookup.
+- **C. `/lead` manual + parsed-lead ownership (3 tests)**: `createLeadFromTelegram` resolves user via `findSettingsByChatId(chatId)` and passes `settings.userId` to `clientsService.createClient` / `dealsService.createDeal` / `dealTask.create`; `createParsedLeadFromTelegram` delegates to `createLeadFromTelegram` (single creation path).
+- **D. 3-state AI coin invariant (5 tests)**: `spendAiCredits` is inside `if (parseResult.aiUsed)` guard; full usage data passed (provider/model/tokens/cost/durationMs/callStatus); fallback branch (aiUsed=false) does NOT call `spendAiCredits`; race-condition `try/catch` keeps `coinsSpent = 0` + `coins_spend_failed` warning; `checkAiBalance` called BEFORE `parseLeadText` (no provider waste).
+- **E. `parseLeadText` 3-state contract (4 tests)**: no-API-key short-circuit returns `aiUsed:false, durationMs:0`; provider error catch returns `aiUsed:false, model:'local-fallback'` (prevents charge); success path populates `inputTokens/outputTokens/providerCostUsd/Rub/durationMs`; EU gateway uses HMAC signature headers (not bare API key).
+- **F. `spendAiCredits` ledger discipline (4 tests)**: writes `aiUsageLedger` row with `type:'usage'` + `creditsDelta:-cost`; all SpendOptions persisted (provider/model/inputTokens/outputTokens/cachedInputTokens/durationMs/callStatus/relatedEntityType/relatedEntityId + Prisma.Decimal-wrapped cost fields); atomic transaction with anti-race conditional `updateMany`; `isAiBlocked` checked both at pre-check and inside the `updateMany` WHERE clause.
+- **G. Telegram bot env safety (3 tests)**: `CRM_API_URL` from env with localhost default; no hardcoded `api.comisio.ru` / `api.evometr.ru` literals; no patterns that would leak secret values (template-literal interpolation / direct `process.env.X` / bare `token`/`secret` identifier).
+- **H. `parseIntakeFromTelegram` safe-error wrapper (2 tests)**: catches `InsufficientCreditsError` / `AiBlockedError` and returns `aiSkipped:true` (no 500); resolves user via `findSettingsByChatId(chatId)` (no chatId trust).
+
+**No bugs found.** Audit confirmed the architecture matches the documented 3-state coin policy. Tests lock the safe state.
+
+### 1G.6 — AI ledger invariant tests (next P0)
+**Goal:** extend existing `ai-credits.service.test.ts` with deeper invariant coverage: refund symmetry, provider-cost decimal precision, ledger row Prisma.InputJsonValue safety, multiple concurrent spends.
 **Priority:** P0
-**Files likely touched:** `backend/test/integration/telegram-intake.test.ts` (new), test fixtures for forwarded message JSON.
-**Risk:** Medium — needs a stubbed Telegram bot API and a stubbed EU gateway HMAC client.
-**Dependencies:** 1G.2 ✅ + 1G.3 ✅ (pattern established).
+**Files likely touched:** `backend/test/ai-credits.service.test.ts` (extend).
+**Risk:** Low — extends existing test patterns.
+**Dependencies:** 1G.2/1G.3/1G.4/1G.5 ✅ — pattern fully established.
 
 ### 1G.4 — Playwright route smoke tests
 **Goal:** a small Playwright test per `/app/*` page: login → navigate → assert that the page renders the expected primitive markers (PageHead h1 text, KpiStrip cube count, no error boundary).
