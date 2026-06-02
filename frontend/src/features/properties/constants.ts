@@ -32,3 +32,43 @@ export const TYPE_OPTIONS: { value: PropertyType; label: string }[] = [
 ]
 
 export const CATEGORY_ORDER: ListingCategory[] = ['residential', 'rent', 'commercial']
+
+export interface CategoryConfig {
+  title: string
+  shortTitle: string
+  subtitle: string
+  addLabel: string
+  toneClass: string
+  rentLike: boolean
+}
+
+/**
+ * Per-category configuration used by PropertiesListPage (tabs, headers) and
+ * CreatePropertyModal (modal title/subtitle/add-label).
+ */
+export const CATEGORY_CONFIG: Record<ListingCategory, CategoryConfig> = {
+  residential: {
+    title: 'Жилая недвижимость',
+    shortTitle: 'Жилая',
+    subtitle: 'квартиры, дома, студии, пентхаусы',
+    addLabel: 'Добавить жильё',
+    toneClass: '',
+    rentLike: false,
+  },
+  rent: {
+    title: 'Аренда',
+    shortTitle: 'Аренда',
+    subtitle: 'долгосрочная, посуточная, краткосрочная',
+    addLabel: 'Добавить аренду',
+    toneClass: 'tone-rent',
+    rentLike: true,
+  },
+  commercial: {
+    title: 'Коммерческая недвижимость',
+    shortTitle: 'Коммерция',
+    subtitle: 'офисы, ретейл, склады, производство',
+    addLabel: 'Добавить объект',
+    toneClass: 'tone-commercial',
+    rentLike: false,
+  },
+}
