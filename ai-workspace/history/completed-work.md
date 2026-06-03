@@ -4455,6 +4455,140 @@ rg -cn "lazy\(|Suspense|RouteFallback" frontend/src/router/index.tsx
 
 **Next recommended block:** **PROPERTY-QUICKVIEW-1** (продуктовый блок 2.3, последний modal-first quickview) — независим от real-device QA, может стартовать сразу. Альтернатива — **real-device QA session** если есть доступ к физическим устройствам.
 
+---
+
+## PROPERTY-QUICKVIEW-1 — Property quick-view modal ✅ 2026-06-03
+
+**Скоуп:** закрытие исходного Блока 2.3 («клик по объекту → PropertyQuickView, а не сразу edit page»). Последний modal-first quickview — после Deal/Client/Task/Showing. Frontend-only, scope строго ограничен PropertyQuickView; никаких изменений в PropertyCard/EditPage/CreateModal/PhotoUpload/propertiesApi/avitoApi/backend/Prisma.
+
+### Что сделано
+
+1. **Новый компонент** `frontend/src/features/properties/components/PropertyQuickView.tsx` (~180 строк) — read-only quick view на ModalShell, повторяет паттерны ClientQuickView/DealQuickView.
+   - `Props: { property: Property; onClose: () => void }` — никакого `onEdit`/`onDelete` callback (внутренний `useNavigate` для «Открыть карточку →», избегаем дублирования delete-логики)
+   - **Header (через ModalShell):** `title = property.address`, `subtitle = StatusBadge(rent-aware tone) + TYPE_LABELS + категория`, `icon = house glyph`
+   - **Hero photo:** thumbnail если есть (`<img>`), иначе fallback house-icon; photo-count badge с blur backdrop. Tone-gradient через `${config.toneClass}` (residential/tone-rent/tone-commercial)
+   - **Metric grid:** переиспользует существующие `.dv-meta-grid` / `.dv-meta-card` из styles/modals.css; 4 ячейки — Цена / Площадь / Цена за м² / Фото; `/мес` подпись для rent
+   - **Details list:** новый `.pqv-detail-list` с `<dl>`/`<dt>`/`<dd>` — Адрес, Категория, Тип, Состав (rooms + bathrooms если есть), Статус, Обновлено
+   - **Description:** только если `property.description` truthy, через `.dv-notes-text`
+   - **Footer:** «Закрыть» (dm-btn-ghost) + «Открыть карточку →» (dv-open-btn, навигирует на `/app/properties/:id`, закрывает QV первым по паттерну ClientQuickView)
+   - **Read-only:** ни форм, ни PhotoUpload, ни Avito-actions, ни CreateDeal-from-property
+   - **No extra API fetch:** все нужные поля уже в `Property` из `propertiesApi.getAll` (address/price/area/bedrooms/bathrooms/status/description/photos/thumbnail/updatedAt)
+2. **Helpers переиспользованы** (без модификации): `getCategory`, `getPricePerMeter`, `getRooms`, `statusLabel` из `features/properties/helpers.ts`; `CATEGORY_CONFIG`, `TYPE_LABELS` из `features/properties/constants.ts`; `formatCurrencyRub`, `formatCompactMoney` из `utils/money.ts`; `formatShortDateRu` из `utils/date.ts`.
+3. **CSS** `frontend/src/features/properties/properties.css` — добавлен новый блок `.pqv-*` (~110 строк): `.pqv-icon` (28×28 accent-soft chip), `.pqv-hero` (180px height с tone-aware gradient + dark-mode variant), `.pqv-hero.tone-rent` / `.pqv-hero.tone-commercial` (различные градиенты), `.pqv-hero-img` (cover), `.pqv-hero-empty` (fallback icon), `.pqv-hero-photos` (blur-backdrop photo count badge), `.pqv-detail-list` / `.pqv-detail-row` (grid 110px+1fr details), mobile `@media (max-width: 540px)` для compact версии (hero 150px, label column 96px).
+4. **Wire в `PropertiesListPage.tsx`** — минимальные правки (4 точки):
+   - +1 import: `import PropertyQuickView from '@/features/properties/components/PropertyQuickView'`
+   - +1 state: `const [selectedProperty, setSelectedProperty] = useState<Property | null>(null)`
+   - 2 swap: `onOpen={() => navigate(...)}` → `onOpen={() => setSelectedProperty(property)}` для grid PropertyCard; `onClick={() => navigate(...)}` → `onClick={() => setSelectedProperty(property)}` для list `.pr-row`
+   - +1 conditional render под `<CreatePropertyModal>`: `{selectedProperty ? <PropertyQuickView property={selectedProperty} onClose={() => setSelectedProperty(null)} /> : null}`
+   - **НЕ тронуты:** edit `<Link>` с `stopPropagation` в обоих views; delete button с `stopPropagation` + `handleDelete`; loadCounts/load/handleAvitoImport/handleCreated/changeCategory/handleDelete; KPI/AI banner/filters/pagination/empty states; CreatePropertyModal flow.
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **PropertyCard.tsx** — байт-в-байт (props, edit `<Link>`, delete button, hero, body, foot, actions)
+- **PropertyEditPage.tsx** — без изменений
+- **CreatePropertyModal.tsx** — без изменений
+- **PhotoUpload.tsx** — без изменений
+- **propertiesApi.ts / avitoApi.ts** — без изменений
+- **Route paths** — `/app/properties`, `/app/properties/new`, `/app/properties/:id` все идентичны
+- **Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth** — нулевые изменения
+- **package.json / dependencies** — без изменений
+- **constants.ts / helpers.ts** — без изменений (только переиспользованы)
+
+### Что отложено (out of scope)
+
+- **Related deals в PropertyQuickView** — `Property` тип не содержит deals; добавление требовало бы `dealsApi.getAll().filter(d => d.propertyId === property.id)` extra fetch и backend поддержки `propertyId` фильтра. Defer to «PROPERTY-RELATED-DEALS-1» (future block).
+- **«Создать сделку» с pre-filled propertyId** — `CreateDealModal` сейчас принимает `defaultClientId`, но не `defaultPropertyId`. Defer to «CREATE-DEAL-FROM-PROPERTY-1» (future block — расширить `CreateDealModal` props).
+- **Avito-actions в QuickView** (publish/sync/disconnect) — они нужны только на edit page; в QV они визуально перегружают и противоречат «read-only» принципу. Stays in PropertyEditPage.
+- **Delete action в QuickView** — других QuickViews тоже не дублируют delete (см. Deal/Client/Task/Showing). Delete остаётся на PropertyCard.
+
+### Mobile behavior (code inspection)
+
+- ModalShell автоматически переходит в bottom-sheet вариант на mobile (через media query в `styles/modals.css`)
+- `.pqv-hero` height 180px → 150px на <540px (через `@media (max-width: 540px)`)
+- `.pqv-detail-row` grid 110px+1fr → 96px+1fr на <540px (компактнее лейблы)
+- `.dv-meta-grid` уже responsive (built-in)
+- Все footer-кнопки в одном flex с `flex-wrap: wrap` — на узких экранах wrap в две строки
+- `word-break: break-word` в `.pqv-detail-row dd` для длинных адресов
+- Real-device QA остаётся отдельным блоком (REAL-DEVICE-QA-1 BL-128) — здесь только code inspection.
+
+### Source scans
+
+```
+rg -n "PropertyQuickView|pqv-|selectedProperty" frontend/src/features/properties
+```
+- 25+ hits — PropertyQuickView импорт/использование в PropertiesListPage; `.pqv-*` classes в properties.css; component file.
+
+```
+rg -n "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue" frontend/src/features/properties
+```
+- Hits в PropertyForm.tsx (1) + CreatePropertyModal.tsx (~7) — **pre-existing carry-over tech debt, NOT introduced**. Не в scope PROPERTY-QUICKVIEW-1.
+
+```
+rg -n "alert\(|console\.log|href=\"#\"|onClick=\{\(\) => \{\}\}" frontend/src/features/properties
+```
+- Empty.
+
+```
+rg -n "from ['\"]@/features/.+/pages/" frontend/src/features/properties frontend/src/components
+```
+- Empty — нет cross-feature page imports.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean (no Vite warning — PERF-1+PERF-2 эффект сохранён)
+- CSS: 212.66 → **214.49 kB** (+1.83 kB — `.pqv-*` rules)
+- `PropertiesListPage` chunk: 22.32 → **26.89 kB** (+4.57 kB — PropertyQuickView правильно bundled в lazy route chunk, не в main; Vite route-level splitting работает корректно)
+- Main `index`: **unchanged 193.93 kB** — PropertyQuickView не leak-аут в main bundle
+- HTML / route-vendor chunks unchanged
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/properties/components/PropertyQuickView.tsx` | NEW (~180 строк) |
+| `frontend/src/features/properties/properties.css` | +~110 строк `.pqv-*` |
+| `frontend/src/features/properties/pages/PropertiesListPage.tsx` | +1 import, +1 useState, 2 navigate→setSelectedProperty swap, +1 conditional render |
+
+### Behavior preservation checklist
+
+- ✅ Card click открывает PropertyQuickView (grid + list views)
+- ✅ Edit `<Link>` в карточке всё ещё переходит на `/app/properties/:id` (stopPropagation)
+- ✅ Delete button удаляет без открытия QuickView (stopPropagation + handleDelete unchanged)
+- ✅ CreatePropertyModal flow без изменений
+- ✅ PropertyEditPage без изменений
+- ✅ PhotoUpload без изменений
+- ✅ Filters/search/category tabs/view switch/pagination без изменений
+- ✅ Empty states без изменений
+- ✅ Avito import/sync без изменений
+- ✅ Все route paths идентичны
+- ✅ No backend/Prisma/API/dependency changes
+- ✅ No user-facing copy changes outside QV itself
+
+### Open follow-ups (из этого блока)
+
+| ID | Описание | Приоритет |
+|---|---|---|
+| PROPERTY-RELATED-DEALS-1 | Показывать связанные сделки в PropertyQuickView (требует extra fetch + backend filter `propertyId`) | P3 — future |
+| CREATE-DEAL-FROM-PROPERTY-1 | Добавить `defaultPropertyId` prop в `CreateDealModal` + кнопку «Создать сделку» в PropertyQuickView | P3 — future |
+
+### Что закрылось из Блока 2
+
+- ✅ **2.3 PROPERTY-QUICKVIEW-1** — основная цель блока
+- ✅ **MODAL-FIRST COMMAND CENTER (BL-090)** — последний из 5 quickviews; теперь все CRM-сущности (Deal/Client/Task/Showing/Property) имеют modal-first quickview
+
+### Что осталось из Блока 2
+
+- ⬜ Real-device QA session (BL-128) — для K1/U2/U3/U4/S1/S2 verification
+- ⬜ MOBILE-FIX-1B.1/1B.3 + 1B.2-expanded (после device)
+- ⬜ TELEGRAM-MINIAPP-POLISH-1 (2.7 future)
+- ⬜ VISUAL-BUG-PASS-1 P3 remainder: AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / CONFIRM-DIALOG-ADOPTION-1 / NEW-PAGES-POLISH-1
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **organize real-device QA session** — это последний открытый блок Block 2 с P1 приоритетом. Альтернатива — TELEGRAM-MINIAPP-POLISH-1 (2.7) или NEW-PAGES-POLISH-1 (3 legacy New-pages по тому же паттерну что был с Edit pages).
+
 
 
 

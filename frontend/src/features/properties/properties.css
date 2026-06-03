@@ -962,3 +962,114 @@
   color: var(--c-muted);
   font-family: 'JetBrains Mono', monospace;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PROPERTY QUICK VIEW (.pqv-*) — PROPERTY-QUICKVIEW-1, 2026-06-03
+   Read-only modal opened from PropertyCard / list row click.
+   Renders inside ModalShell; relies on .dv-meta-grid / .dv-meta-card /
+   .dv-notes-text / .dm-section primitives from styles/modals.css.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.pqv-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+}
+
+.pqv-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 180px;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, var(--c-accent-soft), var(--c-glass) 60%, var(--c-surface-2));
+  border: 1px solid var(--c-line);
+}
+
+.pqv-hero.tone-rent {
+  background: linear-gradient(135deg, var(--c-amber-soft, var(--c-accent-soft)), var(--c-glass) 60%, var(--c-surface-2));
+}
+
+.pqv-hero.tone-commercial {
+  background: linear-gradient(135deg, var(--c-indigo-soft, var(--c-accent-soft)), var(--c-glass) 60%, var(--c-surface-2));
+}
+
+.pqv-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pqv-hero-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-muted);
+  opacity: 0.65;
+}
+
+.pqv-hero-photos {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+
+.pqv-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.pqv-detail-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-line);
+  font-size: 12.5px;
+}
+
+.pqv-detail-row:last-child { border-bottom: none; }
+
+.pqv-detail-row dt {
+  color: var(--c-muted);
+  font-weight: 500;
+  margin: 0;
+}
+
+.pqv-detail-row dd {
+  color: var(--c-ink);
+  font-weight: 600;
+  margin: 0;
+  word-break: break-word;
+}
+
+@media (max-width: 540px) {
+  .pqv-hero { height: 150px; }
+  .pqv-detail-row { grid-template-columns: 96px 1fr; gap: 10px; }
+}
+
+[data-theme="dark"] .pqv-hero {
+  background: linear-gradient(135deg, var(--c-accent-soft), var(--c-glass-hi) 60%, var(--c-surface-2));
+}

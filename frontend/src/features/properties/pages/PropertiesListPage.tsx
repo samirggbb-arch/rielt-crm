@@ -27,6 +27,7 @@ import {
 import { getPricePerMeter, statusLabel } from '@/features/properties/helpers'
 import { CreatePropertyModal } from '@/features/properties/components/CreatePropertyModal'
 import { PropertyCard } from '@/features/properties/components/PropertyCard'
+import PropertyQuickView from '@/features/properties/components/PropertyQuickView'
 import type { ListingCategory, Property, PropertyStatus, PropertiesListParams } from '@/types/property'
 
 interface LocationState { notice?: string }
@@ -65,6 +66,7 @@ export default function PropertiesListPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [importingAvito, setImportingAvito] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [selectedProperty, setSelectedProperty] = useState<Property | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const config = CATEGORY_CONFIG[category]
@@ -417,7 +419,7 @@ export default function PropertiesListPage() {
                 rentLike={config.rentLike}
                 toneClass={config.toneClass}
                 deleting={deletingId === property.id}
-                onOpen={() => navigate(`/app/properties/${property.id}`)}
+                onOpen={() => setSelectedProperty(property)}
                 onDelete={() => void handleDelete(property.id)}
               />
             ))}
@@ -428,7 +430,7 @@ export default function PropertiesListPage() {
               <button
                 key={property.id}
                 type="button"
-                onClick={() => navigate(`/app/properties/${property.id}`)}
+                onClick={() => setSelectedProperty(property)}
                 className="pr-row"
               >
                 <div className="pr-row-thumb">
@@ -485,6 +487,12 @@ export default function PropertiesListPage() {
       </main>
 
       {createOpen ? <CreatePropertyModal category={category} onClose={() => setCreateOpen(false)} onCreated={handleCreated} /> : null}
+      {selectedProperty ? (
+        <PropertyQuickView
+          property={selectedProperty}
+          onClose={() => setSelectedProperty(null)}
+        />
+      ) : null}
     </div>
   )
 }

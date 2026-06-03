@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅ 2026-06-03 (vendor manualChunks: main 581→194 kB, −67%; Vite warning УСТРАНЕН; cumulative PERF-1+2: 954→194 kB, −80%)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅ 2026-06-03 (Block 2.3: PropertyQuickView read-only modal; MODAL-FIRST complete для всех 5 сущностей)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -25,7 +25,7 @@
 
 ## Блок 2 — нормализованная структура (Product Flow QA + стабилизация)
 
-**Статус: 6/7 подблоков ✅ done; 2.3 PROPERTY-QUICKVIEW-1 — следующий продуктовый блок.**
+**Статус: 7/7 подблоков ✅ done; 2.7 TELEGRAM-MINIAPP-POLISH-1 остаётся future.**
 
 > Исходный план Блока 2 был верхнеуровневой картой из 4 пунктов (2.1 FLOW-QA-1 / 2.2 MOBILE-PASS-1 / 2.3 PROPERTY-QUICKVIEW-1 / 2.4 VISUAL-BUG-PASS-1). После реальной QA каждый пункт раскрылся в серию scoped fix-блоков — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Подробный лог — в `product-roadmap.md` секция «Блок 2 — Product Flow QA + стабилизация (normalized)» и в `completed-work.md`.
 
@@ -35,6 +35,7 @@
 |---|---|---|---|
 | 2.1 | **FLOW-QA-1** ✅ + **FLOW-FIX-1A** ✅ + **1B** ✅ + **1C** ✅ + **1D** ✅ | Product flow audit + dead actions + auth UX + onboarding/empty states + AI Coins explanation | ✅ closed |
 | 2.2 | **MOBILE-PASS-1** ✅ + **MOBILE-FIX-1A** ✅ + **AUTH-VISUAL-POLISH-1** ✅ + **MOBILE-FIX-1C** ✅ + **MOBILE-FIX-1B audit** ✅ + **MOBILE-FIX-1B.2-trim** ✅ | Mobile QA + touch targets + kanban hint + dashboard hint + auth aside + calendar scroll cue + code-deep review + PhotoUpload ✕ | ✅ code-confirmed bugs closed; real-device verification pending |
+| **2.3** | **PROPERTY-QUICKVIEW-1 ✅** | PropertyQuickView read-only modal на ModalShell — клик по PropertyCard/`.pr-row` открывает QV вместо navigate. MODAL-FIRST для всех 5 сущностей now complete | ✅ closed |
 | 2.4 | **DEAL-EDIT-POLISH-1** ✅ + **CLIENT-EDIT-POLISH-1** ✅ + **PROPERTY-EDIT-POLISH-1** ✅ | Visual cleanup deep edit pages | 🟡 partially done (см. open ниже) |
 | 2.5 | **PERF-1** ✅ | Route-level lazy split (main 953→581 kB) | ✅ closed |
 | 2.6 | **PERF-2** ✅ | Vendor manualChunks (main 581→194 kB; Vite warning УСТРАНЕН; cumulative −80%) | ✅ closed |
@@ -43,14 +44,16 @@
 
 | Порядок | Приоритет | Блок | Тип | Зависимость |
 |---|---|---|---|---|
-| 1 | **P2 (recommended)** | **PROPERTY-QUICKVIEW-1** (2.3) — клик по объекту → QuickView, не сразу edit page | product | независим; следующий продуктовый блок |
-| 2 | P1 | **real-device QA session** + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
-| 3 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
-| 4 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / NEW-PAGES-POLISH-1 | impl | low-priority cleanup |
-| 5 | P3 | **CONFIRM-DIALOG-ADOPTION-1** — global `window.confirm()` → `ConfirmDialog` migration | impl | независим, mechanical |
+| 1 | **P1 (recommended)** | **REAL-DEVICE-QA-1** (BL-128) + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
+| 2 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
+| 3 | P3 | **NEW-PAGES-POLISH-1** (BL-132) — Comisio 2.0 для ClientNew/DealNew/PropertyNew | architecture | независим, mechanical (same pattern что Edit-pages) |
+| 4 | P3 | **CONFIRM-DIALOG-ADOPTION-1** (BL-131) — global `window.confirm()` → `ConfirmDialog` migration | impl | независим, mechanical |
+| 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
+| 7 | P3 | **PROPERTY-RELATED-DEALS-1** (new из PROPERTY-QUICKVIEW-1) — связанные сделки в QV (требует backend filter `propertyId`) | impl | требует backend; defer |
+| 8 | P3 | **CREATE-DEAL-FROM-PROPERTY-1** (new из PROPERTY-QUICKVIEW-1) — `defaultPropertyId` в `CreateDealModal` + кнопка в QV | impl | независим, small |
 
-**Recommendation:** следующий блок — **PROPERTY-QUICKVIEW-1** (последний modal-first quickview, независим от real-device session, может стартовать сразу).
+**Recommendation:** следующий блок — **REAL-DEVICE-QA-1** (BL-128), это последний P1 в Блоке 2. После него — MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива — параллельный NEW-PAGES-POLISH-1 (низкорисковый, тот же паттерн что Edit-pages).
 
 ---
 
@@ -748,9 +751,34 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.17 — Next options
+### #7.17 — PROPERTY-QUICKVIEW-1 ✅ done 2026-06-03
 
-- **Organize real-device QA session** на iPhone/Android — критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
+**Скоуп:** закрытие Блока 2.3 — read-only PropertyQuickView на ModalShell. Frontend-only, scope строго ограничен.
+
+**Файлы:**
+- `frontend/src/features/properties/components/PropertyQuickView.tsx` — NEW (~180 строк)
+- `frontend/src/features/properties/properties.css` — +~110 строк `.pqv-*`
+- `frontend/src/features/properties/pages/PropertiesListPage.tsx` — +1 import, +1 useState, 2 navigate→setSelectedProperty swap, +1 conditional render
+
+**Что сделано:** новый компонент повторяет паттерн ClientQuickView/DealQuickView — header (address + StatusBadge + type/category), hero photo (с tone-aware gradient fallback + photo-count badge), 4-up metric grid (reuse `.dv-meta-*`), details list (`.pqv-detail-list` 6 строк), description если truthy, footer «Закрыть» + «Открыть карточку →». PropertyCard в grid view и `.pr-row` в list view теперь открывают QuickView вместо прямого navigate. **Read-only** — никаких форм, PhotoUpload, Avito-actions, или CreateDeal-from-property. No extra API fetch — list item `Property` содержит все нужные поля.
+
+**Контракт сохранения:** PropertyCard байт-в-байт; PropertyEditPage/CreatePropertyModal/PhotoUpload не тронуты; propertiesApi/avitoApi без изменений; route paths идентичны; constants.ts/helpers.ts только переиспользованы; backend/Prisma/AI ledger/Telegram/auth — нулевые изменения; никаких новых dependencies.
+
+**Build:** CSS 212.66 → 214.49 kB (+1.83 kB), PropertiesListPage chunk 22.32 → 26.89 kB (+4.57 kB — PQV правильно в lazy chunk), main `index` unchanged 193.93 kB.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, no warnings.
+
+**Closes:** Block 2.3 PROPERTY-QUICKVIEW-1 + BL-090. **MODAL-FIRST COMMAND CENTER complete** для всех 5 сущностей (Deal/Client/Task/Showing/Property).
+
+**Что отложено:** PROPERTY-RELATED-DEALS-1 (требует backend filter propertyId); CREATE-DEAL-FROM-PROPERTY-1 (требует `defaultPropertyId` в CreateDealModal); Avito-actions в QV (не нужны — они на edit-page); delete-action в QV (паттерн consistent с другими QV).
+
+---
+
+### #7.18 — Next options
+
+- **REAL-DEVICE-QA-1** (BL-128) — P1, последний открытый блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
+- **NEW-PAGES-POLISH-1** (BL-132) — параллельный, mechanical (same pattern что Edit-pages), низкорисковый, не требует device.
+- **TELEGRAM-MINIAPP-POLISH-1** (BL-133) — Block 2.7, future, независимый.
 
 ---
 

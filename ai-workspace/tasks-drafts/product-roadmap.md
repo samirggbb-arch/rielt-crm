@@ -15,7 +15,7 @@
 
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
-- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B audit ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅ 2026-06-03 (vendor manualChunks: main 581→194 kB; Vite warning УСТРАНЕН; cumulative PERF-1+2: 954→194 kB, −80%)** → **real-device session next** для K1/U2/U3/U4/S1/S2/M10 → MOBILE-FIX-1B.1/1B.3 после device → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → ADMIN-AI-FINANCE-QA-1. **MOBILE-PASS-1 + MOBILE-FIX-1B audit статус: все code-confirmed mobile bugs закрыты (M1+M2+M3+M4+M5+U1) + M6 (Vite warning) полностью закрыт через PERF-1+PERF-2. Остались только hypotheses требующие device verification (K1/U2/U3/U4/S1/S2) + deferred M10.**
+- **Phase 4 (текущая, стабилизация):** ARCHITECTURE-AUDIT-1 ✅ → **1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B audit ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **PROPERTY-QUICKVIEW-1 ✅ 2026-06-03 (Block 2.3 закрыт; MODAL-FIRST для всех 5 сущностей complete)** → **real-device session next** для K1/U2/U3/U4/S1/S2/M10 → MOBILE-FIX-1B.1/1B.3 после device → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → ADMIN-AI-FINANCE-QA-1. **MOBILE-PASS-1 + MOBILE-FIX-1B audit статус: все code-confirmed mobile bugs закрыты (M1+M2+M3+M4+M5+U1) + M6 (Vite warning) полностью закрыт через PERF-1+PERF-2 + Block 2.3 PROPERTY-QUICKVIEW-1 закрыт. Остались только hypotheses требующие device verification (K1/U2/U3/U4/S1/S2) + deferred M10.**
 - **Phase 5 (после стабилизации, рост):** SEO foundation + 30 landing-страниц через reusable template + REFERRAL foundation/MVP.
 - **Phase 6 (после Phase 5):** product strength audit, монетизация, расширение интеграций.
 
@@ -376,7 +376,7 @@
 
 ## P4.9 — MODAL-FIRST COMMAND CENTER
 
-**Статус: 🔄 in progress — Deal/Client/Task/Showing quickviews ✅; PROPERTY-QUICKVIEW-1 📋 planned**
+**Статус: ✅ complete — Deal/Client/Task/Showing/Property quickviews — все 5 сущностей закрыты (PROPERTY-QUICKVIEW-1 ✅ 2026-06-03)**
 
 > **Основной продуктовый принцип Comisio.** Не отдельная фича — это системное направление, которое определяет UX всех CRM-сущностей.
 
@@ -424,7 +424,7 @@ Comisio — command center, а не набор страниц:
 | CLIENT-QUICKVIEW-1 | Client quick-view модал | implementation | P1 | done | BL-087; реализован 2026-05-30 (LIQUID-GLASS-1) |
 | TASK-QUICKVIEW-1 | Task quick-view/edit модал | implementation | P1 | done | BL-088; реализован 2026-05-30 (LIQUID-GLASS-1) |
 | SHOWING-QUICKVIEW-1 | Showing quick-view/edit модал | implementation | P1 | done | BL-089; реализован 2026-05-31 |
-| PROPERTY-QUICKVIEW-1 | Property quick-view модал | implementation | P2 | planned | BL-090; следующий |
+| PROPERTY-QUICKVIEW-1 | Property quick-view модал (read-only, ModalShell, открывается из PropertyCard/`.pr-row`) — MODAL-FIRST для всех 5 сущностей complete | implementation | P2 | ✅ done | BL-090; 2026-06-03 |
 
 ### Порядок реализации
 
@@ -536,7 +536,7 @@ Comisio — command center, а не набор страниц:
 
 ## Блок 2 — Product Flow QA + стабилизация (normalized)
 
-**Статус: 6/7 подблоков ✅ done; 2.3 PROPERTY-QUICKVIEW-1 — следующий продуктовый блок; 2.7 TELEGRAM-MINIAPP-POLISH-1 — отдельный future**
+**Статус: 7/7 подблоков ✅ done (2.3 PROPERTY-QUICKVIEW-1 ✅ closed 2026-06-03); 2.7 TELEGRAM-MINIAPP-POLISH-1 — отдельный future block**
 
 > Исходный план Блока 2 был верхнеуровневой картой («проверить flow», «мобильный пас», «PropertyQV», «визуальные баги»). После QA он был разложен на конкретные исправления — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Детальный лог каждого подблока — в P4.10 ниже и в `completed-work.md`.
 
@@ -546,7 +546,7 @@ Comisio — command center, а не набор страниц:
 |---|---|---|---|
 | 2.1 | FLOW-QA-1 — проверить путь lead → client → deal → task → showing → result | **FLOW-QA-1 ✅** (audit) → **FLOW-FIX-1A ✅** (dead actions) + **1B ✅** (auth UX) + **1C ✅** (onboarding + empty states) + **1D ✅** (AI Coins explanation) | ✅ closed |
 | 2.2 | MOBILE-PASS-1 — довести mobile header, BottomNav, modals, calendar, settings, forms | **MOBILE-PASS-1 ✅** (audit) → **MOBILE-FIX-1A ✅** (M1+M3+M5) + **AUTH-VISUAL-POLISH-1 ✅** (M2) + **MOBILE-FIX-1C ✅** (M4 calendar) + **MOBILE-FIX-1B ✅** (audit + code-deep review) + **MOBILE-FIX-1B.2-trim ✅** (PhotoUpload ✕ U1) | ✅ code-confirmed bugs closed; реальный device-test (K1/U2/U3/U4/S1/S2) **всё ещё pending** |
-| 2.3 | PROPERTY-QUICKVIEW-1 — клик по объекту → QuickView, не сразу edit page | (без изменений) | ⬜ **not started — следующий продуктовый блок** |
+| 2.3 | PROPERTY-QUICKVIEW-1 — клик по объекту → QuickView, не сразу edit page | **PROPERTY-QUICKVIEW-1 ✅** — read-only PropertyQuickView на ModalShell; PropertyCard/`.pr-row` теперь открывают QV вместо navigate; PropertyCard/EditPage/PhotoUpload/propertiesApi байт-в-байт сохранены | ✅ closed 2026-06-03 |
 | 2.4 | VISUAL-BUG-PASS-1 — точечно поправить шероховатости после рефактора | **DEAL-EDIT-POLISH-1 ✅** + **CLIENT-EDIT-POLISH-1 ✅** + **PROPERTY-EDIT-POLISH-1 ✅**; остались: AUTH-LINKS-POLISH-1, CALENDAR-COLORS-POLISH-1, CONFIRM-DIALOG-ADOPTION-1, NEW-PAGES-POLISH-1 | 🟡 partially done |
 | 2.5 | (new — добавлено из M6 находки MOBILE-PASS-1) | **PERF-1 ✅** — route-level lazy split, main 953→581 kB | ✅ closed |
 | 2.6 | (new — закрытие остаточного Vite warning) | **PERF-2 ✅** — vendor manualChunks, main 581→194 kB; Vite warning УСТРАНЕН; cumulative −80% | ✅ closed |
@@ -564,14 +564,16 @@ Comisio — command center, а не набор страниц:
 
 | ID | Тип | Приоритет | Зависимость |
 |---|---|---|---|
-| PROPERTY-QUICKVIEW-1 | product | P2 | следующий продуктовый блок |
-| real-device QA session | qa | P1 | требует физических iPhone/Android |
-| MOBILE-FIX-1B.1 / 1B.3 / 1B.2-expanded | qa+impl | P1/P2 | после real-device session |
-| TELEGRAM-MINIAPP-POLISH-1 | impl | P2 | независимый |
-| AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / CONFIRM-DIALOG-ADOPTION-1 / NEW-PAGES-POLISH-1 | impl | P3 | low-priority cleanup |
+| REAL-DEVICE-QA-1 (BL-128) + MOBILE-FIX-1B.1 / 1B.3 / 1B.2-expanded | qa+impl | P1 | требует физических iPhone/Android |
+| TELEGRAM-MINIAPP-POLISH-1 (BL-133, 2.7) | impl | P2 | независимый |
 | ADMIN-AI-FINANCE-QA-1 | qa | P2 | независимый |
+| NEW-PAGES-POLISH-1 (BL-132) | architecture | P3 | независимый, mechanical |
+| CONFIRM-DIALOG-ADOPTION-1 (BL-131) | impl | P3 | mechanical, low-priority |
+| AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | P3 | low-priority cleanup |
+| PROPERTY-RELATED-DEALS-1 (new) | impl | P3 | требует backend filter `propertyId` |
+| CREATE-DEAL-FROM-PROPERTY-1 (new) | impl | P3 | small, требует `defaultPropertyId` в CreateDealModal |
 
-**Recommendation:** следующий блок — **PROPERTY-QUICKVIEW-1** (последний modal-first quickview, независим от real-device session, может стартовать сразу). Альтернатива — организовать real-device QA если есть доступ к устройствам.
+**Recommendation:** следующий блок — **REAL-DEVICE-QA-1** (BL-128). Это последний P1 в Блоке 2. После него — MOBILE-FIX-1B.1/1B.3 targeted fixes на основании device findings. Альтернатива — параллельный NEW-PAGES-POLISH-1 (низкорисковый mechanical block по тому же паттерну что Edit-pages).
 
 См. также: `next-execution-plan.md` секцию «Блок 2 — нормализованная структура» и `completed-work.md` запись «BLOCK-2-ROADMAP-SYNC».
 
@@ -601,6 +603,7 @@ Comisio — command center, а не набор страниц:
 | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` + WeekView Fragment/`<p>` копия «Проведите вбок, чтобы увидеть всю неделю.» | qa+impl | P3 | ✅ done | BL-122; 2026-06-03 |
 | PERF-1 | Route-level code splitting в `frontend/src/router/index.tsx`: 18 page imports → `React.lazy` + `<Suspense fallback={<RouteFallback />}>`. **Main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%); 22 route chunk-а.** Eager: Landing+Auth+DashboardLayout+inline placeholders. 0 изменений в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях. Vite warning остаётся (vendor + shell ≈ 581 kB), не fatal — PERF-2 кандидат. **Closes M6 partially.** | impl | P2 | ✅ done | BL-126; 2026-06-03 |
 | PERF-2 | Vendor manualChunks split в `vite.config.ts`: `react-vendor` (react+dom+router+scheduler 247.76 kB), `forms-vendor` (react-hook-form+@hookform/resolvers+zod 99.81 kB), `i18n-vendor` (i18next+react-i18next 47.81 kB). **Main 581.71 → 193.93 kB (−67%, gzip −69%); Vite warning УСТРАНЕН** — все chunks <500 kB. Cumulative PERF-1+PERF-2: main 953.88 → 193.93 kB (−80%). Vendor chunks cacheable отдельно. 0 backend/Prisma/AI ledger/Telegram/auth/payload/dependency/route/page-code изменений. **Closes M6 fully.** | impl | P2 | ✅ done | BL-127; 2026-06-03 |
+| PROPERTY-QUICKVIEW-1 | Block 2.3 закрыт — read-only `PropertyQuickView.tsx` на ModalShell. Хедер (address + StatusBadge + type/category), hero photo (с tone-aware gradient fallback), 4-up metric grid (Цена/Площадь/₽/м²/Фото), details list, description если present. Footer: «Закрыть» + «Открыть карточку →» → `/app/properties/:id`. PropertyCard в grid и `.pr-row` в list открывают QV вместо navigate. **PropertyCard/EditPage/CreatePropertyModal/PhotoUpload/propertiesApi/avitoApi — байт-в-байт сохранены.** Read-only — никаких форм, Avito-actions, или CreateDeal-from-property. No extra API fetch. CSS +1.83 kB; PropertiesListPage chunk +4.57 kB (PQV в lazy chunk); main unchanged. **MODAL-FIRST COMMAND CENTER complete для всех 5 сущностей** (Deal/Client/Task/Showing/Property). 0 backend/Prisma/auth/dependency изменений. | product | P2 | ✅ done | BL-090; 2026-06-03 |
 
 **Что найдено в аудите:** baseline `predeploy:local` прошёл (396 backend tests + 31 gateway tests, builds clean). Top P1: bot `/unlink` не реализован но advertised в IntegrationsPage (✅ закрыто в 1A); 3 placeholder routes `/app/reports`+`/help`+`/notifications` (✅ 1A: reports скрыт из nav default, notifications bells removed, `/help` остаётся orphan-route без UI-выхода); legacy edit/new страницы — raw Tailwind (deferred к polish blocks); нет onboarding (→ 1C); AI Coins explanation отсутствует в 5+ surfaces (→ 1D); auth errors generic (→ 1B). Подробности → `flow-qa-1-report.md`.
 
