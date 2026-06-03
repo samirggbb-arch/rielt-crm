@@ -2552,8 +2552,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** backend test-only  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R3
+**Статус:** ✅ done 2026-06-03  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R3  
+**Закрывает R3.** Добавлено 19 source-scan contract tests (backend 412 → 431/431 pass). Защищены: auth глобально + userId-scoping в каждом prisma/Supabase call + reveal-once API key contract + TeamMember owner-protection + module/role whitelist + 0 console-secrets. Known divergence Prisma plaintext API key storage задокументирована как **APIKEY-HASH-AT-REST-1** кандидат (часть SECURITY-HARDENING-1). Полный retrospective: `ai-workspace/history/completed-work.md` → «SETTINGS-CONTRACT-1 ✅ 2026-06-03».
 
 **Миссия:** покрыть тестами `backend/src/services/settings.service.ts` (428 строк) и 8 routes — team CRUD, API key CRUD (reveal-once lifetime), notifications, modules, avatar upload.
 

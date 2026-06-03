@@ -6300,6 +6300,114 @@ rg -n "propertyId" backend/src
 
 ---
 
+## SETTINGS-CONTRACT-1 — Contract tests for settings layer ✅ 2026-06-03 (test-only)
+
+**Тип:** test-only block (0 runtime изменений)  
+**Приоритет:** P1 (Block 3, audit R3)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R3; BL-151
+
+### Цель
+
+Закрыть P1 risk R3 из audit-отчёта — `settings.service.ts` (428 строк) + `settings.controller.ts` + 8 routes (профиль / уведомления / модули / team CRUD / API key reveal-once / avatar) без dedicated test file. Добавить source-scan contract test, защищающий sensitive инварианты этого layer до того как новые backend feature blocks потенциально его затронут.
+
+### Что сделано
+
+**NEW:** `backend/test/settings.contract.test.ts` (~280 строк, **19 tests**) — source-scan based (mirrors `deploy-hardening.contract.test.ts`, `telegram-intake.contract.test.ts`, `ai-ledger.contract.test.ts` pattern). Никакой DB / network / Supabase mock.
+
+#### Тесты (7 групп, 19 проверок)
+
+**A. Route protection (3 tests):**
+1. `settings.routes.ts` импортирует и `router.use(authMiddleware)` на router-уровне — глобальный guard для всех 8 endpoints
+2. Все route handlers делегируют в `settingsController.<func>` — никакой inline-логики в route file
+3. Settings routes НЕ используют `isAdminMiddleware` — user-owned endpoints, не admin
+
+**B. Controller delegation + req.userId discipline (3 tests):**
+4. Каждая exported handler (≥8) принимает `req: AuthRequest` и читает `req.userId!` (никогда не `req.body.userId`/`req.params.userId`)
+5. Controller никогда не доверяет `req.body.userId`/`req.body.user_id`/`req.body.ownerId`/`req.params.userId` как owner
+6. Controller использует `badRequest()` helper для 400 — единообразный shape, не leak internal codes
+
+**C. Service ownership / userId scoping (3 tests):**
+7. Каждая `export async function` в `settings.service.ts` (≥7 функций) принимает `userId: string` первым параметром
+8. **Sliding-window scan**: каждый `prisma.<model>.<method>(` имеет `userId`/`ownerId`/`id:userId` в окне 250 chars — защищает от случайного добавления unscoped Prisma call
+9. **Sliding-window scan**: каждый `sb.from('<table>')` имеет `.eq('user_id', userId)` (для user_settings/api_keys/team_members/clients/properties) или `.eq('id', userId)` для `profiles` (где `id == userId`)
+
+**D. API key reveal-once contract (3 tests):**
+10. `createApiKey` генерирует token через `crypto.randomBytes(...).toString('hex')` и возвращает `token` field в response — это reveal-once API контракт
+11. `mapApiKey` (single source of truth для READ list shape в `getSettings`) НЕ возвращает поля `token` / `key` / `key_hash` / `password` — только safe `id`/`name`/`maskedKey`/`lastFour`/`createdAt`/`revokedAt`
+12. `revokeApiKey` (Supabase path) использует `.eq('user_id', userId)`; (Prisma path) использует `deleteMany({ where: { id, userId } })` — нельзя revoke чужой ключ
+
+**E. TeamMember owner-protection (2 tests):**
+13. `updateTeamMember` Supabase path — `.neq('role', 'owner')`; Prisma path — `findFirst({ where: { id: memberId, ownerId: userId } })` (owner-row не лежит в TeamMember table)
+14. `deleteTeamMember` Supabase — `.eq('user_id', userId).neq('role', 'owner')`; Prisma — `deleteMany({ where: { id, ownerId: userId } })`
+
+**F. Validation (3 tests):**
+15. `updateModules` controller whitelist 8 known keys: `dashboard, deals, clients, properties, calendar, tasks, reports, integrations` — иначе arbitrary keys могут попасть в storage
+16. `updateTeamMember` controller валидирует role enum (`'admin'`/`'agent'`); НЕ принимает `role === 'owner'` (owner назначается только при регистрации)
+17. `updateProfile` controller валидирует `firstName.trim().length < 2` (badRequest)
+
+**G. Secret hygiene (2 tests):**
+18. settings.routes.ts / settings.controller.ts / settings.service.ts не содержат `console.log/error/warn/info/debug` — секреты не должны попадать в логи
+19. `getSettings` Prisma fallback `apiKeys.map(...)` inline shape НЕ содержит `token:` или `key: k.key` — только `lastFour` (`k.key.slice(-4)`) и `maskedKey`
+
+### Иterations (debugging)
+
+Первый запуск показал 2 failing tests с `\Z` regex anchor (Perl/Python syntax — не существует в JavaScript regex). Заменён на `$`. После этого 2 теста с nested-brace matching падали из-за greedy/lazy неточности — переписаны на **sliding-window approach**: для каждого `prisma.<model>.<method>(` или `sb.from(<table>)` берётся окно 250-300 chars и проверяется presence of `userId`/`ownerId`/`user_id`. Это устойчивее к форматированию кода и нестингу скобок.
+
+### Known divergence (NOT fixed — out of scope этого блока)
+
+**Prisma fallback path `createApiKey` хранит plaintext `key` в `apiKey` table** (`apiKey.create({ data: { ..., key: token } })` — schema field `key String @unique`). Supabase path хранит `key_hash` через `crypto.createHash('sha256')`. Это **schema-level inconsistency** между двумя auth backends.
+
+**Почему не правится здесь:** требует schema change (добавить `keyHash`, deprecate `key`) — это отдельный hardening block с owner approval, НЕ test-only. Кроме того external attack surface уже защищён — test #13 confirms что `mapApiKey` (response shape для READ) не leak-ает plaintext. Owner может перевести storage на hash отдельным блоком.
+
+**Кандидат:** `APIKEY-HASH-AT-REST-1` (часть SECURITY-HARDENING-1, BL-153) или новый отдельный BL.
+
+### Контракт сохранения
+
+- **0 runtime изменений** — `settings.routes.ts` / `settings.controller.ts` / `settings.service.ts` не тронуты (только проверяются через source-scan)
+- 0 Prisma schema / migration / dependency изменений
+- 0 изменений в auth middleware / ownership / AI ledger / Telegram bot / EU gateway
+- API payloads без изменений
+- Только новый файл в `backend/test/`
+- Никаких новых зависимостей
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **431/431 pass** (было 412 после DEPLOY-HARDENING-1; +19 новых) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ clean, built in 623ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans после
+
+- `rg console.* backend/src/{routes,controllers,services}/settings*` → **0 hits** ✅
+- `rg "secret|password|api_key|apiKey" backend/src/{routes,controllers,services}/settings*` → только легитимные table/model/response names (`api_keys` table, `prisma.apiKey`, response `apiKeys`)
+
+### Что остаётся deferred
+
+- `APIKEY-HASH-AT-REST-1` (schema-level fix для Prisma fallback path) — кандидат SECURITY-HARDENING-1
+- **AVITO-INTEGRATION-QA-1** (BL-152, P1) — следующий P1 в audit sequence: audit + tests для `avito.service.ts` 846 строк + 3 публичных route (feed XML, incoming-message, oauth callback)
+- **TELEGRAM-BACKEND-QA-1** (BL-154, P2) — bot endpoints + webhook design review
+- **SECURITY-HARDENING-1** (BL-153, P2) — cookie/JWT/CSP + потенциально APIKEY-HASH-AT-REST-1
+
+### Файлы
+
+- `backend/test/settings.contract.test.ts` (**NEW**, ~280 строк, 19 tests)
+- `ai-workspace/current-status.md` — TL;DR + test count 412 → 431
+- `ai-workspace/history/completed-work.md` — этот retrospective + Block 3 status update
+- `ai-workspace/tasks-drafts/backlog.md` — BL-151 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — R3 closed footnote
+
+### Next recommended block
+
+**AVITO-INTEGRATION-QA-1** (BL-152, P1) — audit + tests для Avito layer (largest service в backend, 3 public routes без unit tests). Возможны tiny runtime fixes если audit найдёт баги (с явным согласованием перед fix). Альтернатива: **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157) если owner хочет продолжить docs-thread.
+
+---
+
 ## BACKEND-ARCHITECTURE-DOCS-1 — Stable backend architecture rules ✅ 2026-06-03 (docs-only)
 
 **Тип:** docs-only block (0 runtime изменений)  

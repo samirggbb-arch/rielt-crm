@@ -27,7 +27,7 @@
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).
 
-**Прогресс:** 2/10 blocks закрыто (DEPLOY-HARDENING-1 ✅ + BACKEND-ARCHITECTURE-DOCS-1 ✅).
+**Прогресс:** 3/10 blocks закрыто (DEPLOY-HARDENING-1 ✅ + BACKEND-ARCHITECTURE-DOCS-1 ✅ + SETTINGS-CONTRACT-1 ✅).
 
 **Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).  
 **Backend architecture rules (living):** [`ai-workspace/architecture/comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) (18 sections).
@@ -35,8 +35,8 @@
 **Recommended order (do not all at once):**
 1. **DEPLOY-HARDENING-1** ✅ done 2026-06-03 — R2 закрыт; CORS allowlist выровнен (test.evometr.ru → staging.evometr.ru + production safe defaults); smoke-check.sh default обновлён; `backend/.env.example` уточнён; 6 contract tests добавлено (412/412 backend pass). Retrospective: `completed-work.md` → «DEPLOY-HARDENING-1 ✅ 2026-06-03».
 2. **BACKEND-ARCHITECTURE-DOCS-1** ✅ done 2026-06-03 — `comisio-backend-architecture.md` (~800 строк, 18 секций) — backend stack, lifecycle, route patterns, validation, ownership, auth, Prisma rules, AI ledger money-critical, integrations, error handling, tests, deploy assumptions, 10-step how-to-add-feature checklist, do-not-touch list, I1-I16 known inconsistencies. **0 runtime изменений.** Closes BL-159.
-3. **SETTINGS-CONTRACT-1** (R3 P1, test-only) ← **NEXT recommended** — team/apiKey/notifications/modules/avatar tests
-4. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) — largest service (846 lines), 3 public routes
+3. **SETTINGS-CONTRACT-1** ✅ done 2026-06-03 — R3 закрыт; 19 source-scan tests добавлено (431/431 backend pass) — auth/userId-scoping/reveal-once/team owner-protection/module+role whitelist/console-secrets. Known divergence (Prisma plaintext apiKey storage) задокументирована как APIKEY-HASH-AT-REST-1 кандидат — out of scope test-only блока. Retrospective: `completed-work.md` → «SETTINGS-CONTRACT-1 ✅ 2026-06-03». Closes BL-151.
+4. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) ← **NEXT recommended** — largest service (846 lines), 3 public routes
 5. **SECURITY-HARDENING-1** (R9/R10/R14 P2) — cookie+JWT+CSP audit
 6. **TELEGRAM-BACKEND-QA-1** (R4/R13 P2) — bot endpoints + webhook design review
 7. **BACKEND-CONTRACT-HARDENING-1** (R5 P2) — унификация 3 validation patterns
