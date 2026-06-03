@@ -602,12 +602,12 @@ Baseline healthy. No regressions from edit-pages polish series.
 | M3 (P3, kanban scroll hint) | ✅ closed (MOBILE-FIX-1A) |
 | **M4 (P3, calendar week cue)** | **✅ closed (MOBILE-FIX-1C)** |
 | M5 (P3, dashboard drag-drop) | ✅ closed (MOBILE-FIX-1A) |
-| M6 (P2, Vite >500 kB) | ⬜ PERF-1 (pre-existing) |
+| **M6 (P2, Vite >500 kB)** | **✅ улучшено (PERF-1 2026-06-03: 953→581 kB, −39%; warning остаётся, не fatal; PERF-2 опционально)** |
 | M7 (NOT TESTED, ModalShell vkb) | ⬜ MOBILE-FIX-1B after device QA |
-| M8 (NOT TESTED, PhotoUpload iOS) | ⬜ MOBILE-FIX-1B |
+| M8 (NOT TESTED, PhotoUpload iOS) | ⬜ MOBILE-FIX-1B + U1 ✅ closed via MOBILE-FIX-1B.2-trim |
 | M9 (NOT TESTED, Spotlight mobile) | ⬜ MOBILE-FIX-1B |
 | M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
 
-**5 of 6 actionable mobile findings closed.** Остались только NOT-TESTED items (нужна real-device session) + pre-existing (M6/PERF-1) + deferred (M10/Mini App).
+**6 of 6 actionable mobile findings closed/improved.** Остались только NOT-TESTED items (нужна real-device session) + deferred (M10/Mini App) + опциональный PERF-2.
 
-**Next recommended block:** Real-device QA session (для M7/M8/M9 уточнений) ИЛИ PERF-1 (Vite code-split).
+**Next recommended block:** Real-device QA session (для M7/M8/M9 уточнений) ИЛИ PERF-2 (vendor manualChunks для устранения остаточного Vite warning).

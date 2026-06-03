@@ -1,8 +1,8 @@
 # Execution Plan — следующие задачи
 
-**Обновлён:** 2026-06-02
+**Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅ 2026-06-03 (closed code-confirmed P1 U1 PhotoUpload ✕ touch visibility)** → **PERF-1 / real-device session next (parallel-safe)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅ 2026-06-03 (route-level lazy split: main 953→581 kB, −39%)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → PERF-2 (опционально, vendor manualChunks) → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -645,10 +645,43 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.15 — Next options (parallel-safe)
+### #7.15 — PERF-1 ✅ done 2026-06-03
 
-- **PERF-1** — Vite >500 kB code-split. Не требует device. Существенно влияет на mobile UX (slower networks/cellular).
-- **Organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
+**Скоуп:** закрытие **M6 (P2)** из MOBILE-PASS-1 — route-level code splitting для Vite >500 kB warning.
+
+**Файл:** `frontend/src/router/index.tsx` (single-file change).
+
+**Что сделано:** 18 page imports переведены на `React.lazy(() => import('@/features/...'))` + Suspense fallback. Helper `lazyRoute(element)` оборачивает каждый lazy route. `RouteFallback` — простой spinner с Russian `aria-label="Загрузка раздела"`.
+
+**Lazy (18):** Dashboard, Clients×3 (List/New/Edit), Deals×3, Properties×3, Calendar, Tasks, Settings, Integrations, Admin, TelegramLayout, 5 `/tg/*` страниц.
+
+**Eager:** LandingPage (public landing), 4 auth страницы (Login/Register/Forgot/Reset), DashboardLayout (app shell), AppSectionPage (для inline Reports/Help/Notifications placeholders).
+
+**Контракт сохранения:** все route paths × 28 идентичны; PrivateRoute/AdminRoute guards без изменений; page exports не редактировались; DashboardLayout shell не тронут; API/auth/store/backend/Prisma/AI ledger/Telegram/EU gateway — нулевые изменения; никаких новых зависимостей; `vite.config.ts` не тронут.
+
+**Build result:**
+- Main JS: **953.88 → 581.71 kB (−372 kB, −39%)**
+- Main gzip: **258.40 → 175.49 kB (−83 kB, −32%)**
+- 22 route chunk-а: AdminPage 60.74 kB / DashboardPage 37.28 / SettingsPage 30.30 / PropertiesListPage 22.22 / DealEditPage 21.01 / DealsKanbanPage 18.07 / CalendarPage 17.92 / PropertyEditPage 16.43 / TasksPage 14.63 / ClientNewPage 14.53 / ClientEditPage 14.07 / IntegrationsPage 13.39 + 10 более мелких.
+- CSS +0.05 kB (фон RouteFallback).
+- HTML +0.32 kB (Vite добавил `modulepreload` для main chunk).
+
+**Vite warning остаётся** — main chunk 581 kB всё ещё >500 kB лимита. Оставшаяся масса: shared vendor (React + react-dom + react-router-dom + axios + i18next + react-i18next + zod + react-hook-form + zustand ≈ 400–450 kB raw) + Landing/Auth/DashboardLayout shell ≈ 130–180 kB. Эти eager-модули нельзя сжать routes-level split-ом. **PERF-2 кандидат:** `build.rollupOptions.output.manualChunks` для выделения отдельного vendor chunk-а в `vite.config.ts`. Не fatal — predeploy ✅.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean.
+
+**Source scans:** `rg lazy|Suspense|RouteFallback` — все в router/index.tsx. `rg "@/features/.+/pages/"` в components+features — empty, нет cross-feature page imports → ничего не сломалось.
+
+**Что НЕ сделано (отложено):** PERF-2 (vendor manualChunks); preload hints для likely-next routes; bundle analyzer (no new deps); dead-code charts cleanup (RevenueChart/FunnelChart не используются — отдельный mini-ticket).
+
+**Closes:** M6 (улучшено: warning остаётся, но 953→581 kB — meaningful reduction; PERF-2 при необходимости).
+
+---
+
+### #7.16 — Next options (parallel-safe)
+
+- **Organize real-device QA session** на iPhone/Android — критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
+- **PERF-2** (опционально) — vendor manualChunks для устранения остаточного Vite warning. Низкорисковый, parallel-safe.
 
 ---
 
@@ -819,7 +852,9 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` CSS (display:none → block на <640px) + WeekView Fragment+`<p>` копия. Hint вне `.cal-week-shell` (fixed height). 0 calendar logic/backend изменений. CSS +0.16 kB, JS +0.18 kB. | qa+impl | P3 | ✅ done 2026-06-03 |
 | 🔍 | MOBILE-FIX-1B | Audit-only / code-deep review. Real-device session не выполнена (нет доступа); вместо этого глубокий code-review M7/M8/M9. **Code-confirmed P1 U1:** PhotoUpload remove ✕ button невидим на touch (same pattern что M5). Hypotheses K1/U2/U3/S1 + NOT TESTED U4/S2/M10. Артефакт: `mobile-real-device-qa-report.md`. 0 runtime изменений. | qa | P1 | 🔍 partial 2026-06-03 |
 | ✅ | MOBILE-FIX-1B.2-trim | Закрыт P1 U1: PhotoUpload remove ✕ button className change (touch-visible, hover-only на ≥lg) + size 20→32px (WCAG 2.5.5) + `aria-label`. PhotoUpload контракт сохранён байт-в-байт. 0 backend/Prisma/auth/payload изменений. | qa+impl | P1 | ✅ done 2026-06-03 |
-| **P2** | **PERF-1** | **Vite >500 kB code-split (M6 pre-existing). Не требует device. Существенно влияет на mobile UX на медленных сетях.** | impl | P2 | **⬜ todo — следующий (recommended)** |
+| ✅ | PERF-1 | Route-level code splitting в `router/index.tsx`: 18 страниц переведены на `React.lazy` + `<Suspense fallback={<RouteFallback />}>`. **Main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%).** 22 новых route chunk-а (AdminPage 60.74 kB, DashboardPage 37.28 kB и т.д.). Eager: Landing+Auth+DashboardLayout+inline placeholders. **0 изменений** в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях. Vite warning остаётся (581>500 kB; vendor + shell), не fatal — PERF-2 кандидат. Closes M6. | impl | P2 | ✅ done 2026-06-03 |
+| **P1** | **real-device QA session** | **Организовать iPhone/Android тест для K1/U2/U3/U4/S1/S2/M10 verification → MOBILE-FIX-1B.1/1B.3 + MOBILE-FIX-1B.2 expanded.** | qa | P1 | **⬜ todo — следующий (recommended)** |
+| P2 | PERF-2 | Vendor manualChunks split в `vite.config.ts` (react/react-dom/router/axios/i18n/zod/forms/zustand → отдельный vendor chunk) для устранения остаточного Vite >500 kB warning. Низкорисковый, parallel-safe. | impl | P2 | ⬜ todo (опционально) |
 | P1 | MOBILE-FIX-1B.1 | После real-device QA: ModalShell `92vh`→`92dvh` (K1) + verified fixes для M7 | qa+impl | P1 | ⬜ todo (после device QA) |
 | P2 | MOBILE-FIX-1B.3 | После real-device QA: Spotlight mobile (S1 dvh) + verified S2/M9 | qa+impl | P2 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |

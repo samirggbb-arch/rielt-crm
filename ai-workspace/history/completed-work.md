@@ -4123,6 +4123,145 @@ Same paтерн что был успешно применён MOBILE-FIX-1A дл
 
 Оба independent (разные файлы/слои), можно делать параллельно.
 
+---
+
+## PERF-1 — Route-level frontend code splitting ✅ 2026-06-03
+
+**Скоуп:** закрытие **M6 (P2)** из MOBILE-PASS-1 — pre-existing Vite warning `Some chunks are larger than 500 kB after minification`. Baseline single JS chunk 953.88 kB / gzip 258.40 kB. Цель — уменьшить initial bundle через route-level lazy loading без изменений поведения.
+
+### Что сделано
+
+1. **`frontend/src/router/index.tsx` — single-file change.** 18 page imports переведены на `React.lazy(() => import('@/features/.../...'))`. Helper `lazyRoute(element)` оборачивает каждый lazy `element` в `<Suspense fallback={<RouteFallback />}>`. `RouteFallback` — простой spinner с `role="status"` + `aria-live="polite"` + `aria-label="Загрузка раздела"` (Russian).
+2. **Lazy (18 страниц):** DashboardPage, ClientsListPage, ClientNewPage, ClientEditPage, DealsKanbanPage, DealNewPage, DealEditPage, PropertiesListPage, PropertyNewPage, PropertyEditPage, CalendarPage, TasksPage, SettingsPage, IntegrationsPage, AdminPage, TelegramLayout, TgAuthPage, TgNotLinkedPage, TgDashboardPage, TgDealPage, TgClientPage.
+3. **Eager (необходимы для first paint и app shell):** LandingPage, 4 auth страницы (LoginPage/RegisterPage/ForgotPasswordPage/ResetPasswordPage), DashboardLayout (app shell, parent route), AppSectionPage (общий wrapper для трёх inline placeholder-routes Reports/Help/Notifications).
+4. **Inline placeholder routes (Reports/Help/Notifications)** остались eager — они и так однострочные wrapper-ы вокруг `AppSectionPage`, разделять бессмысленно.
+5. **Route guards (`PrivateRoute`, `AdminRoute`)** — не тронуты. Поведение защищённых маршрутов сохранено байт-в-байт.
+
+### Что НЕ тронуто (контракт сохранения поведения)
+
+- Все page компоненты — не редактировались (`export default` остался, ничего не переименовывалось).
+- Все route paths — идентичны (`/`, `/auth/*` × 4, `/admin`, `/app/*` × 18, `/tg/*` × 5, landing).
+- `PrivateRoute` / `AdminRoute` guards + Navigate redirects + index routes — без изменений.
+- `DashboardLayout` shell + `TelegramLayout` nesting (lazy внутри, children через lazyRoute обёртку) — сохранён.
+- Authentication store, API клиенты, бэкенд, Prisma, AI ledger, Telegram bot, EU gateway — **нулевые изменения**.
+- Page exports (все `export default`), CSS architecture — не тронуты.
+- Никаких новых зависимостей. `React.lazy` + `Suspense` — stdlib React 19.
+- Никаких изменений в `vite.config.ts` (manualChunks отложен в PERF-2).
+
+### Результат сборки
+
+**До (baseline, single chunk):**
+```
+dist/assets/index-*.js   953.88 kB │ gzip: 258.40 kB
+```
+
+**После (route-split):**
+```
+dist/assets/index-*.js          581.71 kB │ gzip: 175.49 kB  ← main shell
+dist/assets/AdminPage-*.js       60.74 kB │ gzip:  13.38 kB
+dist/assets/DashboardPage-*.js   37.28 kB │ gzip:  10.30 kB
+dist/assets/SettingsPage-*.js    30.30 kB │ gzip:   9.05 kB
+dist/assets/PropertiesListPage   22.22 kB │ gzip:   6.44 kB
+dist/assets/DealEditPage-*.js    21.01 kB │ gzip:   5.75 kB
+dist/assets/DealsKanbanPage-*    18.07 kB │ gzip:   6.06 kB
+dist/assets/CalendarPage-*.js    17.92 kB │ gzip:   6.09 kB
+dist/assets/PropertyEditPage     16.43 kB │ gzip:   4.75 kB
+dist/assets/TasksPage-*.js       14.63 kB │ gzip:   4.86 kB
+dist/assets/ClientNewPage-*.js   14.53 kB │ gzip:   3.95 kB
+dist/assets/ClientEditPage-*.js  14.07 kB │ gzip:   4.40 kB
+dist/assets/IntegrationsPage-*   13.39 kB │ gzip:   4.09 kB
+... + 9 более мелких route chunks (Tg*, ClientsListPage, PropertyNewPage, modal subtrees)
+```
+
+- **Main JS chunk: 953.88 → 581.71 kB (−372 kB, −39%)**
+- **Main gzip: 258.40 → 175.49 kB (−83 kB, −32%)**
+- **Создано 22 отдельных code chunk-а** (Vite автоматически выделил shared sub-modules: PhotoUpload, PropertyForm, ScheduleShowingModal, TaskQuickView/DealQuickView/ClientQuickView, EmptyState, Skeleton, utils/{money,date,numbers,query,telegram,avito,analytics,formatContact}).
+- **CSS:** 212.61 → 212.66 kB (+0.05 kB, фон RouteFallback).
+- **HTML:** 1.49 → 1.81 kB (Vite добавил `<link rel="modulepreload">` для main chunk, ~+0.3 kB).
+
+### Vite warning — остаётся, не fatal
+
+Warning **остаётся**, потому что main chunk 581.71 kB всё ещё больше 500 kB лимита. Анализ остаточной массы main:
+
+- **Vendor:** React + react-dom + react-router-dom + axios + i18next + react-i18next + zod + react-hook-form + @hookform/resolvers + zustand ≈ 400–450 kB raw.
+- **App shell:** LandingPage + 4 auth страницы + DashboardLayout (eager) + shared comisio primitives (PageHead/KpiCube/StatusBadge/NoticeBanner/AiCoinExplain/ModalShell/Spotlight/MobileMoreSheet/NavGroup/Toasts/ErrorBoundary) + utils + i18n strings ≈ 130–180 kB raw.
+
+Эти модули обязаны быть eager (либо для first paint, либо как parent shell), поэтому routes-level split не может сжать main ниже текущего уровня. **PERF-2 кандидат:** `build.rollupOptions.output.manualChunks` в `vite.config.ts` для выделения vendor chunk-а (`react`, `react-dom`, `react-router-dom`, `i18next`, `react-i18next`, `axios`, `zod`, `react-hook-form`, `zustand` → отдельный `vendor-*.js`). Это безопасный change, но требует отдельного блока с baseline measurement, чтобы выбрать оптимальные группы.
+
+Warning **не fatal** — predeploy passed.
+
+### Validation
+
+```
+PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
+```
+
+- ✅ branch check (`dev`)
+- ✅ Prisma destructive-command drift
+- ✅ raw `cm-overlay` check
+- ✅ feature page imports check (cross-feature `pages/` imports = 0)
+- ✅ legacy `#2D5BFF` check
+- ✅ secret logging check
+- ✅ backend tests **406/406**
+- ✅ backend build
+- ✅ frontend build (warning recorded, non-fatal)
+- ✅ EU gateway HMAC tests **31/31**
+
+### Source scans (TASK 6)
+
+```
+rg -n 'lazy\(|Suspense|RouteFallback|createBrowserRouter' \
+   frontend/src/router frontend/src/main.tsx frontend/src/App.tsx frontend/src/components/layout
+```
+- `App.tsx:13` — `<RouterProvider router={router} />` (unchanged)
+- `router/index.tsx` — Suspense + lazy × 21 + RouteFallback function + lazyRoute helper + createBrowserRouter (new structure)
+
+```
+rg -n "from '@/features/.+/pages/" frontend/src/components frontend/src/features
+```
+- Empty — нет cross-feature imports из `pages/`, поэтому ничего не сломалось от lazy конверсии.
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/router/index.tsx` | Eager imports → 18 lazy + Suspense fallback wrapper; RouteFallback компонент; lazyRoute helper |
+
+### Сохранено байт-в-байт
+
+- Route paths × 28 (5 auth + 6 tg + 1 admin + 18 app + landing — все идентичны)
+- PrivateRoute / AdminRoute guards
+- Navigate index redirect (`/app` → `/app/dashboard`)
+- All page default exports — не переименованы, не реструктурированы
+- DashboardLayout shell — не редактировался
+- API клиенты, auth store, AI ledger, Telegram bot — нулевые изменения
+
+### Что НЕ сделано (намеренно, отложено)
+
+- **PERF-2 (vendor manualChunks)** — отдельный блок. Vite warning остаётся, но не fatal.
+- **Preload hints** для likely-next routes (`<link rel="modulepreload">` для DashboardPage из LoginPage) — требует UX-аналитики предсказания.
+- **Bundle analyzer** — не добавлен (per spec: no new dependencies).
+- **Dead-code charts cleanup** (RevenueChart/FunnelChart не импортируются нигде) — out of scope; отдельный mini-cleanup ticket.
+
+### Что осталось из MOBILE-PASS-1 / MOBILE-FIX-1B audit
+
+| Код | Приоритет | Статус | Следующий блок |
+|---|---|---|---|
+| M6 (Vite warning) | P2 | **✅ улучшено** (953→581 kB; warning не fatal; PERF-2 при необходимости) | PERF-1 ✅ |
+| K1 (vh→dvh ModalShell) | P1 hypothesis | требует device | MOBILE-FIX-1B.1 |
+| U2 (capture attr) | P2 | требует device | MOBILE-FIX-1B.2-expanded |
+| U3 (URL.revokeObjectURL) | P2 | требует device | MOBILE-FIX-1B.2-expanded |
+| U4 (HEIC) | P2 hypothesis | требует device | MOBILE-FIX-1B.2-expanded |
+| S1 (Spotlight vh) | P2 hypothesis | требует device | MOBILE-FIX-1B.3 |
+| S2 (Spotlight ⌘K affordance) | P3 | требует device | MOBILE-FIX-1B.3 |
+| M10 (Telegram Mini App) | deferred | отдельный блок | TELEGRAM-MINIAPP-POLISH-1 |
+
+**Next recommended block:**
+1. **Organize real-device QA session** — критически нужна для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.3.
+2. **PERF-2** (опционально) — vendor manualChunks для устранения Vite warning. Низкорисковый, parallel-safe.
+
+Оба independent.
+
 
 
 

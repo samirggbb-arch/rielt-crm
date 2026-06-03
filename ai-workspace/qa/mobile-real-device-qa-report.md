@@ -410,12 +410,22 @@ Per spec TASK 13: «Default: do not fix runtime in this block. Only propose fixe
 |---|---|---|
 | M1 / M2 / M3 / M4 / M5 | ✅ closed | MOBILE-FIX-1A / AUTH-VISUAL-POLISH-1 / MOBILE-FIX-1C |
 | **U1 (PhotoUpload ✕ visibility)** | **✅ closed** | **MOBILE-FIX-1B.2-trim** |
-| M6 (Vite >500 kB) | ⬜ PERF-1 |
+| **M6 (Vite >500 kB)** | **✅ улучшено (953→581 kB, −39%; warning остаётся, не fatal)** | **PERF-1 2026-06-03** |
 | K1 (ModalShell vh/dvh) | ⬜ MOBILE-FIX-1B.1 после device |
 | U2 / U3 / U4 (PhotoUpload extras) | ⬜ MOBILE-FIX-1B.2 expanded после device |
 | S1 / S2 (Spotlight) | ⬜ MOBILE-FIX-1B.3 после device |
 | M10 (Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
 
-**Все код-confirmed P1 находки из mobile-related аудитов закрыты.** Остались только items требующие real-device verification + pre-existing PERF-1 + deferred Mini App.
+**Все код-confirmed P1 находки из mobile-related аудитов закрыты.** Остались только items требующие real-device verification + deferred Mini App + опциональный PERF-2 (vendor manualChunks).
 
-**Next recommended block:** **PERF-1** (Vite code-split, не требует device) ИЛИ **organize real-device QA session** для остальных hypotheses.
+**Next recommended block:** **organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2 verification перед MOBILE-FIX-1B.1/1B.3. Альтернативно — **PERF-2** (vendor manualChunks) для устранения остаточного Vite warning после PERF-1.
+
+---
+
+## Appendix — PERF-1 status (2026-06-03)
+
+**PERF-1 ✅ done 2026-06-03** — route-level code splitting в `frontend/src/router/index.tsx` через `React.lazy` + `<Suspense fallback={<RouteFallback />}>` для 18 страниц. Eager: Landing + 4 auth + DashboardLayout + inline placeholders.
+
+**Build:** main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%); 22 route chunk-а. Vite warning остаётся (vendor + shell ≈ 581 kB), не fatal — PERF-2 кандидат (BL-127).
+
+**Контракт сохранения:** 0 изменений в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях / vite.config.ts. Predeploy ✅.

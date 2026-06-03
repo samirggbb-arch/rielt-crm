@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import { adminApi } from '@/api/admin'
 
@@ -9,30 +9,51 @@ import RegisterPage from '@/features/auth/pages/RegisterPage'
 import ForgotPasswordPage from '@/features/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from '@/features/auth/pages/ResetPasswordPage'
 import DashboardLayout from '@/components/layout/DashboardLayout'
-import DashboardPage from '@/features/dashboard/DashboardPage'
 import AppSectionPage from '@/features/dashboard/AppSectionPage'
-import ClientsListPage from '@/features/clients/pages/ClientsListPage'
-import ClientNewPage from '@/features/clients/pages/ClientNewPage'
-import ClientEditPage from '@/features/clients/pages/ClientEditPage'
-import DealsKanbanPage from '@/features/deals/pages/DealsKanbanPage'
-import DealNewPage from '@/features/deals/pages/DealNewPage'
-import DealEditPage from '@/features/deals/pages/DealEditPage'
-import PropertiesListPage from '@/features/properties/pages/PropertiesListPage'
-import PropertyNewPage from '@/features/properties/pages/PropertyNewPage'
-import PropertyEditPage from '@/features/properties/pages/PropertyEditPage'
-import CalendarPage from '@/features/calendar/CalendarPage'
-import TasksPage from '@/features/tasks/pages/TasksPage'
-import SettingsPage from '@/features/settings/SettingsPage'
-import AdminPage from '@/features/admin/AdminPage'
-import IntegrationsPage from '@/features/integrations/IntegrationsPage'
-import TelegramLayout from '@/features/telegram/TelegramLayout'
-import TgAuthPage from '@/features/telegram/TgAuthPage'
-import TgNotLinkedPage from '@/features/telegram/TgNotLinkedPage'
-import TgDashboardPage from '@/features/telegram/TgDashboardPage'
-import TgDealPage from '@/features/telegram/TgDealPage'
-import TgClientPage from '@/features/telegram/TgClientPage'
+
+/* PERF-1: route-level code splitting. Pages below load on demand to
+   shrink the initial JS bundle. Landing + auth + DashboardLayout stay
+   eager because they are first-paint surfaces. */
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'))
+const ClientsListPage = lazy(() => import('@/features/clients/pages/ClientsListPage'))
+const ClientNewPage = lazy(() => import('@/features/clients/pages/ClientNewPage'))
+const ClientEditPage = lazy(() => import('@/features/clients/pages/ClientEditPage'))
+const DealsKanbanPage = lazy(() => import('@/features/deals/pages/DealsKanbanPage'))
+const DealNewPage = lazy(() => import('@/features/deals/pages/DealNewPage'))
+const DealEditPage = lazy(() => import('@/features/deals/pages/DealEditPage'))
+const PropertiesListPage = lazy(() => import('@/features/properties/pages/PropertiesListPage'))
+const PropertyNewPage = lazy(() => import('@/features/properties/pages/PropertyNewPage'))
+const PropertyEditPage = lazy(() => import('@/features/properties/pages/PropertyEditPage'))
+const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage'))
+const TasksPage = lazy(() => import('@/features/tasks/pages/TasksPage'))
+const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'))
+const AdminPage = lazy(() => import('@/features/admin/AdminPage'))
+const IntegrationsPage = lazy(() => import('@/features/integrations/IntegrationsPage'))
+const TelegramLayout = lazy(() => import('@/features/telegram/TelegramLayout'))
+const TgAuthPage = lazy(() => import('@/features/telegram/TgAuthPage'))
+const TgNotLinkedPage = lazy(() => import('@/features/telegram/TgNotLinkedPage'))
+const TgDashboardPage = lazy(() => import('@/features/telegram/TgDashboardPage'))
+const TgDealPage = lazy(() => import('@/features/telegram/TgDealPage'))
+const TgClientPage = lazy(() => import('@/features/telegram/TgClientPage'))
 
 /* eslint-disable react-refresh/only-export-components */
+
+function RouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Загрузка раздела"
+      className="flex min-h-[50vh] items-center justify-center"
+    >
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+    </div>
+  )
+}
+
+function lazyRoute(element: React.ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{element}</Suspense>
+}
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user)
@@ -105,13 +126,13 @@ export const router = createBrowserRouter([
   { path: '/auth/reset-password', element: <ResetPasswordPage /> },
   {
     path: '/tg',
-    element: <TelegramLayout />,
+    element: lazyRoute(<TelegramLayout />),
     children: [
-      { path: 'auth', element: <TgAuthPage /> },
-      { path: 'not-linked', element: <TgNotLinkedPage /> },
-      { path: 'dashboard', element: <TgDashboardPage /> },
-      { path: 'deals/:id', element: <TgDealPage /> },
-      { path: 'clients/:id', element: <TgClientPage /> },
+      { path: 'auth', element: lazyRoute(<TgAuthPage />) },
+      { path: 'not-linked', element: lazyRoute(<TgNotLinkedPage />) },
+      { path: 'dashboard', element: lazyRoute(<TgDashboardPage />) },
+      { path: 'deals/:id', element: lazyRoute(<TgDealPage />) },
+      { path: 'clients/:id', element: lazyRoute(<TgClientPage />) },
     ],
   },
   {
@@ -122,7 +143,7 @@ export const router = createBrowserRouter([
       </PrivateRoute>
     ),
     children: [
-      { index: true, element: <AdminPage /> },
+      { index: true, element: lazyRoute(<AdminPage />) },
     ],
   },
   {
@@ -134,21 +155,21 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/app/dashboard" replace /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'deals', element: <DealsKanbanPage /> },
-      { path: 'deals/new', element: <DealNewPage /> },
-      { path: 'deals/:id', element: <DealEditPage /> },
-      { path: 'dashboard/clients', element: <ClientsListPage /> },
-      { path: 'dashboard/clients/new', element: <ClientNewPage /> },
-      { path: 'clients/:id', element: <ClientEditPage /> },
-      { path: 'properties', element: <PropertiesListPage /> },
-      { path: 'properties/new', element: <PropertyNewPage /> },
-      { path: 'properties/:id', element: <PropertyEditPage /> },
-      { path: 'calendar', element: <CalendarPage /> },
-      { path: 'tasks', element: <TasksPage /> },
+      { path: 'dashboard', element: lazyRoute(<DashboardPage />) },
+      { path: 'deals', element: lazyRoute(<DealsKanbanPage />) },
+      { path: 'deals/new', element: lazyRoute(<DealNewPage />) },
+      { path: 'deals/:id', element: lazyRoute(<DealEditPage />) },
+      { path: 'dashboard/clients', element: lazyRoute(<ClientsListPage />) },
+      { path: 'dashboard/clients/new', element: lazyRoute(<ClientNewPage />) },
+      { path: 'clients/:id', element: lazyRoute(<ClientEditPage />) },
+      { path: 'properties', element: lazyRoute(<PropertiesListPage />) },
+      { path: 'properties/new', element: lazyRoute(<PropertyNewPage />) },
+      { path: 'properties/:id', element: lazyRoute(<PropertyEditPage />) },
+      { path: 'calendar', element: lazyRoute(<CalendarPage />) },
+      { path: 'tasks', element: lazyRoute(<TasksPage />) },
       { path: 'reports', element: <ReportsPage /> },
-      { path: 'integrations', element: <IntegrationsPage /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { path: 'integrations', element: lazyRoute(<IntegrationsPage />) },
+      { path: 'settings', element: lazyRoute(<SettingsPage />) },
       { path: 'help', element: <HelpPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
     ],
