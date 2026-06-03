@@ -60,15 +60,20 @@ export const DAY_NAMES = ['Понедельник', 'Вторник', 'Сред�
 
 // ─── event helpers ────────────────────────────────────────────────────────────
 
+/* CALENDAR-COLORS-POLISH-1 (2026-06-03): legacy bg-blue-500 / bg-blue-400
+   replaced with token-based bg-[var(--c-accent)] so event colors follow the
+   theme (light / dark). Other semantic colors (red/orange/yellow/green/
+   slate/purple/amber) stay as Tailwind anchors — they're category-specific
+   and not tied to the brand accent. */
 export const PRIORITY_COLORS: Record<string, string> = {
   urgent: 'bg-red-500 text-white',
   high:   'bg-orange-400 text-white',
-  medium: 'bg-blue-500 text-white',
+  medium: 'bg-[var(--c-accent)] text-white',
   low:    'bg-slate-400 text-white',
 }
 
 export const DEAL_STATUS_COLORS: Record<string, string> = {
-  inquiry: 'bg-blue-400 text-white',
+  inquiry: 'bg-[var(--c-accent)] text-white',
   viewing: 'bg-yellow-400 text-white',
   offer:   'bg-orange-400 text-white',
   closed:  'bg-green-500 text-white',
@@ -77,7 +82,7 @@ export const DEAL_STATUS_COLORS: Record<string, string> = {
 export function eventColor(ev: CalendarEvent) {
   if (ev.type === 'showing') return 'bg-amber-500 text-white'
   if (ev.type === 'deal') return DEAL_STATUS_COLORS[ev.status ?? ''] ?? 'bg-purple-500 text-white'
-  return PRIORITY_COLORS[ev.priority ?? ''] ?? 'bg-blue-500 text-white'
+  return PRIORITY_COLORS[ev.priority ?? ''] ?? 'bg-[var(--c-accent)] text-white'
 }
 
 // ─── time grid ────────────────────────────────────────────────────────────────

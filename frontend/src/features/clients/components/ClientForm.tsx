@@ -86,7 +86,7 @@ export function ClientForm({
       <div className="flex flex-col gap-1">
         <label className="text-sm font-medium text-gray-700">Комментарий</label>
         <textarea
-          className={`px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none h-24 ${errors.notes ? 'border-red-500' : 'border-gray-300'}`}
+          className={`px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--c-accent)] resize-none h-24 ${errors.notes ? 'border-red-500' : 'border-gray-300'}`}
           placeholder="Например: ипотека одобрена, предпочитает центр, нужен быстрый выход на сделку..."
           {...register('notes')}
         />

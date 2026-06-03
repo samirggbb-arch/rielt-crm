@@ -5314,6 +5314,183 @@ rg -n "alert\(|console\.log|href=\"#\"|onClick=\{\(\) => \{\}\}" frontend/src/fe
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1. Теперь содержит verification для: K1 ModalShell dvh + U2/U3/U4 PhotoUpload + S1/S2 Spotlight + M10 Telegram Mini App theme polish. Альтернатива: AUTH-LINKS-POLISH-1 или CALENDAR-COLORS-POLISH-1 (P3 carry-overs).
 
+---
+
+## SMALL-VISUAL-TOKEN-CLEANUP-1 — P3 visual token cleanup ✅ 2026-06-03
+
+**Скоуп:** низкорисковый P3 cleanup, объединяющий три mini-blocks: **AUTH-LINKS-POLISH-1 (BL-129)**, **CALENDAR-COLORS-POLISH-1 (BL-130)**, и новый **FORM-TOKENS-POLISH-1** candidate. Замена обвисших legacy blue Tailwind classes на token-based equivalents через `var(--c-accent)` / `var(--c-accent-soft)`. Frontend-only.
+
+### Audit findings (full scan `rg "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue|from-blue|to-blue|via-blue"`)
+
+**21 active hits в scope этого блока:**
+
+| File | Hit | Type |
+|---|---|---|
+| router/index.tsx:49,77 | `border-blue-600` × 2 | Loading spinners (PrivateRoute + AdminRoute) |
+| 4× auth pages (Login/Register/Forgot) | `text-blue-600 hover:underline` × 5 | Navigation links |
+| calendar/utils.ts:66,71,80 | `bg-blue-500/400 text-white` × 3 | Priority/status color map + fallback |
+| components/ui/Input.tsx + Select.tsx | `focus:ring-blue-500` × 2 | Shared form primitives |
+| PropertyForm.tsx + DealForm.tsx + ClientForm.tsx | `focus:ring-blue-500` × 3 | Form inputs |
+| CreatePropertyModal.tsx | `focus:border-blue-300 focus:ring-blue-50` × 7 | Modal inputs |
+
+**~50+ deferred hits (documented):** landing brand zone (~41 `#2D5BFF` literals — separate visual system), admin section (~10 hits — internal-only, future `ADMIN-POLISH-1`), `base.css:329` global dark-mode coercion (intentional), `deals/constants.ts:28,39` + `DealsKanbanPage:424` stage palette (semantic taxonomy, future `DEAL-STAGE-PALETTE-1`), `telegram.css:7,75` comments (documentation only).
+
+### AUTH-LINKS-POLISH-1 (BL-129)
+
+**New class `auth.css`:**
+```css
+.auth-link {
+  color: var(--c-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 120ms ease;
+}
+.auth-link:hover { text-decoration: underline; }
+.auth-link:active { opacity: 0.85; }
+```
+
+**5 callsites updated:**
+- LoginPage.tsx (2 links: forgot-password, signup)
+- RegisterPage.tsx (1 link: login)
+- ForgotPasswordPage.tsx (2 links: resend button, back-to-login)
+
+**Preserved:** AUTH-UX-1 hints (`showForgotHint` rose-styled forgot link), error code handling (`getApiErrorCode` / `describeXxxError`), all form submit + redirect logic, all copy.
+
+### CALENDAR-COLORS-POLISH-1 (BL-130)
+
+`features/calendar/utils.ts` — 3 swaps + comment:
+
+```ts
+PRIORITY_COLORS.medium: 'bg-blue-500 text-white' → 'bg-[var(--c-accent)] text-white'
+DEAL_STATUS_COLORS.inquiry: 'bg-blue-400 text-white' → 'bg-[var(--c-accent)] text-white'
+eventColor() fallback: 'bg-blue-500 text-white' → 'bg-[var(--c-accent)] text-white'
+```
+
+**Preserved:** event logic, priority/status semantics, GoogleSync behavior, API calls, other Tailwind anchors (red/orange/yellow/green/slate/purple/amber) — категориальные, не привязаны к бренду.
+
+### FORM-TOKENS-POLISH-1 (new candidate)
+
+**Token-based focus rings** через arbitrary Tailwind values:
+- `focus:ring-blue-500` → `focus:ring-[var(--c-accent)]`
+- `focus:border-blue-300 focus:ring-blue-50` → `focus:border-[var(--c-accent)] focus:ring-[var(--c-accent-soft)]`
+
+**6 files updated:**
+- `components/ui/Input.tsx` (shared form primitive)
+- `components/ui/Select.tsx` (shared form primitive)
+- `features/properties/components/PropertyForm.tsx` (1 textarea)
+- `features/deals/components/DealForm.tsx` (1 inputClass constant — used across all DealForm fields)
+- `features/clients/components/ClientForm.tsx` (1 textarea)
+- `features/properties/components/CreatePropertyModal.tsx` (7 inputs via `replace_all`)
+
+**Preserved:** all validation, field lists, state, payloads, modal open/close, PhotoUpload (не тронут), API calls (create/update), form behavior байт-в-байт.
+
+### Router spinners
+
+`frontend/src/router/index.tsx` (2 spots in PrivateRoute + AdminRoute):
+```tsx
+border-4 border-blue-600 border-t-transparent → border-4 border-[var(--c-accent)] border-t-transparent
+```
+
+**Preserved:** route guard logic, auth check flow, navigation.
+
+### Что НЕ тронуто (intentionally deferred — documented)
+
+| Area | Hit count | Reason | Future block |
+|---|---|---|---|
+| `features/landing/LandingPage.tsx` | ~41 `#2D5BFF` literals + gradients | Landing — отдельный brand zone с собственным visual system; intentionally legacy-blue branded; замена была бы полный redesign | `LANDING-POLISH-1` |
+| `features/admin/AdminPage.tsx` + `AdminUserBillingDrawer.tsx` + `AdminAiFinanceSection.tsx` | ~10 `bg-blue-100/text-blue-600/border-blue-200` | Admin section — internal-only surface для superadmin; отдельный visual scope с табличными pills | `ADMIN-POLISH-1` |
+| `styles/base.css:329` | `[data-theme="dark"] .bg-blue-50` | Global dark-mode Tailwind coercion selector — intentional cascade; требует separate audit чтобы понимать все consumers | Defer indefinitely |
+| `features/deals/constants.ts:28,39` + `DealsKanbanPage.tsx:424` | `bg-blue-600/100 text-blue-700/white` stage badges (offer, documents) | Semantic stage taxonomy — `bg-blue-600` для «Предложение/Документы» — часть ~12 stage palette требующей coordinated design across всех stages (slate/violet/cyan/etc.) | `DEAL-STAGE-PALETTE-1` (отдельный design block) |
+| `features/telegram/telegram.css:7,75` | `#2D5BFF` в `/* ... */` comments | Documentation references (migration history) | Leave |
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **Auth submit/error/redirect/AUTH-UX-1 hints (showForgotHint, EMAIL_TAKEN suggestion, ResetPasswordPage flow)** — byte-for-byte
+- **Calendar event logic, priority/status semantics, GoogleSync, CreateEventModal, view switching** — без изменений
+- **Form validation, field lists, state, submit payloads, redirects** — без изменений
+- **PhotoUpload** — не тронут
+- **Modal behavior** (CreatePropertyModal open/close/onCreated) — без изменений
+- **Route guards** (PrivateRoute, AdminRoute) — без изменений
+- **Shared `Input` / `Select` primitives** — props API unchanged; only focus-ring class updated
+- **Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, payloads, dependencies, route paths** — нулевые изменения
+- **All user-facing copy** — без изменений
+
+### Source scans after
+
+```
+rg -n "bg-blue|text-blue|border-blue|ring-blue|from-blue|to-blue|via-blue" \
+  frontend/src/features/auth frontend/src/features/calendar frontend/src/components/ui \
+  frontend/src/features/properties/components/PropertyForm.tsx \
+  frontend/src/features/properties/components/CreatePropertyModal.tsx \
+  frontend/src/features/deals/components/DealForm.tsx \
+  frontend/src/features/clients/components/ClientForm.tsx \
+  frontend/src/router/index.tsx
+```
+
+Returned 2 hits — both **inside comments** (auth.css migration note + calendar/utils.ts CALENDAR-COLORS-POLISH-1 comment). Zero active blue Tailwind classes в scope. ✅
+
+```
+rg -n "window\.confirm|window\.prompt|\bconfirm\(|\bprompt\(" frontend/src
+```
+Unchanged: only JSDoc reference in ConfirmDialog primitive + deferred prompt comment in DealEditPage:300.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: 216.81 → **216.85 kB** (+0.04 kB — only `.auth-link` added)
+- Main `index`: 197.91 → **197.84 kB (−0.07 kB)** — net minor saving from arbitrary Tailwind values being equally compact
+
+### Файлы (10 runtime + 5 docs)
+
+| File | Изменение |
+|---|---|
+| `frontend/src/features/auth/auth.css` | +`.auth-link` class (~11 строк) |
+| `frontend/src/features/auth/pages/LoginPage.tsx` | 2× link className swap |
+| `frontend/src/features/auth/pages/RegisterPage.tsx` | 1× link className swap |
+| `frontend/src/features/auth/pages/ForgotPasswordPage.tsx` | 2× link className swap |
+| `frontend/src/features/calendar/utils.ts` | 3× color string swap + explanatory comment |
+| `frontend/src/components/ui/Input.tsx` | 1× focus-ring swap |
+| `frontend/src/components/ui/Select.tsx` | 1× focus-ring swap |
+| `frontend/src/features/properties/components/PropertyForm.tsx` | 1× textarea focus-ring swap |
+| `frontend/src/features/properties/components/CreatePropertyModal.tsx` | 7× input focus-ring swap (replace_all) |
+| `frontend/src/features/deals/components/DealForm.tsx` | 1× inputClass constant swap |
+| `frontend/src/features/clients/components/ClientForm.tsx` | 1× textarea focus-ring swap |
+| `frontend/src/router/index.tsx` | 2× spinner border swap (replace_all) |
+
+### Behavior preservation checklist
+
+- ✅ Auth form submit/error/redirect/error-code handling байт-в-байт
+- ✅ AUTH-UX-1 hints (showForgotHint rose-styled, EMAIL_TAKEN suggestion) — unchanged
+- ✅ Calendar event categories visually consistent (only blue→accent, other colors preserved)
+- ✅ Calendar event logic / GoogleSync / CreateEventModal / view switching — unchanged
+- ✅ Form validation / field list / state / submit payloads — unchanged across all 6 form files
+- ✅ Shared `Input` / `Select` primitive props API — unchanged
+- ✅ CreatePropertyModal API call (propertiesApi.create + photos mapping) — unchanged
+- ✅ PhotoUpload — not touched
+- ✅ PrivateRoute / AdminRoute guard logic — unchanged
+- ✅ All route paths — identical
+- ✅ Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, payloads, dependencies — zero changes
+- ✅ All user-facing copy — unchanged
+
+### Что закрылось
+
+- ✅ **BL-129 AUTH-LINKS-POLISH-1**
+- ✅ **BL-130 CALENDAR-COLORS-POLISH-1**
+- ✅ **FORM-TOKENS-POLISH-1** (новый mini-block из этого аудита)
+- ✅ **Router spinner cleanup** (bonus)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1 в Block 2
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134) — требует backend filter
+- ⬜ ADMIN-AI-FINANCE-QA-1
+- ⬜ Documented deferred carry-overs: **LANDING-POLISH-1** (new — landing brand zone migration), **ADMIN-POLISH-1** (new — admin section visual cleanup), **DEAL-STAGE-PALETTE-1** (new — coordinated stage badge redesign)
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity. Альтернатива: ADMIN-AI-FINANCE-QA-1 (P2 internal QA) или начать deferred carry-overs (LANDING-POLISH-1 / ADMIN-POLISH-1 / DEAL-STAGE-PALETTE-1).
+
 
 
 

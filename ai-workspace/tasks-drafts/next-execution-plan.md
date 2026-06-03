@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅ 2026-06-03 (BL-133+M10: 12 `#2D5BFF` literals в 5 Tg pages → token `.tg-*` namespace; legacy Tg tokens preserved; real-device Tg WebView QA НЕ выполнена → в REAL-DEVICE-QA-1)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅ 2026-06-03 (BL-129+BL-130+FORM-TOKENS+router spinner: auth links / calendar bg-blue / form focus rings → token-based; landing/admin/base.css coercion/deals stage palette deferred)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -48,7 +48,7 @@
 | ~~2~~ | ✅ done | ~~TELEGRAM-MINIAPP-POLISH-1~~ — закрыт 2026-06-03; 12 `#2D5BFF` literals в 5 Tg pages → `.tg-*` namespace; real-device Tg WebView QA → REAL-DEVICE-QA-1 | impl | BL-133 |
 | ~~3~~ | ✅ done | ~~NEW-PAGES-POLISH-1~~ — закрыт 2026-06-03; ClientNew full rewrite + DealNew/PropertyNew shell polish; Comisio 2.0 покрывает 100% `/app/*` | architecture | BL-132 |
 | ~~4~~ | ✅ done | ~~CONFIRM-DIALOG-ADOPTION-1~~ — закрыт 2026-06-03; 12/13 native confirm() заменены; prompt() → BL-136 deferred | impl | BL-131 |
-| 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
+| ~~5~~ | ✅ done | ~~AUTH-LINKS-POLISH-1 + CALENDAR-COLORS-POLISH-1~~ — закрыты 2026-06-03 в SMALL-VISUAL-TOKEN-CLEANUP-1 batch | impl | BL-129+BL-130 |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
 | 7 | P3 | **PROPERTY-RELATED-DEALS-1** (new из PROPERTY-QUICKVIEW-1) — связанные сделки в QV (требует backend filter `propertyId`) | impl | требует backend; defer |
 | ~~8~~ | ✅ done | ~~CREATE-DEAL-FROM-PROPERTY-1~~ — закрыт 2026-06-03; defaultPropertyId в CreateDealModal + «Создать сделку» в PropertyQuickView footer | impl | BL-135 |
@@ -895,10 +895,33 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.23 — Next options
+### #7.23 — SMALL-VISUAL-TOKEN-CLEANUP-1 ✅ done 2026-06-03
 
-- **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; включает K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity.
-- **AUTH-LINKS-POLISH-1** (BL-129) / **CALENDAR-COLORS-POLISH-1** (BL-130) — P3 carry-overs.
+**Скоуп:** P3 batch cleanup — закрыты AUTH-LINKS-POLISH-1 (BL-129) + CALENDAR-COLORS-POLISH-1 (BL-130) + FORM-TOKENS-POLISH-1 (новый mini-block) + router spinners. Замена legacy blue Tailwind classes на token-based equivalents.
+
+**21 active hits replaced across 12 files:**
+- **AUTH-LINKS:** `.auth-link` class в auth.css (var(--c-accent) + hover underline); 5× `text-blue-600 hover:underline` swaps в LoginPage/RegisterPage/ForgotPasswordPage
+- **CALENDAR-COLORS:** 3× `bg-blue-500/400 text-white` → `bg-[var(--c-accent)] text-white` в `features/calendar/utils.ts` (PRIORITY_COLORS.medium + DEAL_STATUS_COLORS.inquiry + eventColor fallback)
+- **FORM-TOKENS:** 11× `focus:ring-blue-500` / `focus:border-blue-300 focus:ring-blue-50` → token-based в `components/ui/Input.tsx` + `Select.tsx` + `PropertyForm.tsx` + `DealForm.tsx` + `ClientForm.tsx` + `CreatePropertyModal.tsx` (7 inputs)
+- **Router spinners:** 2× `border-blue-600` → `border-[var(--c-accent)]` в PrivateRoute/AdminRoute loading states
+
+**~50+ deferred hits (documented):** landing brand zone (~41 `#2D5BFF` — `LANDING-POLISH-1` candidate), admin section (~10 — `ADMIN-POLISH-1` candidate), base.css:329 global dark-mode coercion (intentional), deals/constants.ts stage palette `bg-blue-600` (semantic taxonomy — `DEAL-STAGE-PALETTE-1` candidate), telegram.css comments (documentation).
+
+**Контракт сохранения:** auth submit/error/redirect/AUTH-UX-1 hints — без изменений; calendar event logic / GoogleSync / categories — без изменений; form validation / payloads / state — без изменений; shared Input/Select primitive props API — unchanged; CreatePropertyModal API call/payload/photos mapping — unchanged; PhotoUpload не тронут; route guards / route paths — unchanged; 0 backend/Prisma/AI ledger/Telegram/auth/dependency изменений.
+
+**Build:** CSS 216.81 → 216.85 kB (+0.04 kB — `.auth-link`); main `index` 197.91 → 197.84 kB (−0.07 kB). No Vite warning.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean.
+
+**Closes:** BL-129, BL-130, new FORM-TOKENS-POLISH-1 candidate. **Новые deferred candidates:** LANDING-POLISH-1, ADMIN-POLISH-1, DEAL-STAGE-PALETTE-1.
+
+---
+
+### #7.24 — Next options
+
+- **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; K1/U2/U3/U4/S1/S2/M10 + Tg WebView visual sanity verification.
+- **ADMIN-AI-FINANCE-QA-1** — P2 internal QA для admin AI Finance section.
+- **LANDING-POLISH-1** / **ADMIN-POLISH-1** / **DEAL-STAGE-PALETTE-1** — новые deferred carry-overs из этого блока (P3 future).
 - **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3.
 
 ---

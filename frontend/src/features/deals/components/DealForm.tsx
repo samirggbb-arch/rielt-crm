@@ -26,7 +26,7 @@ const STATUS_OPTIONS: { value: DealStatus; label: string }[] = [
 ]
 
 const inputClass =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500'
+  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-[var(--c-accent)]'
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700'
 const fieldClass = 'flex flex-col gap-1'
 

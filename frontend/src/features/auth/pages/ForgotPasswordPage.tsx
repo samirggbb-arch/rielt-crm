@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
             ) : (
               <button
                 onClick={() => setSent(false)}
-                className="text-sm text-blue-600 hover:underline"
+                className="auth-link text-sm"
               >
                 Отправить ещё раз
               </button>
@@ -95,7 +95,7 @@ export default function ForgotPasswordPage() {
         )}
 
         <p className="text-center text-sm text-gray-500 mt-4">
-          <Link to="/auth/login" className="text-blue-600 hover:underline">
+          <Link to="/auth/login" className="auth-link">
             Назад к входу
           </Link>
         </p>

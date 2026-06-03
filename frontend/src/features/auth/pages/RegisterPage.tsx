@@ -129,7 +129,7 @@ export default function RegisterPage() {
 
         <p className="text-center text-sm text-gray-500 mt-4">
           Уже есть аккаунт?{' '}
-          <Link to="/auth/login" className="text-blue-600 hover:underline">
+          <Link to="/auth/login" className="auth-link">
             Войти
           </Link>
         </p>

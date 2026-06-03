@@ -84,3 +84,14 @@
   .auth-brand { display: none; }
   .auth-form { padding: 24px 16px; min-height: 100vh; }
 }
+
+/* AUTH-LINKS-POLISH-1 (2026-06-03): token-based link replaces legacy
+   text-blue-600 hover:underline pattern used across 4 auth pages. */
+.auth-link {
+  color: var(--c-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 120ms ease;
+}
+.auth-link:hover { text-decoration: underline; }
+.auth-link:active { opacity: 0.85; }

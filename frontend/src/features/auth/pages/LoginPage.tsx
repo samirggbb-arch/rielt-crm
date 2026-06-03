@@ -122,7 +122,7 @@ export default function LoginPage() {
               <input type="checkbox" {...register('rememberMe')} />
               Запомнить меня
             </label>
-            <Link to="/auth/forgot-password" className="text-blue-600 hover:underline">
+            <Link to="/auth/forgot-password" className="auth-link">
               Забыли пароль?
             </Link>
           </div>
@@ -148,7 +148,7 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-gray-500 mt-4">
           Нет аккаунта?{' '}
-          <Link to="/auth/signup" className="text-blue-600 hover:underline">
+          <Link to="/auth/signup" className="auth-link">
             Зарегистрироваться
           </Link>
         </p>

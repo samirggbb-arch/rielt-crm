@@ -164,7 +164,7 @@ export function PropertyForm({
           rows={3}
           maxLength={2000}
           placeholder="Описание объекта..."
-          className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+          className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--c-accent)] transition"
           {...register('description')}
         />
         {errors.description && (
