@@ -50,7 +50,7 @@ export default function TgClientPage() {
       {/* CTA to full app */}
       <Link
         to={`/app/clients/${id}`}
-        className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2D5BFF] text-[14px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)]"
+        className="tg-primary-btn mt-6 w-full gap-2"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
           <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />

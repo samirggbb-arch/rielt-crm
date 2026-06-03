@@ -269,7 +269,7 @@ export default function TgDealPage() {
         {/* Open full card CTA */}
         <Link
           to={`/app/deals/${id}`}
-          className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2D5BFF] text-[14px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)] transition-opacity active:opacity-80"
+          className="tg-primary-btn mt-2 w-full gap-2"
         >
           {EXTERNAL_ICON}
           Открыть полную карточку в Comisio

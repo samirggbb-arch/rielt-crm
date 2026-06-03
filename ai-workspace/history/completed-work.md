@@ -5161,6 +5161,159 @@ rg -n "rejectDialogOpen|rejectReason|confirmReject|Причина отказа|�
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1 в Block 2; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива: TELEGRAM-MINIAPP-POLISH-1 (BL-133) или P3 carry-overs.
 
+---
+
+## TELEGRAM-MINIAPP-POLISH-1 — Polish Mini App visual cliff (code-level) ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-133 + M10 из MOBILE-PASS-1. Frontend-only, scope строго ограничен `/tg/*` surface. **Реальный device-test в Telegram WebView НЕ выполнен** — это code-level polish + visual cliff fix; physical Tg Mini App testing остаётся в **REAL-DEVICE-QA-1** (BL-128).
+
+### Audit findings
+
+**Routes** (router/index.tsx):
+- `/tg` → TelegramLayout (19 lines)
+  - `/tg/auth` → TgAuthPage (199 lines) — Telegram WebApp init data handler + auth fetch + redirect
+  - `/tg/not-linked` → TgNotLinkedPage (66 lines) — static help page для не-linked users
+  - `/tg/dashboard` → TgDashboardPage (444 lines) — KPIs + deals/tasks lists
+  - `/tg/deals/:id` → TgDealPage (281 lines) — read-only deal detail
+  - `/tg/clients/:id` → TgClientPage (64 lines) — placeholder с deep-link на full app
+
+**TelegramLayout** — уже корректный: `minHeight: '100dvh'`, `paddingBottom: env(safe-area-inset-bottom)`, `paddingTop: env(safe-area-inset-top)`, legacy tokens `var(--bg-primary)/var(--text-primary)`. **Не тронут.**
+
+**Главный visual cliff:** 12 hardcoded `#2D5BFF` literals разбросаны по 5 файлам + 1 spinner border-color literal. Эти literals — бренд-инконсистенция с уже определённым в `tokens.css` Telegram token `--accent` (light `#2563eb` / dark `#3b82f6`). Они coexistуют с legacy Telegram tokens, но визуально не token-aware (фиксированный hex не реагирует на Telegram theme switch).
+
+**Legacy Telegram tokens preserved per AGENTS.md spec:** `--bg-primary/--bg-secondary/--bg-tertiary/--text-primary/--text-secondary/--text-tertiary/--accent/--accent-soft/--info-soft/--warning-soft/--border-default` — все они **должны остаться** (per CRM-UX-1 + AGENTS.md «Do NOT touch Telegram legacy tokens — Telegram Mini App still consumes them»). Их я не трогал.
+
+### Per-file replacements
+
+| File | Replacements | New classes |
+|---|---|---|
+| TgAuthPage.tsx (3 states: loading/not_in_telegram/error) | 3× logo square (rounded-2xl bg-[#2D5BFF] h-16 w-16) + 2× CTA button (h-11 rounded-xl bg-[#2D5BFF]) + 1× spinner border-t-[#2D5BFF] | tg-accent-square tg-accent-square-lg × 3, tg-primary-btn tg-primary-btn-sm × 2, tg-spinner |
+| TgDashboardPage.tsx (header + error retry) | 1× logo square (h-11 w-11) + 1× retry button (h-10) | tg-accent-square tg-accent-square-md, tg-primary-btn tg-primary-btn-sm |
+| TgNotLinkedPage.tsx | 1× «Открыть Интеграции» CTA (h-12) | tg-primary-btn (default 48px height) |
+| TgClientPage.tsx | 1× «Открыть полную карточку» CTA (h-12) | tg-primary-btn |
+| TgDealPage.tsx | 1× «Открыть полную карточку» CTA (h-12) | tg-primary-btn |
+
+**Total 12 replacements (11 bg + 1 spinner border).**
+
+### New CSS: `frontend/src/features/telegram/telegram.css` (~85 строк)
+
+Token-based scoped namespace `.tg-*`:
+- **`.tg-primary-btn`** — replaces `inline-flex h-12 rounded-xl bg-[#2D5BFF] shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)] text-[14px] font-semibold text-white` pattern. Color via `var(--accent)`, shadow via `color-mix(in oklab, var(--accent) 55%, transparent)` — auto-adapts to Telegram theme switches. Default 48px height, 20px horizontal padding.
+- **`.tg-primary-btn-sm`** — 40px height variant for inline error/retry buttons.
+- **`.tg-accent-square`** — base for accent-colored logo containers; reusable.
+- **`.tg-accent-square-lg`** — 64×64, rounded-18, larger shadow (auth page logos).
+- **`.tg-accent-square-md`** — 44×44, rounded-12 (dashboard header logo).
+- **`.tg-spinner`** — replaces `h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#2D5BFF]`. Token-based border + border-top color, `@keyframes spin`.
+
+Wired в `index.css` chain после settings.css.
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **TelegramLayout** — safe-area env vars + 100dvh + legacy tokens, без изменений
+- **Telegram WebApp init data handling** в TgAuthPage (`window.Telegram?.WebApp?.initData`, `tg.ready()`, `tg.expand()`, `tg.close()`) — без изменений
+- **Auth fetch** `fetch('/api/auth/telegram-miniapp', ...)` + redirect logic (`/tg/dashboard` ↔ `/tg/not-linked`) — без изменений
+- **All API calls** (analyticsApi, dealsApi, tasksApi, aiApi) — без изменений
+- **Auth store** (`useAuthStore.setAuth`) — без изменений
+- **Diagnostics block** в TgAuthPage (window.Telegram presence checks) — без изменений
+- **Все legacy Telegram tokens** (`--bg-primary/--text-*/--info-soft/--warning-soft/--bg-secondary/--border-default/--bg-tertiary/--text-tertiary` etc.) — preserved per AGENTS.md spec
+- **Все route paths** (`/tg/auth`, `/tg/not-linked`, `/tg/dashboard`, `/tg/deals/:id`, `/tg/clients/:id`) — идентичны
+- **Backend, Prisma, Telegram bot runtime, EU gateway, AI ledger, auth middleware, payloads, dependencies** — нулевые изменения
+- **Main `/app/*` shell** — не тронут
+
+### Mobile / Telegram WebView code inspection
+
+- `min-h-dvh` уже использовался — preserved
+- Safe-area-inset env vars на TelegramLayout root — preserved
+- 100dvh избран вместо 100vh для корректности с virtual keyboard в Telegram WebView (уже было)
+- New `.tg-primary-btn` height 48px достигает WCAG 2.5.5 touch target 44×44 минимум
+- `color-mix(in oklab, ...)` для shadow — поддерживается Telegram WebView (Chromium 111+ / WebKit 16.4+); fallback не нужен поскольку Telegram WebView обновляется автоматически
+- No horizontal overflow — все CTA `w-full max-w-xs` или `w-full` сохранены
+- Footer-buttons reachable — нет fixed-positioned элементов которые могли бы перекрыть
+
+**Real-device Telegram Mini App QA НЕ выполнена** — требует:
+1. Реального Telegram аккаунта с привязанным CRM
+2. Открытия Mini App через `/tg` бот команду
+3. Visual sanity check на iOS Telegram + Android Telegram (Light + Dark themes)
+4. Verification что `--accent` token правильно цепляется к Telegram themeParams (если planned)
+
+Этот блок откладывается в **REAL-DEVICE-QA-1** (BL-128) вместе с другими hypotheses-required real-device items (K1 ModalShell dvh, U2/U3/U4 PhotoUpload, S1/S2 Spotlight).
+
+### Source scans
+
+```
+rg -n "#2D5BFF" frontend/src/features/telegram --glob '*.tsx'
+```
+**Empty** — zero hardcoded blue в Tg .tsx files. ✅
+
+```
+rg -n "window\.confirm|window\.prompt|\bconfirm\(|\bprompt\(" frontend/src/features/telegram
+```
+**Empty** — no native browser dialogs in Tg pages.
+
+```
+rg -n "alert\(|console\.log|href=\"#\"|onClick=\{\(\) => \{\}\}" frontend/src/features/telegram
+```
+**Empty** — no dead handlers / fake buttons.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: 216.53 → **216.81 kB (+0.28 kB)** — new `.tg-*` namespace
+- Tg chunks (net **−1.07 kB JS saving** — token-классы короче inline literals):
+  - TgNotLinkedPage: 2.08 → 1.94 (−0.14 kB)
+  - TgClientPage: 2.23 → 2.09 (−0.14 kB)
+  - TgAuthPage: 6.28 → 5.81 (−0.47 kB largest saving — 6 replacements)
+  - TgDealPage: 7.17 → 6.99 (−0.18 kB)
+  - TgDashboardPage: 11.55 → 11.41 (−0.14 kB)
+  - TelegramLayout: unchanged 0.37 kB
+- Main `index`: unchanged 197.91 kB
+- **Total net change: −0.79 kB**
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/telegram/telegram.css` | **NEW** (~85 строк) — `.tg-primary-btn` + `.tg-accent-square` + `.tg-spinner` token-based |
+| `frontend/src/index.css` | +1 import (telegram.css) после settings.css |
+| `frontend/src/features/telegram/TgAuthPage.tsx` | 6 className swaps (3 logo squares + 2 CTA buttons + 1 spinner) |
+| `frontend/src/features/telegram/TgDashboardPage.tsx` | 2 className swaps (1 logo + 1 retry button) |
+| `frontend/src/features/telegram/TgNotLinkedPage.tsx` | 1 className swap (CTA) |
+| `frontend/src/features/telegram/TgClientPage.tsx` | 1 className swap (CTA) |
+| `frontend/src/features/telegram/TgDealPage.tsx` | 1 className swap (CTA) |
+
+### Behavior preservation checklist
+
+- ✅ `/api/auth/telegram-miniapp` auth fetch + redirect identical
+- ✅ Telegram WebApp init data flow (ready/expand/initData/close) identical
+- ✅ Auth store `setAuth` identical
+- ✅ All redirect paths (`/tg/dashboard` / `/tg/not-linked` / `/app/integrations` / `/app/dashboard` / `/app/clients/:id` / `/app/deals/:id` / `/tg/auth`) identical
+- ✅ All API calls (analyticsApi, dealsApi, tasksApi, aiApi) identical
+- ✅ Loading/error states preserved in TgAuthPage 3 states (loading/not_in_telegram/error)
+- ✅ Loading/error states preserved in TgDashboardPage (Skeleton + allFailed error block)
+- ✅ Diagnostics block preserved (TgAuthPage shows window.Telegram presence)
+- ✅ TelegramLayout safe-area + 100dvh + legacy tokens preserved
+- ✅ All legacy Telegram tokens preserved per AGENTS.md
+- ✅ Backend / Prisma / Telegram bot / EU gateway / AI ledger / auth middleware / payloads / dependencies — zero changes
+- ✅ Route paths × 28 идентичны
+
+### Что закрылось
+
+- ✅ **BL-133 TELEGRAM-MINIAPP-POLISH-1** — visual cliff устранён
+- ✅ **M10 из MOBILE-PASS-1** — Telegram Mini App theme migration code-level done
+- ✅ **Все hardcoded `#2D5BFF` literals из Telegram pages устранены** — `#2D5BFF` теперь существует только в `.tg-*` CSS comments (documentation) + legacy auth.css/Pre-existing carry-overs в PropertyForm/CreatePropertyModal (out of scope)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — последний P1 в Block 2; теперь включает verification и Telegram Mini App polish (visual sanity на iOS/Android Telegram WebView)
+- ⬜ AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) — P3 carry-overs
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134) — требует backend filter
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1. Теперь содержит verification для: K1 ModalShell dvh + U2/U3/U4 PhotoUpload + S1/S2 Spotlight + M10 Telegram Mini App theme polish. Альтернатива: AUTH-LINKS-POLISH-1 или CALENDAR-COLORS-POLISH-1 (P3 carry-overs).
+
 
 
 

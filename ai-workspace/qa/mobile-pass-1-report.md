@@ -606,7 +606,7 @@ Baseline healthy. No regressions from edit-pages polish series.
 | M7 (NOT TESTED, ModalShell vkb) | ⬜ MOBILE-FIX-1B after device QA |
 | M8 (NOT TESTED, PhotoUpload iOS) | ⬜ MOBILE-FIX-1B + U1 ✅ closed via MOBILE-FIX-1B.2-trim |
 | M9 (NOT TESTED, Spotlight mobile) | ⬜ MOBILE-FIX-1B |
-| M10 (DEFERRED, Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+| **M10 (Mini App)** | **✅ partial: TELEGRAM-MINIAPP-POLISH-1 ✅ done 2026-06-03 (code-level: 12 `#2D5BFF` literals → `.tg-*` token classes); real-device Tg WebView visual sanity → REAL-DEVICE-QA-1 (BL-128)** |
 
 **6 of 6 actionable mobile findings closed.** Остались только NOT-TESTED items (нужна real-device session) + deferred (M10/Mini App). PERF backlog исчерпан (PERF-1 + PERF-2 ✅).
 

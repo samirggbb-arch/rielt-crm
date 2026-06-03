@@ -184,7 +184,7 @@ export default function TgDashboardPage() {
 
   const header = (
     <div className="mb-6 flex items-center gap-3">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2D5BFF] shadow-[0_4px_12px_-4px_rgba(45,91,255,0.5)]" aria-hidden="true">
+      <div className="tg-accent-square tg-accent-square-md shrink-0" aria-hidden="true">
         {LOGO_SVG}
       </div>
       <div>
@@ -223,7 +223,7 @@ export default function TgDashboardPage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-4 inline-flex h-10 items-center rounded-xl bg-[#2D5BFF] px-5 text-[13px] font-semibold text-white"
+            className="tg-primary-btn tg-primary-btn-sm mt-4"
           >
             Повторить
           </button>

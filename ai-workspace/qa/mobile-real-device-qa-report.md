@@ -414,7 +414,7 @@ Per spec TASK 13: «Default: do not fix runtime in this block. Only propose fixe
 | K1 (ModalShell vh/dvh) | ⬜ MOBILE-FIX-1B.1 после device |
 | U2 / U3 / U4 (PhotoUpload extras) | ⬜ MOBILE-FIX-1B.2 expanded после device |
 | S1 / S2 (Spotlight) | ⬜ MOBILE-FIX-1B.3 после device |
-| M10 (Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
+| **M10 (Mini App)** | **✅ partial — TELEGRAM-MINIAPP-POLISH-1 code-level done 2026-06-03; real-device Tg WebView sanity → REAL-DEVICE-QA-1** |
 
 **Все код-confirmed mobile bugs из mobile-related аудитов закрыты.** PERF backlog исчерпан (PERF-1 + PERF-2 ✅). Остались только items требующие real-device verification + deferred Mini App.
 

@@ -107,7 +107,7 @@ export default function TgAuthPage() {
   if (state === 'not_in_telegram') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-6 py-10 text-center">
-        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2D5BFF] shadow-[0_8px_24px_-8px_rgba(45,91,255,0.55)]">
+        <div className="tg-accent-square tg-accent-square-lg mb-6">
           {LOGO_SVG}
         </div>
         <h1 className="font-display text-[26px] font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -134,7 +134,7 @@ export default function TgAuthPage() {
         </p>
         <Link
           to="/app/dashboard"
-          className="mt-2 inline-flex h-11 items-center rounded-xl bg-[#2D5BFF] px-6 text-[14px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)]"
+          className="tg-primary-btn tg-primary-btn-sm mt-2"
         >
           Открыть полную версию
         </Link>
@@ -145,7 +145,7 @@ export default function TgAuthPage() {
   if (state === 'error') {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-6 py-10 text-center">
-        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2D5BFF] shadow-[0_8px_24px_-8px_rgba(45,91,255,0.55)]">
+        <div className="tg-accent-square tg-accent-square-lg mb-6">
           {LOGO_SVG}
         </div>
         <h1 className="font-display text-[26px] font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -167,7 +167,7 @@ export default function TgAuthPage() {
         <button
           type="button"
           onClick={() => window.Telegram?.WebApp?.close()}
-          className="mt-6 inline-flex h-11 items-center rounded-xl bg-[#2D5BFF] px-6 text-[14px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)]"
+          className="tg-primary-btn tg-primary-btn-sm mt-6"
         >
           Закрыть Mini App
         </button>
@@ -178,7 +178,7 @@ export default function TgAuthPage() {
   // loading state
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2D5BFF] shadow-[0_8px_24px_-8px_rgba(45,91,255,0.55)]">
+      <div className="tg-accent-square tg-accent-square-lg mb-6">
         {LOGO_SVG}
       </div>
       <h1 className="font-display text-[26px] font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -189,7 +189,7 @@ export default function TgAuthPage() {
       </p>
 
       <div className="my-8 flex flex-col items-center gap-3">
-        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#2D5BFF]" />
+        <div className="tg-spinner" role="status" aria-label="Загрузка" />
         <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
           Входим через Telegram…
         </p>

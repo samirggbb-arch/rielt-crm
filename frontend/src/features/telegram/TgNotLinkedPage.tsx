@@ -50,7 +50,7 @@ export default function TgNotLinkedPage() {
       {/* CTA */}
       <Link
         to="/app/integrations"
-        className="mt-6 inline-flex h-12 w-full max-w-xs items-center justify-center rounded-xl bg-[#2D5BFF] text-[14px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(45,91,255,0.5)]"
+        className="tg-primary-btn mt-6 w-full max-w-xs"
       >
         Открыть Интеграции
       </Link>

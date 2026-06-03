@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅ 2026-06-03 (BL-136: last window.prompt в DealEditPage заменён на ModalShell text-input; zero native dialogs в product code)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅ 2026-06-03 (BL-133+M10: 12 `#2D5BFF` literals в 5 Tg pages → token `.tg-*` namespace; legacy Tg tokens preserved; real-device Tg WebView QA НЕ выполнена → в REAL-DEVICE-QA-1)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -45,7 +45,7 @@
 | Порядок | Приоритет | Блок | Тип | Зависимость |
 |---|---|---|---|---|
 | 1 | **P1 (recommended)** | **REAL-DEVICE-QA-1** (BL-128) + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
-| 2 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
+| ~~2~~ | ✅ done | ~~TELEGRAM-MINIAPP-POLISH-1~~ — закрыт 2026-06-03; 12 `#2D5BFF` literals в 5 Tg pages → `.tg-*` namespace; real-device Tg WebView QA → REAL-DEVICE-QA-1 | impl | BL-133 |
 | ~~3~~ | ✅ done | ~~NEW-PAGES-POLISH-1~~ — закрыт 2026-06-03; ClientNew full rewrite + DealNew/PropertyNew shell polish; Comisio 2.0 покрывает 100% `/app/*` | architecture | BL-132 |
 | ~~4~~ | ✅ done | ~~CONFIRM-DIALOG-ADOPTION-1~~ — закрыт 2026-06-03; 12/13 native confirm() заменены; prompt() → BL-136 deferred | impl | BL-131 |
 | 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
@@ -868,11 +868,38 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.22 — Next options
+### #7.22 — TELEGRAM-MINIAPP-POLISH-1 ✅ done 2026-06-03 (code-level / no real-device QA)
 
-- **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
-- **TELEGRAM-MINIAPP-POLISH-1** (BL-133) — Block 2.7, future, независимый.
+**Скоуп:** BL-133 + M10 из MOBILE-PASS-1. Frontend-only, Telegram Mini App surface (`/tg/*`).
+
+**Audit findings:**
+- 5 страниц + TelegramLayout; routes уже корректны
+- Главный visual cliff: **12 hardcoded `#2D5BFF` literals** + 1 spinner border-color literal в 5 файлах — бренд-инконсистенция с уже существующим `--accent` legacy token
+- Legacy Tg tokens (`--bg-primary/--text-*/--accent/--info-soft/--warning-soft/--border-default/--bg-secondary`) **должны остаться** per AGENTS.md
+- TelegramLayout safe-area + 100dvh + legacy tokens уже корректны — не тронут
+
+**Изменения:**
+- **NEW** `frontend/src/features/telegram/telegram.css` (~85 строк) — `.tg-*` namespace: `tg-primary-btn` (+ sm variant), `tg-accent-square` (+ md/lg variants), `tg-spinner` — все token-based через `var(--accent)` + `color-mix(in oklab, var(--accent) 55%, transparent)` для shadow (auto-adapts на Telegram theme switches)
+- Wired в `index.css` import chain после settings.css
+- Заменены 12 literals + 1 spinner border на token-классы: TgAuthPage (6: 3 logos + 2 buttons + 1 spinner), TgDashboardPage (2: header logo + retry), TgNotLinkedPage (1 CTA), TgClientPage (1 CTA), TgDealPage (1 CTA)
+
+**Контракт сохранения:** TelegramLayout не тронут; Telegram WebApp init data handling + auth fetch `/api/auth/telegram-miniapp` + redirect (`/tg/dashboard` ↔ `/tg/not-linked`) — без изменений; analyticsApi/dealsApi/tasksApi/aiApi calls — без изменений; auth store — без изменений; все legacy Tg tokens preserved per AGENTS.md; route paths × 28 идентичны; 0 backend/Prisma/AI ledger/Tg bot runtime/EU gateway/auth/payload/dependency изменений.
+
+**Source scans clean:** `rg #2D5BFF frontend/src/features/telegram --glob '*.tsx'` — empty (zero hardcoded blue в Tg .tsx); `window.confirm/prompt` в telegram — empty; bad patterns — empty.
+
+**Build:** CSS 216.53 → **216.81 kB (+0.28 kB)**; 5 Tg chunks **net −1.07 kB JS saving** (token-классы короче inline literals); TelegramLayout chunk unchanged; main `index` unchanged 197.91 kB; **total net −0.79 kB**. No Vite warning.
+
+**Real-device Telegram Mini App QA НЕ выполнена** — code-level visual cliff fix; physical Tg WebView testing (iOS/Android, Light/Dark Telegram themes) остаётся в **REAL-DEVICE-QA-1** (BL-128) вместе с M10 и K1/U2/U3/U4/S1/S2.
+
+**Closes:** BL-133, M10 из MOBILE-PASS-1.
+
+---
+
+### #7.23 — Next options
+
+- **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; включает K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity.
 - **AUTH-LINKS-POLISH-1** (BL-129) / **CALENDAR-COLORS-POLISH-1** (BL-130) — P3 carry-overs.
+- **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3.
 
 ---
 
