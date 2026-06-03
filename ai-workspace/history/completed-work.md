@@ -5854,6 +5854,152 @@ rg -n "to=\"/auth/(login|signup)\"" frontend/src/features/landing/LandingPage.ts
 
 **Альтернатива (если real-device QA не приоритет прямо сейчас):** **ADMIN-AI-FINANCE-QA-1** (P2 internal QA, не требует devices) или **PROPERTY-RELATED-DEALS-1** (BL-134, P3, требует backend filter — separate scope).
 
+---
+
+## ADMIN-AI-FINANCE-QA-1 — Admin AI Finance owner money-control audit ✅ 2026-06-03 (QA-only)
+
+**Скоуп:** comprehensive QA admin AI Finance layer — code review + test review + scans для всех 3 endpoints (summary/usage/CSV export), backend services (ai-credits + adminAiFinance), и frontend `AdminAiFinanceSection`. **QA-first block — 0 runtime изменений.** BL-146 closed (new backlog row).
+
+### Architecture mapped
+
+**Backend:**
+- `backend/src/services/ai-credits.service.ts` (547 lines) — single financial ledger; mutation paths: `spendAiCredits` / `refundAiCredits` / `grantMonthlyCredits` / `grantPurchasedCredits` / `updateLedgerProviderUsage`
+- `backend/src/services/adminAiFinance.service.ts` (288 lines) — admin read-only queries: `getAiFinanceSummary` / `getAiFinanceUsage` / `getAiFinanceCsvRows` / `buildCsvContent` + pure helpers `buildWhere` / `csvEscape` / `buildCsvRow`
+- `backend/src/controllers/admin.controller.ts:237-279` — 3 admin AI Finance handlers
+- `backend/src/routes/admin.routes.ts:32-34` — 3 GET routes под `isAdminMiddleware`
+
+**Frontend:**
+- `frontend/src/features/admin/AdminAiFinanceSection.tsx` (519 lines) — 7 KPI cards + filters + paginated table + CSV button + user drawer trigger
+- `frontend/src/api/admin.ts:74-95` — typed API client (`exportAiFinanceCsv` properly cleans up `URL.revokeObjectURL`)
+
+**Tests:**
+- `backend/test/adminAiFinance.service.test.ts` — 35 tests (buildWhere / csvEscape / buildCsvRow / CSV_HEADERS / route registration / admin guard)
+- `backend/test/ai-ledger.contract.test.ts` — 29 tests (mutation path shapes / Decimal precision / anti-race / audit log)
+- `backend/test/ai-credits.service.test.ts` — 22 tests (pure helpers: getActionCreditCost / calculateSpendBreakdown / checkBalanceSufficiency)
+- **Combined coverage: 86 tests** AI ledger/finance layer
+
+### Backend endpoint QA
+
+| Endpoint | Method | Guards | Status |
+|---|---|---|---|
+| `/api/admin/ai-finance/summary` | GET | `authMiddleware` (router.use line 9) + `isAdminMiddleware` (per-route line 32) | ✅ |
+| `/api/admin/ai-finance/usage` | GET | same + `page`/`pageSize` clamped 1-100 | ✅ |
+| `/api/admin/ai-finance/export.csv` | GET | same; service hardcoded `take: 10_000` cap | ✅ (cap is F2 P3) |
+
+**Security checks ✅:**
+- Двойной guard на каждом route — no ownership bypass
+- Date filters parameterized через Prisma (no SQL injection)
+- Pagination clamped (DoS-safe)
+- Pure DTO responses (Decimal → Number via `serializeRow`)
+- Try/catch с generic Russian error message (no stack trace leak)
+
+### CSV export QA
+
+**17 columns** (id/createdAt/userId/userEmail/userName/actionType/provider/model/inputTokens/outputTokens/cachedInputTokens/providerCostUsd/providerCostRub/durationMs/callStatus/creditsDelta/creditsBalanceAfter).
+
+**Forbidden fields verified absent (test L175-180):** `prompt`, `rawText`, `messageContent`, `apiKey`, `secret`, `key`, `password`. ANTHROPIC_API_KEY никогда не серилизуется (verified `rg`).
+
+**Escaping (csvEscape lines 76-83):**
+- ✅ null/undefined → empty string
+- ✅ comma → wrapped в `"..."`
+- ✅ double-quote → doubled `""` inside `"..."`
+- ✅ newline → wrapped
+- ✅ UTF-8 safe (русские имена в `userName: 'Иван Петров'` test L97)
+- ⚠️ **F1 P3:** Date → `String(d)` locale-dependent (не ISO 8601); test L87 prescribes current behavior (намеренный выбор)
+
+**Null handling ✅:** legacy null rows (callStatus/providerCostUsd/etc = null) produce valid CSV с empty fields, no NaN/undefined.
+
+### Frontend Admin UI QA
+
+**7 KPI cards** (totalRequests, successCount + breakdown, totalProviderCostRub, totalCoinsCharged, **avgCostRubPerSuccess** ← ADMIN-AI-FINANCE-1 7-й KPI, avgDurationMs, grossMarginPercent с color tone). Caption строка показывает `coinSellPriceRub` для transparency.
+
+**Table:**
+- ✅ Legacy null rows: единый guard `isLegacy = row.callStatus == null` (line 453) триггерит `<LegacyCell>` («нет данных») для provider/model/tokens/cost/duration/status columns
+- ✅ User column: drawer trigger через `onOpenUser(userId)` callback (line 158, 166)
+- ✅ Filters preserved при pagination
+- ✅ CSV button uses current filter scope
+- ✅ Empty/loading/error states present
+- ✅ No fake data, no console.log/alert/href=#/dead handlers (scan empty)
+- ✅ Frontend CSV download (`api/admin.ts:83-95`) уже использует `URL.revokeObjectURL` — **no memory leak** (contrast с PhotoUpload BL-142)
+
+### AI ledger invariants coverage
+
+29 invariant tests в `ai-ledger.contract.test.ts` lock:
+- `spendAiCredits`: type='usage', creditsDelta = -cost (negative)
+- `refundAiCredits`: type='refund', creditsDelta = +amount (positive), targets purchasedCreditsBalance
+- `grantMonthlyCredits`: type='monthly_grant', creditsDelta = +limit, resets monthlyCreditsUsed
+- `grantPurchasedCredits`: type='topup', creditsDelta = +amount, adds purchasedCreditsBalance
+- All 4 paths wrap inside `prisma.$transaction`
+- All 4 fire `auditLog.create` с category ai/billing + stable eventType
+- `spendAiCredits` uses anti-race `updateMany` (never plain `update`)
+- Provider cost через `new Prisma.Decimal()` для precision
+- `updateLedgerProviderUsage` deferred provider field write
+- `aiCreditAccount` ensure-create pattern
+- `monthlyCreditsResetAt` shifts on month boundary
+- Ledger append-only
+- `isAiBlocked` check before spend
+
+**Active gap: none identified** в текущем coverage.
+
+### Source scans
+
+| Scan | Result |
+|---|---|
+| `rg "console.log\|alert\(\|href=\"#\""` в admin frontend | empty ✅ |
+| `rg "ANTHROPIC\|DATABASE_URL\|process.env.\w*KEY\|SECRET\|TOKEN"` в admin frontend | empty ✅ |
+| `rg "rawText\|prompt\|messageContent"` в `adminAiFinance.service.ts` | 1 hit — comment `// CSV export (no prompts, no secrets)` ✅ |
+| `rg "isAdminMiddleware"` в admin routes | confirmed на каждом route |
+| `rg "Number\(.*Decimal\|new Prisma.Decimal"` в service | Decimal→Number в `serializeRow` 144-145 ✅ |
+
+### Findings
+
+| ID | Severity | Summary | Future candidate |
+|---|---|---|---|
+| F1 | P3 | CSV `createdAt` через `String(date)` locale-dependent, не ISO 8601 | `ADMIN-AI-FINANCE-CSV-ISO-1` (only if accountant prefers ISO) |
+| F2 | P3 | CSV hardcoded `take: 10_000` silently truncates без UI warning | `ADMIN-AI-FINANCE-CSV-LIMIT-1` (when production volume approaches cap) |
+
+**0 P0/P1/P2 findings.** Admin AI Finance layer ready для owner production usage.
+
+### Validation
+
+- ✅ Backend tests: **406/406** pass
+- ✅ EU gateway HMAC tests: 31/31 pass
+- ✅ Backend build: clean
+- ✅ Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- ✅ `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` passed
+
+### Файлы (0 runtime + 1 NEW QA report + 5 docs)
+
+| File | Изменение |
+|---|---|
+| `ai-workspace/qa/admin-ai-finance-qa-1-report.md` | **NEW** (~340 строк, 12 sections) |
+| `ai-workspace/current-status.md` | TL;DR + table row |
+| `ai-workspace/history/completed-work.md` | this retrospective |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | section + open table |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | status update |
+| `ai-workspace/tasks-drafts/backlog.md` | new BL-146 ✅ done + 2 future candidates (CSV-ISO-1, CSV-LIMIT-1) |
+
+### Что закрылось
+
+- ✅ **BL-146 ADMIN-AI-FINANCE-QA-1** — admin AI Finance layer audited, 0 P0/P1/P2 findings, ready for production reliance
+
+### Что осталось открытым
+
+- ⬜ **REAL-DEVICE-QA-1 (BL-128)** — physical-device QA, не related к этому блоку
+- ⬜ **PROPERTY-RELATED-DEALS-1 (BL-134)** — backend filter required
+- ⬜ **ADMIN-AI-FINANCE-CSV-ISO-1** (new F1 candidate) — ISO date format if accountant prefers
+- ⬜ **ADMIN-AI-FINANCE-CSV-LIMIT-1** (new F2 candidate) — chunked/streaming export when volume >50% cap
+- ⬜ MOBILE-FIX-REAL-1A/1B/1C / TELEGRAM-MINIAPP-FIX-1 / LANDING-MOBILE-FIX-1 — gated on REAL-DEVICE-QA-1
+
+### Рекомендации для владельца проекта
+
+1. ✅ Admin AI Finance layer — **production-ready**. Owner может полагаться на ledger correctness (29 invariant tests + 22 unit tests + 35 admin service tests = 86 tests), admin endpoint security (двойной guard), CSV safety (no secrets, UTF-8 OK, escaping OK), UI fallback graceful.
+2. **Sanity check** периодически: открыть Admin → AI Финансы → проверить totals non-negative, margin % positive, legacy rows show «нет данных» а не broken UI.
+3. **CSV export sanity:** sample download per month, open в Excel/Numbers, verify 17 columns + Russian names render + no prompts/secrets.
+4. **Monitor production volume:** when tenant suite approaches 5,000+ ledger rows/month — start planning `ADMIN-AI-FINANCE-CSV-LIMIT-1`.
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — physical-device session (последний P1); либо **PROPERTY-RELATED-DEALS-1** (BL-134, требует backend filter + UI integration); либо одно из новых deferred candidates (ADMIN-AI-FINANCE-CSV-ISO-1 / -LIMIT-1) если accountant feedback требует.
+
 
 
 

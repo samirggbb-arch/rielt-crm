@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅** → **REAL-DEVICE-QA-1 🟡 prep-only 2026-06-03 (BL-128 остаётся OPEN — нет физических devices; создан prep-доc с чеклистом, baseline ✅, code-level гипотезы re-checked; нужна owner action на physical-device session)** → **owner action: организовать real-device session** → затем MOBILE-FIX-REAL-1A/1B/1C / TELEGRAM-MINIAPP-FIX-1 / LANDING-MOBILE-FIX-1 (targeted на основе findings) → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅** → **REAL-DEVICE-QA-1 🟡 prep-only** → **ADMIN-AI-FINANCE-QA-1 ✅ 2026-06-03 (BL-146: admin AI Finance code-review + 86 tests review + scans; 0 P0/P1/P2 finding-ов; 2 P3 cosmetic future candidates; QA-only, 0 runtime изменений)** → **owner action: real-device session** или PROPERTY-RELATED-DEALS-1 или новые F1/F2 candidates → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -986,7 +986,31 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.27 — Open next options (требуют owner action)
+### #7.27 — ADMIN-AI-FINANCE-QA-1 ✅ done 2026-06-03 (QA-only)
+
+**Скоуп:** BL-146 — comprehensive QA admin AI Finance layer.
+
+**Architecture:** `ai-credits.service.ts` (single ledger) + `adminAiFinance.service.ts` (admin queries) + 3 admin routes (`/summary`, `/usage`, `/export.csv`) all double-guarded (`authMiddleware` + `isAdminMiddleware`) + `AdminAiFinanceSection.tsx` (519 lines: 7 KPI cards + filters + paginated table + CSV button с legacy fallback).
+
+**CSV QA:** 17 columns, no secrets/prompts/rawText (verified `rg`), UTF-8 safe, escaping correct for commas/quotes/newlines/null. Frontend CSV download uses `URL.revokeObjectURL` (no leak).
+
+**UI QA:** legacy null rows show «нет данных» через `<LegacyCell>` под guard `isLegacy = callStatus == null`; filters preserved; no console.log/alert/dead handlers.
+
+**AI ledger invariants:** **86 tests** combined (29 ledger contract + 35 admin service + 22 ai-credits unit) — no coverage gap.
+
+**Findings:** **0 P0/P1/P2.** 2 P3 cosmetic (future candidates):
+- F1: CSV `createdAt` → `String(date)` locale-dependent (не ISO) — existing test prescribes — future `ADMIN-AI-FINANCE-CSV-ISO-1` if accountant prefers
+- F2: CSV `take: 10_000` silent truncate — future `ADMIN-AI-FINANCE-CSV-LIMIT-1` when volume approaches cap
+
+**Validation:** backend 406/406, gateway 31/31, builds clean, no Vite warning.
+
+**Closes:** BL-146 (new). Admin AI Finance layer **production-ready** для owner reliance.
+
+**Файлы:** `qa/admin-ai-finance-qa-1-report.md` (NEW, ~340 lines), 5 docs sync. **0 runtime изменений.**
+
+---
+
+### #7.28 — Open next options (требуют owner action)
 
 - **🔴 OWNER ACTION: physical-device QA session** — пройти чеклист из Section 10 отчёта `real-device-qa-1-report.md` на реальных iPhone + Android + Telegram. После прохождения — заполнить Section 5/6/7/9 (results + findings).
 - **MOBILE-FIX-REAL-1A** (после K1 device-теста) — `92vh` → `92dvh` в `styles/modals.css`
