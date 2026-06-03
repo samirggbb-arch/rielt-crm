@@ -1074,6 +1074,90 @@
   background: linear-gradient(135deg, var(--c-accent-soft), var(--c-glass-hi) 60%, var(--c-surface-2));
 }
 
+/* Related-deals section (PROPERTY-RELATED-DEALS-1, 2026-06-03) */
+
+.pqv-deals-empty {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  font-style: italic;
+  padding: 8px 0;
+}
+
+.pqv-deals-empty-err { color: var(--c-rose); font-style: normal; }
+
+.pqv-deal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pqv-deal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass-hi);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+  text-align: left;
+}
+
+.pqv-deal-row:hover {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+
+.pqv-deal-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pqv-deal-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pqv-deal-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--c-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pqv-deal-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pqv-deal-amount {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.pqv-deals-more {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  padding: 4px 4px 0;
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    PROPERTY NEW PAGE (.pn-*) — NEW-PAGES-POLISH-1, 2026-06-03
    Thin shell around the existing PropertyForm (+ PhotoUpload, untouched).

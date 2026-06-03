@@ -6000,6 +6000,134 @@ rg -n "to=\"/auth/(login|signup)\"" frontend/src/features/landing/LandingPage.ts
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — physical-device session (последний P1); либо **PROPERTY-RELATED-DEALS-1** (BL-134, требует backend filter + UI integration); либо одно из новых deferred candidates (ADMIN-AI-FINANCE-CSV-ISO-1 / -LIMIT-1) если accountant feedback требует.
 
+---
+
+## PROPERTY-RELATED-DEALS-1 — Related deals in PropertyQuickView ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-134 — strengthen object-centered CRM flow. PropertyQuickView показывает связанные сделки для выбранного объекта (object → deals → clients pipeline visible inside QuickView). Frontend-only, single-file change + small CSS additions.
+
+### Audit + strategy decision
+
+**Backend audit:** Deal model имеет `propertyId String?` (Prisma schema:80) и `property Property?` relation; `listDeals(userId)` (service:93) фильтрует только по userId; не принимает `propertyId` query param. Frontend `dealsApi.getAll = () => api.get<Deal[]>('/deals')` без params.
+
+**Strategy options:**
+- **(A) Use existing backend filter** — N/A (не существует)
+- **(B) Add optional `?propertyId` backend filter** — требует controller/service/validator/test changes
+- **(C) Client-side filter** — single fetch + `.filter(d => d.propertyId === property.id)`
+
+**Chosen: Option C (client-side filter)** для следующих причин:
+1. **Consistency с ClientQuickView pattern** — `features/clients/components/ClientQuickView.tsx:55-66` уже использует `dealsApi.getAll()` + `.filter(d => d.clientId === client.id)` для related deals. Это established convention для "related entities in QuickView".
+2. **Dataset bounded** — каждый user owns ~tens-to-hundreds сделок типично (production scale verified); single fetch не создаёт DoS risk.
+3. **Zero backend churn** — no controller/service/validator/test changes; tight scope match для этого блока.
+4. **No new endpoint, no payload change** — fully additive frontend-only.
+
+**Follow-up если scale grows beyond ~500 deals/user:** new block `PROPERTY-RELATED-DEALS-2-BACKEND-FILTER` (BL-149 candidate) добавит server-side `?propertyId=` filter с backend tests.
+
+### Implementation
+
+**Файл `PropertyQuickView.tsx`** (single file change):
+- **+3 imports:** `useEffect` (existing useState/useCallback), `Deal` type, `STAGE_COLORS`/`STAGE_LABELS_COMPACT` (из deals/constants), `dealsApi` (из api/deals), `formatMoney` (из utils/money)
+- **+4 useState:** `relatedDeals: Deal[]`, `dealsLoading: boolean`, `dealsError: boolean`, `dealsReloadKey: number`
+- **useEffect** (depends on `[property.id, dealsReloadKey]`): `dealsApi.getAll()` → `.filter(d => d.propertyId === property.id)` → setRelatedDeals; with `active` flag для cleanup; setLoading/setError gating
+- **+1 useCallback `openDeal`:** `onClose() → navigate(/app/deals/:id)` (по аналогии с `openFull`)
+- **Render: новая section** между metrics grid и details list:
+  - Section title: «Связанные сделки» + `(N)` count если есть
+  - Loading: `.pqv-deals-empty` «Загружаем сделки…»
+  - Error: `.pqv-deals-empty-err` «Не удалось загрузить сделки.»
+  - Empty: «По этому объекту пока нет сделок.»
+  - Filled: `.pqv-deal-list` с up to 5 deals (`RELATED_LIMIT = 5`), каждый row `<button>`:
+    - `.pqv-deal-main`: title (`deal.title || deal.client?.fullName || 'Сделка'`) + sub (client name + expected close date)
+    - `.pqv-deal-meta`: `<StatusBadge>` (через `STAGE_COLORS[stage]` + `STAGE_LABELS_COMPACT[stage]`) + amount (`formatMoney(deal.amount)` если >0)
+    - onClick → `openDeal(deal.id)` → closes QuickView + navigates
+  - `.pqv-deals-more` «+ ещё N» если `relatedTotal > 5`
+- **CreateDealModal `onCreated` теперь:** `setCreateDealOpen(false) + setDealsReloadKey((k) => k + 1)` → triggers useEffect refetch → новая сделка появляется в списке без full page reload
+
+**CSS `properties.css`** (~+80 lines `.pqv-deal-*` namespace):
+- `.pqv-deals-empty` (italic muted text, 8px vertical padding) + `.pqv-deals-empty-err` (rose color override)
+- `.pqv-deal-list` (flex column, gap 6px)
+- `.pqv-deal-row` (button row: glass-hi bg, border, hover → accent border + accent-soft bg)
+- `.pqv-deal-main` (flex column, ellipsis truncation для title/sub)
+- `.pqv-deal-meta` (status badge + amount, no shrink)
+- `.pqv-deal-amount` (mono-ish 12px bold ink-2)
+- `.pqv-deals-more` (muted hint)
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **Property card click → PropertyQuickView** — unchanged
+- **Edit action → PropertyEditPage** — unchanged
+- **CreateDealModal flow с `defaultPropertyId`** — unchanged (только `onCreated` теперь triggers refetch)
+- **Delete property** — unchanged
+- **PropertiesListPage filters/search/category tabs/view switch** — unchanged
+- **Deals kanban/list behavior** — unchanged; `dealsApi.getAll()` уже used by other consumers (ClientQuickView, DealsKanbanPage) → unchanged
+- **Deal create/update payloads** — unchanged
+- **Ownership/auth** — unchanged (backend `listDeals(userId)` already filters)
+- **0 Prisma schema/migration changes**
+- **0 backend changes** (Strategy C choice)
+- **Route paths unchanged**
+- **No new dependencies**
+- **STAGE_COLORS / STAGE_LABELS_COMPACT** reused (defined в `features/deals/constants.ts` уже как `cm-tone-*` token strings)
+
+### Source scans
+
+```
+rg -n "relatedDeals|pqv-deal|Связанные сделки" frontend/src
+```
+- All hits в PropertyQuickView.tsx + properties.css (expected).
+
+```
+rg -n "alert\(|console\.log|href=\"#\"|window\.confirm|window\.prompt" frontend/src/features/properties/components/PropertyQuickView.tsx
+```
+- Empty ✅.
+
+```
+rg -n "propertyId" backend/src
+```
+- Used in mappers, schemas, services existing logic; no changes в этом блоке.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass (unchanged — 0 backend changes)
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: 215.32 → **216.43 kB** (+1.11 kB — `.pqv-deal-*` rules)
+- `PropertiesListPage` chunk: 27.62 → **29.55 kB** (+1.93 kB — related-deals fetch + render + Deal type + STAGE_COLORS/STAGE_LABELS_COMPACT imports; PropertyQuickView bundled into PropertiesListPage chunk per PERF-1 lazy split)
+- Main `index`: **unchanged 198.25 kB**
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+
+### Файлы (2 runtime + 5 docs)
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/properties/components/PropertyQuickView.tsx` | +3 imports, +4 useState, +useEffect (fetch+filter+cleanup), +openDeal callback, new related-deals section render, refresh hook в `onCreated` |
+| `frontend/src/features/properties/properties.css` | +~80 lines `.pqv-deal-*` namespace |
+
+### Behavior preservation checklist
+
+- ✅ Property card click → PropertyQuickView (grid + list) preserved
+- ✅ Edit `<Link>` stopPropagation → /app/properties/:id preserved
+- ✅ Delete button + ConfirmDialog preserved
+- ✅ CreateDealModal `defaultPropertyId` flow preserved + теперь refreshes related list
+- ✅ PropertyEditPage, CreatePropertyModal, PhotoUpload, propertiesApi, avitoApi — unchanged
+- ✅ Deals kanban/list (other dealsApi.getAll() consumers) — unchanged
+- ✅ DealsKanbanPage, DealEditPage, ClientQuickView, ClientEditPage, DashboardPage CreateDealModal callsites — unchanged
+- ✅ Backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / payloads / dependencies / route paths — zero changes
+- ✅ User-facing copy: только new section labels («Связанные сделки», «Загружаем сделки…», «Не удалось загрузить сделки.», «По этому объекту пока нет сделок.», «+ ещё N»)
+
+### Что закрылось
+
+- ✅ **BL-134 PROPERTY-RELATED-DEALS-1** — object-centered CRM flow strengthened
+- ✅ MODAL-FIRST + cross-entity discovery теперь bidirectional (Property → related Deals в дополнение к Client → related Deals из ClientQuickView)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — physical-device QA
+- ⬜ **MOBILE-FIX-REAL-1A/1B/1C / TELEGRAM-MINIAPP-FIX-1 / LANDING-MOBILE-FIX-1** (BL-141..145) — gated on REAL-DEVICE-QA-1
+- ⬜ ADMIN-AI-FINANCE-CSV-ISO-1 (BL-147) / -CSV-LIMIT-1 (BL-148) — P3 future candidates
+- ⬜ **PROPERTY-RELATED-DEALS-2-BACKEND-FILTER** (new BL-149 candidate) — if scale grows beyond ~500 deals/user, swap client-side filter → backend `?propertyId=` query param + tests
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — physical-device session; либо если real devices не доступны: **BL-147 ADMIN-AI-FINANCE-CSV-ISO-1** (small P3, не требует devices) либо **BL-149 PROPERTY-RELATED-DEALS-2-BACKEND-FILTER** (если planning ahead для scale).
+
 
 
 

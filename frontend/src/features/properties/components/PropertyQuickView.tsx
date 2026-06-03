@@ -1,12 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Property } from '@/types/property'
+import type { Deal } from '@/types/deal'
 import { ModalShell, StatusBadge, type StatusBadgeTone } from '@/components/comisio'
-import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
+import { formatCompactMoney, formatCurrencyRub, formatMoney } from '@/utils/money'
 import { formatShortDateRu } from '@/utils/date'
 import { CATEGORY_CONFIG, TYPE_LABELS } from '@/features/properties/constants'
 import { getCategory, getPricePerMeter, getRooms, statusLabel } from '@/features/properties/helpers'
+import { STAGE_COLORS, STAGE_LABELS_COMPACT } from '@/features/deals/constants'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
+import { dealsApi } from '@/api/deals'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -37,16 +40,51 @@ interface Props {
 export default function PropertyQuickView({ property, onClose }: Props) {
   const navigate = useNavigate()
   const [createDealOpen, setCreateDealOpen] = useState(false)
+  const [relatedDeals, setRelatedDeals] = useState<Deal[]>([])
+  const [dealsLoading, setDealsLoading] = useState(true)
+  const [dealsError, setDealsError] = useState(false)
+  const [dealsReloadKey, setDealsReloadKey] = useState(0)
   const category = getCategory(property)
   const config = CATEGORY_CONFIG[category]
   const rentLike = config.rentLike
   const pricePerMeter = getPricePerMeter(property)
   const photoCount = property.photos.length
 
+  /* PROPERTY-RELATED-DEALS-1: fetch deals once per property.id (consistent with
+     the ClientQuickView client-side filter pattern). Backend already filters by
+     userId; we filter by propertyId in-memory. If the dataset grows past ~500
+     deals per user, switch to a backend ?propertyId= filter in a follow-up. */
+  useEffect(() => {
+    let active = true
+    setDealsLoading(true)
+    setDealsError(false)
+    dealsApi.getAll()
+      .then((res) => {
+        if (!active) return
+        setRelatedDeals(res.data.filter((d) => d.propertyId === property.id))
+      })
+      .catch(() => {
+        if (active) setDealsError(true)
+      })
+      .finally(() => {
+        if (active) setDealsLoading(false)
+      })
+    return () => { active = false }
+  }, [property.id, dealsReloadKey])
+
   const openFull = useCallback(() => {
     onClose()
     navigate(`/app/properties/${property.id}`)
   }, [navigate, onClose, property.id])
+
+  const openDeal = useCallback((dealId: string) => {
+    onClose()
+    navigate(`/app/deals/${dealId}`)
+  }, [navigate, onClose])
+
+  const RELATED_LIMIT = 5
+  const relatedTotal = relatedDeals.length
+  const relatedVisible = relatedDeals.slice(0, RELATED_LIMIT)
 
   return (
     <>
@@ -147,6 +185,52 @@ export default function PropertyQuickView({ property, onClose }: Props) {
         </div>
       </div>
 
+      {/* Related deals */}
+      <div className="dm-section">
+        <div className="dm-section-title">
+          Связанные сделки{relatedTotal > 0 ? ` (${relatedTotal})` : ''}
+        </div>
+        {dealsLoading ? (
+          <div className="pqv-deals-empty">Загружаем сделки…</div>
+        ) : dealsError ? (
+          <div className="pqv-deals-empty pqv-deals-empty-err">Не удалось загрузить сделки.</div>
+        ) : relatedTotal === 0 ? (
+          <div className="pqv-deals-empty">По этому объекту пока нет сделок.</div>
+        ) : (
+          <div className="pqv-deal-list">
+            {relatedVisible.map((deal) => (
+              <button
+                key={deal.id}
+                type="button"
+                className="pqv-deal-row"
+                onClick={() => openDeal(deal.id)}
+              >
+                <div className="pqv-deal-main">
+                  <div className="pqv-deal-title">
+                    {deal.title || deal.client?.fullName || 'Сделка'}
+                  </div>
+                  <div className="pqv-deal-sub">
+                    {deal.client?.fullName ? deal.client.fullName : 'Клиент не указан'}
+                    {deal.expectedCloseDate ? ` · ${formatShortDateRu(deal.expectedCloseDate)}` : ''}
+                  </div>
+                </div>
+                <div className="pqv-deal-meta">
+                  <StatusBadge size="sm" toneClass={STAGE_COLORS[deal.pipelineStage]}>
+                    {STAGE_LABELS_COMPACT[deal.pipelineStage]}
+                  </StatusBadge>
+                  {deal.amount > 0 ? (
+                    <span className="pqv-deal-amount">{formatMoney(deal.amount)}</span>
+                  ) : null}
+                </div>
+              </button>
+            ))}
+            {relatedTotal > RELATED_LIMIT ? (
+              <div className="pqv-deals-more">+ ещё {relatedTotal - RELATED_LIMIT}</div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
       {/* Details */}
       <div className="dm-section">
         <div className="dm-section-title">Детали</div>
@@ -191,7 +275,10 @@ export default function PropertyQuickView({ property, onClose }: Props) {
       <CreateDealModal
         defaultPropertyId={property.id}
         onClose={() => setCreateDealOpen(false)}
-        onCreated={() => setCreateDealOpen(false)}
+        onCreated={() => {
+          setCreateDealOpen(false)
+          setDealsReloadKey((k) => k + 1)
+        }}
       />
     )}
     </>

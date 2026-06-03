@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅** → **REAL-DEVICE-QA-1 🟡 prep-only** → **ADMIN-AI-FINANCE-QA-1 ✅ 2026-06-03 (BL-146: admin AI Finance code-review + 86 tests review + scans; 0 P0/P1/P2 finding-ов; 2 P3 cosmetic future candidates; QA-only, 0 runtime изменений)** → **owner action: real-device session** или PROPERTY-RELATED-DEALS-1 или новые F1/F2 candidates → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅** → **REAL-DEVICE-QA-1 🟡 prep-only** → **ADMIN-AI-FINANCE-QA-1 ✅** → **PROPERTY-RELATED-DEALS-1 ✅ 2026-06-03 (BL-134: PropertyQuickView показывает связанные сделки — client-side filter strategy для consistency с ClientQuickView; 0 backend/Prisma изменений; refresh после CreateDealModal)** → **owner action: real-device session** или новые F1/F2/scale candidates → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -50,7 +50,7 @@
 | ~~4~~ | ✅ done | ~~CONFIRM-DIALOG-ADOPTION-1~~ — закрыт 2026-06-03; 12/13 native confirm() заменены; prompt() → BL-136 deferred | impl | BL-131 |
 | ~~5~~ | ✅ done | ~~AUTH-LINKS-POLISH-1 + CALENDAR-COLORS-POLISH-1~~ — закрыты 2026-06-03 в SMALL-VISUAL-TOKEN-CLEANUP-1 batch | impl | BL-129+BL-130 |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
-| 7 | P3 | **PROPERTY-RELATED-DEALS-1** (new из PROPERTY-QUICKVIEW-1) — связанные сделки в QV (требует backend filter `propertyId`) | impl | требует backend; defer |
+| ~~7~~ | ✅ done | ~~PROPERTY-RELATED-DEALS-1~~ — закрыт 2026-06-03; client-side filter strategy (без backend changes); PropertyQuickView показывает related deals + refresh после CreateDealModal | impl | BL-134 |
 | ~~8~~ | ✅ done | ~~CREATE-DEAL-FROM-PROPERTY-1~~ — закрыт 2026-06-03; defaultPropertyId в CreateDealModal + «Создать сделку» в PropertyQuickView footer | impl | BL-135 |
 
 **Recommendation:** следующий блок — **REAL-DEVICE-QA-1** (BL-128), это последний P1 в Блоке 2. После него — MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива — параллельный NEW-PAGES-POLISH-1 (низкорисковый, тот же паттерн что Edit-pages).
@@ -1010,7 +1010,27 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.28 — Open next options (требуют owner action)
+### #7.28 — PROPERTY-RELATED-DEALS-1 ✅ done 2026-06-03
+
+**Скоуп:** BL-134 — PropertyQuickView показывает связанные сделки для выбранного объекта.
+
+**Strategy decision: Option C (client-side filter)** — для consistency с ClientQuickView pattern (которая уже использует `dealsApi.getAll().filter(d => d.clientId === client.id)`); zero backend changes; dataset bounded user ownership. If scale grows >500 deals/user — follow-up BL-149 PROPERTY-RELATED-DEALS-2-BACKEND-FILTER.
+
+**Файлы:**
+- `frontend/src/features/properties/components/PropertyQuickView.tsx` — +3 imports (Deal type, STAGE_COLORS/STAGE_LABELS_COMPACT, dealsApi, formatMoney), +4 useState (`relatedDeals`/`dealsLoading`/`dealsError`/`dealsReloadKey`), useEffect (depends on `[property.id, dealsReloadKey]`) fetches + filters, +openDeal callback, new «Связанные сделки» section render (loading/error/empty/filled states; up to 5 deals + «ещё N» если больше), CreateDealModal `onCreated` triggers refetch
+- `frontend/src/features/properties/properties.css` — +~80 lines `.pqv-deal-*` namespace (empty states, list, row с hover, main/meta layout, amount, ellipsis truncation)
+
+**Контракт сохранения:** PropertyCard click → PropertyQuickView (unchanged); edit/delete buttons (unchanged); CreateDealModal `defaultPropertyId` flow + onCreated теперь refreshes (additive); other dealsApi.getAll() consumers (DealsKanbanPage, ClientQuickView, etc.) — unchanged; **0 backend/Prisma/payload/dependency/route изменений**.
+
+**Build:** CSS 215.32 → 216.43 kB (+1.11 kB); PropertiesListPage chunk 27.62 → 29.55 kB (+1.93 kB); main unchanged 198.25 kB. No Vite warning.
+
+**Validation:** backend 406/406 (unchanged), gateway 31/31, builds clean.
+
+**Closes:** BL-134. **Object-centered CRM flow strengthened** (object → deals → clients → showings pipeline теперь visible inside QuickView).
+
+---
+
+### #7.29 — Open next options (требуют owner action)
 
 - **🔴 OWNER ACTION: physical-device QA session** — пройти чеклист из Section 10 отчёта `real-device-qa-1-report.md` на реальных iPhone + Android + Telegram. После прохождения — заполнить Section 5/6/7/9 (results + findings).
 - **MOBILE-FIX-REAL-1A** (после K1 device-теста) — `92vh` → `92dvh` в `styles/modals.css`
