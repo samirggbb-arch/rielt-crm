@@ -75,7 +75,7 @@ interface KpiCardProps {
 
 function KpiCard({ label, value, sub, tone, icon }: KpiCardProps) {
   const tones = {
-    blue:   'bg-blue-50 text-blue-600',
+    blue:   'bg-[var(--c-accent-soft)] text-[var(--c-accent)]',
     violet: 'bg-violet-50 text-violet-600',
     green:  'bg-emerald-50 text-emerald-600',
     amber:  'bg-amber-50 text-amber-700',

@@ -43,7 +43,7 @@ interface Props {
 function planBadgeClass(plan: string) {
   switch (plan) {
     case 'trial': return 'bg-amber-100 text-amber-700'
-    case 'pro': return 'bg-blue-100 text-blue-600'
+    case 'pro': return 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
     case 'business': return 'bg-violet-100 text-violet-700'
     default: return 'bg-slate-100 text-slate-500'
   }
@@ -329,7 +329,7 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-100">
                         <div
-                          className={`h-full rounded-full transition-all ${monthlyPct > 90 ? 'bg-rose-400' : monthlyPct > 70 ? 'bg-amber-400' : 'bg-blue-500'}`}
+                          className={`h-full rounded-full transition-all ${monthlyPct > 90 ? 'bg-rose-400' : monthlyPct > 70 ? 'bg-amber-400' : 'bg-[var(--c-accent)]'}`}
                           style={{ width: `${monthlyPct}%` }}
                         />
                       </div>
@@ -408,7 +408,7 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                     <button
                       type="button"
                       onClick={() => openAction('set-monthly-limit', 'Изменить месячный лимит монет', { needsMonthlyLimit: true })}
-                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 transition hover:bg-blue-100"
+                      className="rounded-lg border border-[var(--c-accent-soft)] bg-[var(--c-accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--c-accent)] transition hover:opacity-80"
                     >
                       ✎ Изменить месячный лимит
                     </button>
@@ -450,7 +450,7 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                       <button
                         type="button"
                         onClick={() => openAction('unblock-ai', 'Разблокировать AI')}
-                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 transition hover:bg-blue-100"
+                        className="rounded-lg border border-[var(--c-accent-soft)] bg-[var(--c-accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--c-accent)] transition hover:opacity-80"
                       >
                         ✓ Разблокировать AI
                       </button>

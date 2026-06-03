@@ -55,7 +55,7 @@ function initials(value: string) {
 function planBadgeClass(plan: string) {
   switch (plan) {
     case 'trial': return 'bg-amber-100 text-amber-700'
-    case 'pro': return 'bg-blue-100 text-blue-600'
+    case 'pro': return 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
     case 'business': return 'bg-violet-100 text-violet-700'
     default: return 'bg-slate-100 text-slate-500'
   }
@@ -105,7 +105,7 @@ function AdminNavItem({
 function Kpi({ label, value, hint, tone }: { label: string; value: string; hint: string; tone: 'green' | 'blue' | 'rose' | 'amber' | 'violet' }) {
   const toneClasses = {
     green: 'bg-emerald-100 text-emerald-700',
-    blue: 'bg-blue-100 text-blue-600',
+    blue: 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]',
     rose: 'bg-rose-100 text-rose-600',
     amber: 'bg-amber-100 text-amber-700',
     violet: 'bg-violet-100 text-violet-700',
@@ -212,14 +212,14 @@ function TenantRow({ tenant }: { tenant: AdminTenant }) {
     <tr className="hover:bg-slate-50">
       <td className="border-b border-slate-100 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-blue-200 to-blue-600 font-display text-[11px] font-bold text-white">{initials(tenant.name)}</span>
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--c-accent-soft)] to-[var(--c-accent)] font-display text-[11px] font-bold text-white">{initials(tenant.name)}</span>
           <div>
             <div className="text-[13.5px] font-semibold text-slate-950">{tenant.name}</div>
             <div className="text-xs font-medium text-slate-400">{tenant.ownerEmail}</div>
           </div>
         </div>
       </td>
-      <td className="border-b border-slate-100 px-3.5 py-3"><span className="rounded-md bg-blue-50 px-2 py-1 text-xs font-bold text-blue-600">{tenant.plan}</span></td>
+      <td className="border-b border-slate-100 px-3.5 py-3"><span className="rounded-md bg-[var(--c-accent-soft)] px-2 py-1 text-xs font-bold text-[var(--c-accent)]">{tenant.plan}</span></td>
       <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{tenant.agentsCount}</td>
       <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{tenant.clientsCount}</td>
       <td className="border-b border-slate-100 px-3.5 py-3 font-display text-sm font-extrabold">{tenant.propertiesCount}</td>
@@ -438,7 +438,7 @@ export default function AdminPage() {
                   </div>
                   <div className="flex h-36 items-end gap-4 border-b border-slate-100">
                     {[35, 48, 64, 78, 92, 100].map((height, index) => (
-                      <div key={index} className={`w-full rounded-t-md ${index > 3 ? 'bg-blue-500' : 'bg-blue-100'}`} style={{ height: `${height}%`, opacity: index === 5 ? 0.65 : 1 }} />
+                      <div key={index} className={`w-full rounded-t-md ${index > 3 ? 'bg-[var(--c-accent)]' : 'bg-[var(--c-accent-soft)]'}`} style={{ height: `${height}%`, opacity: index === 5 ? 0.65 : 1 }} />
                     ))}
                   </div>
                 </div>
@@ -545,7 +545,7 @@ export default function AdminPage() {
 
           {/* ── Billing ─────────────────────────────────────────────────────── */}
           {section === 'billing' ? (
-            <div className="rounded-[16px] border border-blue-100 bg-white p-7">
+            <div className="rounded-[16px] border border-[var(--c-accent-soft)] bg-white p-7">
               <h1 className="font-display text-2xl font-extrabold">Биллинг</h1>
               <p className="mt-2 max-w-2xl text-sm font-medium leading-6 text-slate-500">
                 Управление тарифами и Comisio Coins доступно в разделе{' '}

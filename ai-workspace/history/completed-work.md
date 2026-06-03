@@ -5491,6 +5491,137 @@ Unchanged: only JSDoc reference in ConfirmDialog primitive + deferred prompt com
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity. Альтернатива: ADMIN-AI-FINANCE-QA-1 (P2 internal QA) или начать deferred carry-overs (LANDING-POLISH-1 / ADMIN-POLISH-1 / DEAL-STAGE-PALETTE-1).
 
+---
+
+## ADMIN-TOKEN-POLISH-1 — Admin + deal stage palette token cleanup ✅ 2026-06-03
+
+**Скоуп:** низкорисковый P3 batch — закрытие **ADMIN-POLISH-1 (BL-139) + DEAL-STAGE-PALETTE-1 (BL-140)**, два deferred candidate-а из SMALL-VISUAL-TOKEN-CLEANUP-1 audit. **LandingPage НЕ тронут** (→ BL-138 LANDING-POLISH-1, отдельный brand zone).
+
+### Audit findings
+
+**Admin section (~11 active hits in 3 files):**
+
+| File:Line | Hit | Usage |
+|---|---|---|
+| AdminPage.tsx:58 | `'bg-blue-100 text-blue-600'` | planBadgeClass `pro` tone |
+| AdminPage.tsx:108 | `blue: 'bg-blue-100 text-blue-600'` | Kpi tone map |
+| AdminPage.tsx:215 | `bg-gradient-to-br from-blue-200 to-blue-600` | tenant avatar gradient |
+| AdminPage.tsx:222 | `bg-blue-50 text-blue-600` | table plan pill |
+| AdminPage.tsx:441 | `${index > 3 ? 'bg-blue-500' : 'bg-blue-100'}` | dashboard chart bars |
+| AdminPage.tsx:548 | `border-blue-100` | callout box border |
+| AdminUserBillingDrawer.tsx:46 | `'bg-blue-100 text-blue-600'` | planBadgeClass `pro` tone |
+| AdminUserBillingDrawer.tsx:332 | `bg-blue-500` | usage bar normal tier |
+| AdminUserBillingDrawer.tsx:411,453 | `border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 transition hover:bg-blue-100` × 2 | action buttons |
+| AdminAiFinanceSection.tsx:78 | `blue: 'bg-blue-50 text-blue-600'` | KPI tone map |
+
+**Deal stage palette (3 active hits in 2 files):**
+
+| File:Line | Hit | Usage |
+|---|---|---|
+| deals/constants.ts:28 | `dot: 'bg-blue-600', badge: 'bg-blue-600 text-white'` | SALES_COLUMNS `offer` stage |
+| deals/constants.ts:39 | `dot: 'bg-blue-600', badge: 'bg-blue-600 text-white'` | RENT_COLUMNS `documents` stage |
+| DealsKanbanPage.tsx:424 | `'bg-blue-100 text-blue-700'` | SHOWING_RESULT_STYLES `offer` pill |
+
+**Total: 14 active hits in scope.** Semantic consistency check: `deals/constants.ts:85-98` `STAGE_COLORS` map уже использует `cm-tone-accent` для `offer` и `documents` stages, поэтому kanban-column палитра (которая раньше использовала raw `bg-blue-600`) теперь aligned с accent semantic.
+
+### Implementation
+
+Replacement strategy: **arbitrary-value Tailwind tokens** для всех hits — minimal blast radius, no new CSS files, follows pattern established в SMALL-VISUAL-TOKEN-CLEANUP-1:
+
+- `bg-blue-100/50` → `bg-[var(--c-accent-soft)]`
+- `text-blue-600/700` → `text-[var(--c-accent)]`
+- `bg-blue-500/600` → `bg-[var(--c-accent)]`
+- `border-blue-100/200` → `border-[var(--c-accent-soft)]`
+- `from-blue-200 to-blue-600` (gradient) → `from-[var(--c-accent-soft)] to-[var(--c-accent)]`
+- `hover:bg-blue-100` → `hover:opacity-80` (since base bg now token-soft)
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **Admin route guards** (`isAdminMiddleware` backend + `AdminRoute` frontend component) — без изменений
+- **`isAdmin` checks** — без изменений
+- **Admin API calls** (`adminApi.access/getTenants/getUsers/getAccess/getBilling/getAiFinance/getSupport`) — без изменений
+- **AI Finance calculations** (provider cost, revenue estimate via `AI_COIN_SELL_PRICE_RUB`, exchange rate `AI_USD_RUB_RATE`) — без изменений
+- **CSV export logic** (`adminAiFinanceApi.exportCsv`) — без изменений
+- **User drawer behavior** (billing/access/preferences/usage bars) — без изменений
+- **Deal stage IDs / labels / `statusFromStage()`** — без изменений
+- **Deal pipeline behavior** (drag-drop persistence, stage validation, CreateDealModal pills) — без изменений
+- **DealsKanbanPage filters/view switch/showing result semantics** — без изменений
+- **`STAGE_COLORS` / `SHOWING_RESULT_COLORS` / `SHOWING_UPDATE_STATUS_COLORS` token maps** — не тронуты (уже token-based)
+- **`SHOWING_RESULT_LABELS` / `SHOWING_RESULT_OPTIONS`** — не тронуты
+- **DealsKanbanPage SHOWING_RESULT_STYLES (other entries: planned/liked/not_liked/thinking)** — не тронуты (категориальные цвета не связаны с brand accent)
+- **LandingPage** — **НЕ тронут** (~41 `#2D5BFF` literals остаются → BL-138 LANDING-POLISH-1)
+- **Backend, Prisma, AI ledger, Telegram bot runtime, EU gateway, auth, payloads, dependencies, route paths** — нулевые изменения
+- **All user-facing copy** — unchanged
+
+### Source scans after
+
+```
+rg -n "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue|from-blue|to-blue|via-blue" \
+  frontend/src/features/admin frontend/src/features/deals
+```
+**Empty** — zero active blue Tailwind classes / hex literals в admin + deals scope. ✅
+
+```
+rg -n "window\.confirm|window\.prompt|\bconfirm\(|\bprompt\(|alert\(|console\.log|href=\"#\"|onClick=\{\(\) => \{\}\}" \
+  frontend/src/features/admin frontend/src/features/deals
+```
+Only the historical CONFIRM-DIALOG-ADOPTION-1B explanatory comment in DealEditPage:300 (mentions `window.prompt` in documentation, not call).
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: 216.85 → **216.16 kB (−0.69 kB)** — Tailwind JIT больше не emit unused `bg-blue-*` classes (only consumed in product code, теперь все swapped). Nice automated cleanup side effect.
+- AdminPage chunk: 60.83 → **61.09 kB (+0.26 kB)** — slightly larger arbitrary-value classes
+- DealsKanbanPage chunk: 18.48 → **18.50 kB (+0.02 kB)**
+- Main `index`: 197.84 → **197.87 kB (+0.03 kB)** negligible
+- **Net total: −0.38 kB**
+
+### Файлы (5 runtime + 5 docs)
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/admin/AdminPage.tsx` | 6 token swaps (planBadgeClass + Kpi tone + tenant avatar gradient + table plan pill + chart bars + callout border) |
+| `frontend/src/features/admin/AdminUserBillingDrawer.tsx` | 4 token swaps (planBadgeClass + usage bar + 2× action button via replace_all) |
+| `frontend/src/features/admin/AdminAiFinanceSection.tsx` | 1 token swap (KPI `blue:` tone) |
+| `frontend/src/features/deals/constants.ts` | 2 token swaps (SALES_COLUMNS `offer` + RENT_COLUMNS `documents` stage dot+badge) |
+| `frontend/src/features/deals/pages/DealsKanbanPage.tsx` | 1 token swap (SHOWING_RESULT_STYLES `offer`) |
+
+### Behavior preservation checklist
+
+- ✅ Admin route guards / isAdmin checks — unchanged
+- ✅ Admin API calls (access/tenants/users/access/billing/aiFinance/support) — unchanged
+- ✅ AI Finance calculations / CSV export — unchanged
+- ✅ User drawer (billing/access/preferences/usage) behavior — unchanged
+- ✅ Deal pipeline business logic — unchanged
+- ✅ Deal stage IDs (inquiry/viewing/offer/closed/cancelled/new_lead/call/thinking/documents/contract/move_in/rejected) — unchanged
+- ✅ Deal stage labels — unchanged
+- ✅ `statusFromStage()` mapping — unchanged
+- ✅ Drag-drop persistence — unchanged
+- ✅ CreateDealModal stage pills (consume SALES/RENT_COLUMNS) — visually consistent (now accent token for offer/documents)
+- ✅ DealsKanbanPage filters / view switch / showing result semantics — unchanged
+- ✅ STAGE_COLORS / SHOWING_RESULT_COLORS token maps — not touched
+- ✅ Other categorical Tailwind anchors (slate/amber/violet/cyan/indigo/emerald/rose) — preserved
+- ✅ Backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / payloads / dependencies — zero changes
+- ✅ Route paths × 28 identical
+- ✅ All user-facing copy — unchanged
+
+### Что закрылось
+
+- ✅ **BL-139 ADMIN-POLISH-1** — admin visual token debt eliminated
+- ✅ **BL-140 DEAL-STAGE-PALETTE-1** — deal stage palette token-aligned (offer/documents stages теперь consistent с STAGE_COLORS accent semantic)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — последний P1 в Block 2
+- ⬜ **BL-138 LANDING-POLISH-1** — landing brand zone (~41 `#2D5BFF` hits, требует design review)
+- ⬜ ADMIN-AI-FINANCE-QA-1 — P2 internal QA
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134) — требует backend filter
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — последний P1. Альтернатива: **LANDING-POLISH-1** (BL-138, последний крупный visual debt, но требует design review для брендинга) или **ADMIN-AI-FINANCE-QA-1** (P2 internal QA).
+
 
 
 

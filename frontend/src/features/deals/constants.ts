@@ -25,7 +25,7 @@ export interface DealStageColumn {
 export const SALES_COLUMNS: DealStageColumn[] = [
   { stage: 'inquiry',   label: 'Запрос',      dot: 'bg-slate-500',   badge: 'bg-slate-500 text-white',   title: 'Запрос' },
   { stage: 'viewing',   label: 'Показ',       dot: 'bg-amber-500',   badge: 'bg-amber-500 text-white',   title: 'Показ' },
-  { stage: 'offer',     label: 'Предложение', dot: 'bg-blue-600',    badge: 'bg-blue-600 text-white',    title: 'Предложение' },
+  { stage: 'offer',     label: 'Предложение', dot: 'bg-[var(--c-accent)]', badge: 'bg-[var(--c-accent)] text-white', title: 'Предложение' },
   { stage: 'closed',    label: 'Закрыта',     dot: 'bg-emerald-500', badge: 'bg-emerald-500 text-white', title: 'Закрыта' },
   { stage: 'cancelled', label: 'Отменена',    dot: 'bg-rose-500',    badge: 'bg-rose-500 text-white',    title: 'Отменена' },
 ]
@@ -36,7 +36,7 @@ export const RENT_COLUMNS: DealStageColumn[] = [
   { stage: 'call',      label: 'Созвон',    dot: 'bg-cyan-500',    badge: 'bg-cyan-500 text-white',    title: 'Созвон' },
   { stage: 'viewing',   label: 'Показ',     dot: 'bg-amber-500',   badge: 'bg-amber-500 text-white',   title: 'Показ' },
   { stage: 'thinking',  label: 'Думает',    dot: 'bg-violet-500',  badge: 'bg-violet-500 text-white',  title: 'Думает' },
-  { stage: 'documents', label: 'Документы', dot: 'bg-blue-600',    badge: 'bg-blue-600 text-white',    title: 'Документы' },
+  { stage: 'documents', label: 'Документы', dot: 'bg-[var(--c-accent)]', badge: 'bg-[var(--c-accent)] text-white', title: 'Документы' },
   { stage: 'contract',  label: 'Договор',   dot: 'bg-indigo-600',  badge: 'bg-indigo-600 text-white',  title: 'Договор' },
   { stage: 'move_in',   label: 'Заселён',   dot: 'bg-emerald-500', badge: 'bg-emerald-500 text-white', title: 'Заселён' },
   { stage: 'rejected',  label: 'Отказ',     dot: 'bg-rose-500',    badge: 'bg-rose-500 text-white',    title: 'Отказ' },

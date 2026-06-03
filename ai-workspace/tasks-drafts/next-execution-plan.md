@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅ 2026-06-03 (BL-129+BL-130+FORM-TOKENS+router spinner: auth links / calendar bg-blue / form focus rings → token-based; landing/admin/base.css coercion/deals stage palette deferred)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅ 2026-06-03 (BL-139+BL-140: admin section ~11 hits + deals stage palette 3 hits → token-based; landing/base.css coercion остаются deferred)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -917,11 +917,31 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.24 — Next options
+### #7.24 — ADMIN-TOKEN-POLISH-1 ✅ done 2026-06-03
+
+**Скоуп:** P3 batch — закрытие BL-139 ADMIN-POLISH-1 + BL-140 DEAL-STAGE-PALETTE-1 в одном проходе. **LandingPage НЕ тронут** (→ BL-138 LANDING-POLISH-1, отдельный brand zone).
+
+**14 active hits replaced (5 files):**
+- **Admin (~11 hits, 3 files):** AdminPage.tsx 6 swaps (planBadge `pro` + Kpi tone + tenant avatar gradient + table plan pill + chart bars + callout border); AdminUserBillingDrawer.tsx 4 swaps (planBadge `pro` + usage bar + 2× action button via replace_all); AdminAiFinanceSection.tsx 1 swap (KPI `blue:` tone). Все через arbitrary `bg-[var(--c-accent)]` / `bg-[var(--c-accent-soft)]` / `text-[var(--c-accent)]` / `border-[var(--c-accent-soft)]` / `from-[var(--c-accent-soft)] to-[var(--c-accent)]`.
+- **Deal stage palette (3 hits, 2 files):** deals/constants.ts — `SALES_COLUMNS.offer` + `RENT_COLUMNS.documents` stage `dot+badge` `bg-blue-600 text-white` → `bg-[var(--c-accent)] text-white` (semantic consistency: `STAGE_COLORS` уже маппит эти stages на `cm-tone-accent`); DealsKanbanPage.tsx SHOWING_RESULT_STYLES.offer → token.
+
+**Контракт сохранения:** admin route guards (`isAdminMiddleware` + `AdminRoute`) / isAdmin checks / admin API calls / AI Finance calculations (provider cost, revenue, exchange rate) / CSV export / user drawer behavior — без изменений; deal pipeline business logic / stage IDs/labels / `statusFromStage()` / drag-drop / CreateDealModal stage pills / DealsKanbanPage filters/view switch / SHOWING_RESULT semantics — без изменений; `STAGE_COLORS` / `SHOWING_RESULT_COLORS` token maps не тронуты; других категориальных Tailwind anchors (slate/amber/violet/cyan/indigo/emerald/rose) preserved; 0 backend/Prisma/AI ledger/Telegram/auth/payload/dependency изменений; LandingPage не тронут.
+
+**Build:** CSS 216.85 → **216.16 kB (−0.69 kB)** — Tailwind JIT больше не emit unused `bg-blue-*` classes; AdminPage +0.26 kB; DealsKanbanPage +0.02 kB; main +0.03 kB. **Net −0.38 kB.** No Vite warning.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean.
+
+**Source scan after:** `rg "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue|from-blue|to-blue|via-blue" frontend/src/features/admin frontend/src/features/deals` — **empty** (zero active hits в scope).
+
+**Closes:** BL-139, BL-140. Остался только **BL-138 LANDING-POLISH-1** из visual-token cleanup tree.
+
+---
+
+### #7.25 — Next options
 
 - **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; K1/U2/U3/U4/S1/S2/M10 + Tg WebView visual sanity verification.
+- **LANDING-POLISH-1** (BL-138) — последний крупный visual-token debt (~41 `#2D5BFF` hits в landing brand zone), требует design review.
 - **ADMIN-AI-FINANCE-QA-1** — P2 internal QA для admin AI Finance section.
-- **LANDING-POLISH-1** / **ADMIN-POLISH-1** / **DEAL-STAGE-PALETTE-1** — новые deferred carry-overs из этого блока (P3 future).
 - **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3.
 
 ---

@@ -421,7 +421,7 @@ export default function DealsKanbanPage() {
     liked: 'bg-emerald-100 text-emerald-700',
     not_liked: 'bg-rose-100 text-rose-600',
     thinking: 'bg-violet-100 text-violet-700',
-    offer: 'bg-blue-100 text-blue-700',
+    offer: 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]',
   }
 
   const allShowings = useMemo(() => {
