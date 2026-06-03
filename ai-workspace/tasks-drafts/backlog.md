@@ -2523,4 +2523,221 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-150 — DEPLOY-HARDENING-1: Согласовать CORS allowlist + проверить CSP
+
+**Тип:** backend hardening (small runtime)  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R2, R18
+
+**Миссия:** устранить расхождение между захардкоженным `https://test.evometr.ru` в `backend/src/app.ts:62` и документированным staging host (`staging.evometr.ru` в AGENTS.md и current-status.md). Проверить, что CSP wildcard `https://*.evometr.ru` достаточно покрывает staging+prod, либо сузить.
+
+**Содержимое:**
+- Перенести CORS allowlist в env (`CORS_ALLOWED_ORIGINS=...`) или хотя бы выровнять hardcoded хост с реальным staging
+- Снять путаницу test.evometr.ru vs staging.evometr.ru — синхронизировать код и доки
+- Добавить тест на CORS allowlist
+- Проверить `resolveFrontendDistPath` corner cases (frontend-dist tests уже есть)
+
+**Технические ограничения:**
+- НЕ менять рантайм Telegram-бота
+- Никаких новых зависимостей
+- Owner approval перед merge (это affects production CORS)
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R2, R18); deployment doc
+
+---
+
+### BL-151 — SETTINGS-CONTRACT-1: Тесты для settings endpoints
+
+**Тип:** backend test-only  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R3
+
+**Миссия:** покрыть тестами `backend/src/services/settings.service.ts` (428 строк) и 8 routes — team CRUD, API key CRUD (reveal-once lifetime), notifications, modules, avatar upload.
+
+**Содержимое:**
+- Создать `backend/test/settings.test.ts` (или несколько файлов)
+- Ownership tests: каждый endpoint доступен только владельцу
+- API key lifecycle: создание → один показ → дальше hash-only
+- Avatar upload: MIME/size limits (см. BL-152)
+- Notifications/modules: формат payload, persistence
+
+**Технические ограничения:**
+- Только тесты, никаких изменений сервиса (если найден баг — отдельный микро-фикс)
+- Использовать существующий source-scan + integration pattern
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R3, R8); test gaps
+
+---
+
+### BL-152 — AVITO-INTEGRATION-QA-1: Аудит + тесты Avito layer
+
+**Тип:** backend audit + tests  
+**Приоритет:** P1  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R1
+
+**Миссия:** Avito-сервис — 846 строк + 3 публичных route (feed XML, incoming-message, oauth/callback) **без unit-тестов**. Сначала audit (OAuth state verification, public-route auth mechanisms, publication lifecycle, error handling), затем тесты.
+
+**Содержимое:**
+- Audit-отчёт `ai-workspace/reports/avito-integration-audit-1.md`
+- Описать OAuth flow, state proof, callback validation
+- Описать как защищены публичные routes (signature? secret? rate-limit?)
+- Test file `backend/test/avito-*.test.ts`
+- Тиньи фиксы если audit найдёт баги (с явным согласованием)
+
+**Технические ограничения:**
+- Не менять Avito wire format без owner approval
+- Не логировать secrets/токены
+- Никаких новых deps
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R1); integrations map
+
+---
+
+### BL-153 — SECURITY-HARDENING-1: Cookie flags + JWT + CSP
+
+**Тип:** backend hardening (small)  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R9, R10, R14
+
+**Миссия:** проверить и при необходимости подтянуть security-настройки auth/JWT/CSP.
+
+**Содержимое:**
+- Cookie flags в production: `httpOnly` + `Secure` + `SameSite=Lax` (или `Strict`) — verify в `backend/src/utils/jwt.ts`
+- JWT expiration / rotation policy — задокументировать; решить про refresh
+- Production CSP — сузить `https://*.evometr.ru` wildcard если можно
+- Avatar upload MIME/size guard (если не покрыто BL-151)
+- Тесты на найденные изменения
+
+**Технические ограничения:**
+- Owner approval перед изменением cookie flags (может разлогинить активных)
+- Не трогать JWT secret rotation без отдельного runbook
+- Никаких новых зависимостей
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R8, R9, R10, R14)
+
+---
+
+### BL-154 — TELEGRAM-BACKEND-QA-1: Тесты bot endpoints + webhook design review
+
+**Тип:** backend tests + design review  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R4, R13
+
+**Миссия:** покрыть тестами bot endpoints, не покрытые intake-тестом; пересмотреть design webhook rate-limit (сейчас он намеренно отключён — нужен формальный design review).
+
+**Содержимое:**
+- Тесты для `pending-reminders`, `pending-post-showing`, `pending-follow-ups`, `ai-balance`, `schedule-showing`, `rent-action`, `rent-stage`
+- Webhook rate-limit design: нужен ли per-`x-telegram-bot-secret` лимит? Per-user? Какие alerts?
+- Краткий design note в audit-отчёт
+
+**Технические ограничения:**
+- НЕ менять production telegram-bot env без отдельного task (CRM_API_URL должен включать `/api`; NODE_OPTIONS=--dns-result-order=ipv4first)
+- Не логировать bot secret
+- Никаких новых зависимостей
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R4, R13); production rollout gotchas
+
+---
+
+### BL-155 — BACKEND-TEST-GAPS-1: analytics + deals CSV export + properties photo delete
+
+**Тип:** backend tests only  
+**Приоритет:** P2  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R6, R12
+
+**Миссия:** добить gaps в test coverage backend-а.
+
+**Содержимое:**
+- `backend/test/analytics.test.ts` — endpoint /api/analytics, ownership, форматы
+- `backend/test/deals-csv.test.ts` — `/api/deals/export.csv` (ownership + формат + escape)
+- Property photo delete (если не покрыт)
+
+**Технические ограничения:**
+- Тесты only; никаких изменений сервисов
+- Source-scan + integration pattern по существующим примерам
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R6, R12)
+
+---
+
+### BL-156 — LEGACY-SUPABASE-CLEANUP-1: Удалить остатки Supabase auth
+
+**Тип:** removal cleanup  
+**Приоритет:** P2  
+**Статус:** 📋 planned (требуется owner confirm)  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R11
+
+**Миссия:** убрать `USE_SUPABASE_AUTH=true` branch из auth middleware и legacy миграции `backend/scripts/supabase/`, если owner подтвердит, что они больше не нужны.
+
+**Содержимое:**
+- Owner confirm: prod не использует Supabase auth ни в каком виде
+- Удалить ветку из `auth.middleware.ts:12`
+- Удалить `backend/scripts/supabase/` (или перенести в archive)
+- Удалить упоминания из env-доков
+- Тесты на то, что middleware работает без флага
+
+**Технические ограничения:**
+- НЕ запускать в prod до owner confirm
+- Не удалять, если есть хоть один deployment, который читает Supabase
+- Никаких db push / migrate
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R11); legacy cleanup
+
+---
+
+### BL-157 — BACKEND-DOCS-1: Backend developer handbook
+
+**Тип:** docs only  
+**Приоритет:** P3  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R15
+
+**Миссия:** собрать единый backend handbook: инвентарь one-off scripts, таблица env vars, deploy flow, ссылки на audit-отчёт.
+
+**Содержимое:**
+- `ai-workspace/docs/backend-handbook.md` (или подобный путь)
+- Список scripts в `backend/scripts/` с описанием каждого (`fix-deal-types.ts`, `grant-ai-credits.ts`, `reset-password.ts`, ...)
+- Таблица env vars (verified) — из `backend-architecture-audit-1.md` Section 3
+- Deploy flow на staging/prod (ссылка на existing деплой-доки)
+- Линки на audit + Section 12 rules
+
+**Технические ограничения:**
+- Только docs; никаких runtime изменений
+- Никаких новых зависимостей
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R15); developer onboarding
+
+---
+
+### BL-158 — EMAIL-AUDIT-1: Аудит nodemailer + SMTP usage
+
+**Тип:** backend audit (+ tests if used)  
+**Приоритет:** P2 (если email реально используется), иначе P3  
+**Статус:** 📋 planned  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R7
+
+**Миссия:** понять, что именно отправляет backend через nodemailer, какие SMTP env vars нужны, нет ли leaks в логах.
+
+**Содержимое:**
+- Audit-отчёт: какие сценарии шлют email (password reset? notifications?)
+- SMTP env vars (host/port/user/pass) — verified list
+- Audit логов: нет ли credentials/preview в plaintext
+- Если email активно используется — тесты + sanity checks
+- Если не используется — рассмотреть удаление nodemailer dep
+
+**Технические ограничения:**
+- Не логировать SMTP credentials
+- Никаких новых зависимостей без согласования
+- Не отправлять реальные email в тестах
+
+**Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R7)
+
+---
+
 *Обновляй этот файл когда берёшь задачу в работу или добавляешь новую идею.*

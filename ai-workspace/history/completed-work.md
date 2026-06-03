@@ -6180,6 +6180,124 @@ rg -n "propertyId" backend/src
 2. Решить приоритеты следующих steps: REAL-DEVICE-QA-1 session (P1, обязательно до beta) или один из P3 candidates (CSV ISO / CSV limit / backend property-filter / help-and-docs-in-app).
 3. Использовать Section 12 (короткая copy-paste версия) при handoff на следующего агента.
 
+---
+
+## BACKEND-ARCHITECTURE-AUDIT-1 — Backend foundation audit (Block 3 start) ✅ 2026-06-03 (audit-only)
+
+**Скоуп:** старт Block 3 — backend foundation. **Audit-only block, 0 runtime изменений.** Создан полный backend map перед hardening: routes/controllers/services/middleware/validators/tests/Prisma scripts/integrations + risk register + recommended sequence.
+
+### Baseline
+
+- ✅ Backend tests: **406/406** pass
+- ✅ EU gateway HMAC tests: 31/31 pass
+- ✅ Backend build: clean
+- ✅ Frontend build: clean, no Vite warning
+- ✅ `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` passed
+- ✅ Branch dev, last commit 721d0b1
+
+### Discovered
+
+**Stack:** Express 5 + TypeScript + Prisma 5.22 (PostgreSQL) + JWT (HS256) + bcrypt 12 + Zod 4 + express-rate-limit 8 + helmet 8 + nodemailer 8 + winston. Test runner — native `node --test` (no Jest, no Vitest).
+
+**Architecture surface:**
+- 11 route groups, ~90 endpoints (auth/clients/deals/properties/tasks/analytics/settings/admin/telegram/avito/ai)
+- 17 Prisma models (User/Client/Deal/Property/Task/Showing/Photo/Settings/ApiKey/Team/PasswordResetToken/AuditLog/PlanEntitlement/AiCreditAccount/AiUsageLedger/AiCreditPurchase/TelegramLinkToken)
+- 23 test files, 406 tests
+- 4 services contain >300 lines (avito 846, telegram 821, ai-credits 547, settings 428)
+- 5 middleware + 4 validators
+
+**Safety guards verified:**
+- bcrypt 12 rounds password hashing
+- JWT_SECRET ≥32 chars enforced in production (validateProductionEnv)
+- Double-guard admin routes (authMiddleware + isAdminMiddleware) на всех billing/AI Finance
+- Rate-limit: global 300/15min + auth 5/15min + upload 20/15min
+- Helmet CSP + CORS allowlist + express trust proxy: 1
+- Prisma db push hard-blocked в package.json (RU error message)
+- db:push:force-dev требует `scripts/db-push-guard.sh` (blocks NODE_ENV=production)
+- Email enumeration protection preserved (single INVALID_CREDENTIALS for missing-user + wrong-password)
+- AI ledger 3-state invariant locked (success=charge, fallback/error/no-key=0)
+- Anti-race `updateMany` для balance debit
+- Decimal precision для cost fields
+
+### Risk register (18 risks total)
+
+| # | Sev | Risk | Suggested block |
+|---|---|---|---|
+| R1 | P1 | Avito service 846 lines + 3 public routes без тестов | AVITO-INTEGRATION-QA-1 |
+| R2 | P1 | CORS allowlist hardcoded `test.evometr.ru`, docs say `staging.evometr.ru` (mismatch) | DEPLOY-HARDENING-1 |
+| R3 | P1 | settings.service (428) + 8 routes (team/apiKey/notifications/modules/avatar) без dedicated test | SETTINGS-CONTRACT-1 |
+| R4 | P1 | Telegram /webhook design under global rate-limit only (intentional but needs review) | TELEGRAM-BACKEND-QA-1 |
+| R5 | P2 | Validation pattern split: `validate(Schema)` middleware (auth/tasks) vs `validateXxxBody()` controller (clients/properties/deals) vs `safeParse()` helper (admin) | BACKEND-CONTRACT-HARDENING-1 |
+| R6 | P2 | Analytics endpoint без test file | BACKEND-TEST-GAPS-1 |
+| R7 | P2 | Email/SMTP audit gap (nodemailer dep, но не verified что sends + no secret logging) | EMAIL-AUDIT-1 |
+| R8 | P2 | Avatar upload safety (MIME/size verification) | AVATAR-UPLOAD-HARDENING-1 |
+| R9 | P2 | Cookie security flags (httpOnly+Secure+SameSite production verification) | SECURITY-HARDENING-1 |
+| R10 | P2 | JWT expiration/refresh visibility | SECURITY-HARDENING-1 |
+| R11 | P2 | Legacy Supabase auth flag + `backend/scripts/supabase/` | LEGACY-SUPABASE-CLEANUP-1 |
+| R12 | P2 | Deals CSV export без test | BACKEND-TEST-GAPS-1 |
+| R13 | P2 | Telegram bot endpoints (14) only intake tested | TELEGRAM-BACKEND-QA-1 |
+| R14 | P2 | CSP `*.evometr.ru` wildcard production tightening | SECURITY-HARDENING-1 |
+| R15 | P3 | One-off scripts unaudited (fix-deal-types/grant-ai-credits/reset-password) | BACKEND-DOCS-1 |
+| R16 | P3 | AI Finance CSV ISO date (already BL-147) | ADMIN-AI-FINANCE-CSV-ISO-1 |
+| R17 | P3 | AI Finance CSV silent truncate (already BL-148) | ADMIN-AI-FINANCE-CSV-LIMIT-1 |
+| R18 | P3 | Frontend dist serving corner cases (already tests existing) | DEPLOY-HARDENING-1 |
+
+### Recommended Block 3 sequence
+
+1. **DEPLOY-HARDENING-1** (R2 small fix) — 1-2 string swaps + tests
+2. **SETTINGS-CONTRACT-1** (R3 test-only) — team CRUD, API key CRUD, notifications/modules
+3. **AVITO-INTEGRATION-QA-1** (R1 audit + tests) — largest service, 3 public routes
+4. **SECURITY-HARDENING-1** (R9/R10/R14) — cookie flags, JWT, CSP
+5. **TELEGRAM-BACKEND-QA-1** (R4+R13) — bot endpoints + webhook design review
+6. **BACKEND-TEST-GAPS-1** (R6+R12+photo delete) — analytics, deals CSV, properties photo
+7. **LEGACY-SUPABASE-CLEANUP-1** (R11) — remove если confirmed unused
+8. **BACKEND-DOCS-1** (R15) — Backend handbook + scripts inventory
+9. **EMAIL-AUDIT-1** (R7) — if nodemailer actively used
+10. **ADMIN-AI-FINANCE-CSV-ISO-1** / **CSV-LIMIT-1** (BL-147/148) — P3 future
+
+### Backend rules documented (Section 12 отчёта)
+
+**✅ Safe to change:** controller body validation, pure helpers, additive tests, additive routes, Russian copy, docs
+
+**⚠️ Requires explicit approval:** Prisma schema, middleware global registration, rate-limit numbers, CORS allowlist, auth middleware logic, JWT issuance, integration secrets, cookie flags, CSP directives
+
+**🚨 Forbidden:** prisma migrate reset / db push on staging+prod / DROP TABLE/COLUMN/TRUNCATE без approval / ALTER COLUMN type-change / hardcoding domains / logging secrets / ANTHROPIC_API_KEY в RU backend / force-push main / deploying without owner approval / mixing schema + UI change / --no-verify / --no-gpg-sign
+
+**Must validate:** backend test (406/406), backend build, frontend build (no Vite warning), EU gateway tests (31/31), predeploy:local
+
+### Файлы (1 NEW report + 5 docs)
+
+| File | Изменение |
+|---|---|
+| `ai-workspace/reports/backend-architecture-audit-1.md` | **NEW** (~480 строк, 14 sections) |
+| `ai-workspace/current-status.md` | +1 TL;DR bullet |
+| `ai-workspace/history/completed-work.md` | this retrospective |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | section с reference |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | Block 3 reference |
+| `ai-workspace/tasks-drafts/backlog.md` | risk register перенесён как separate BL-150..157 candidates |
+
+### Что закрылось
+
+- ✅ Backend foundation **mapped** для Block 3
+- ✅ Risk register опубликован
+- ✅ Recommended sequence для hardening blocks готов
+- ✅ Backend rules для агентов задокументированы
+
+### Что осталось открытым
+
+- ⬜ DEPLOY-HARDENING-1 (R2) — recommended first
+- ⬜ SETTINGS-CONTRACT-1 (R3)
+- ⬜ AVITO-INTEGRATION-QA-1 (R1)
+- ⬜ SECURITY-HARDENING-1 (R9/R10/R14)
+- ⬜ TELEGRAM-BACKEND-QA-1 (R4/R13)
+- ⬜ BACKEND-TEST-GAPS-1 (R6/R12)
+- ⬜ LEGACY-SUPABASE-CLEANUP-1 (R11)
+- ⬜ BACKEND-DOCS-1 (R15)
+- ⬜ EMAIL-AUDIT-1 (R7)
+- ⬜ REAL-DEVICE-QA-1 (BL-128 — frontend-side, independent of Block 3)
+
+**Next recommended block:** **DEPLOY-HARDENING-1** — closes R2 (CORS hardcoded staging mismatch); small runtime fix, can be done immediately. Альтернатива: **SETTINGS-CONTRACT-1** (R3 test-only, no runtime risk).
+
 
 
 

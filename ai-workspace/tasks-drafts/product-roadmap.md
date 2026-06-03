@@ -534,6 +534,18 @@ Comisio — command center, а не набор страниц:
 
 ---
 
+## Блок 3 — Backend foundation hardening (started 2026-06-03)
+
+**Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).
+
+Артефакт: [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence (9 hardening blocks) + backend rules для агентов.
+
+**Top P1 risks:** R1 Avito tests / R2 CORS staging mismatch / R3 Settings tests / R4 Telegram webhook design.
+
+**Recommended next blocks:** DEPLOY-HARDENING-1 → SETTINGS-CONTRACT-1 → AVITO-INTEGRATION-QA-1 → SECURITY-HARDENING-1 → TELEGRAM-BACKEND-QA-1 → BACKEND-TEST-GAPS-1 → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DOCS-1 → EMAIL-AUDIT-1.
+
+---
+
 ## Блок 2 — Product Flow QA + стабилизация (normalized)
 
 **Статус: Block 2 closed на уровне кода (28 ✅ + 1 🔍 partial + 1 ⬜ open). Единственный OPEN P1 — REAL-DEVICE-QA-1 (physical-device session).**

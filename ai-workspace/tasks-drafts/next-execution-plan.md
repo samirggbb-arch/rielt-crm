@@ -23,6 +23,27 @@
 
 ---
 
+## Блок 3 — Backend foundation hardening (started 2026-06-03)
+
+**Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).
+
+**Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).
+
+**Recommended order (do not all at once):**
+1. **DEPLOY-HARDENING-1** (R2 P1) — CORS `test.evometr.ru` → `staging.evometr.ru` mismatch fix (1-2 lines)
+2. **SETTINGS-CONTRACT-1** (R3 P1, test-only) — team/apiKey/notifications/modules/avatar tests
+3. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) — largest service (846 lines), 3 public routes
+4. **SECURITY-HARDENING-1** (R9/R10/R14 P2) — cookie+JWT+CSP audit
+5. **TELEGRAM-BACKEND-QA-1** (R4/R13 P2) — bot endpoints + webhook design review
+6. **BACKEND-TEST-GAPS-1** (R6/R12 P2) — analytics, deals CSV, properties photo delete
+7. **LEGACY-SUPABASE-CLEANUP-1** (R11 P2) — remove if confirmed unused
+8. **BACKEND-DOCS-1** (R15 P3)
+9. **EMAIL-AUDIT-1** (R7 P2)
+
+**Backend rules** (do/approve/forbid/validate) — Section 12 audit report.
+
+---
+
 ## Блок 2 — нормализованная структура (Product Flow QA + стабилизация)
 
 **Статус: Block 2 closed на уровне кода (28 ✅ + 1 🔍 partial + 1 ⬜ open). Единственный OPEN P1 — REAL-DEVICE-QA-1.**
