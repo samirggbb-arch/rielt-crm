@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅ 2026-06-03 (BL-139+BL-140: admin section ~11 hits + deals stage palette 3 hits → token-based; landing/base.css coercion остаются deferred)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅ 2026-06-03 (BL-138: ~40 #2D5BFF brand hex literals → token; 6 carry-overs documented: hero neutral gradient + 5 SVG infographic attrs; pure neutrals не тронуты)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity + landing на real mobile)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -937,11 +937,30 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.25 — Next options
+### #7.25 — LANDING-POLISH-1 ✅ done 2026-06-03
 
-- **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; K1/U2/U3/U4/S1/S2/M10 + Tg WebView visual sanity verification.
-- **LANDING-POLISH-1** (BL-138) — последний крупный visual-token debt (~41 `#2D5BFF` hits в landing brand zone), требует design review.
-- **ADMIN-AI-FINANCE-QA-1** — P2 internal QA для admin AI Finance section.
+**Скоуп:** BL-138 — последний крупный visual-token debt. LandingPage `~40 #2D5BFF` brand hex literals → token-based.
+
+**~40 hits replaced:** `bg-[#2D5BFF]` × 12 / `text-[#2D5BFF]` × 10 / `border-[#2D5BFF]` × 5 / `hover:bg-[#1f43c7]` × 2 / `bg-[#E6ECFF]` × 4 / avatar gradient `from-[#C4CDF5] to-[#2D5BFF]` / hero CTA section gradient (3 stops `#1a3fc7`/`#2D5BFF`/`#4d77ff`) — все на `var(--c-accent)` / `var(--c-accent-2)` / `var(--c-accent-soft)` через arbitrary Tailwind values.
+
+**6 carry-overs deferred:** 1× hero radial+linear gradient `#DEE6FF` interleaved с pure neutrals `#EEF1F8`/`#F4F6FB` (isolated swap нарушил бы color harmony, требует coordinated landing neutral palette decision); 5× inline SVG infographic chart attrs (`<stop stopColor>` / `<path stroke>` / `<g fill stroke>` / `<circle fill>` — SVG attributes не поддерживают CSS variables, technical limitation; chart artwork, не UI chrome).
+
+**Pure neutrals не тронуты:** `#F4F6FB` / `#EFF2F8` / `#E6E9F0` / `#F1F3F8` / `#EEF1F8` / `#8A93A6` — separate landing neutral palette decision.
+
+**Контракт сохранения:** CTA destinations (`to="/auth/login"`, 2× `to="/auth/signup"`) — без изменений; section anchor IDs (#features/#kanban/#pricing/#faq) — без изменений; copy / layout / responsive classes / component structure / dragging demo / pricing tiers — байт-в-байт; auth flow / routing / global tokens / dependencies / backend / Prisma / AI ledger / Telegram bot / EU gateway — нулевые изменения; LandingPage остаётся eager-loaded в main bundle per PERF-1.
+
+**Build:** CSS 216.16 → **215.32 kB (−0.84 kB)** — Tailwind JIT больше не emit unused `#2D5BFF` arbitrary values; main `index` 197.87 → 198.25 kB (+0.38 kB — var() строки немного длиннее). **Net −0.46 kB.** No Vite warning.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean.
+
+**Closes:** BL-138 + **Block 2.4 VISUAL-BUG-PASS-1 окончательно closed**. All visual-token cleanup blocks завершены: AUTH-LINKS ✅ + CALENDAR-COLORS ✅ + FORM-TOKENS ✅ + router spinner ✅ + ADMIN ✅ + DEAL-STAGE-PALETTE ✅ + LANDING ✅.
+
+---
+
+### #7.26 — Next options
+
+- **REAL-DEVICE-QA-1** (BL-128) — последний P1; K1/U2/U3/U4/S1/S2/M10 + Tg WebView visual sanity + Landing на real mobile.
+- **ADMIN-AI-FINANCE-QA-1** — P2 internal QA.
 - **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3.
 
 ---

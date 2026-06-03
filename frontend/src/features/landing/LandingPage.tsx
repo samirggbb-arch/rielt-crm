@@ -133,7 +133,7 @@ const heroColumns: KanbanColumnData[] = [
   {
     title: 'Оффер',
     count: 3,
-    tone: 'bg-[#2D5BFF]',
+    tone: 'bg-[var(--c-accent)]',
     cards: [
       { title: 'Пентхаус Якиманка', meta: 'Ждёт ответ банка', price: '94 500 000 ₽', tag: 'Горячий', tone: 'hot', dragging: true },
       { title: 'Дом Барвиха', meta: 'Согласование', price: '120 000 000 ₽', tag: 'Оффер' },
@@ -175,7 +175,7 @@ const kanbanColumns: KanbanColumnData[] = [
   {
     title: 'Оффер',
     count: 3,
-    tone: 'bg-[#2D5BFF]',
+    tone: 'bg-[var(--c-accent)]',
     cards: [
       { title: 'Пентхаус Якиманка', meta: 'Ипотека · Сбер', price: '94,5 млн ₽', tag: 'Горячий', tone: 'hot' },
       { title: 'Дом Барвиха', meta: 'Согласование', price: '120 млн ₽', tag: 'Оффер' },
@@ -333,9 +333,9 @@ function SectionHeader({
 }: { kicker: string; title: string; accent?: string; description?: string }) {
   return (
     <div className="mx-auto mb-14 max-w-[720px] text-center">
-      <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[#2D5BFF]">{kicker}</span>
+      <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--c-accent)]">{kicker}</span>
       <h2 className="font-display text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0B1020] md:text-[44px]">
-        {title} {accent ? <span className="text-[#2D5BFF]">{accent}</span> : null}
+        {title} {accent ? <span className="text-[var(--c-accent)]">{accent}</span> : null}
       </h2>
       {description ? <p className="mt-4 text-[17px] text-[#5B6478]">{description}</p> : null}
     </div>
@@ -344,13 +344,13 @@ function SectionHeader({
 
 function LogoMark() {
   return (
-    <span className="relative grid h-7 w-7 place-items-center rounded-[8px] bg-[#2D5BFF] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-[6px] before:top-[9px] before:h-[2px] before:w-[10px] before:rounded-[2px] before:bg-white before:content-[''] after:absolute after:left-[13px] after:top-[8px] after:h-[14px] after:w-[2px] after:rounded-[2px] after:bg-white after:content-['']" />
+    <span className="relative grid h-7 w-7 place-items-center rounded-[8px] bg-[var(--c-accent)] shadow-[0_4px_10px_rgba(45,91,255,0.35)] before:absolute before:left-[6px] before:top-[9px] before:h-[2px] before:w-[10px] before:rounded-[2px] before:bg-white before:content-[''] after:absolute after:left-[13px] after:top-[8px] after:h-[14px] after:w-[2px] after:rounded-[2px] after:bg-white after:content-['']" />
   )
 }
 
 function PrimaryButton({ children, className = '', to = '/auth/signup', href }: { children: ReactNode; className?: string; to?: string; href?: string }) {
   const classes =
-    `inline-flex h-[52px] items-center justify-center rounded-xl bg-[#2D5BFF] px-5 text-[15px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45),inset_0_-1px_0_rgba(0,0,0,0.12)] transition hover:-translate-y-px hover:bg-[#1f43c7] ${className}`
+    `inline-flex h-[52px] items-center justify-center rounded-xl bg-[var(--c-accent)] px-5 text-[15px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45),inset_0_-1px_0_rgba(0,0,0,0.12)] transition hover:-translate-y-px hover:opacity-90 ${className}`
 
   if (href) {
     return (
@@ -394,13 +394,13 @@ function DealCardView({ card }: { card: DealCard }) {
         ? 'bg-[#FEE2E2] text-[#BE123C]'
         : card.tone === 'win'
           ? 'bg-[#D1FAE5] text-[#065F46]'
-          : 'bg-[#E6ECFF] text-[#2D5BFF]'
+          : 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
 
   return (
     <div
       className={cn(
         'rounded-[9px] border border-[#EFF2F8] bg-white px-[10px] py-[9px] shadow-[0_1px_2px_rgba(15,20,40,0.04)]',
-        card.dragging && 'rotate-[-2deg] border-[#2D5BFF] shadow-[0_16px_30px_-12px_rgba(45,91,255,0.35)]',
+        card.dragging && 'rotate-[-2deg] border-[var(--c-accent)] shadow-[0_16px_30px_-12px_rgba(45,91,255,0.35)]',
       )}
     >
       <div className="mb-1 text-[12.5px] font-semibold text-[#0B1020]">{card.title}</div>
@@ -448,13 +448,13 @@ export default function LandingPage() {
           <a href="/" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-[#0B1020] no-underline">
             <LogoMark />
             <span>
-              Rielt<span className="text-[#2D5BFF]">CRM</span>
+              Rielt<span className="text-[var(--c-accent)]">CRM</span>
             </span>
           </a>
 
           <nav className="hidden items-center gap-8 text-[14.5px] font-medium text-[#1F2638] lg:flex">
             {navItems.map((item) => (
-              <a key={item.href} href={item.href} className="transition hover:text-[#2D5BFF]">
+              <a key={item.href} href={item.href} className="transition hover:text-[var(--c-accent)]">
                 {item.label}
               </a>
             ))}
@@ -469,7 +469,7 @@ export default function LandingPage() {
             </Link>
             <Link
               to="/auth/signup"
-              className="inline-flex h-11 items-center rounded-[10px] bg-[#2D5BFF] px-[18px] text-[14.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45),inset_0_-1px_0_rgba(0,0,0,0.12)] transition hover:-translate-y-px hover:bg-[#1f43c7]"
+              className="inline-flex h-11 items-center rounded-[10px] bg-[var(--c-accent)] px-[18px] text-[14.5px] font-semibold text-white shadow-[0_6px_16px_-4px_rgba(45,91,255,0.45),inset_0_-1px_0_rgba(0,0,0,0.12)] transition hover:-translate-y-px hover:opacity-90"
             >
               Начать бесплатно
             </Link>
@@ -486,7 +486,7 @@ export default function LandingPage() {
             </span>
 
             <h1 className="font-display text-[40px] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#0B1020] md:text-[52px] lg:text-[64px]">
-              Закрывайте <span className="text-[#2D5BFF]">сделки</span> быстрее
+              Закрывайте <span className="text-[var(--c-accent)]">сделки</span> быстрее
             </h1>
 
             <p className="mt-[22px] max-w-[460px] text-[17px] leading-[1.55] text-[#5B6478]">
@@ -503,7 +503,7 @@ export default function LandingPage() {
                 {[
                   ['МК', 'from-[#FFB199] to-[#FF6B6B]'],
                   ['ИП', 'from-[#A8E6CF] to-[#10B981]'],
-                  ['АС', 'from-[#C4CDF5] to-[#2D5BFF]'],
+                  ['АС', 'from-[var(--c-accent-soft)] to-[var(--c-accent)]'],
                   ['ВТ', 'from-[#FDE68A] to-[#F59E0B]'],
                 ].map(([label, gradient], index) => (
                   <span
@@ -540,21 +540,21 @@ export default function LandingPage() {
               <div className="grid h-auto min-h-[480px] grid-cols-1 md:grid-cols-[200px_1fr]">
                 <aside className="flex flex-col gap-1 border-b border-[#EFF2F8] bg-[#FAFBFE] p-3 md:border-b-0 md:border-r">
                   <div className="mb-1 flex items-center gap-2 border-b border-[#EFF2F8] px-2 py-1 pb-3 font-display text-[14px] font-bold">
-                    <span className="h-[22px] w-[22px] rounded-md bg-[#2D5BFF]" />
-                    Rielt<span className="text-[#2D5BFF]">CRM</span>
+                    <span className="h-[22px] w-[22px] rounded-md bg-[var(--c-accent)]" />
+                    Rielt<span className="text-[var(--c-accent)]">CRM</span>
                   </div>
                   {['Дашборд', 'Сделки', 'Клиенты', 'Объекты', 'Задачи', 'Аналитика'].map((item, index) => (
                     <div
                       key={item}
                       className={cn(
                         'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#1F2638]',
-                        index === 0 && 'bg-[#E6ECFF] font-semibold text-[#2D5BFF]',
+                        index === 0 && 'bg-[var(--c-accent-soft)] font-semibold text-[var(--c-accent)]',
                       )}
                     >
                       <span className="h-[14px] w-[14px] rounded-[4px] bg-current opacity-55" />
                       {item}
                       {item === 'Сделки' ? (
-                        <span className="ml-auto rounded-md bg-[#2D5BFF] px-1.5 py-0.5 text-[11px] text-white">24</span>
+                        <span className="ml-auto rounded-md bg-[var(--c-accent)] px-1.5 py-0.5 text-[11px] text-white">24</span>
                       ) : null}
                     </div>
                   ))}
@@ -572,7 +572,7 @@ export default function LandingPage() {
                         <span className="relative h-[11px] w-[11px] rounded-full border-[1.5px] border-[#8A93A6] after:absolute after:-right-[3px] after:bottom-[-3px] after:h-[5px] after:w-[5px] after:rounded-full after:border-r-[1.5px] after:border-t-[1.5px] after:border-[#8A93A6] after:content-['']" />
                         Поиск по клиентам, объектам…
                       </div>
-                      <span className="inline-flex h-[26px] items-center rounded-full bg-[#2D5BFF] px-2.5 text-[12px] font-semibold text-white">
+                      <span className="inline-flex h-[26px] items-center rounded-full bg-[var(--c-accent)] px-2.5 text-[12px] font-semibold text-white">
                         + Сделка
                       </span>
                     </div>
@@ -588,7 +588,7 @@ export default function LandingPage() {
             </div>
 
             <div className="absolute -left-3 bottom-12 hidden items-center gap-3 rounded-[14px] border border-[#EFF2F8] bg-white px-[14px] py-3 shadow-[0_4px_14px_rgba(15,20,40,0.06),0_2px_4px_rgba(15,20,40,0.04)] lg:flex">
-              <div className="grid h-9 w-9 place-items-center rounded-[10px] bg-[#E6ECFF] font-display font-extrabold text-[#2D5BFF]">₽</div>
+              <div className="grid h-9 w-9 place-items-center rounded-[10px] bg-[var(--c-accent-soft)] font-display font-extrabold text-[var(--c-accent)]">₽</div>
               <div>
                 <div className="text-[11.5px] text-[#5B6478]">Закрыто за месяц</div>
                 <div className="font-display text-[16px] font-bold text-[#0B1020]">142,8 млн ₽</div>
@@ -627,9 +627,9 @@ export default function LandingPage() {
             {features.map((feature) => (
               <div
                 key={feature.title}
-                className="rounded-[14px] border border-[#E6E9F0] bg-white p-6 transition hover:-translate-y-0.5 hover:border-[#2D5BFF] hover:shadow-[0_4px_14px_rgba(15,20,40,0.06),0_2px_4px_rgba(15,20,40,0.04)]"
+                className="rounded-[14px] border border-[#E6E9F0] bg-white p-6 transition hover:-translate-y-0.5 hover:border-[var(--c-accent)] hover:shadow-[0_4px_14px_rgba(15,20,40,0.06),0_2px_4px_rgba(15,20,40,0.04)]"
               >
-                <div className="mb-[18px] grid h-11 w-11 place-items-center rounded-[10px] bg-[#E6ECFF] text-[#2D5BFF]">{feature.icon}</div>
+                <div className="mb-[18px] grid h-11 w-11 place-items-center rounded-[10px] bg-[var(--c-accent-soft)] text-[var(--c-accent)]">{feature.icon}</div>
                 <h3 className="font-display mb-1.5 text-[18px] font-bold text-[#0B1020]">{feature.title}</h3>
                 <p className="text-[14.5px] leading-[1.55] text-[#5B6478]">{feature.description}</p>
               </div>
@@ -642,7 +642,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
             <div>
-              <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[#2D5BFF]">Воронка сделок</span>
+              <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--c-accent)]">Воронка сделок</span>
               <h2 className="font-display text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0B1020] md:text-[38px]">
                 Перетащил карточку — изменил статус сделки
               </h2>
@@ -657,7 +657,7 @@ export default function LandingPage() {
                   'История изменений по каждой карточке',
                 ].map((item) => (
                   <li key={item} className="flex items-start gap-3 text-[14.5px] text-[#1F2638]">
-                    <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-[#2D5BFF] text-[11px] text-white">✓</span>
+                    <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-[var(--c-accent)] text-[11px] text-white">✓</span>
                     {item}
                   </li>
                 ))}
@@ -747,7 +747,7 @@ export default function LandingPage() {
                 ].map(([label, width, value], index) => (
                   <div key={label} className="grid grid-cols-[110px_1fr_60px] items-center gap-3 text-[13px]">
                     <span>{label}</span>
-                    <span className="h-2.5 rounded-md bg-[#2D5BFF]" style={{ width, opacity: 1 - index * 0.18 }} />
+                    <span className="h-2.5 rounded-md bg-[var(--c-accent)]" style={{ width, opacity: 1 - index * 0.18 }} />
                     <span className="text-right font-display font-bold">{value}</span>
                   </div>
                 ))}
@@ -755,7 +755,7 @@ export default function LandingPage() {
             </div>
 
             <div className="order-1 lg:order-2">
-              <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[#2D5BFF]">Аналитика</span>
+              <span className="mb-4 inline-block text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--c-accent)]">Аналитика</span>
               <h2 className="font-display text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0B1020] md:text-[38px]">
                 Цифры, которые говорят, где заработать ещё
               </h2>
@@ -770,7 +770,7 @@ export default function LandingPage() {
                   'Экспорт отчётов в Excel и PDF',
                 ].map((item) => (
                   <li key={item} className="flex items-start gap-3 text-[14.5px] text-[#1F2638]">
-                    <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-[#2D5BFF] text-[11px] text-white">✓</span>
+                    <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-[var(--c-accent)] text-[11px] text-white">✓</span>
                     {item}
                   </li>
                 ))}
@@ -785,8 +785,8 @@ export default function LandingPage() {
           <SectionHeader kicker="Как это работает" title="Готово к работе" accent="за 10 минут" description="Никаких внедрений и обучения по 3 месяца. Импортируйте контакты — и продавайте." />
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             {workflowSteps.map((step, index) => (
-              <div key={step.title} className="border-t-2 border-[#2D5BFF] pt-[22px]">
-                <div className="font-mono-ui mb-2.5 text-[14px] font-bold text-[#2D5BFF]">{String(index + 1).padStart(2, '0')}</div>
+              <div key={step.title} className="border-t-2 border-[var(--c-accent)] pt-[22px]">
+                <div className="font-mono-ui mb-2.5 text-[14px] font-bold text-[var(--c-accent)]">{String(index + 1).padStart(2, '0')}</div>
                 <h3 className="font-display mb-2 text-[19px] font-bold text-[#0B1020]">{step.title}</h3>
                 <p className="text-[14.5px] text-[#5B6478]">{step.description}</p>
               </div>
@@ -827,12 +827,12 @@ export default function LandingPage() {
                 key={plan.name}
                 className={cn(
                   'relative flex flex-col rounded-[22px] border border-[#E6E9F0] bg-white px-[26px] py-7',
-                  plan.featured && 'translate-y-[-4px] border-[#2D5BFF] shadow-[0_0_0_4px_rgba(45,91,255,0.10),0_4px_14px_rgba(15,20,40,0.06),0_2px_4px_rgba(15,20,40,0.04)]',
+                  plan.featured && 'translate-y-[-4px] border-[var(--c-accent)] shadow-[0_0_0_4px_rgba(45,91,255,0.10),0_4px_14px_rgba(15,20,40,0.06),0_2px_4px_rgba(15,20,40,0.04)]',
                 )}
               >
-                {plan.featured ? <span className="absolute right-[18px] top-[18px] rounded-full bg-[#2D5BFF] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] text-white">Популярный</span> : null}
+                {plan.featured ? <span className="absolute right-[18px] top-[18px] rounded-full bg-[var(--c-accent)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] text-white">Популярный</span> : null}
                 <div className="font-display text-[16px] font-bold text-[#1F2638]">{plan.name}</div>
-                <div className="font-display mt-2 text-[44px] font-extrabold leading-none tracking-[-0.03em] text-[#2D5BFF]">{plan.price}</div>
+                <div className="font-display mt-2 text-[44px] font-extrabold leading-none tracking-[-0.03em] text-[var(--c-accent)]">{plan.price}</div>
                 <div className="mb-[22px] mt-1 text-[13px] text-[#8A93A6]">{plan.period}</div>
                 <ul className="mb-6 flex flex-col gap-[11px] border-t border-[#EFF2F8] pt-[18px]">
                   {plan.items.map((item) => (
@@ -840,7 +840,7 @@ export default function LandingPage() {
                       <span
                         className={cn(
                           'mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full text-[10px]',
-                          item.muted ? 'bg-[#F1F3F8] text-transparent' : 'bg-[#E6ECFF] text-[#2D5BFF]',
+                          item.muted ? 'bg-[#F1F3F8] text-transparent' : 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]',
                         )}
                       >
                         ✓
@@ -878,11 +878,11 @@ export default function LandingPage() {
               <details
                 key={item.question}
                 open={item.open}
-                className="rounded-xl border border-[#E6E9F0] bg-white px-[22px] py-[18px] open:border-[#2D5BFF]"
+                className="rounded-xl border border-[#E6E9F0] bg-white px-[22px] py-[18px] open:border-[var(--c-accent)]"
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between text-[15.5px] font-semibold text-[#0B1020] [&::-webkit-details-marker]:hidden">
                   {item.question}
-                  <span className="font-display text-2xl font-normal text-[#8A93A6] group-open:text-[#2D5BFF]">+</span>
+                  <span className="font-display text-2xl font-normal text-[#8A93A6] group-open:text-[var(--c-accent)]">+</span>
                 </summary>
                 <p className="mt-3.5 text-[14.5px] leading-[1.6] text-[#5B6478]">{item.answer}</p>
               </details>
@@ -893,7 +893,7 @@ export default function LandingPage() {
 
       <section className="pb-[72px] pt-0 md:pb-[110px]">
         <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-          <div className="relative grid gap-8 overflow-hidden rounded-[28px] bg-[linear-gradient(135deg,#1a3fc7_0%,#2D5BFF_60%,#4d77ff_100%)] px-7 py-10 text-white shadow-[0_30px_60px_-20px_rgba(45,91,255,0.45)] md:grid-cols-[1.4fr_1fr] md:px-16 md:py-14 before:absolute before:right-[-120px] before:top-[-120px] before:h-[360px] before:w-[360px] before:rounded-full before:bg-[radial-gradient(circle,rgba(255,255,255,0.18)_0%,transparent_70%)] before:content-['']">
+          <div className="relative grid gap-8 overflow-hidden rounded-[28px] bg-[linear-gradient(135deg,var(--c-accent-2)_0%,var(--c-accent)_60%,var(--c-accent)_100%)] px-7 py-10 text-white shadow-[0_30px_60px_-20px_rgba(45,91,255,0.45)] md:grid-cols-[1.4fr_1fr] md:px-16 md:py-14 before:absolute before:right-[-120px] before:top-[-120px] before:h-[360px] before:w-[360px] before:rounded-full before:bg-[radial-gradient(circle,rgba(255,255,255,0.18)_0%,transparent_70%)] before:content-['']">
             <div className="relative">
               <h2 className="font-display text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-white md:text-[38px]">
                 Перестаньте терять клиентов на бумажках
@@ -903,7 +903,7 @@ export default function LandingPage() {
             <div className="relative flex flex-wrap items-center gap-3 md:justify-end">
               <Link
                 to="/auth/signup"
-                className="inline-flex h-[52px] items-center justify-center rounded-xl bg-white px-5 text-[15px] font-semibold text-[#2D5BFF] transition hover:bg-[#F4F6FB]"
+                className="inline-flex h-[52px] items-center justify-center rounded-xl bg-white px-5 text-[15px] font-semibold text-[var(--c-accent)] transition hover:bg-[#F4F6FB]"
               >
                 Начать бесплатно
               </Link>

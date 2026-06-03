@@ -5622,6 +5622,138 @@ Only the historical CONFIRM-DIALOG-ADOPTION-1B explanatory comment in DealEditPa
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — последний P1. Альтернатива: **LANDING-POLISH-1** (BL-138, последний крупный visual debt, но требует design review для брендинга) или **ADMIN-AI-FINANCE-QA-1** (P2 internal QA).
 
+---
+
+## LANDING-POLISH-1 — Token-based polish for public LandingPage ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-138 — последний крупный visual-token debt. Публичная LandingPage (984 lines, `frontend/src/features/landing/LandingPage.tsx`) переведена с hardcoded brand hex literals на token-based equivalents (`var(--c-accent)` / `var(--c-accent-2)` / `var(--c-accent-soft)`). Frontend-only, single file change.
+
+### Audit findings
+
+**Initial scan:** ~46 hits across 11 distinct hex values в LandingPage:
+
+| Hex | Role | Count | Action |
+|---|---|---|---|
+| `#2D5BFF` | Primary brand accent | ~36 | → `var(--c-accent)` |
+| `#1f43c7` | Hover-darker accent | 2 | → `hover:opacity-90` (base теперь token) |
+| `#1a3fc7` | Hero CTA gradient dark stop | 1 | → `var(--c-accent-2)` |
+| `#4d77ff` | Hero CTA gradient light stop | 1 | → `var(--c-accent)` (single accent variant) |
+| `#E6ECFF` | Soft accent background pill | ~4 | → `var(--c-accent-soft)` |
+| `#C4CDF5` | Avatar gradient soft stop | 1 | → `var(--c-accent-soft)` |
+| `#DEE6FF` | Hero radial-gradient stop | 1 | **DEFER** (mixed with neutrals) |
+| `#F4F6FB`, `#EFF2F8`, `#E6E9F0`, `#F1F3F8`, `#EEF1F8`, `#8A93A6` | Pure neutrals | — | **Leave** (not brand accent) |
+| SVG `<stop>` / `stroke` / `fill` `#2D5BFF` × 5 | Inline SVG infographic art | 5 | **DEFER** (SVG не поддерживает CSS vars) |
+
+**Total replaced: ~40 hits. Total deferred: 6 hits (1 hero gradient + 5 SVG attrs).**
+
+### Implementation
+
+Strategy: **arbitrary-value Tailwind tokens** для всех brand hex (same pattern что SMALL-VISUAL-TOKEN-CLEANUP-1, ADMIN-TOKEN-POLISH-1). No new CSS files.
+
+Replacements via 6 `replace_all` Edit operations + 2 targeted Edits:
+
+1. `bg-[#2D5BFF]` → `bg-[var(--c-accent)]` (~12 callsites)
+2. `text-[#2D5BFF]` → `text-[var(--c-accent)]` (~10)
+3. `border-[#2D5BFF]` → `border-[var(--c-accent)]` (~5)
+4. `hover:bg-[#1f43c7]` → `hover:opacity-90` (2)
+5. `bg-[#E6ECFF]` → `bg-[var(--c-accent-soft)]` (~4)
+6. (targeted) avatar gradient `from-[#C4CDF5] to-[#2D5BFF]` → `from-[var(--c-accent-soft)] to-[var(--c-accent)]`
+7. (targeted) hero CTA section gradient `bg-[linear-gradient(135deg,#1a3fc7_0%,#2D5BFF_60%,#4d77ff_100%)]` → token gradient with `var(--c-accent-2)` + `var(--c-accent)` stops
+
+### Deferred carry-overs (documented)
+
+**6 intentional deferrals** with explicit reason:
+
+1. **Hero section line 480** `bg-[radial-gradient(1200px_600px_at_80%_-10%,#DEE6FF_0%,transparent_60%),linear-gradient(180deg,#EEF1F8_0%,#F4F6FB_100%)]` — `#DEE6FF` brand-tinted stop interleaved с neutrals `#EEF1F8` / `#F4F6FB`. Isolated swap of `#DEE6FF` to token нарушил бы color harmony complex multi-stop gradient. Requires coordinated landing neutral palette decision. Defer to potential `LANDING-NEUTRAL-PALETTE-1` future.
+
+2-6. **SVG infographic chart artwork** (lines 706-727) — `<defs><linearGradient><stop stopColor="#2D5BFF" stopOpacity="0.28">` + `<path stroke="#2D5BFF">` + `<g fill="#fff" stroke="#2D5BFF">` + `<circle fill="#2D5BFF">`. **SVG attributes не поддерживают CSS variables** напрямую (только через `currentColor` + parent CSS, requires structural rewrite). Это illustrated chart artwork (analytics revenue line), не UI chrome. Technical carry-over.
+
+### Pure neutrals not touched
+
+`#F4F6FB` (section bg neutral, used in 3 places + hero linear-gradient stop), `#EFF2F8` (hero border-b), `#E6E9F0` (card borders × 2), `#F1F3F8` (muted plan item bg), `#EEF1F8` (hero linear-gradient stop), `#8A93A6` (FAQ + text gray) — все pure neutrals, не brand accent. Замена требует отдельной decision на landing neutral palette tokens.
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **CTA destinations:** все `to="/auth/login"` (1), `to="/auth/signup"` (2 callsites) — без изменений
+- **Section anchor IDs** (`#features`, `#kanban`, `#pricing`, `#faq`) и nav anchors — без изменений
+- **Copy** (заголовки/описания/marketing text) — без изменений
+- **Layout** (grid/flex structure, responsive classes `md:`, `lg:`, etc.) — без изменений
+- **Component structure** (sections, KanbanColumn demo, FAQ details/summary, pricing cards, hero CTA grid) — без изменений
+- **Dragging demo state** (kanban "Пентхаус Якиманка" card.dragging) — без изменений
+- **Pricing tiers** (plan.featured, plan.price, plan.items) — без изменений
+- **Auth flow / routing / global tokens / dependencies / backend / Prisma / AI ledger / Telegram bot / EU gateway** — нулевые изменения
+- **LandingPage остаётся eager-loaded в main bundle** (PERF-1 router config keeps it eager — public landing first-paint)
+
+### Source scans
+
+```
+rg -n "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue" frontend/src/features/landing
+```
+Returns 5 hits — все 5 inline SVG attributes (documented deferrals).
+
+```
+rg -n "#DEE6FF|#C4CDF5" frontend/src/features/landing
+```
+Returns 1 hit — `#DEE6FF` в hero multi-stop gradient (documented deferral).
+
+```
+rg -n "href=\"#\"|alert\(|console\.log|onClick=\{\(\) => \{\}\}" frontend/src/features/landing
+```
+Empty — no fake hrefs / dead handlers / console.log introduced.
+
+```
+rg -n "to=\"/auth/(login|signup)\"" frontend/src/features/landing/LandingPage.tsx
+```
+3 hits — все preserved (line 465 login, 471 signup hero, 905 signup CTA).
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: 216.16 → **215.32 kB (−0.84 kB)** — Tailwind JIT больше не emit unused `#2D5BFF` arbitrary values (только в landing были still consumed)
+- Main `index`: 197.87 → **198.25 kB (+0.38 kB)** — `var(--c-accent)` строки немного длиннее `#2D5BFF` literals (LandingPage eager-bundled в main shell per PERF-1)
+- **Net total: −0.46 kB**
+
+### Файлы (1 runtime + 5 docs)
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/landing/LandingPage.tsx` | ~40 className/style brand-hex swaps (6 replace_all + 2 targeted Edits); no copy/layout/CTA changes |
+
+### Behavior preservation checklist
+
+- ✅ CTA destinations (auth/login + auth/signup × 2) — byte-for-byte
+- ✅ Section anchor IDs (#features/#kanban/#pricing/#faq) — unchanged
+- ✅ Nav anchor links — unchanged
+- ✅ Copy / marketing text — unchanged
+- ✅ Layout / responsive classes — unchanged
+- ✅ Component structure (sections / pricing tiers / FAQ / KanbanColumn / hero CTA grid) — unchanged
+- ✅ Dragging demo state — unchanged
+- ✅ Auth flow / routing / global tokens / dependencies — unchanged
+- ✅ Backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / payloads / route paths — zero changes
+- ✅ LandingPage stays eager-loaded в main bundle per PERF-1
+- ✅ Pure neutrals preserved (not brand accent — separate decision)
+- ✅ All user-facing copy — unchanged
+
+### Что закрылось
+
+- ✅ **BL-138 LANDING-POLISH-1** — last major visual-token debt
+- ✅ **Block 2.4 VISUAL-BUG-PASS-1** окончательно closed — все carry-overs из visual-token cleanup tree завершены (AUTH-LINKS ✅ + CALENDAR-COLORS ✅ + FORM-TOKENS ✅ + router spinner ✅ + ADMIN ✅ + DEAL-STAGE-PALETTE ✅ + LANDING ✅)
+- ✅ **Все active `#2D5BFF` literals в product code устранены** — остались только SVG infographic attrs (documented technical carry-over) + 1 hero neutral gradient stop (documented coordinated-decision deferral)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — последний P1 в Block 2
+- ⬜ **ADMIN-AI-FINANCE-QA-1** — P2 internal QA
+- ⬜ **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter
+- ⬜ `styles/base.css:329` `.bg-blue-50` global dark-mode coercion (intentional, indefinitely deferred)
+- ⬜ `LANDING-NEUTRAL-PALETTE-1` (potential future) — coordinated landing neutral palette decision (if/when product owner wants to move landing neutrals to tokens)
+- ⬜ `LANDING-SVG-INFOGRAPHIC-1` (potential future) — restructure SVG chart to use CSS variables via `currentColor` (if/when illustrative chart is redesigned)
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity + Landing на реальных мобильных устройствах. Альтернатива: **ADMIN-AI-FINANCE-QA-1** (P2 internal QA) или **PROPERTY-RELATED-DEALS-1** (BL-134, требует backend filter).
+
 
 
 
