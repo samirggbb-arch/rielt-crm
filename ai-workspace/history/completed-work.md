@@ -4395,6 +4395,66 @@ rg -cn "lazy\(|Suspense|RouteFallback" frontend/src/router/index.tsx
 
 **Next recommended block:** **organize real-device QA session** на iPhone/Android — для verification K1/U2/U3/U4/S1/S2/M10 перед targeted fixes MOBILE-FIX-1B.1/1B.2-expanded/1B.3. После device — TELEGRAM-MINIAPP-POLISH-1 → New-pages polish (ClientNew/DealNew/PropertyNew) → PROPERTY-QUICKVIEW-1 → ADMIN-AI-FINANCE-QA-1 → growth foundation.
 
+---
+
+## BLOCK-2-ROADMAP-SYNC — нормализация карты Блока 2 ✅ 2026-06-03
+
+**Скоуп:** только документация — синхронизация планнинг-доков после того как Блок 2 разросся из исходных 4 пунктов (2.1 FLOW-QA-1 / 2.2 MOBILE-PASS-1 / 2.3 PROPERTY-QUICKVIEW-1 / 2.4 VISUAL-BUG-PASS-1) в фактическую глубокую декомпозицию из 11+ подблоков. **0 runtime / backend / Prisma / AI ledger / Telegram / EU gateway / auth / payload / dependency изменений.**
+
+### Зачем потребовалась синхронизация
+
+Исходный план Блока 2 был верхнеуровневой картой («проверить flow», «мобильный пас», «PropertyQV», «визуальные баги»). После реальной QA вышли конкретные находки → каждый исходный пункт раскрылся в серию scoped fix-блоков. Это **не отклонение от плана** — это декомпозиция верхнеуровневой цели на исполнимые задачи. Однако в TL;DR-секциях разных доков работа отражена линейным списком, без явной hierarchy «исходный пункт → подблоки». Это могло запутать владельца проекта или нового агента в вопросе «что реально входило в Блок 2 и что закрыто».
+
+### Что нормализовано
+
+Добавлена единая **нормализованная структура Блока 2** в:
+- `ai-workspace/tasks-drafts/product-roadmap.md` — секция «Блок 2 — Product Flow QA + стабилизация (normalized)» с маппингом original → actual + статусами 2.1–2.7
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — секция «Блок 2 — нормализованная структура» + Open Next таблица
+- `ai-workspace/current-status.md` — короткая Block 2 сводка в TL;DR + recommendation
+- `ai-workspace/tasks-drafts/backlog.md` — добавлены 5 follow-up entries (AUTH-LINKS-POLISH-1, CALENDAR-COLORS-POLISH-1, CONFIRM-DIALOG-ADOPTION-1, NEW-PAGES-POLISH-1, TELEGRAM-MINIAPP-POLISH-1) которые ранее упоминались только вскользь в completed-work / next-plan, но не имели explicit backlog rows
+
+### Маппинг original Block 2 → actual decomposition
+
+| Original | Actual subblocks | Status |
+|---|---|---|
+| 2.1 FLOW-QA-1 | FLOW-QA-1 ✅ → FLOW-FIX-1A ✅ + 1B ✅ + 1C ✅ + 1D ✅ | ✅ closed |
+| 2.2 MOBILE-PASS-1 | MOBILE-PASS-1 ✅ → MOBILE-FIX-1A ✅ + AUTH-VISUAL-POLISH-1 ✅ + MOBILE-FIX-1C ✅ + MOBILE-FIX-1B audit ✅ + MOBILE-FIX-1B.2-trim ✅ | ✅ code-confirmed bugs closed; real-device verification still pending |
+| 2.3 PROPERTY-QUICKVIEW-1 | (без изменений) | ⬜ not started — следующий продуктовый блок |
+| 2.4 VISUAL-BUG-PASS-1 | DEAL-EDIT-POLISH-1 ✅ + CLIENT-EDIT-POLISH-1 ✅ + PROPERTY-EDIT-POLISH-1 ✅; остались AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / NEW-PAGES-POLISH-1 / CONFIRM-DIALOG-ADOPTION-1 | 🟡 partially done |
+| (new) 2.5 PERF-1 | Route-level lazy split — добавлен из M6 находки MOBILE-PASS-1 | ✅ closed |
+| (new) 2.6 PERF-2 | Vendor manualChunks — закрыл остаточный Vite warning | ✅ closed |
+| 2.7 TELEGRAM-MINIAPP-POLISH-1 | (отдельный future block) | ⬜ not started |
+
+### Что осталось открытым
+
+| ID | Тип | Приоритет | Зависимость |
+|---|---|---|---|
+| PROPERTY-QUICKVIEW-1 | product | P2 | следующий продуктовый блок |
+| real-device QA session | qa | P1 | требует физических устройств iPhone/Android |
+| MOBILE-FIX-1B.1 / 1B.3 / 1B.2-expanded | qa+impl | P1/P2 | после real-device session |
+| TELEGRAM-MINIAPP-POLISH-1 | impl | P2 | независимый |
+| AUTH-LINKS-POLISH-1 | impl | P3 | low-priority cleanup |
+| CALENDAR-COLORS-POLISH-1 | impl | P3 | low-priority cleanup |
+| CONFIRM-DIALOG-ADOPTION-1 | impl | P3 | low-priority cleanup |
+| NEW-PAGES-POLISH-1 | impl | P3 | New page polish (ClientNew/DealNew/PropertyNew) |
+| ADMIN-AI-FINANCE-QA-1 | qa | P2 | независимый |
+
+### Validation
+
+- ✅ `git status --short` — только docs + ignorable untracked artifacts; никаких runtime файлов dirty
+- ✅ branch `dev`
+- ✅ PERF-2 (add5431) committed + pushed как baseline
+- ✅ no build required (docs-only block)
+
+**Файлы изменены (только docs):**
+- `ai-workspace/current-status.md`
+- `ai-workspace/history/completed-work.md`
+- `ai-workspace/tasks-drafts/backlog.md`
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+
+**Next recommended block:** **PROPERTY-QUICKVIEW-1** (продуктовый блок 2.3, последний modal-first quickview) — независим от real-device QA, может стартовать сразу. Альтернатива — **real-device QA session** если есть доступ к физическим устройствам.
+
 
 
 

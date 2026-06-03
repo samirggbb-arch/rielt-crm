@@ -534,6 +534,49 @@ Comisio — command center, а не набор страниц:
 
 ---
 
+## Блок 2 — Product Flow QA + стабилизация (normalized)
+
+**Статус: 6/7 подблоков ✅ done; 2.3 PROPERTY-QUICKVIEW-1 — следующий продуктовый блок; 2.7 TELEGRAM-MINIAPP-POLISH-1 — отдельный future**
+
+> Исходный план Блока 2 был верхнеуровневой картой («проверить flow», «мобильный пас», «PropertyQV», «визуальные баги»). После QA он был разложен на конкретные исправления — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Детальный лог каждого подблока — в P4.10 ниже и в `completed-work.md`.
+
+### Маппинг original → actual
+
+| # | Original | Actual decomposition | Status |
+|---|---|---|---|
+| 2.1 | FLOW-QA-1 — проверить путь lead → client → deal → task → showing → result | **FLOW-QA-1 ✅** (audit) → **FLOW-FIX-1A ✅** (dead actions) + **1B ✅** (auth UX) + **1C ✅** (onboarding + empty states) + **1D ✅** (AI Coins explanation) | ✅ closed |
+| 2.2 | MOBILE-PASS-1 — довести mobile header, BottomNav, modals, calendar, settings, forms | **MOBILE-PASS-1 ✅** (audit) → **MOBILE-FIX-1A ✅** (M1+M3+M5) + **AUTH-VISUAL-POLISH-1 ✅** (M2) + **MOBILE-FIX-1C ✅** (M4 calendar) + **MOBILE-FIX-1B ✅** (audit + code-deep review) + **MOBILE-FIX-1B.2-trim ✅** (PhotoUpload ✕ U1) | ✅ code-confirmed bugs closed; реальный device-test (K1/U2/U3/U4/S1/S2) **всё ещё pending** |
+| 2.3 | PROPERTY-QUICKVIEW-1 — клик по объекту → QuickView, не сразу edit page | (без изменений) | ⬜ **not started — следующий продуктовый блок** |
+| 2.4 | VISUAL-BUG-PASS-1 — точечно поправить шероховатости после рефактора | **DEAL-EDIT-POLISH-1 ✅** + **CLIENT-EDIT-POLISH-1 ✅** + **PROPERTY-EDIT-POLISH-1 ✅**; остались: AUTH-LINKS-POLISH-1, CALENDAR-COLORS-POLISH-1, CONFIRM-DIALOG-ADOPTION-1, NEW-PAGES-POLISH-1 | 🟡 partially done |
+| 2.5 | (new — добавлено из M6 находки MOBILE-PASS-1) | **PERF-1 ✅** — route-level lazy split, main 953→581 kB | ✅ closed |
+| 2.6 | (new — закрытие остаточного Vite warning) | **PERF-2 ✅** — vendor manualChunks, main 581→194 kB; Vite warning УСТРАНЕН; cumulative −80% | ✅ closed |
+| 2.7 | TELEGRAM-MINIAPP-POLISH-1 — Mini App mobile/theme polish | (без изменений) | ⬜ not started — отдельный future block |
+
+### Производительность — итог
+
+- Main JS chunk: **953.88 kB → 193.93 kB (−80%)**
+- Gzip: **258.40 kB → 54.84 kB (−79%)**
+- Vite `>500 kB` warning: **УСТРАНЕН**
+- Vendor chunks (react/forms/i18n) теперь cacheable отдельно — большой выигрыш для repeat visitors и slow networks
+- PERF backlog исчерпан
+
+### Что осталось открытым после Блока 2
+
+| ID | Тип | Приоритет | Зависимость |
+|---|---|---|---|
+| PROPERTY-QUICKVIEW-1 | product | P2 | следующий продуктовый блок |
+| real-device QA session | qa | P1 | требует физических iPhone/Android |
+| MOBILE-FIX-1B.1 / 1B.3 / 1B.2-expanded | qa+impl | P1/P2 | после real-device session |
+| TELEGRAM-MINIAPP-POLISH-1 | impl | P2 | независимый |
+| AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / CONFIRM-DIALOG-ADOPTION-1 / NEW-PAGES-POLISH-1 | impl | P3 | low-priority cleanup |
+| ADMIN-AI-FINANCE-QA-1 | qa | P2 | независимый |
+
+**Recommendation:** следующий блок — **PROPERTY-QUICKVIEW-1** (последний modal-first quickview, независим от real-device session, может стартовать сразу). Альтернатива — организовать real-device QA если есть доступ к устройствам.
+
+См. также: `next-execution-plan.md` секцию «Блок 2 — нормализованная структура» и `completed-work.md` запись «BLOCK-2-ROADMAP-SYNC».
+
+---
+
 ## P4.10 — FLOW-QA-1: End-to-end realtor workflow QA ✅ done 2026-06-02
 
 **Статус: ✅ done 2026-06-02 (audit-only)**

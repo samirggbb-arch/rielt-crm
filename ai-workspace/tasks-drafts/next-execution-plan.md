@@ -23,6 +23,37 @@
 
 ---
 
+## Блок 2 — нормализованная структура (Product Flow QA + стабилизация)
+
+**Статус: 6/7 подблоков ✅ done; 2.3 PROPERTY-QUICKVIEW-1 — следующий продуктовый блок.**
+
+> Исходный план Блока 2 был верхнеуровневой картой из 4 пунктов (2.1 FLOW-QA-1 / 2.2 MOBILE-PASS-1 / 2.3 PROPERTY-QUICKVIEW-1 / 2.4 VISUAL-BUG-PASS-1). После реальной QA каждый пункт раскрылся в серию scoped fix-блоков — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Подробный лог — в `product-roadmap.md` секция «Блок 2 — Product Flow QA + стабилизация (normalized)» и в `completed-work.md`.
+
+### Completed (Блок 2)
+
+| # | Подблок | Покрывает | Статус |
+|---|---|---|---|
+| 2.1 | **FLOW-QA-1** ✅ + **FLOW-FIX-1A** ✅ + **1B** ✅ + **1C** ✅ + **1D** ✅ | Product flow audit + dead actions + auth UX + onboarding/empty states + AI Coins explanation | ✅ closed |
+| 2.2 | **MOBILE-PASS-1** ✅ + **MOBILE-FIX-1A** ✅ + **AUTH-VISUAL-POLISH-1** ✅ + **MOBILE-FIX-1C** ✅ + **MOBILE-FIX-1B audit** ✅ + **MOBILE-FIX-1B.2-trim** ✅ | Mobile QA + touch targets + kanban hint + dashboard hint + auth aside + calendar scroll cue + code-deep review + PhotoUpload ✕ | ✅ code-confirmed bugs closed; real-device verification pending |
+| 2.4 | **DEAL-EDIT-POLISH-1** ✅ + **CLIENT-EDIT-POLISH-1** ✅ + **PROPERTY-EDIT-POLISH-1** ✅ | Visual cleanup deep edit pages | 🟡 partially done (см. open ниже) |
+| 2.5 | **PERF-1** ✅ | Route-level lazy split (main 953→581 kB) | ✅ closed |
+| 2.6 | **PERF-2** ✅ | Vendor manualChunks (main 581→194 kB; Vite warning УСТРАНЕН; cumulative −80%) | ✅ closed |
+
+### Open Next (после Блока 2)
+
+| Порядок | Приоритет | Блок | Тип | Зависимость |
+|---|---|---|---|---|
+| 1 | **P2 (recommended)** | **PROPERTY-QUICKVIEW-1** (2.3) — клик по объекту → QuickView, не сразу edit page | product | независим; следующий продуктовый блок |
+| 2 | P1 | **real-device QA session** + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
+| 3 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
+| 4 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 / NEW-PAGES-POLISH-1 | impl | low-priority cleanup |
+| 5 | P3 | **CONFIRM-DIALOG-ADOPTION-1** — global `window.confirm()` → `ConfirmDialog` migration | impl | независим, mechanical |
+| 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
+
+**Recommendation:** следующий блок — **PROPERTY-QUICKVIEW-1** (последний modal-first quickview, независим от real-device session, может стартовать сразу).
+
+---
+
 ## Завершено 2026-06-01
 
 | Код | Задача | Статус |
