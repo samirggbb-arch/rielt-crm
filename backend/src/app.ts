@@ -58,8 +58,13 @@ app.use(helmet({
 
 // ── CORS ─────────────────────────────────────────────────────────────────────
 // Must be before all routes so preflight OPTIONS requests get the right headers.
+// Project rule (AGENTS.md): dev branch → staging.evometr.ru; prod → comisio.ru.
+// Safe defaults cover localhost + staging + production; deployment env extends
+// the list via FRONTEND_URL (comma-separated). See backend/.env.example.
 const allowedOrigins = [
-  'https://test.evometr.ru',
+  'https://staging.evometr.ru',
+  'https://comisio.ru',
+  'https://www.comisio.ru',
   'http://localhost:5173',
   'http://localhost:3000',
   ...(process.env.FRONTEND_URL || '').split(',').map((o) => o.trim()).filter(Boolean),

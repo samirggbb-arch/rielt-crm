@@ -478,3 +478,9 @@ Block 2 summary: ai-workspace/reports/block-2-visual-structure-summary.md
 ---
 
 **Конец отчёта.** Backend audit запечатан. Block 3 hardening — отдельный owner decision.
+
+---
+
+## Update log
+
+- **2026-06-03 — R2 closed by DEPLOY-HARDENING-1.** CORS allowlist в `backend/src/app.ts` теперь содержит `staging.evometr.ru` + production safe defaults (`comisio.ru`, `www.comisio.ru`) вместо stale `test.evometr.ru`. `backend/scripts/smoke-check.sh` default переведён на staging. `backend/.env.example` уточнён. Добавлен `backend/test/deploy-hardening.contract.test.ts` (6 source-scan tests). Backend 412/412 pass. CSP wildcard tightening осталось в SECURITY-HARDENING-1 (BL-153). Полный retrospective: `ai-workspace/history/completed-work.md` → DEPLOY-HARDENING-1 ✅ 2026-06-03.

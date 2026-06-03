@@ -6285,7 +6285,7 @@ rg -n "propertyId" backend/src
 
 ### Что осталось открытым
 
-- ⬜ DEPLOY-HARDENING-1 (R2) — recommended first
+- ✅ DEPLOY-HARDENING-1 (R2) — done 2026-06-03 (см. ниже)
 - ⬜ SETTINGS-CONTRACT-1 (R3)
 - ⬜ AVITO-INTEGRATION-QA-1 (R1)
 - ⬜ SECURITY-HARDENING-1 (R9/R10/R14)
@@ -6297,6 +6297,119 @@ rg -n "propertyId" backend/src
 - ⬜ REAL-DEVICE-QA-1 (BL-128 — frontend-side, independent of Block 3)
 
 **Next recommended block:** **DEPLOY-HARDENING-1** — closes R2 (CORS hardcoded staging mismatch); small runtime fix, can be done immediately. Альтернатива: **SETTINGS-CONTRACT-1** (R3 test-only, no runtime risk).
+
+---
+
+## DEPLOY-HARDENING-1 — Align staging/prod URL, CORS, smoke-check ✅ 2026-06-03
+
+**Тип:** backend hardening (small scoped runtime + tests)  
+**Приоритет:** P1 (Block 3, audit R2)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R2, R18; BL-150; AGENTS.md правила про env-driven domains
+
+### Цель
+
+Устранить расхождение между захардкоженным `https://test.evometr.ru` в `backend/src/app.ts` и проектным правилом «dev → staging.evometr.ru» (AGENTS.md). Сделать CORS allowlist предсказуемым для staging + production, исключив тихую зависимость production от единственного env var.
+
+### Что сделано
+
+**1. `backend/src/app.ts` (CORS allowlist):**
+- `'https://test.evometr.ru'` **удалён** из runtime allowlist
+- Добавлены safe defaults: `'https://staging.evometr.ru'`, `'https://comisio.ru'`, `'https://www.comisio.ru'`
+- Localhost dev origins (`5173` + `3000`) **preserved**
+- `FRONTEND_URL` env extension (comma-separated) **preserved** — деплой по-прежнему может расширять список
+- Добавлен короткий комментарий со ссылкой на AGENTS.md правило и на `.env.example`
+
+**2. `backend/scripts/smoke-check.sh`:**
+- Default `BASE_URL` → `https://staging.evometr.ru`
+- Usage-comment теперь показывает оба варианта: staging + production
+- Логика смок-чека не тронута (5 endpoints: health JSON + dashboard/integrations/tg-auth/root HTML)
+
+**3. `backend/.env.example`:**
+- Раздел `FRONTEND_URL` явно документирует comma-separated формат
+- Добавлены примеры per-env: `staging: FRONTEND_URL=https://staging.evometr.ru`, `prod: FRONTEND_URL=https://comisio.ru,https://www.comisio.ru`
+- Подчёркнуто, что значения extend safe-default allowlist, а не заменяют его
+
+**4. NEW `backend/test/deploy-hardening.contract.test.ts` (source-scan contract, 6 tests):**
+- backend runtime (`src/app.ts` + `scripts/smoke-check.sh`) не содержит `test.evometr.ru`
+- app.ts allowlist содержит `staging.evometr.ru`
+- app.ts allowlist содержит `comisio.ru` + `www.comisio.ru` как production hosts
+- app.ts allowlist preserved localhost:5173 + localhost:3000
+- app.ts по-прежнему extend от `FRONTEND_URL` (comma-split)
+- smoke-check.sh default BASE_URL = `https://staging.evometr.ru`
+- Pattern: `fs.readFileSync` + regex (как `telegram-intake.contract.test.ts:449`); никакой network/DB/Prisma зависимости
+
+**5. Sync docs:**
+- `ai-workspace/current-status.md:70` — `test.evometr.ru` → `staging.evometr.ru`; добавлен TL;DR для DEPLOY-HARDENING-1; счётчик тестов 214/214 → 412/412 backend + 31/31 gateway
+- Этот файл — закрытие R2 в Block 3 retrospective + новый block-entry
+- `next-execution-plan.md` + `product-roadmap.md` + `backlog.md` (BL-150) — обновлены
+- `backend-architecture-audit-1.md` — footnote что R2 закрыт
+
+### Контракт сохранения (что НЕ тронуто)
+
+- Route handlers (auth/clients/deals/properties/tasks/analytics/settings/admin/telegram/avito/ai) — байт-в-байт
+- `authMiddleware`, `isAdminMiddleware`, JWT issuance/verify, cookie flags — без изменений
+- API payloads / валидация / ownership / AI ledger / Telegram bot runtime / EU gateway — нулевые изменения
+- Prisma schema / migrations / DB scripts — не тронуты
+- Dependencies: `package.json` не менялся
+- CI workflows (`.github/workflows/*`) — не тронуты (Coolify webhook UUIDs env-driven, ноль hits на staging/test URL)
+- CSP `connectSrc` wildcard `https://*.evometr.ru` оставлен — env-overridable через `AI_GATEWAY_ORIGIN`; tightening production CSP перенесено в SECURITY-HARDENING-1 (BL-153)
+- Историческая `app.comisio.ru` (DNS, не primary) — не упоминается; runtime использует comisio.ru/www.comisio.ru
+- Production deploy НЕ выполнен (per block constraint)
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **412/412 pass** (было 406; +6 новых contract tests) |
+| `npm run build --workspace backend` | ✅ clean |
+| `npm run build --workspace frontend` | ✅ clean, no Vite warning |
+| `npm test --workspace eu-gateway` | ✅ **31/31 pass** |
+| `npm run predeploy:local` | ✅ pass |
+
+### Source scans после
+
+- `rg test.evometr.ru backend/src backend/scripts` → **0 hits** ✅
+- `rg test.evometr.ru backend/.github package.json` → **0 hits** ✅
+- `rg staging.evometr.ru backend/src/app.ts backend/scripts` → present ✅
+- `rg comisio.ru backend/src/app.ts` → 2 hits (comisio.ru + www.comisio.ru) ✅
+- `rg localhost backend/src/app.ts` → preserved (5173 + 3000) ✅
+- Static `backend/dist/` всё ещё содержит старую строку — это build artifact, будет пересобран при следующем деплое; runtime после rebuild чист
+- Test fixtures `properties.contract.test.ts` используют `cdn.comisio.ru` (legit production CDN; test-only) — оставлены как есть
+- `backend/test/telegram-intake.contract.test.ts:449` — existing contract continues to forbid bot.js hardcoded prod URLs
+
+### Что остаётся deferred
+
+- Полный env-driven CORS allowlist (full `CORS_ALLOWED_ORIGINS` env, удалить все hardcoded hosts) — broader refactor; не входил в scope этого блока («Do not broad-refactor backend app.ts»). Кандидат: future DEPLOY-ENV-FULL-1.
+- Production CSP сужение → SECURITY-HARDENING-1 (BL-153)
+- Smoke-check можно расширить до прохождения `/api/admin/health` / auth flow — отдельный кандидат SMOKE-CHECK-EXPANSION-1
+- Историческое упоминание `test.evometr.ru` в audit-отчёте — оставлено как evidence риска R2, добавлен footnote что R2 закрыт
+
+### Backend ENV для деплоя (для оператора Coolify)
+
+| Окружение | `FRONTEND_URL` |
+|---|---|
+| local dev | `http://localhost:5173` (default из `.env.example`) |
+| staging | `https://staging.evometr.ru` |
+| production | `https://comisio.ru,https://www.comisio.ru` |
+
+Safe defaults уже покрывают эти origin даже если `FRONTEND_URL` пустой, но рекомендуется ставить явно — это документирует intent окружения.
+
+### Следующий рекомендованный блок
+
+**SETTINGS-CONTRACT-1** (BL-151, P1, audit R3) — test-only добавление контрактных тестов для `settings.service.ts` (428 строк, 8 endpoints: team CRUD / API key reveal-once / notifications / modules / avatar upload). Никакого runtime риска. Альтернатива: **AVITO-INTEGRATION-QA-1** (BL-152, P1, audit R1) — audit + tests для Avito layer (846 строк + 3 публичных route).
+
+### Файлы
+
+- `backend/src/app.ts` (CORS allowlist + комментарий)
+- `backend/scripts/smoke-check.sh` (default + usage comment)
+- `backend/.env.example` (FRONTEND_URL section)
+- `backend/test/deploy-hardening.contract.test.ts` (NEW, 6 tests)
+- `ai-workspace/current-status.md` (TL;DR + staging URL fix + test counts)
+- `ai-workspace/history/completed-work.md` (этот entry + Block 3 status update)
+- `ai-workspace/tasks-drafts/backlog.md` (BL-150 done)
+- `ai-workspace/tasks-drafts/next-execution-plan.md` (Block 3 progress)
+- `ai-workspace/tasks-drafts/product-roadmap.md` (Block 3 progress)
+- `ai-workspace/reports/backend-architecture-audit-1.md` (R2 closed footnote)
 
 
 

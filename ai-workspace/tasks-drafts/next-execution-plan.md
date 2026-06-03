@@ -27,11 +27,13 @@
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).
 
+**Прогресс:** 1/9 hardening blocks закрыто.
+
 **Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).
 
 **Recommended order (do not all at once):**
-1. **DEPLOY-HARDENING-1** (R2 P1) — CORS `test.evometr.ru` → `staging.evometr.ru` mismatch fix (1-2 lines)
-2. **SETTINGS-CONTRACT-1** (R3 P1, test-only) — team/apiKey/notifications/modules/avatar tests
+1. **DEPLOY-HARDENING-1** ✅ done 2026-06-03 — R2 закрыт; CORS allowlist выровнен (test.evometr.ru → staging.evometr.ru + production safe defaults); smoke-check.sh default обновлён; `backend/.env.example` уточнён; 6 contract tests добавлено (412/412 backend pass). Retrospective: `completed-work.md` → «DEPLOY-HARDENING-1 ✅ 2026-06-03».
+2. **SETTINGS-CONTRACT-1** (R3 P1, test-only) ← **NEXT recommended** — team/apiKey/notifications/modules/avatar tests
 3. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) — largest service (846 lines), 3 public routes
 4. **SECURITY-HARDENING-1** (R9/R10/R14 P2) — cookie+JWT+CSP audit
 5. **TELEGRAM-BACKEND-QA-1** (R4/R13 P2) — bot endpoints + webhook design review

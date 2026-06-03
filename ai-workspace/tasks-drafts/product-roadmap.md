@@ -536,13 +536,14 @@ Comisio — command center, а не набор страниц:
 
 ## Блок 3 — Backend foundation hardening (started 2026-06-03)
 
-**Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).
+**Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).  
+**Прогресс:** 1/9 hardening blocks закрыт (DEPLOY-HARDENING-1 ✅ 2026-06-03 — R2 closed; backend 412/412 pass).
 
 Артефакт: [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence (9 hardening blocks) + backend rules для агентов.
 
-**Top P1 risks:** R1 Avito tests / R2 CORS staging mismatch / R3 Settings tests / R4 Telegram webhook design.
+**Top P1 risks:** ~~R2 CORS staging mismatch~~ ✅ closed by DEPLOY-HARDENING-1 / R1 Avito tests / R3 Settings tests / R4 Telegram webhook design.
 
-**Recommended next blocks:** DEPLOY-HARDENING-1 → SETTINGS-CONTRACT-1 → AVITO-INTEGRATION-QA-1 → SECURITY-HARDENING-1 → TELEGRAM-BACKEND-QA-1 → BACKEND-TEST-GAPS-1 → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DOCS-1 → EMAIL-AUDIT-1.
+**Recommended next blocks:** ~~DEPLOY-HARDENING-1~~ ✅ → **SETTINGS-CONTRACT-1** (next) → AVITO-INTEGRATION-QA-1 → SECURITY-HARDENING-1 → TELEGRAM-BACKEND-QA-1 → BACKEND-TEST-GAPS-1 → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DOCS-1 → EMAIL-AUDIT-1.
 
 ---
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Deployment smoke check — run after Coolify redeploy
-# Usage: BASE_URL=https://test.evometr.ru bash backend/scripts/smoke-check.sh
+# Usage:
+#   BASE_URL=https://staging.evometr.ru bash backend/scripts/smoke-check.sh   # staging
+#   BASE_URL=https://comisio.ru         bash backend/scripts/smoke-check.sh   # production
 
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://test.evometr.ru}"
+BASE_URL="${BASE_URL:-https://staging.evometr.ru}"
 PASS=0
 FAIL=0
 

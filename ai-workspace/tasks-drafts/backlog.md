@@ -2527,8 +2527,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** backend hardening (small runtime)  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R2, R18
+**Статус:** ✅ done 2026-06-03  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R2, R18  
+**Закрывает R2.** Полный retrospective: `ai-workspace/history/completed-work.md` → «DEPLOY-HARDENING-1 ✅ 2026-06-03».
 
 **Миссия:** устранить расхождение между захардкоженным `https://test.evometr.ru` в `backend/src/app.ts:62` и документированным staging host (`staging.evometr.ru` в AGENTS.md и current-status.md). Проверить, что CSP wildcard `https://*.evometr.ru` достаточно покрывает staging+prod, либо сузить.
 
