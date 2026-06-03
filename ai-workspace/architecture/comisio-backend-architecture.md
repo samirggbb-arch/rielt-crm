@@ -1,0 +1,968 @@
+# Comisio Backend Architecture
+
+**Назначение:** стабильная карта backend-архитектуры Comisio (rielt_crm_mvp), чтобы новые агенты могли безопасно и единообразно добавлять backend-функциональность без угадывания.
+
+**Источник истины:** реальный код в `backend/src/` и `backend/prisma/`. Документ описывает то, что **есть сейчас**, и явно помечает несоответствия как _Current state → Future hardening candidate_, не выдумывая архитектуру.
+
+**Снимок:** 2026-06-03 после `DEPLOY-HARDENING-1`. Baseline: backend 412/412 tests, gateway 31/31, builds clean, no Vite warning.
+
+**Связанные документы:**
+- [`backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — глубокий аудит backend и risk register
+- [`comisio-developer-handbook.md`](comisio-developer-handbook.md) — общий handbook (фронт + общая навигация)
+- [`comisio-frontend-architecture.md`](comisio-frontend-architecture.md) — фронтенд-архитектура
+- [`comisio-qa-testing-contracts.md`](comisio-qa-testing-contracts.md) — QA/test contracts (включая 1G.x test patterns)
+- [`AGENTS.md`](../../AGENTS.md) — общие правила для агентов
+
+---
+
+## Содержание
+
+1. [Краткий вывод](#1-краткий-вывод)
+2. [Backend stack](#2-backend-stack)
+3. [Directory structure](#3-directory-structure)
+4. [Request lifecycle](#4-request-lifecycle)
+5. [Route → controller → service pattern](#5-route--controller--service-pattern)
+6. [Validation patterns](#6-validation-patterns)
+7. [Ownership rules](#7-ownership-rules)
+8. [Auth / admin rules](#8-auth--admin-rules)
+9. [Prisma / DB rules](#9-prisma--db-rules)
+10. [AI ledger / money-critical rules](#10-ai-ledger--money-critical-rules)
+11. [Settings / team / API keys rules](#11-settings--team--api-keys-rules)
+12. [Integrations boundaries](#12-integrations-boundaries)
+13. [Error handling rules](#13-error-handling-rules)
+14. [Tests strategy](#14-tests-strategy)
+15. [Deploy / staging assumptions](#15-deploy--staging-assumptions)
+16. [How to add a new backend feature](#16-how-to-add-a-new-backend-feature)
+17. [Do-not-touch / requires approval list](#17-do-not-touch--requires-approval-list)
+18. [Known inconsistencies / future hardening](#18-known-inconsistencies--future-hardening)
+
+---
+
+## 1. Краткий вывод
+
+Backend Comisio — это **Express 5 + Prisma 5 + Postgres + JWT** с 11 route groups, 18 services, 17 Prisma моделей, ~90 endpoints, 412 unit/contract/ownership/source-scan тестов.
+
+**Ключевые инварианты, которые НЕЛЬЗЯ нарушать:**
+
+1. **Ownership-by-userId** — каждый список/чтение/мутация привязаны к `req.userId`. Cross-entity ссылки (clientId, propertyId, dealId) проверяются через `utils/ownership.ts` перед записью.
+2. **AI ledger immutability** — все мутации credits идут через 5 фиксированных путей в `ai-credits.service.ts`, transaction-wrapped. Никакой коин не списывается на ошибке/fallback провайдера.
+3. **Прайс-лист и pricing constants** — менять только через явный owner approval.
+4. **Prisma destructive операции запрещены** — `db push` шёл-блокирован, `migrate reset` — никогда без явного approval.
+5. **Никакого hardcoding доменов в runtime** — `staging.evometr.ru`/`comisio.ru` зашиты как safe defaults в CORS allowlist; всё остальное — env-driven (`FRONTEND_URL`).
+6. **Никакого secret-logging** — `ANTHROPIC_API_KEY`, `AI_GATEWAY_SHARED_SECRET`, `JWT_SECRET`, `TELEGRAM_BOT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, API keys пользователей — не должны попадать ни в логи, ни в CSV-экспорты, ни в error messages.
+
+Сейчас сосуществуют 3 паттерна валидации, 2 паттерна admin-guard (route-level + controller-level в админ-доступе), legacy Supabase auth branch. Это задокументировано в Section 18 как known inconsistencies + кандидаты на hardening blocks.
+
+---
+
+## 2. Backend stack
+
+Версии — из `backend/package.json` (snapshot 2026-06-03).
+
+### Runtime
+
+| Компонент | Версия | Назначение |
+|---|---|---|
+| Node.js | `>=20` (use `--test`) | Runtime |
+| TypeScript | `^6.0.3` | Source language |
+| Express | `^5.2.1` | HTTP сервер |
+| Prisma Client | `^5.22.0` | ORM |
+| Prisma CLI | `^5.22.0` | Migrations / generate |
+| PostgreSQL | provider | Primary database |
+| Zod | `^4.4.3` | Schema validation |
+| JWT | `jsonwebtoken ^9.0.3` | Auth tokens (HS256) |
+| bcryptjs | `^3.0.3` | Password hash (12 rounds) |
+| helmet | `^8.1.0` | Security headers / CSP |
+| express-rate-limit | `^8.5.2` | Per-IP rate limiting |
+| cookie-parser | `^1.4.7` | httpOnly cookies |
+| cors | `^2.8.6` | CORS |
+| dotenv | `^17.4.2` | Env loading |
+| winston | `^3.19.0` | Structured logger |
+| nodemailer | `^8.0.7` | SMTP (password reset) |
+| node-cron | `^4.2.1` | Scheduled jobs (`scheduler.ts`) |
+| @supabase/supabase-js | `^2.105.3` | Legacy auth/storage fallback |
+
+### Tests
+
+- Runner: `node --test` (native) с `ts-node/register` для TypeScript
+- Assertion: `node:assert/strict`
+- Тестовый конфиг: `backend/tsconfig.test.json`
+- Запуск: `npm test --workspace backend`
+- Baseline: **412/412 pass** после DEPLOY-HARDENING-1 (было 406 до него; +6 source-scan tests в `deploy-hardening.contract.test.ts`)
+
+### Deploy / build
+
+- Build: `tsc` → `backend/dist/`
+- Start: `node dist/src/app.js`
+- Dev: `ts-node src/app.ts` (через `npm run dev`)
+- Pre-deploy: `npm run predeploy:local` (`scripts/pre-deploy.sh`) — orchestrates tests + builds + branch + drift + scans
+- Никаких новых deps без явного approval
+
+---
+
+## 3. Directory structure
+
+```
+backend/
+├── src/
+│   ├── app.ts                  ← Express app + middleware chain + server.listen
+│   ├── scheduler.ts            ← node-cron scheduled jobs
+│   ├── config/
+│   │   └── env.ts              ← validateProductionEnv (JWT_SECRET >= 32 chars etc)
+│   ├── routes/                 ← 11 route groups, 1 файл на entity
+│   ├── controllers/            ← 11 контроллеров, 1 на route group
+│   ├── services/               ← 18 services (бизнес-логика + Prisma calls)
+│   ├── middleware/
+│   │   ├── auth.middleware.ts  ← JWT cookie/Bearer auth
+│   │   └── isAdmin.middleware.ts ← admin route gate
+│   ├── validators/
+│   │   ├── schemas.ts          ← `validate()` middleware + общие Zod schemas
+│   │   ├── clients.validator.ts
+│   │   ├── deals.validator.ts
+│   │   ├── properties.validator.ts
+│   │   └── admin.validator.ts  ← admin-only Zod (`safeParse` pattern)
+│   └── utils/
+│       ├── prisma.ts           ← Singleton Prisma client
+│       ├── ownership.ts        ← assertClientOwned/PropertyOwned/DealOwned + resolveOwned*Id
+│       ├── jwt.ts              ← issueToken / verifyToken / cookie helpers
+│       ├── logger.ts           ← Winston logger (NO secret-logging allowed)
+│       ├── email.ts            ← nodemailer wrapper
+│       ├── telegramInitData.ts ← Telegram Mini App initData HMAC verify
+│       ├── frontend-dist.ts    ← Resolve frontend dist path (multi-candidate)
+│       └── supabase.ts         ← Supabase admin client (legacy)
+├── prisma/
+│   └── schema.prisma           ← 17 models + 4 applied migrations
+├── scripts/
+│   ├── db-push-guard.sh        ← Защита от `prisma db push` на проде
+│   ├── smoke-check.sh          ← Post-deploy curl smoke (5 endpoints)
+│   ├── fix-deal-types.ts       ← One-off (admin-only, requires approval)
+│   ├── grant-ai-credits.ts     ← One-off (admin-only, requires approval)
+│   └── reset-password.ts       ← One-off (admin-only, requires approval)
+├── test/                       ← 24 test файлов, 412 tests total
+└── package.json
+```
+
+**Принцип:** один entity → один файл на каждом слое (route/controller/service). Validators могут быть либо в общем `schemas.ts` (где `validate()` middleware), либо в собственном `<entity>.validator.ts` (где экспортируется `validateXxxBody()` или `validateXxxQuery()` функция).
+
+---
+
+## 4. Request lifecycle
+
+Полный путь запроса (`backend/src/app.ts:42-133`):
+
+```
+HTTP request
+  ↓
+[1] trust proxy = 1                   ← реальный IP из X-Forwarded-For
+  ↓
+[2] helmet (CSP + security headers)   ← connectSrc 'self' + AI_GATEWAY_ORIGIN
+  ↓
+[3] CORS                              ← safe-default allowlist + FRONTEND_URL env
+                                         (staging.evometr.ru, comisio.ru, www.comisio.ru, localhost:5173/3000)
+  ↓
+[4] cookie-parser                     ← req.cookies.token
+  ↓
+[5] express.json({ limit: '2mb' })    ← body
+  ↓
+[6] /api/telegram/*                   ← БЕЗ rate-limit (Telegram IPs);
+                                         self-authenticated via x-telegram-bot-secret
+  ↓
+[7] global rate-limit (300/15min)     ← все остальные роуты
+  ↓
+[8] auth rate-limit (5/15min)         ← /api/auth/login, /signup, /telegram-miniapp
+  ↓
+[9] upload rate-limit (20/15min)      ← /api/settings/profile
+  ↓
+[10] routes/*                         ← route → controller → service
+  ↓
+[11] /api/health                      ← public, без auth
+  ↓
+[12] express.static + SPA fallback    ← если SERVE_FRONTEND=true и dist найден
+  ↓
+[13] global error handler             ← logger.error + 500 'Внутренняя ошибка сервера'
+```
+
+**Важно:** Telegram routes регистрируются ДО глобального rate-limiter (намеренно, см. комментарий в `app.ts:88-92`). Любая новая публичная route, которая принимает webhook-traffic от внешних серверов с фиксированными IP, должна следовать тому же паттерну (но с собственным secret-header validation).
+
+---
+
+## 5. Route → controller → service pattern
+
+### Слои и их обязанности
+
+| Слой | Файл | Что делает | Что НЕ делает |
+|---|---|---|---|
+| Route | `routes/<entity>.routes.ts` | Express Router, регистрирует middleware (auth/admin/validate) и делегирует контроллеру | Никакой бизнес-логики, никаких Prisma calls |
+| Controller | `controllers/<entity>.controller.ts` | Парсит req (body/query/params), вызывает validator(s), вызывает service, формирует HTTP response | Никаких Prisma calls напрямую (исключения — см. ниже); никакой бизнес-логики |
+| Service | `services/<entity>.service.ts` | Бизнес-логика, Prisma queries, ownership checks, mapping DB row ↔ DTO | Никакого `req`/`res` объекта; не возвращает HTTP-коды |
+| Validator | `validators/<entity>.validator.ts` или `validators/schemas.ts` | Zod schema + парсинг payload | Никаких side-effects |
+| Mapper / DTO | inline в service или в отдельной функции | Convert DB row → API response shape | — |
+
+### Канонический пример (clients)
+
+```ts
+// routes/clients.routes.ts
+const router = Router()
+router.use(authMiddleware)
+router.get('/', clientsController.list)
+router.post('/', clientsController.create)
+router.get('/:id', clientsController.getOne)
+router.put('/:id', clientsController.update)
+router.delete('/:id', clientsController.remove)
+
+// controllers/clients.controller.ts
+export async function list(req: AuthRequest, res: Response) {
+  try {
+    const userId = req.userId!
+    const params = validateClientListQuery(req.query as Record<string, unknown>)
+    const result = await clientsService.listClients({ userId, ...params })
+    res.json(result)
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message.endsWith('_INVALID')) {
+      res.status(400).json({ error: validationMessage(err.message) })
+      return
+    }
+    res.status(500).json({ error: 'Failed to fetch clients' })
+  }
+}
+
+// services/clients.service.ts
+export async function listClients({ userId, page, limit, ... }: ListParams) {
+  const where = { userId, ...(status && { status }), ...(search && { OR: [...] }) }
+  const [items, total] = await prisma.$transaction([
+    prisma.client.findMany({ where, take: limit, skip: ... }),
+    prisma.client.count({ where }),
+  ])
+  return { items: items.map(mapClientRow), total, page, limit }
+}
+```
+
+### Документированные исключения
+
+- **Avito public routes** (`feed/:token.xml`, `incoming-message`, `oauth/callback`) — регистрируются ДО `router.use(authMiddleware)`. Authentication внутри контроллера (token validation, signature verify, OAuth state check).
+- **Telegram bot routes** (`/api/telegram/bot/*`) — БЕЗ `authMiddleware`, self-authenticated через header `x-telegram-bot-secret` внутри controller-а.
+- **Admin `/access` и `/overview`** — auth-only (без `isAdminMiddleware`), потому что endpoint используется для self-check ("я admin?"). Внутри controller-а делает явный `checkAdminAccess(req.userId)`.
+
+Для нового кода: **всегда** ставь `authMiddleware` на router-уровне и `isAdminMiddleware` для admin-роутов на route-уровне. Контроллер-уровень admin-checks — legacy паттерн, не применять без обоснования.
+
+---
+
+## 6. Validation patterns
+
+### Current state — 3 паттерна сосуществуют
+
+| # | Паттерн | Где живёт | Как выглядит | Используется |
+|---|---|---|---|---|
+| A | **Route-level `validate()` middleware** | `validators/schemas.ts` + route file | `router.post('/', validate(CreateTaskSchema), controller.create)` | auth, tasks |
+| B | **Controller-level `validateXxxBody()` call** | `validators/<entity>.validator.ts` + controller | `const body = validateCreateClientBody(req.body)` (throws `'FIELD_INVALID'`) | clients, deals, properties |
+| C | **Controller-level `schema.safeParse()` helper** | `validators/admin.validator.ts` + admin controller | `const parsed = SomeSchema.safeParse(req.body); if (!parsed.success) { ... }` | admin |
+
+Все три рабочие, все три covered тестами. Inconsistency распознана в [`backend-architecture-audit-1.md` Section 11 R5](../reports/backend-architecture-audit-1.md).
+
+### Preferred rule для новых endpoints
+
+1. **Если уже есть `validate(Schema)` для этой entity** (auth/tasks pattern) — продолжай этот паттерн: добавь schema в `schemas.ts`, добавь `validate(...)` в route.
+2. **Если есть `validateXxxBody()`** для entity (clients/deals/properties) — продолжай: добавь validator-функцию в существующий `<entity>.validator.ts`, вызывай в controller.
+3. **Для нового entity** (нет существующего паттерна) — предпочитай **route-level `validate()` middleware** (паттерн A): меньше boilerplate в controller, типизация через Zod inference, единый error code `VALIDATION_ERROR`.
+4. **Никогда не возвращай 500** из validation error. Только 400 с понятным русским `error.message`.
+
+### Что НЕ делать
+
+- Не пиши новый паттерн (D, E…) — это умножит inconsistency
+- Не вызывай Prisma в validator-е (только schema validation)
+- Не дублируй проверки в разных слоях (если Zod уже проверил тип `email`, не вызывай вторичный regex в controller)
+
+### Future hardening
+
+**BACKEND-CONTRACT-HARDENING-1** (future block, see Section 18) — унифицировать на один паттерн (предположительно route-level `validate()`), мигрировать controller-level `validateXxxBody()` на router-level через адаптер. Не делать без отдельного блока: рискованно мигрировать живой код только ради единообразия.
+
+---
+
+## 7. Ownership rules
+
+Real-estate данные user-а ВСЕГДА изолированы по `userId`. Это hard-rule, нарушение — security regression.
+
+### Базовые правила
+
+1. **List queries** — `where: { userId, ... }` всегда (если это не admin-route)
+2. **Get/Update/Delete by id** — `prisma.<model>.findFirst({ where: { id, userId } })` (НЕ `findUnique({ where: { id } })` без последующего userId check)
+3. **Cross-entity refs (clientId, propertyId, dealId)** — проверяй ownership перед записью через `utils/ownership.ts`:
+   - `assertClientOwned(clientId, userId)` — throw `CLIENT_NOT_OWNED` если не принадлежит user-у
+   - `assertPropertyOwned(propertyId, userId)`
+   - `assertDealOwned(dealId, userId)`
+   - `resolveOwnedClientId(clientId | null, userId)` — null-safe wrapper, возвращает clientId или null
+4. **Admin routes** — `isAdminMiddleware` на route-уровне; admin может видеть всех users, но мутации должны быть audit-log-нуты (`audit-log.service.ts`).
+5. **Telegram bot routes** — chatId → userId резолвится через `TelegramConnection.userId`; **никогда не доверяй chatId напрямую**. Пример: `telegram.service.ts → resolveUserIdByChatId(chatId)`.
+6. **Avito routes** — token-в-URL для `/feed/:token.xml` резолвится в userId через `AvitoAccount`; OAuth callback использует `state` параметр для верификации.
+7. **AI ledger** — `userId` — partition key. `spendAiCredits({ userId, ... })` обновляет только rows этого user-а через atomic conditional updateMany.
+
+### Что проверяют существующие тесты
+
+- `clients.ownership.test.ts` (10 tests) — list/get/update/delete не пускают чужие clients
+- `deals.ownership.test.ts` (25 tests) — то же для deals + связанные DealTask/DealActivity/DealShowing
+- `properties.ownership.test.ts` — properties + photos
+- `tasks.ownership.test.ts` — tasks
+- `ai-ledger.contract.test.ts` (29 tests) — partition by userId на всех 5 mutation paths
+
+### Что НЕ делать
+
+- Не использовать `prisma.<model>.findUnique({ where: { id } })` без обёртки в `userId` check
+- Не делать `req.params.userId` source-of-truth — только `req.userId` из middleware
+- Не пропускать ownership check, потому что "и так через relation"
+- Не дать админу мутировать данные пользователя без записи в `audit-log`
+
+### Settings / Team / API keys
+
+- `settings.service.ts` — все запросы фильтруются `where: { userId }`
+- `TeamMember` принадлежит owner-user; team_member.id → ownership через owner relation
+- `ApiKey` — reveal-once на создание, hash-only после; ownership через `userId`
+- `apiKeys` НЕЛЬЗЯ переустановить через PATCH — только revoke + create заново
+
+---
+
+## 8. Auth / admin rules
+
+### Auth flow
+
+1. Login (`POST /api/auth/login`) — bcrypt compare (12 rounds), issue JWT (HS256), set httpOnly cookie + return token in JSON body
+2. Каждый запрос на `/api/*` (кроме phantom routes ниже) проходит через `authMiddleware`:
+   - читает cookie `token` ИЛИ `Authorization: Bearer ...` (cookie приоритет)
+   - `verifyToken(token)` → `{ userId, email }`
+   - сохраняет в `req.userId`, `req.userEmail`
+   - 401 если токен отсутствует/невалидный/истёк
+3. Logout — clear cookie
+
+### Admin gate
+
+- `/api/admin/*` — все routes начинаются с `authMiddleware`
+- Conventions:
+  - **Новые admin routes** — добавляй `isAdminMiddleware` на router-уровне (`router.get('/users', isAdminMiddleware, ...)`)
+  - **Legacy `/access` и `/overview`** — проверяют admin внутри контроллера (это self-check endpoints, не мутации)
+- `isAdminMiddleware` использует `checkAdminAccess(userId)` из `admin.service.ts`, которая читает `ADMIN_EMAILS` env + (опционально) `AdminGrant` записи
+
+### JWT и cookie security
+
+- JWT signed HS256, `JWT_SECRET` минимум 32 chars (production-enforced в `config/env.ts`)
+- httpOnly cookie с флагами:
+  - `httpOnly: true`
+  - `secure: process.env.NODE_ENV === 'production'`
+  - `sameSite: 'lax'` (CSRF protection для cross-site requests с credentials)
+- Cookie path: `/`, без domain (default = текущий домен)
+- Expiry: см. `utils/jwt.ts` (зафиксировано в config; verify before changing)
+
+### Phantom routes (без auth)
+
+| Route | Зачем |
+|---|---|
+| `GET /api/health` | Public health check (Coolify/Nginx) |
+| `POST /api/telegram/bot/*` | Self-authenticated via `x-telegram-bot-secret` |
+| `POST /api/telegram/webhook` | Self-authenticated via `x-telegram-bot-api-secret-token` |
+| `GET /api/avito/feed/:token.xml` | Token в URL, validated в controller |
+| `POST /api/avito/incoming-message` | Self-authenticated via `AVITO_WEBHOOK_SECRET` |
+| `GET /api/avito/oauth/callback` | `state` параметр для CSRF-защиты OAuth |
+| `POST /api/auth/login,signup,forgot-password,reset-password,telegram-miniapp` | Public по дизайну (login flow) |
+
+### Что НЕ делать
+
+- Не добавлять public routes без явной причины (новая public route = новая attack surface)
+- Не добавлять admin-проверку только в controller если route уже использует `isAdminMiddleware` (дубликат)
+- Не делать `req.userId = req.body.userId` (trusting client input)
+- Не логировать JWT, cookie value, password, refresh tokens
+
+### Future hardening
+
+- **SECURITY-HARDENING-1** (BL-153) — verify cookie flags production-ready, JWT expiration policy, CSP tighter (см. Section 18)
+- **LEGACY-SUPABASE-CLEANUP-1** (BL-156) — убрать `USE_SUPABASE_AUTH` branch если confirmed legacy unused
+
+---
+
+## 9. Prisma / DB rules
+
+### 17 моделей (snapshot)
+
+User, PasswordResetToken, Client, Deal, Property, DealTask, DealActivity, DealShowing, UserSettings, TeamMember, ApiKey, TelegramConnection, TelegramLinkToken, AvitoAccount, AvitoListingPublication, AiCreditAccount, AiUsageLedger, PlatformAuditLog (некоторые из перечисленных могут быть актуализированы; см. `backend/prisma/schema.prisma` как single source of truth).
+
+### Запреты
+
+| Команда | Статус | Почему |
+|---|---|---|
+| `prisma migrate reset` | 🚨 **NEVER** | Стирает все данные |
+| `prisma db push` (без флагов) | 🚨 **NEVER** | `npm run db:push` блокирован shell-уровне (`backend/package.json:15`) |
+| `prisma db push --force-reset` | 🚨 **NEVER** | То же + reset |
+| `DROP TABLE` / `DROP COLUMN` / `TRUNCATE` | ⚠️ Только с явным owner approval | Невосстановимо |
+| `ALTER COLUMN type` | ⚠️ Только с явным approval + migration plan | Может потерять данные |
+| `npm run db:push:force-dev` | ⚠️ Local dev only | Требует `db-push-guard.sh --force-dev` подтверждение |
+
+### Разрешено
+
+| Команда | Когда | Кто |
+|---|---|---|
+| `npm run db:generate` (`prisma generate`) | После любого schema change | Любой агент после approval schema-изменения |
+| `npm run db:migrate -- --name <descriptive>` (`prisma migrate dev`) | Local dev migration | Любой агент при работе над schema-блоком |
+| `npm run db:migrate:deploy` (`prisma migrate deploy`) | Staging/prod deploy | Только в рамках утверждённого deploy блока |
+| `prisma studio` | Local inspect | Любой агент локально |
+
+### Schema change rules
+
+1. **Schema change = отдельный блок.** Никогда не миксуй schema change с UI/logic/test change в одном commit.
+2. **Additive только по умолчанию.** Adding new model/field/index = safe. Removing field/model = breaking — требует **двух-шаговой миграции** (deploy A: ignore field в коде, deploy B: drop field в schema).
+3. **Migration name** — `<topic>-<short-description>` (snake_case или kebab); например `add_property_avito_publication`.
+4. **Review SQL** — Prisma генерирует `prisma/migrations/<timestamp>_<name>/migration.sql`. **Всегда читай SQL** перед merge — Prisma может генерировать `DROP CONSTRAINT` который ломает FK без warning.
+5. **Backfill plan** — если новый required field, нужен defaul или backfill migration.
+6. **Никаких raw SQL** в `migration.sql` без owner approval (Prisma migrate dev предпочтительнее).
+7. **Audit log** — schema changes документируются в `ai-workspace/history/completed-work.md`.
+
+### Schema → AI ledger связь
+
+- `AiUsageLedger` — append-only по дизайну. **Никогда не делай `update` строки ledger** напрямую вне `updateLedgerProviderUsage` (см. Section 10)
+- Constraints на `AiUsageLedger` (например, `creditsDelta`, `callStatus`) — money-critical, менять только в утверждённом блоке
+
+### One-off scripts
+
+`backend/scripts/*.ts` (например `fix-deal-types.ts`, `grant-ai-credits.ts`, `reset-password.ts`) — admin-only, требуют **явного owner approval перед запуском**. Никогда не запускать в production без явного письменного разрешения. Никогда не запускать на staging без проверки, что данные синхронизируются с prod.
+
+### Future hardening
+
+- **BACKEND-DOCS-1** (BL-157) — собрать handbook с inventory всех one-off scripts (что каждый делает, когда вызывался последний раз, кто owner)
+
+---
+
+## 10. AI ledger / money-critical rules
+
+AI ledger — **финансовая** часть Comisio. Любая ошибка тут стоит реальных денег (списанные коины пользователя или не-списанные коины при successful API call).
+
+### 5 фиксированных mutation paths в `ai-credits.service.ts`
+
+| Path | Знак | Когда вызывается | callStatus | Тесты |
+|---|---|---|---|---|
+| `spendAiCredits` | **negative** `creditsDelta` | После successful AI provider call | `'success'` | `ai-credits.service.test.ts` + `ai-ledger.contract.test.ts` |
+| Refund (`refundAiCredits`) | **positive** | Если provider call неудался ПОСЛЕ списания (race condition) | `'refund'` | `ai-ledger.contract.test.ts` |
+| Monthly grant (`grantMonthlyCredits`) | **positive** | Cron job (1-е число месяца) или manual admin grant | `'monthly_grant'` | same |
+| Topup (`topupAiCredits`) | **positive** | После успешной YooKassa оплаты | `'topup'` | same |
+| `updateLedgerProviderUsage` | **no creditsDelta change** | Дописать `providerCostUsd/Rub`/`durationMs`/`callStatus` в существующую row | n/a (metadata only) | `adminAiFinance.service.test.ts` |
+
+### Инвариант 3-state coin policy
+
+Из `comisio-qa-testing-contracts.md` § AI coin invariant:
+
+| Состояние | aiUsed | spendAiCredits вызывается? | coinsSpent |
+|---|---|---|---|
+| Provider success | `true` | yes, callStatus `'success'` | **1** |
+| Provider error/timeout | `false` | no | **0** |
+| No API key configured | `false` | no | **0** |
+| Race (parse OK, spend threw) | (success path продолжается) | spend wrapped, throws → caught | **0** + `warnings: ['coins_spend_failed']` |
+
+**Запрещено:**
+- Списывать коин на fallback path (когда `aiUsed=false`)
+- Делать direct `prisma.aiUsageLedger.create(...)` вне 5 paths выше
+- Менять `creditsDelta` через update
+- Изменять constants pricing (provider rates, exchange rate) без owner approval — см. `aiProviderCost.service.ts`
+
+### Транзакционная безопасность
+
+Все 5 mutation paths используют **`prisma.$transaction`** + **anti-race conditional `updateMany`** (см. `ai-credits.service.test.ts:148` "uses atomic transaction with anti-race conditional updateMany"). Никогда не дроби спендинг на несколько запросов — это потерянная атомарность.
+
+### Admin AI Finance CSV экспорт
+
+`adminAiFinance.service.ts → getAiFinanceCsvRows()`:
+
+- 17 columns whitelist: `id, createdAt, userId, userEmail, userName, actionType, provider, model, inputTokens, outputTokens, cachedInputTokens, providerCostUsd, providerCostRub, durationMs, callStatus, creditsDelta, creditsBalanceAfter`
+- **Никогда не добавляй**: `rawText`, `prompt`, `response`, `apiKey`, `secret`, JWT, password — это leak prompt content или secrets через admin download
+- Escaping: `csvEscape()` handles `,` / `"` / `\n` / null (locked by tests)
+- `take: 10_000` silent limit — known limitation, future ADMIN-AI-FINANCE-CSV-LIMIT-1 (BL-148)
+
+### Audit log
+
+Все admin mutations (grant/revoke plan, grant/revoke coins, block AI и т.п.) пишут в `PlatformAuditLog` через `audit-log.service.ts`. Не пропускай audit-log в новых admin actions.
+
+### Future hardening
+
+- **F1 → ADMIN-AI-FINANCE-CSV-ISO-1** (BL-147 P3) — CSV `createdAt` через ISO 8601 вместо locale-dependent `String(date)`
+- **F2 → ADMIN-AI-FINANCE-CSV-LIMIT-1** (BL-148 P3) — chunked download или UI warning при truncation
+
+---
+
+## 11. Settings / team / API keys rules
+
+`settings.service.ts` (428 строк) обслуживает 8 endpoints: get settings, update profile (с avatar upload), update notifications, update modules, team CRUD (4 endpoints), API key CRUD (2 endpoints).
+
+### Правила
+
+1. **Все запросы фильтруются `where: { userId }`** — settings строго scoped к owner.
+2. **TeamMember** — принадлежит owner-user; `TeamMember.userId` указывает на owner; team-member.id используется в URL params.
+3. **ApiKey lifecycle:**
+   - Create: сгенерировать plaintext key, **показать один раз** в response, сохранить hash (через bcrypt или sha256 — verify `settings.service.ts`)
+   - Read list: только metadata (name, lastUsedAt, createdAt) — никогда не возвращать plaintext
+   - Revoke: delete row (или mark `revokedAt` — verify implementation)
+4. **Avatar upload** (`PUT /api/settings/profile`):
+   - Wrapped в `uploadLimiter` (20 req / 15 min)
+   - Body limit: 2MB (global `express.json({ limit: '2mb' })`)
+   - **Future hardening:** explicit MIME whitelist + size verification (R8 в audit-report → SETTINGS-CONTRACT-1)
+5. **Notifications / modules** — простой shape `{ <feature>: boolean }`. Validation схем явно прописана в schema (или должна быть — см. R3).
+
+### Что НЕ делать
+
+- Не выводить plaintext API key после первого create response
+- Не позволять PATCH-ить `apiKey.id` (revoke + recreate only)
+- Не давать team-member-у читать данные owner-а если roles не реализованы (текущее: только owner CRUD, team — display-only)
+
+### Current gaps
+
+R3 (audit) — **settings.service.ts без dedicated test file**. Закрывается **SETTINGS-CONTRACT-1** (BL-151, P1, next recommended block).
+
+---
+
+## 12. Integrations boundaries
+
+### Telegram
+
+**Components:**
+- Telegram bot (отдельный workspace `telegram-bot/`) — Node process, отправляет requests на backend через `CRM_API_URL`
+- Backend Telegram routes (`/api/telegram/*`) — 14+ endpoints
+- Telegram Mini App (frontend `/tg/*` routes) — авторизация через `verifyTelegramInitData()` (`utils/telegramInitData.ts`)
+
+**Rules:**
+- **Bot routes** (`/api/telegram/bot/*`) — БЕЗ `authMiddleware`, self-authenticated через header `x-telegram-bot-secret` сравнение с env `TELEGRAM_BOT_SECRET`
+- **Webhook** (`/api/telegram/webhook`) — self-authenticated через header `x-telegram-bot-api-secret-token` (Telegram-managed)
+- **Mini App auth** (`POST /api/auth/telegram-miniapp`) — verify initData HMAC (через `verifyTelegramInitData`), затем issue JWT
+- **userId resolution** — chatId → userId через `TelegramConnection.userId` lookup; **никогда не доверять chatId как-будто-userId**
+- **Env gotchas (production):**
+  - `CRM_API_URL` должен включать `/api` суффикс
+  - `NODE_OPTIONS=--dns-result-order=ipv4first` (см. `current-status.md` production rollout notes)
+- **Никаких изменений Telegram bot runtime** в backend-блоках без отдельного коммита/блока на bot
+
+### Avito
+
+**Components:**
+- Avito service (`services/avito.service.ts`, 846 строк) — OAuth + feed XML + listing publication + incoming messages
+- 3 public routes + ~6 authenticated routes
+
+**Rules:**
+- **OAuth flow** — `state` параметр для CSRF protection; verify в `oauth/callback` controller
+- **Feed XML** — token в URL (`/feed/:token.xml`) валидируется как `AvitoAccount.feedToken` → resolves userId
+- **Incoming message** — `AVITO_WEBHOOK_SECRET` header check
+- **Listing publication** — ownership via `propertyId` belongs to user
+- **Никаких secrets в логах** (token, OAuth secret, webhook secret)
+
+**Current gap:** R1 — **846 lines + 3 public routes без unit tests**. Закрывается **AVITO-INTEGRATION-QA-1** (BL-152, P1).
+
+### EU AI Gateway
+
+**Components:**
+- Backend: `services/claude.service.ts` + `services/aiModelRouter.service.ts` — выбор pathway (direct vs. через EU gateway)
+- EU gateway (отдельный workspace `eu-gateway/`) — proxy с HMAC signature verification, обслуживает Anthropic API из EU host
+
+**Rules:**
+- **Signature** — backend подписывает request: `signMessage(secret, timestamp + "." + body)`; gateway verifies (`gateway-signing.test.ts` 31 tests + cross-side test)
+- **Timestamp** — 5-min tolerance (anti-replay)
+- **HMAC SHA-256** — не MD5/SHA-1
+- **`ANTHROPIC_API_KEY`** живёт ТОЛЬКО на EU gateway, НЕ в RU backend env (см. AGENTS.md)
+- **`AI_GATEWAY_SHARED_SECRET`** — на обоих сторонах; **никогда не логировать**
+- **Никаких изменений gateway runtime** в backend-блоках без отдельного коммита/блока
+
+### Email
+
+- `nodemailer` 8 — `utils/email.ts` обёртка
+- SMTP env: `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM`
+- Текущее использование: password reset email (из `auth.service.ts`)
+- **Не логировать SMTP credentials**
+- **Future:** R7 → EMAIL-AUDIT-1 (BL-158)
+
+### CSV / downloads
+
+- Admin AI Finance CSV (см. Section 10)
+- Deals export CSV (`GET /api/deals/export.csv`) — **без dedicated test** (R12 → BACKEND-TEST-GAPS-1, BL-155)
+- **Rule:** CSV должен escapsleep `,` / `"` / `\n` / null; whitelist полей; никогда не включать secrets
+
+### Files / uploads
+
+- Avatar upload (`PUT /api/settings/profile`) — rate-limited 20/15min
+- Property photos — `propertyId` ownership check; storage strategy через `properties.service.ts`
+- 2MB body limit (global)
+- **Future:** R8 → AVATAR-UPLOAD-HARDENING-1 (MIME/size verification)
+
+---
+
+## 13. Error handling rules
+
+### Слои
+
+1. **Validation error** (400) — controller catches `*_INVALID` error code, returns русское `error.message`. Никогда не возвращай 500 на validation.
+2. **Ownership error** (404 или 403) — service throws `CLIENT_NOT_OWNED` / `DEAL_NOT_OWNED` etc. Controller отвечает 404 (не 403!) чтобы не leak existence другой записи.
+3. **Auth error** (401) — middleware-уровне. Контроллер сам не возвращает 401 (кроме `/api/auth/*` где это intentional).
+4. **Admin error** (403) — `isAdminMiddleware` отвечает 403 'Forbidden'.
+5. **Rate-limit error** (429) — express-rate-limit отвечает русским сообщением.
+6. **CORS error** — `cors` middleware throws → ловится глобальным error handler → 500. Это OK для CORS.
+7. **Unhandled error** (500) — глобальный error handler в `app.ts:157-165` logs через `winston` + returns `'Внутренняя ошибка сервера'`. **Никогда не leak stack trace** клиенту.
+
+### Logging
+
+- Используй `import { logger } from '../utils/logger'`, не `console.log`
+- Levels: `error` для exceptions, `warn` для подозрительных событий, `info` для startup/shutdown, `debug` для AUTH_DEBUG
+- **Никогда не логировать** (см. `telegram-intake.contract.test.ts:463`):
+  - Template-literal interpolation секретов: `` console.error(`... ${SECRET} ...`) ``
+  - Direct env access: `console.log(process.env.SECRET)`
+  - Bare `token` / `secret` identifiers: `console.log(token, ...)`
+- **Можно** логировать startup validation: `console.error('TELEGRAM_BOT_SECRET is required')` (не value, а fact что отсутствует)
+
+### Error messages
+
+- Все user-facing messages на **русском**
+- Generic: `'Внутренняя ошибка сервера'`, `'Unauthorized'`, `'Forbidden'`, `'Не найдено'`
+- Validation: конкретное поле + причина (`'Полное имя должно быть от 2 до 100 символов'`)
+- **Не** возвращать русский текст с английскими backend-кодами в продакшн response (только в логах/dev)
+
+---
+
+## 14. Tests strategy
+
+### Test typology
+
+| Тип | Pattern | Примеры |
+|---|---|---|
+| **Service unit** | Mock prisma client, проверить логику service-функции | `ai-credits.service.test.ts`, `adminAiFinance.service.test.ts`, `aiProviderCost.service.test.ts` |
+| **Controller** | HTTP-level через supertest, проверить status/body | `tasks.controller.test.ts`, `admin-billing.test.ts` |
+| **Ownership** | Контролируемая Prisma + проверка изоляции по userId | `clients.ownership.test.ts`, `deals.ownership.test.ts`, `properties.ownership.test.ts`, `tasks.ownership.test.ts` |
+| **Contract** | Source-scan (regex over file content) — фиксирует код-инварианты без runtime | `auth.contract.test.ts`, `clients.contract.test.ts`, `deals.contract.test.ts`, `properties.contract.test.ts`, `ai-ledger.contract.test.ts`, `telegram-intake.contract.test.ts`, `deploy-hardening.contract.test.ts` |
+| **Utility** | Pure functions | `audit-log.service.test.ts`, `frontend-dist.test.ts`, `telegramInitData.test.ts`, `gateway-signing.test.ts` |
+
+### Baseline
+
+```bash
+npm test --workspace backend   # 412/412 pass (DEPLOY-HARDENING-1 baseline)
+cd eu-gateway && npm test      # 31/31 pass
+```
+
+### Required validation перед commit (backend changes)
+
+1. `npm test --workspace backend` — обязательно
+2. `npm run build --workspace backend` — type-check
+3. `npm run build --workspace frontend` — если касались shared contracts (API shape, error codes которые читает фронт)
+4. `cd eu-gateway && npm test` — если касались signing или predeploy
+5. `npm run predeploy:local` (или `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`) — оркестрирует всё выше + branch/drift/scan checks
+
+### Source-scan contract test pattern
+
+Используй для locked-in инвариантов которые легко регрессировать (URL hardcoding, secret logging, business logic in routes etc.). Пример: `deploy-hardening.contract.test.ts` (6 tests), `telegram-intake.contract.test.ts:441-503` (URL hardcoding + secret logging guards), `ai-ledger.contract.test.ts` (29 tests).
+
+```ts
+// Template
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const BACKEND_ROOT = path.join(__dirname, '..')
+
+test('runtime файл не содержит запрещённый паттерн', () => {
+  const src = fs.readFileSync(path.join(BACKEND_ROOT, 'src/some-file.ts'), 'utf8')
+  assert.ok(!/forbidden_pattern/.test(src), 'reason')
+})
+```
+
+### Ownership test pattern
+
+Для каждой mutation/read endpoint:
+1. Create user A + user B
+2. Create entity owned by A
+3. Verify B's request returns 404 (not 403)
+4. Verify A's request succeeds
+
+### Finance invariant test pattern
+
+`ai-ledger.contract.test.ts` — locks:
+- 5 mutation paths и их shape
+- Decimal precision (providerCostUsd, providerCostRub)
+- Atomic transactions
+- updateMany anti-race
+- callStatus values
+- creditsBalanceAfter consistency
+
+Никогда не туши эти тесты без явного approval. Если тест ломается — это **money-critical regression**, не "тест устарел".
+
+---
+
+## 15. Deploy / staging assumptions
+
+### Branches → environments
+
+| Branch | Environment | URL | Auto-deploy |
+|---|---|---|---|
+| `dev` | Staging | `https://staging.evometr.ru` | Coolify auto-deploy on push |
+| `main` | Production | `https://comisio.ru` + `https://www.comisio.ru` | Coolify auto-deploy на push (с явным approval) |
+| feature branches | Локально | localhost | manual |
+
+### Rules
+
+1. **`main`** — touch только с явным owner approval. `git push origin main` = production deploy.
+2. **`dev`** — обычный рабочий branch для агентов; auto-deploy в staging — OK для тестирования.
+3. **Никаких force-push** в main; force-push в dev только если уверен что никто не работает параллельно.
+4. **Никаких `--no-verify`** при commit (hooks важны для drift detection).
+5. **Никакого `--no-gpg-sign`** (signing требуется).
+6. **CORS allowlist** — safe defaults включают staging + prod + localhost; `FRONTEND_URL` env extends; **никаких hardcoded test.evometr.ru** (закрыто DEPLOY-HARDENING-1).
+7. **Telegram bot prod env** — `CRM_API_URL` должен включать `/api`; `NODE_OPTIONS=--dns-result-order=ipv4first` (production rollout gotcha, см. memory).
+8. **Smoke check** после deploy: `BASE_URL=https://staging.evometr.ru bash backend/scripts/smoke-check.sh` (или prod URL).
+
+### Backend ENV (правила, не значения)
+
+| Env | Required в production | Назначение |
+|---|---|---|
+| `NODE_ENV` | yes | `production` / `development` / `test` |
+| `PORT` | yes | Backend port |
+| `HOST` | yes | Backend bind host |
+| `DATABASE_URL` | yes | Postgres connection |
+| `JWT_SECRET` | yes (≥32 chars) | Validated в `config/env.ts` |
+| `FRONTEND_URL` | recommended | Comma-separated CORS extension; staging: `https://staging.evometr.ru`; prod: `https://comisio.ru,https://www.comisio.ru` |
+| `ADMIN_EMAILS` | yes | Comma-separated admin emails |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_SECRET`, `TELEGRAM_BOT_USERNAME` | yes if Telegram on | — |
+| `AVITO_CLIENT_ID`, `AVITO_CLIENT_SECRET`, `AVITO_WEBHOOK_SECRET` | yes if Avito on | — |
+| `AI_GATEWAY_ORIGIN` | recommended | CSP `connectSrc`; default `https://*.evometr.ru` |
+| `AI_GATEWAY_SHARED_SECRET` | yes if AI on | HMAC secret для подписи requests на EU gateway |
+| `ANTHROPIC_API_KEY` | **ONLY** на EU gateway | Никогда не в RU backend env |
+| `USE_SUPABASE_AUTH` | optional | Legacy; default `false`; future cleanup BL-156 |
+| `SMTP_*` | yes if email on | nodemailer |
+| `LOG_LEVEL` | optional | `info` default |
+| `AUTH_DEBUG` | optional | `true` для verbose auth логов |
+| `SERVE_FRONTEND` | yes для single-process deploy | `true` — backend сервит frontend dist |
+
+Никогда не commit-и `.env`. `.env.example` — единственный committed env template.
+
+### Deploy workflow
+
+`.github/workflows/deploy.yml` — env-driven через Coolify webhook UUID (никаких hardcoded URLs в workflow). `dev` push → triggers Coolify staging redeploy webhook. `main` push → triggers production webhook.
+
+---
+
+## 16. How to add a new backend feature
+
+Step-by-step чеклист. **Используй буквально** при добавлении нового endpoint.
+
+### 1. Define entity / use-case
+
+- Какую entity создаёт/читает/мутирует?
+- Кто owner — user (95% случаев) или admin?
+- Public route или auth-required?
+
+### 2. Check Prisma schema
+
+- Существующая модель имеет нужные поля?
+- Если нужен **новый field/model/index** — **STOP**. Schema change = отдельный блок, требует owner approval. Не миксуй schema change с фичей.
+
+### 3. Add Zod schema (validator)
+
+- Если entity уже использует `validate(Schema)` middleware (паттерн A — auth/tasks):
+  - Добавь `<Name>Schema` в `validators/schemas.ts`
+- Если entity использует `validateXxxBody()` (паттерн B — clients/deals/properties):
+  - Добавь функцию в `validators/<entity>.validator.ts`
+- Для нового entity — предпочитай **паттерн A** (см. Section 6)
+
+### 4. Add service function
+
+```ts
+// services/<entity>.service.ts
+export async function createSomething({ userId, ...data }: CreateParams) {
+  // 1. Resolve/validate cross-entity refs through ownership.ts
+  const clientId = await resolveOwnedClientId(data.clientId, userId)
+  // 2. Prisma call within try or transaction
+  const row = await prisma.something.create({
+    data: { userId, clientId, ...data },
+  })
+  // 3. Map DB row → DTO
+  return mapSomethingRow(row)
+}
+```
+
+**Rules:**
+- WHERE clauses всегда содержат `userId` (если не admin route)
+- Cross-entity ownership через `assert*Owned` / `resolveOwned*Id`
+- `prisma.$transaction` для multi-step мутаций
+- Mapping функция возвращает API-shape (camelCase), не Prisma row directly
+
+### 5. Add controller
+
+```ts
+// controllers/<entity>.controller.ts
+export async function create(req: AuthRequest, res: Response) {
+  try {
+    const userId = req.userId!
+    // 5a. Validation (паттерн A — body уже валидирован middleware, just cast)
+    //     или (паттерн B — explicit call)
+    const body = validateCreateSomethingBody(req.body)
+    const result = await somethingService.createSomething({ userId, ...body })
+    res.status(201).json(result)
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message.endsWith('_INVALID')) {
+      res.status(400).json({ error: validationMessage(err.message) })
+      return
+    }
+    if (err instanceof Error && err.message.endsWith('_NOT_OWNED')) {
+      res.status(404).json({ error: 'Не найдено' })
+      return
+    }
+    logger.error({ err, action: 'create-something' })
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' })
+  }
+}
+```
+
+### 6. Add route
+
+```ts
+// routes/<entity>.routes.ts
+const router = Router()
+router.use(authMiddleware)  // или explicit per-route
+router.post('/', validate(CreateSomethingSchema), somethingController.create)
+//                ↑ паттерн A — здесь  ↑
+```
+
+Не забудь wire-up в `app.ts`:
+```ts
+import somethingRoutes from './routes/something.routes'
+app.use('/api/something', somethingRoutes)
+```
+
+### 7. Add tests
+
+Минимум 5 тестов на endpoint:
+
+1. **Auth required** — без cookie/Bearer → 401
+2. **Ownership isolation** — user B не видит entity user-а A → 404
+3. **Validation invalid payload** — 400 с понятным `error`
+4. **Success path** — 200/201 + body shape match
+5. **Edge / null handling** — пустые поля, optional fields, max lengths
+
+Используй существующие паттерны:
+- Ownership test: см. `clients.ownership.test.ts`
+- Contract test: см. `clients.contract.test.ts`
+- Controller test: см. `tasks.controller.test.ts`
+
+### 8. Run validation
+
+```bash
+npm test --workspace backend
+npm run build --workspace backend
+# If shared contracts changed:
+npm run build --workspace frontend
+# Если касался gateway signing:
+cd eu-gateway && npm test
+# Перед commit:
+PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
+```
+
+### 9. Update docs
+
+- `ai-workspace/current-status.md` — TL;DR entry
+- `ai-workspace/history/completed-work.md` — retrospective с диффом
+- `ai-workspace/tasks-drafts/backlog.md` — mark task ✅ done
+
+### 10. One block = one commit
+
+Не миксуй несколько features в один commit. Не миксуй refactor + feature. Schema change — всегда отдельный commit.
+
+---
+
+## 17. Do-not-touch / requires approval list
+
+Скомпонован из `backend-architecture-audit-1.md` Section 12 + DEPLOY-HARDENING-1 опыта.
+
+### ✅ Safe to change (без явного approval, small scope)
+
+- Controller body validation (using existing Zod schemas)
+- Pure helper functions (getActionCreditCost, csvEscape, buildWhere)
+- Добавить новый test file (additive)
+- Добавить новый route handler если использует existing patterns + middleware
+- Русские error messages
+- Documentation files в `ai-workspace/`
+- `backend/.env.example` documentation comments
+- `backend/scripts/smoke-check.sh` (защищён contract test)
+
+### ⚠️ Requires explicit owner approval
+
+- **Любое изменение Prisma schema** (всегда — separate task)
+- Добавление нового глобального middleware (e.g. другой rate-limiter)
+- Изменение rate-limit чисел (300/15min, 5/15min, 20/15min)
+- Изменение CORS allowlist (DEPLOY-HARDENING-1 был с явным approval)
+- Изменение auth middleware логики
+- Изменение admin middleware логики
+- Изменение AI ledger mutation paths
+- Изменение JWT issuance / expiration
+- Добавление новой external integration
+- Удаление legacy Supabase support (BL-156)
+- Editing one-off scripts в `backend/scripts/`
+- CSP directive changes
+- Cookie flag changes
+- Pricing constants (`aiProviderCost.service.ts`)
+- Удаление endpoint-а (breaking change для фронта/Telegram bot)
+
+### 🚨 Forbidden
+
+- `prisma migrate reset` — destroys all data
+- `prisma db push` на staging/prod — `npm run db:push` блокирован; никогда не bypass
+- `DROP TABLE` / `DROP COLUMN` / `TRUNCATE` без явного approval
+- `ALTER COLUMN` меняющий type или removing nullability на rows
+- Hardcoding domain names (`evometr.ru`, `comisio.ru`) в runtime code (защищено `deploy-hardening.contract.test.ts`)
+- Логирование `ANTHROPIC_API_KEY`, `AI_GATEWAY_SHARED_SECRET`, JWTs, API keys, passwords
+- Размещение `ANTHROPIC_API_KEY` в RU backend env (живёт только на EU gateway)
+- Force-pushing main
+- Deploying to production без явного owner approval
+- Mixing schema change с UI/logic change в одном commit
+- Skipping hooks (`--no-verify`) или signing (`--no-gpg-sign`)
+- Списывание AI коина на fallback/error path
+
+### Must validate after changes
+
+- `npm test --workspace backend` (currently 412/412)
+- `npm run build --workspace backend`
+- `npm run build --workspace frontend` (no Vite warning)
+- `cd eu-gateway && npm test` (currently 31/31)
+- `npm run predeploy:local` (orchestrates above + branch + drift + scans)
+
+---
+
+## 18. Known inconsistencies / future hardening
+
+Текущие "несоответствия" в backend, которые **известны и задокументированы**. Не fix-аются ad-hoc — каждое имеет dedicated hardening block.
+
+| ID | Inconsistency | Текущее состояние | Hardening block | Backlog |
+|---|---|---|---|---|
+| I1 | 3 validation patterns | A `validate()` (auth, tasks); B `validateXxxBody()` (clients, deals, properties); C `safeParse()` (admin) — все рабочие, locked tests-ами | **BACKEND-CONTRACT-HARDENING-1** | future |
+| I2 | Admin route guard split | `/access` и `/overview` — controller-level; остальные admin routes — route-level `isAdminMiddleware` | Документировано в Section 8; cleanup при следующем admin route changes | future |
+| I3 | Legacy Supabase auth branch | `USE_SUPABASE_AUTH=true` всё ещё ветвится в `auth.middleware.ts:12` | **LEGACY-SUPABASE-CLEANUP-1** | BL-156 |
+| I4 | CSP wildcard `*.evometr.ru` | Wildcard в `connectSrc` (env-overridable через `AI_GATEWAY_ORIGIN`); production-tighter не сделано | **SECURITY-HARDENING-1** | BL-153 |
+| I5 | Cookie flags production verify | httpOnly+Secure+SameSite — verify in production deploy | **SECURITY-HARDENING-1** | BL-153 |
+| I6 | JWT expiration / rotation policy | Текущая expiration не задокументирована visible-here; refresh-token нет | **SECURITY-HARDENING-1** | BL-153 |
+| I7 | Settings endpoints без тестов | settings.service.ts (428 строк), 8 endpoints — нет dedicated test file | **SETTINGS-CONTRACT-1** | BL-151 (next P1) |
+| I8 | Avito untested | 846 строк, 3 public routes — нет тестов; OAuth flow, signature verify, publication lifecycle | **AVITO-INTEGRATION-QA-1** | BL-152 |
+| I9 | Telegram webhook design | Webhook вне rate-limit (намеренно); нужен design review (per-secret limit? alerts?) | **TELEGRAM-BACKEND-QA-1** | BL-154 |
+| I10 | Analytics endpoint без теста | analytics.service.ts 206 строк — без test | **BACKEND-TEST-GAPS-1** | BL-155 |
+| I11 | Deals CSV export без теста | `/api/deals/export.csv` route без test | **BACKEND-TEST-GAPS-1** | BL-155 |
+| I12 | Email/SMTP usage не аудитировано | nodemailer есть; что именно шлёт — не документировано | **EMAIL-AUDIT-1** | BL-158 |
+| I13 | Avatar upload без MIME/size verify | `/api/settings/profile` принимает avatar; explicit MIME/size guard не documented | **AVATAR-UPLOAD-HARDENING-1** (часть SETTINGS-CONTRACT-1) | BL-151 |
+| I14 | One-off scripts без provenance | `backend/scripts/{fix-deal-types,grant-ai-credits,reset-password}.ts` — admin-only, нет writeup кто/когда/зачем | **BACKEND-DOCS-1** (developer handbook) | BL-157 |
+| I15 | AI Finance CSV `createdAt` locale-dependent | `String(date)` вместо ISO 8601 | **ADMIN-AI-FINANCE-CSV-ISO-1** (P3) | BL-147 |
+| I16 | AI Finance CSV silent `take: 10_000` truncate | No UI warning при exceedance | **ADMIN-AI-FINANCE-CSV-LIMIT-1** (P3) | BL-148 |
+
+### Recommended Block 3 hardening sequence (after this docs block)
+
+Порядок (do not all at once):
+
+1. **BACKEND-DEVELOPER-HANDBOOK-1** — собрать handbook (one-off scripts inventory, env table, deploy flow) — natural follow-up к этому docs-блоку (BL-157)
+2. **SETTINGS-CONTRACT-1** — test-only, P1 (BL-151)
+3. **AVITO-INTEGRATION-QA-1** — audit + tests, P1 (BL-152)
+4. **TELEGRAM-BACKEND-QA-1** — bot endpoints + webhook design review, P2 (BL-154)
+5. **BACKEND-CONTRACT-HARDENING-1** — унификация 3 validation patterns, P2 (future)
+6. **SECURITY-HARDENING-1** — cookie/JWT/CSP, P2 (BL-153)
+7. **DEPLOY-HARDENING follow-ups** если найдутся (full env-driven CORS, smoke-check expansion)
+8. **BLOCK-3-BACKEND-SNAPSHOT** — owner-facing summary всего Block 3
+
+**Note:** DEPLOY-HARDENING-1 был выполнен ДО этого docs-блока — потому что audit нашёл конкретный P1 runtime URL risk (CORS hardcoded `test.evometr.ru` ↔ `staging.evometr.ru` mismatch). В обычном порядке docs шли бы первыми; здесь runtime fix был приоритетнее ради безопасности staging deploy.
+
+---
+
+## Update log
+
+- **2026-06-03** — BACKEND-ARCHITECTURE-DOCS-1 ✅ — первый коммит документа. Snapshot после DEPLOY-HARDENING-1 (412/412 backend tests). Источник: real code inspection + `backend-architecture-audit-1.md`.
+
+---
+
+**Конец документа.** Backend architecture rules запечатаны для агентов. Изменения архитектуры — отдельные hardening blocks.

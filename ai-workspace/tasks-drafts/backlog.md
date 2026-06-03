@@ -2716,6 +2716,19 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-159 — BACKEND-ARCHITECTURE-DOCS-1: Стабильные backend architecture rules
+
+**Тип:** docs-only  
+**Приоритет:** P2  
+**Статус:** ✅ done 2026-06-03  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 + DEPLOY-HARDENING-1
+
+**Миссия:** конвертировать audit-снимок в living rules для будущих агентов. Артефакт: `ai-workspace/architecture/comisio-backend-architecture.md` (~800 строк, 18 секций) — backend stack, request lifecycle, route→controller→service pattern, validation patterns, ownership rules, auth/admin, Prisma rules, AI ledger money-critical, settings rules, integrations boundaries, error handling, tests strategy, deploy assumptions, 10-step how-to-add-feature checklist, do-not-touch list, 16 known inconsistencies → hardening blocks mapping. **0 runtime изменений.** Полный retrospective: `ai-workspace/history/completed-work.md` → «BACKEND-ARCHITECTURE-DOCS-1 ✅ 2026-06-03».
+
+**Связанные:** BL-150 (DEPLOY-HARDENING-1 done), BL-151 (SETTINGS-CONTRACT-1 next P1), BL-157 (BACKEND-DEVELOPER-HANDBOOK-1 natural follow-up)
+
+---
+
 ### BL-158 — EMAIL-AUDIT-1: Аудит nodemailer + SMTP usage
 
 **Тип:** backend audit (+ tests if used)  

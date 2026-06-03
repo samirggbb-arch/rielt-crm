@@ -6300,6 +6300,78 @@ rg -n "propertyId" backend/src
 
 ---
 
+## BACKEND-ARCHITECTURE-DOCS-1 — Stable backend architecture rules ✅ 2026-06-03 (docs-only)
+
+**Тип:** docs-only block (0 runtime изменений)  
+**Приоритет:** P2 (Block 3 stability)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 (audit-snapshot) + DEPLOY-HARDENING-1 (R2 closed)
+
+### Цель
+
+Конвертировать backend audit-снимок и опыт DEPLOY-HARDENING-1 в стабильный backend architecture handbook, который позволит future-агентам безопасно добавлять backend-функциональность без угадывания. Audit-отчёт — исторический snapshot momenta, а этот документ — living rules.
+
+### Что сделано
+
+**NEW:** `ai-workspace/architecture/comisio-backend-architecture.md` (~800 строк, 18 секций):
+
+1. **Краткий вывод** — 6 hard-инвариантов (ownership, AI ledger, pricing, Prisma destructive, no domain hardcoding, no secret-logging)
+2. **Backend stack** — все версии из `package.json` (Express 5.2, Prisma 5.22, JWT 9.0.3, bcryptjs 3, Zod 4, helmet 8, express-rate-limit 8, winston, nodemailer, node-cron, supabase-js)
+3. **Directory structure** — `routes/controllers/services/middleware/validators/utils + scripts + prisma + test`
+4. **Request lifecycle** — 12-step middleware chain (trust-proxy → helmet → CORS → cookies → body → telegram-pre-rate → rate-limits → routes → SPA → error handler)
+5. **Route→controller→service pattern** — обязанности каждого слоя; канонический пример (clients full stack); 3 документированных исключения (Avito public, Telegram bot self-auth, admin self-check legacy)
+6. **Validation patterns** — 3 паттерна сосуществуют (A `validate()` middleware / B `validateXxxBody()` / C `safeParse()`); preferred rule для нового кода; future BACKEND-CONTRACT-HARDENING-1
+7. **Ownership rules** — `utils/ownership.ts` API + 4 hard-rules + примеры по 9 entities (Client/Deal/Property/Task/Showing/Settings/Telegram/Avito/AI ledger) + что НЕ делать
+8. **Auth / admin rules** — dual cookie+Bearer JWT flow, `isAdminMiddleware`, JWT/cookie security (HS256 ≥32 chars, httpOnly+Secure+SameSite=Lax), phantom routes whitelist
+9. **Prisma / DB rules** — запреты (`migrate reset`, `db push`, `DROP TABLE`, `ALTER COLUMN type`); разрешено (`migrate dev/deploy`, `db:generate`, `studio`); schema change rules (additive, 2-step removal, review SQL, backfill plan); one-off scripts approval
+10. **AI ledger / money-critical rules** — 5 mutation paths таблица (spend/refund/grant/topup/updateLedgerProviderUsage) + 3-state coin invariant + CSV 17-column whitelist + secrets blacklist
+11. **Settings / team / API keys rules** — reveal-once API key lifecycle, ownership filtering, avatar upload limits, current R3 gap → SETTINGS-CONTRACT-1
+12. **Integrations boundaries** — Telegram (bot/Mini App/webhook), Avito (OAuth/feed/webhook), EU AI Gateway (HMAC SHA-256 signing, 5min timestamp tolerance, ANTHROPIC_API_KEY only on EU gateway), Email (nodemailer), CSV/downloads, file uploads
+13. **Error handling rules** — HTTP code matrix (400/401/403/404/429/500), русский messages, ownership returns 404 не 403 (no existence leak), logging discipline (no secrets via template literals/env access/bare identifiers)
+14. **Tests strategy** — 5 типов тестов (service unit, controller, ownership, contract source-scan, utility), baseline 412/412 backend + 31/31 gateway, required validation matrix перед commit, 3 готовых template patterns
+15. **Deploy/staging assumptions** — branches→env table, env vars правила (без значений), Telegram prod gotchas (`CRM_API_URL` с `/api`, `NODE_OPTIONS=--dns-result-order=ipv4first`), smoke-check usage
+16. **How to add a new backend feature** — 10-step copy-paste checklist для агентов (entity → schema check → Zod → service → controller → route → 5 obligatory tests → validation → docs → one-commit)
+17. **Do-not-touch / requires approval / forbidden lists** — compiled из audit Section 12 + DEPLOY-HARDENING-1 опыта
+18. **Known inconsistencies / future hardening** — 16 inconsistencies (I1-I16) каждая mapped в hardening block; recommended Block 3 sequence
+
+### Контракт сохранения
+
+- **0 runtime изменений** — никакого backend/frontend/Telegram bot/EU gateway/Prisma/dependency кода не тронуто
+- Audit-отчёт `backend-architecture-audit-1.md` оставлен как snapshot momenta — не правился
+- Существующие architecture docs (`comisio-developer-handbook.md`, `comisio-frontend-architecture.md`, `comisio-qa-testing-contracts.md`) не тронуты — новый файл cross-references на них
+- Все факты — из real source code inspection (`backend/src/{routes,controllers,services,middleware,validators,utils}/`, `backend/prisma/schema.prisma`, `backend/package.json`, `backend/test/`)
+- Inconsistencies помечены `Current state → Future hardening candidate`; ничего не выдумано
+- Все code-snippets в документе — paraphrased real patterns, не вымышленные API
+
+### Validation
+
+| Команда | Результат |
+|---|---|
+| `git status --short` (только docs/local artifacts) | ✅ verified — 6 docs изменено, 1 NEW arch doc, 0 runtime файлов |
+
+Build/тесты не запускались (docs-only block); baseline остаётся 412/412 backend + 31/31 gateway после DEPLOY-HARDENING-1.
+
+### Что остаётся deferred
+
+- **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157) — natural follow-up: one-off scripts inventory, env vars table с значениями для каждого окружения, deploy flow detailed, runbook для типичных операций
+- **SETTINGS-CONTRACT-1** (BL-151, P1) — закрытие R3 (settings без тестов) — ближайший P1 после этого docs-блока
+- **AVITO-INTEGRATION-QA-1** (BL-152, P1) — Avito audit + tests
+- 16 I1-I16 inconsistencies — каждая mapped на конкретный hardening block (см. Section 18 нового документа)
+
+### Файлы
+
+- `ai-workspace/architecture/comisio-backend-architecture.md` (**NEW**, ~800 строк, 18 sections)
+- `ai-workspace/current-status.md` — TL;DR entry
+- `ai-workspace/history/completed-work.md` — этот retrospective + Block 3 status update
+- `ai-workspace/tasks-drafts/backlog.md` — BL-159 BACKEND-ARCHITECTURE-DOCS-1 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+
+### Next recommended block
+
+**SETTINGS-CONTRACT-1** (BL-151, P1, test-only) — добавить контрактные тесты для `settings.service.ts` (8 endpoints: team/apiKey/notifications/modules/avatar). Нулевой runtime риск; закрывает audit R3. Альтернатива: **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157) если owner хочет продолжить docs-thread перед test-thread.
+
+---
+
 ## DEPLOY-HARDENING-1 — Align staging/prod URL, CORS, smoke-check ✅ 2026-06-03
 
 **Тип:** backend hardening (small scoped runtime + tests)  

@@ -27,22 +27,26 @@
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).
 
-**Прогресс:** 1/9 hardening blocks закрыто.
+**Прогресс:** 2/10 blocks закрыто (DEPLOY-HARDENING-1 ✅ + BACKEND-ARCHITECTURE-DOCS-1 ✅).
 
-**Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).
+**Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).  
+**Backend architecture rules (living):** [`ai-workspace/architecture/comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) (18 sections).
 
 **Recommended order (do not all at once):**
 1. **DEPLOY-HARDENING-1** ✅ done 2026-06-03 — R2 закрыт; CORS allowlist выровнен (test.evometr.ru → staging.evometr.ru + production safe defaults); smoke-check.sh default обновлён; `backend/.env.example` уточнён; 6 contract tests добавлено (412/412 backend pass). Retrospective: `completed-work.md` → «DEPLOY-HARDENING-1 ✅ 2026-06-03».
-2. **SETTINGS-CONTRACT-1** (R3 P1, test-only) ← **NEXT recommended** — team/apiKey/notifications/modules/avatar tests
-3. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) — largest service (846 lines), 3 public routes
-4. **SECURITY-HARDENING-1** (R9/R10/R14 P2) — cookie+JWT+CSP audit
-5. **TELEGRAM-BACKEND-QA-1** (R4/R13 P2) — bot endpoints + webhook design review
-6. **BACKEND-TEST-GAPS-1** (R6/R12 P2) — analytics, deals CSV, properties photo delete
-7. **LEGACY-SUPABASE-CLEANUP-1** (R11 P2) — remove if confirmed unused
-8. **BACKEND-DOCS-1** (R15 P3)
-9. **EMAIL-AUDIT-1** (R7 P2)
+2. **BACKEND-ARCHITECTURE-DOCS-1** ✅ done 2026-06-03 — `comisio-backend-architecture.md` (~800 строк, 18 секций) — backend stack, lifecycle, route patterns, validation, ownership, auth, Prisma rules, AI ledger money-critical, integrations, error handling, tests, deploy assumptions, 10-step how-to-add-feature checklist, do-not-touch list, I1-I16 known inconsistencies. **0 runtime изменений.** Closes BL-159.
+3. **SETTINGS-CONTRACT-1** (R3 P1, test-only) ← **NEXT recommended** — team/apiKey/notifications/modules/avatar tests
+4. **AVITO-INTEGRATION-QA-1** (R1 P1, audit + tests) — largest service (846 lines), 3 public routes
+5. **SECURITY-HARDENING-1** (R9/R10/R14 P2) — cookie+JWT+CSP audit
+6. **TELEGRAM-BACKEND-QA-1** (R4/R13 P2) — bot endpoints + webhook design review
+7. **BACKEND-CONTRACT-HARDENING-1** (R5 P2) — унификация 3 validation patterns
+8. **BACKEND-TEST-GAPS-1** (R6/R12 P2) — analytics, deals CSV, properties photo delete
+9. **LEGACY-SUPABASE-CLEANUP-1** (R11 P2) — remove if confirmed unused
+10. **BACKEND-DEVELOPER-HANDBOOK-1** (R15 P3) — natural follow-up к DOCS-1: one-off scripts inventory, env table, runbook
+11. **EMAIL-AUDIT-1** (R7 P2)
+12. **BLOCK-3-BACKEND-SNAPSHOT** — owner-facing summary в конце Block 3
 
-**Backend rules** (do/approve/forbid/validate) — Section 12 audit report.
+**Backend rules** (do/approve/forbid/validate) — Section 17 нового [`comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) (живая версия) + Section 12 audit report (snapshot momenta).
 
 ---
 
