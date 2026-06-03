@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Property } from '@/types/property'
 import { ModalShell, StatusBadge, type StatusBadgeTone } from '@/components/comisio'
@@ -6,6 +6,7 @@ import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
 import { formatShortDateRu } from '@/utils/date'
 import { CATEGORY_CONFIG, TYPE_LABELS } from '@/features/properties/constants'
 import { getCategory, getPricePerMeter, getRooms, statusLabel } from '@/features/properties/helpers'
+import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -35,6 +36,7 @@ interface Props {
 
 export default function PropertyQuickView({ property, onClose }: Props) {
   const navigate = useNavigate()
+  const [createDealOpen, setCreateDealOpen] = useState(false)
   const category = getCategory(property)
   const config = CATEGORY_CONFIG[category]
   const rentLike = config.rentLike
@@ -47,6 +49,7 @@ export default function PropertyQuickView({ property, onClose }: Props) {
   }, [navigate, onClose, property.id])
 
   return (
+    <>
     <ModalShell
       open
       onClose={onClose}
@@ -76,6 +79,17 @@ export default function PropertyQuickView({ property, onClose }: Props) {
         <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
             Закрыть
+          </button>
+          <button
+            type="button"
+            className="dm-btn dm-btn-ghost"
+            onClick={() => setCreateDealOpen(true)}
+            style={{ borderColor: 'var(--c-line-2)' }}
+          >
+            <Icon className="h-3.5 w-3.5">
+              <path d="M12 5v14M5 12h14" />
+            </Icon>
+            Создать сделку
           </button>
           <button type="button" className="dv-open-btn" onClick={openFull}>
             Открыть карточку →
@@ -172,5 +186,14 @@ export default function PropertyQuickView({ property, onClose }: Props) {
         </div>
       ) : null}
     </ModalShell>
+
+    {createDealOpen && (
+      <CreateDealModal
+        defaultPropertyId={property.id}
+        onClose={() => setCreateDealOpen(false)}
+        onCreated={() => setCreateDealOpen(false)}
+      />
+    )}
+    </>
   )
 }

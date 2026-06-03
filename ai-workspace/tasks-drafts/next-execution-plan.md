@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅ 2026-06-03 (Block 2.3: PropertyQuickView read-only modal; MODAL-FIRST complete для всех 5 сущностей)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅ 2026-06-03 (BL-135: defaultPropertyId в CreateDealModal + «Создать сделку» в PropertyQuickView)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -51,7 +51,7 @@
 | 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
 | 7 | P3 | **PROPERTY-RELATED-DEALS-1** (new из PROPERTY-QUICKVIEW-1) — связанные сделки в QV (требует backend filter `propertyId`) | impl | требует backend; defer |
-| 8 | P3 | **CREATE-DEAL-FROM-PROPERTY-1** (new из PROPERTY-QUICKVIEW-1) — `defaultPropertyId` в `CreateDealModal` + кнопка в QV | impl | независим, small |
+| ~~8~~ | ✅ done | ~~CREATE-DEAL-FROM-PROPERTY-1~~ — закрыт 2026-06-03; defaultPropertyId в CreateDealModal + «Создать сделку» в PropertyQuickView footer | impl | BL-135 |
 
 **Recommendation:** следующий блок — **REAL-DEVICE-QA-1** (BL-128), это последний P1 в Блоке 2. После него — MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива — параллельный NEW-PAGES-POLISH-1 (низкорисковый, тот же паттерн что Edit-pages).
 
@@ -774,7 +774,29 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.18 — Next options
+### #7.18 — CREATE-DEAL-FROM-PROPERTY-1 ✅ done 2026-06-03
+
+**Скоуп:** small follow-up к PROPERTY-QUICKVIEW-1 (BL-135). Из QuickView property теперь можно создать сделку с preselected propertyId.
+
+**Файлы:**
+- `frontend/src/features/deals/components/CreateDealModal.tsx` — +1 опциональный prop `defaultPropertyId?: string`, +6 строк preselect-logic в load `useEffect` (find by id + auto-fill amount; fallback на first property unchanged), +1 entry в dep array.
+- `frontend/src/features/properties/components/PropertyQuickView.tsx` — +1 import `CreateDealModal`, +1 `useState` для `createDealOpen`, Fragment wrap, +1 footer button «Создать сделку» (стиль `dm-btn dm-btn-ghost` — паттерн ClientQuickView), +1 conditional render `<CreateDealModal defaultPropertyId={property.id} ...>`.
+
+**Контракт сохранения:** existing CreateDealModal callers (DashboardPage / DealsKanbanPage / ClientEditPage / ClientQuickView) — байт-в-байт; deal payload shape без изменений (используется existing `propertyId` поле); validation, title-auto-fill, rent-details — без изменений; PropertyCard/EditPage/CreateModal/PhotoUpload не тронуты; propertiesApi/dealsApi/backend/Prisma — нулевые изменения.
+
+**Nested modal:** ModalShell module-level `modalStack` корректно обрабатывает topmost ESC/backdrop (паттерн уже работает с ClientQuickView → CreateDealModal в продакшене). PropertyQuickView остаётся открытой позади CreateDealModal.
+
+**Build:** CSS unchanged 214.49 kB; PropertiesListPage chunk 26.89 → 27.25 kB (+0.36 kB); DealsKanbanPage chunk 18.07 → 18.12 kB (unchanged effectively); main `index` 193.93 → 197.19 kB (+3.26 kB — **net win**: CreateDealModal раньше duplicated в 4 route chunks, теперь один копия в main shell поскольку shared между 5 chunks).
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, no Vite warning (PERF-1+PERF-2 effect preserved).
+
+**Что закрылось:** BL-135 CREATE-DEAL-FROM-PROPERTY-1.
+
+**Что осталось:** BL-134 PROPERTY-RELATED-DEALS-1 (related deals в QV — требует backend filter); другие follow-ups Блока 2 без изменений.
+
+---
+
+### #7.19 — Next options
 
 - **REAL-DEVICE-QA-1** (BL-128) — P1, последний открытый блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
 - **NEW-PAGES-POLISH-1** (BL-132) — параллельный, mechanical (same pattern что Edit-pages), низкорисковый, не требует device.

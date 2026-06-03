@@ -28,12 +28,14 @@ export function CreateDealModal({
   defaultStage = 'inquiry',
   defaultType = 'purchase',
   defaultClientId,
+  defaultPropertyId,
   onClose,
   onCreated,
 }: {
   defaultStage?: DealStage
   defaultType?: DealType
   defaultClientId?: string
+  defaultPropertyId?: string
   onClose: () => void
   onCreated: (deal: Deal) => void
 }) {
@@ -73,16 +75,20 @@ export function CreateDealModal({
         setProperties(propertiesRes.data)
         if (defaultClientId && clientsRes.data.data.some((client) => client.id === defaultClientId)) setClientId(defaultClientId)
         else if (clientsRes.data.data[0]) setClientId(clientsRes.data.data[0].id)
-        if (propertiesRes.data[0]) {
-          setPropertyId(propertiesRes.data[0].id)
-          setAmount(String(propertiesRes.data[0].price))
+        const preselected = defaultPropertyId
+          ? propertiesRes.data.find((property) => property.id === defaultPropertyId)
+          : null
+        const initialProperty = preselected ?? propertiesRes.data[0]
+        if (initialProperty) {
+          setPropertyId(initialProperty.id)
+          setAmount(String(initialProperty.price))
         }
       })
       .catch((err) => setError(getApiErrorMessage(err, 'Не удалось загрузить клиентов и объекты')))
       .finally(() => { if (alive) setLoadingOptions(false) })
 
     return () => { alive = false }
-  }, [defaultClientId])
+  }, [defaultClientId, defaultPropertyId])
 
   useEffect(() => {
     if (!isRentDeal || titleTouched) return

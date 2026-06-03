@@ -4589,6 +4589,119 @@ rg -n "from ['\"]@/features/.+/pages/" frontend/src/features/properties frontend
 
 **Next recommended block:** **organize real-device QA session** — это последний открытый блок Block 2 с P1 приоритетом. Альтернатива — TELEGRAM-MINIAPP-POLISH-1 (2.7) или NEW-PAGES-POLISH-1 (3 legacy New-pages по тому же паттерну что был с Edit pages).
 
+---
+
+## CREATE-DEAL-FROM-PROPERTY-1 — Create deal from PropertyQuickView ✅ 2026-06-03
+
+**Скоуп:** small follow-up к PROPERTY-QUICKVIEW-1 (BL-135). Добавить «Создать сделку» action в PropertyQuickView footer, открывающую `CreateDealModal` с preselected property. Frontend-only, scope строго ограничен 2 файлами.
+
+### Что сделано
+
+1. **`CreateDealModal.tsx` — extended (+1 prop, +6 lines в load effect):**
+   - Новый опциональный prop `defaultPropertyId?: string` (по аналогии с уже существующим `defaultClientId`).
+   - В load `useEffect` Promise.all clients+properties: после успешной загрузки `propertiesRes.data`, если `defaultPropertyId` передан AND содержится в списке → выбирается preselected property + auto-fill amount из его price. Иначе — fallback на существующее поведение «first property selected».
+   - Dependency array `[defaultClientId]` → `[defaultClientId, defaultPropertyId]` для корректного re-run при смене prop.
+   - Никаких изменений в submit payload, validation, title-auto-fill, rent-details, finance fields, property select UI.
+2. **`PropertyQuickView.tsx` — extended (+1 import, +1 useState, Fragment wrap, +1 footer button, +1 conditional render):**
+   - `import { CreateDealModal } from '@/features/deals/components/CreateDealModal'`
+   - `const [createDealOpen, setCreateDealOpen] = useState(false)`
+   - return обёрнут в Fragment (`<>...</>`)
+   - Новая кнопка «Создать сделку» в footer (между «Закрыть» и «Открыть карточку →»; стиль `dm-btn dm-btn-ghost` с border `var(--c-line-2)` — паттерн идентичен ClientQuickView)
+   - Conditional render `<CreateDealModal defaultPropertyId={property.id} onClose={() => setCreateDealOpen(false)} onCreated={() => setCreateDealOpen(false)} />` (паттерн идентичен ClientQuickView)
+
+### Nested modal behavior
+
+ModalShell использует **module-level `modalStack`** (см. architecture-doc § Modal architecture — ARCH-REFACTOR-1B): topmost-only ESC + topmost-only backdrop click. Когда пользователь жмёт «Создать сделку» из PropertyQuickView, CreateDealModal становится топовой модалкой → ESC закрывает её, не PropertyQuickView. После close `setCreateDealOpen(false)` или `onCreated` PropertyQuickView остаётся открытой. **Без модификации ModalShell** — паттерн уже работает в продакшене с ClientQuickView → CreateDealModal.
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **Все existing callers `CreateDealModal`** — без изменений; опциональный prop не ломает:
+  - `frontend/src/features/dashboard/DashboardPage.tsx:1127`
+  - `frontend/src/features/deals/pages/DealsKanbanPage.tsx:744`
+  - `frontend/src/features/clients/pages/ClientEditPage.tsx:596`
+  - `frontend/src/features/clients/components/ClientQuickView.tsx:319`
+- **Deal payload shape** — без изменений, используется existing `propertyId: propertyId || null` поле.
+- **`dealsApi.create` / `dealsApi.clientsForSelect` / `dealsApi.propertiesForSelect`** — без изменений.
+- **Validation rules** (clientId required, propertyId optional) — без изменений.
+- **Title auto-fill** (rent-only через selectedClient) — без изменений, никакой новой title logic для property.
+- **PropertyCard, PropertyEditPage, CreatePropertyModal, PhotoUpload, propertiesApi, avitoApi** — нулевые изменения.
+- **PropertiesListPage** — не тронут (state управляется внутри PropertyQuickView для consistency с ClientQuickView паттерном).
+- **Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, route paths, package.json, dependencies** — нулевые изменения.
+
+### Source scans
+
+```
+rg -n "defaultPropertyId" frontend/src
+```
+- `CreateDealModal.tsx` × 4 (param, type, find, dep array)
+- `PropertyQuickView.tsx` × 1 (call site)
+- Empty в других callers — ничего не сломалось.
+
+```
+rg -n "CreateDealModal" frontend/src/features
+```
+- 5 callers всего: PropertyQuickView (NEW), DashboardPage, DealsKanbanPage, ClientEditPage, ClientQuickView. Existing 4 callers без изменений.
+
+```
+rg -n "#2D5BFF|alert\(|console\.log|href=\"#\"" frontend/src/features/properties/components/PropertyQuickView.tsx frontend/src/features/deals/components/CreateDealModal.tsx
+```
+- Empty.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 effect preserved — largest chunk react-vendor 247.76 kB)
+- CSS: **214.49 kB** (unchanged from PROPERTY-QUICKVIEW-1)
+- `PropertiesListPage` chunk: 26.89 → **27.25 kB** (+0.36 kB — Fragment wrap + button + import refs)
+- `DealsKanbanPage` chunk: 18.07 → **18.12 kB** (effectively unchanged — CreateDealModal hoisted to main, not in route chunks anymore)
+- Main `index`: 193.93 → **197.19 kB** (+3.26 kB) — CreateDealModal теперь shared между 5 chunks (DashboardPage, DealsKanbanPage, ClientEditPage, ClientQuickView, PropertyQuickView), и Rollup переместил его в main shell вместо duplicate-bundling в каждом route chunk. Это **net win** — раньше CreateDealModal duplicated в 4 route chunks; теперь один копия в main.
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/deals/components/CreateDealModal.tsx` | +1 prop `defaultPropertyId`, +6 строк preselect-logic в load effect, +1 dep |
+| `frontend/src/features/properties/components/PropertyQuickView.tsx` | +1 import, +1 useState, Fragment wrap, +1 footer button «Создать сделку», +1 conditional render |
+
+### Behavior preservation checklist
+
+- ✅ PropertyQuickView edit/close buttons работают как раньше
+- ✅ «Создать сделку» открывает CreateDealModal с preselected property
+- ✅ ModalShell stack корректно обрабатывает nested topmost ESC/backdrop
+- ✅ После close/created CreateDealModal — PropertyQuickView остаётся открытой
+- ✅ Existing DealsKanbanPage «+ Новая сделка» — без изменений (no defaultPropertyId → fallback на first property)
+- ✅ Existing ClientQuickView «+ Сделка» — без изменений (defaultClientId path works)
+- ✅ Existing ClientEditPage / DashboardPage create-deal flows — без изменений
+- ✅ Property card click → PropertyQuickView (PROPERTY-QUICKVIEW-1 поведение сохранено)
+- ✅ Edit/Delete buttons на PropertyCard — без изменений
+- ✅ CreatePropertyModal / PropertyEditPage / PhotoUpload — без изменений
+- ✅ Avito flows — без изменений
+- ✅ Backend / Prisma / API / payload / dependencies — нулевые изменения
+
+### Mobile / nested modal notes
+
+- ModalShell auto bottom-sheet на mobile работает для обеих модалок
+- PropertyQuickView (внизу) + CreateDealModal (сверху) — z-index ladder в `styles/modals.css` обеспечивает корректный layering (200 base / 240 nested per architecture-doc § Z-index ladder)
+- Backdrop у nested CreateDealModal закрывает только CreateDealModal (module-level modalStack)
+- Footer buttons «Создать сделку» / «Открыть карточку →» wrap корректно на узких экранах через `flex-wrap: wrap`
+
+### Что закрылось
+
+- ✅ **BL-135 CREATE-DEAL-FROM-PROPERTY-1** — backlog candidate из PROPERTY-QUICKVIEW-1 follow-ups, теперь implemented
+
+### Что осталось открытым
+
+- ⬜ BL-134 PROPERTY-RELATED-DEALS-1 — показывать связанные сделки внутри PropertyQuickView (требует backend filter `propertyId` + extra fetch)
+- ⬜ Real-device QA session (BL-128) — последний P1 в Блоке 2
+- ⬜ TELEGRAM-MINIAPP-POLISH-1 (BL-133)
+- ⬜ NEW-PAGES-POLISH-1 (BL-132)
+- ⬜ CONFIRM-DIALOG-ADOPTION-1 / AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 (P3 cleanup)
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1 в Блоке 2; критически нужна real-device session для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива — параллельный NEW-PAGES-POLISH-1 (low-risk mechanical, тот же паттерн что Edit-pages).
+
 
 
 
