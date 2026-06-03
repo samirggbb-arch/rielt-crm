@@ -410,15 +410,15 @@ Per spec TASK 13: «Default: do not fix runtime in this block. Only propose fixe
 |---|---|---|
 | M1 / M2 / M3 / M4 / M5 | ✅ closed | MOBILE-FIX-1A / AUTH-VISUAL-POLISH-1 / MOBILE-FIX-1C |
 | **U1 (PhotoUpload ✕ visibility)** | **✅ closed** | **MOBILE-FIX-1B.2-trim** |
-| **M6 (Vite >500 kB)** | **✅ улучшено (953→581 kB, −39%; warning остаётся, не fatal)** | **PERF-1 2026-06-03** |
+| **M6 (Vite >500 kB)** | **✅ closed (PERF-1+PERF-2 2026-06-03: main 953→194 kB, −80%; warning УСТРАНЕН)** | **PERF-1+PERF-2** |
 | K1 (ModalShell vh/dvh) | ⬜ MOBILE-FIX-1B.1 после device |
 | U2 / U3 / U4 (PhotoUpload extras) | ⬜ MOBILE-FIX-1B.2 expanded после device |
 | S1 / S2 (Spotlight) | ⬜ MOBILE-FIX-1B.3 после device |
 | M10 (Mini App) | ⬜ TELEGRAM-MINIAPP-POLISH-1 |
 
-**Все код-confirmed P1 находки из mobile-related аудитов закрыты.** Остались только items требующие real-device verification + deferred Mini App + опциональный PERF-2 (vendor manualChunks).
+**Все код-confirmed mobile bugs из mobile-related аудитов закрыты.** PERF backlog исчерпан (PERF-1 + PERF-2 ✅). Остались только items требующие real-device verification + deferred Mini App.
 
-**Next recommended block:** **organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2 verification перед MOBILE-FIX-1B.1/1B.3. Альтернативно — **PERF-2** (vendor manualChunks) для устранения остаточного Vite warning после PERF-1.
+**Next recommended block:** **organize real-device QA session** на iPhone/Android — для K1/U2/U3/U4/S1/S2 verification перед MOBILE-FIX-1B.1/1B.3.
 
 ---
 
@@ -429,3 +429,17 @@ Per spec TASK 13: «Default: do not fix runtime in this block. Only propose fixe
 **Build:** main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%); 22 route chunk-а. Vite warning остаётся (vendor + shell ≈ 581 kB), не fatal — PERF-2 кандидат (BL-127).
 
 **Контракт сохранения:** 0 изменений в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях / vite.config.ts. Predeploy ✅.
+
+---
+
+## Appendix — PERF-2 status (2026-06-03)
+
+**PERF-2 ✅ done 2026-06-03** — vendor manualChunks split в `frontend/vite.config.ts`. Добавлен `build.rollupOptions.output.manualChunks` блок с id-based matching по `/node_modules/<pkg>/`. 3 vendor группы: `react-vendor` (react+react-dom+react-router-dom+react-router+scheduler 247.76 kB), `forms-vendor` (react-hook-form+@hookform/resolvers+zod 99.81 kB), `i18n-vendor` (i18next+react-i18next 47.81 kB).
+
+**Build (vs post-PERF-1):** main `index` 581.71 → 193.93 kB (−67%); gzip 175.49 → 54.84 kB (−69%). **Vite warning УСТРАНЕН** — largest chunk react-vendor 247.76 kB < 500 kB.
+
+**Cumulative PERF-1+PERF-2:** main 953.88 → 193.93 kB (−80%); gzip 258.40 → 54.84 kB (−79%). Vendor chunks теперь cacheable отдельно — repeat visitors при деплое новой версии app-кода грузят только обновлённый index (~55 kB gzip) + page chunk вместо всех 580+ kB. Критично для slow networks и mobile users.
+
+**Контракт сохранения:** 0 изменений в page exports / route paths / router lazy логике (PERF-1 сохранён) / API / backend / Prisma / AI ledger / Telegram / payload / dependency / package.json. Predeploy ✅.
+
+**M6 окончательно закрыт. PERF backlog исчерпан.**

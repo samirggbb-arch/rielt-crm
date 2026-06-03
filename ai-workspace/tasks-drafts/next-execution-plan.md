@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅ 2026-06-03 (route-level lazy split: main 953→581 kB, −39%)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → PERF-2 (опционально, vendor manualChunks) → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅ 2026-06-03 (vendor manualChunks: main 581→194 kB, −67%; Vite warning УСТРАНЕН; cumulative PERF-1+2: 954→194 kB, −80%)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -678,10 +678,48 @@ Audit (1A.4 report): 82 оставшихся `#2D5BFF` callsites. Classify per a
 
 ---
 
-### #7.16 — Next options (parallel-safe)
+### #7.16 — PERF-2 ✅ done 2026-06-03
+
+**Скоуп:** устранение остаточного Vite >500 kB warning после PERF-1 (main 581.71 kB). Только build configuration.
+
+**Файл:** `frontend/vite.config.ts` (single-file change).
+
+**Что сделано:** добавлен `build.rollupOptions.output.manualChunks` блок с id-based matching по `/node_modules/<pkg>/`. 3 vendor группы:
+- `react-vendor`: react + react-dom + react-router-dom + react-router + scheduler (247.76 kB)
+- `forms-vendor`: react-hook-form + @hookform/resolvers + zod (99.81 kB)
+- `i18n-vendor`: i18next + react-i18next (47.81 kB)
+
+Axios + zustand остались в main — маленькие, везде используются. Recharts — dead code (не импортируется), tree-shaken out. Порядок проверок важен: react-router-dom перед react-dom перед react чтобы избежать substring-collisions.
+
+**Контракт сохранения:** plugins/alias/server/preview без изменений; chunkFileNames/chunkSizeWarningLimit не трогал; package.json не изменён; router/index.tsx с PERF-1 lazy логикой полностью сохранён; никаких изменений в page компонентах, API клиентах, auth store, AI ledger, Telegram bot, EU gateway, Prisma, backend, dependencies.
+
+**Build result (vs post-PERF-1):**
+- Main `index`: **581.71 → 193.93 kB (−387 kB, −67%)**; gzip **175.49 → 54.84 kB (−120 kB, −69%)**
+- `react-vendor`: 247.76 kB / gzip 78.58 kB
+- `forms-vendor`: 99.81 kB / gzip 29.68 kB
+- `i18n-vendor`: 47.81 kB / gzip 15.61 kB
+- 22 route chunks из PERF-1 сохранены (unchanged)
+- CSS unchanged (212.66 kB)
+- HTML +0.25 kB (`<link rel="modulepreload">` для 3 новых vendor chunks)
+- **Vite >500 kB warning УСТРАНЕН** — largest chunk теперь react-vendor 247.76 kB.
+
+**Cumulative PERF-1+PERF-2:** main 953.88 → 193.93 kB (**−80%**); gzip 258.40 → 54.84 kB (**−79%**).
+
+**Главный вин для production:** vendor chunks теперь cacheable отдельно. Repeat visitor при деплое новой версии app-кода грузит только обновлённый `index-*.js` (~55 kB gzip) + page chunk, а не все 580+ kB. Критически важно для slow networks и mobile users.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, **no warning**.
+
+**Source scans:** `vite.config.ts:31` build/rollupOptions/manualChunks блок; router/index.tsx 24 lazy/Suspense hits (PERF-1 сохранён).
+
+**Что НЕ сделано (отложено):** chunkFileNames кастомизация; build.target тюнинг; chunkSizeWarningLimit raise; dead-code charts cleanup (RevenueChart/FunnelChart остаются в коде, tree-shaken out); bundle analyzer.
+
+**Closes M6 окончательно. PERF backlog исчерпан.**
+
+---
+
+### #7.17 — Next options
 
 - **Organize real-device QA session** на iPhone/Android — критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
-- **PERF-2** (опционально) — vendor manualChunks для устранения остаточного Vite warning. Низкорисковый, parallel-safe.
 
 ---
 
@@ -852,9 +890,9 @@ CRM-UX-1 phases (Layout, Bottom Nav, Dashboard blocks, Theme, Spotlight redesign
 | ✅ | MOBILE-FIX-1C | Закрыт M4: `.cal-week-hint` CSS (display:none → block на <640px) + WeekView Fragment+`<p>` копия. Hint вне `.cal-week-shell` (fixed height). 0 calendar logic/backend изменений. CSS +0.16 kB, JS +0.18 kB. | qa+impl | P3 | ✅ done 2026-06-03 |
 | 🔍 | MOBILE-FIX-1B | Audit-only / code-deep review. Real-device session не выполнена (нет доступа); вместо этого глубокий code-review M7/M8/M9. **Code-confirmed P1 U1:** PhotoUpload remove ✕ button невидим на touch (same pattern что M5). Hypotheses K1/U2/U3/S1 + NOT TESTED U4/S2/M10. Артефакт: `mobile-real-device-qa-report.md`. 0 runtime изменений. | qa | P1 | 🔍 partial 2026-06-03 |
 | ✅ | MOBILE-FIX-1B.2-trim | Закрыт P1 U1: PhotoUpload remove ✕ button className change (touch-visible, hover-only на ≥lg) + size 20→32px (WCAG 2.5.5) + `aria-label`. PhotoUpload контракт сохранён байт-в-байт. 0 backend/Prisma/auth/payload изменений. | qa+impl | P1 | ✅ done 2026-06-03 |
-| ✅ | PERF-1 | Route-level code splitting в `router/index.tsx`: 18 страниц переведены на `React.lazy` + `<Suspense fallback={<RouteFallback />}>`. **Main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%).** 22 новых route chunk-а (AdminPage 60.74 kB, DashboardPage 37.28 kB и т.д.). Eager: Landing+Auth+DashboardLayout+inline placeholders. **0 изменений** в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях. Vite warning остаётся (581>500 kB; vendor + shell), не fatal — PERF-2 кандидат. Closes M6. | impl | P2 | ✅ done 2026-06-03 |
+| ✅ | PERF-1 | Route-level code splitting в `router/index.tsx`: 18 страниц переведены на `React.lazy` + `<Suspense fallback={<RouteFallback />}>`. **Main chunk 953.88 → 581.71 kB (−39%); gzip 258.40 → 175.49 kB (−32%).** 22 новых route chunk-а (AdminPage 60.74 kB, DashboardPage 37.28 kB и т.д.). Eager: Landing+Auth+DashboardLayout+inline placeholders. **0 изменений** в page exports / route paths / guards / API / backend / Prisma / AI ledger / Telegram / payload / зависимостях. Vite warning остаётся (581>500 kB; vendor + shell), не fatal — PERF-2 кандидат. Closes M6 partially. | impl | P2 | ✅ done 2026-06-03 |
+| ✅ | PERF-2 | Vendor manualChunks split в `vite.config.ts`: `react-vendor` (react/react-dom/router/scheduler 247.76 kB), `forms-vendor` (react-hook-form/@hookform/resolvers/zod 99.81 kB), `i18n-vendor` (i18next/react-i18next 47.81 kB). **Main 581.71 → 193.93 kB (−67%, gzip −69%); Vite warning УСТРАНЕН — все chunks <500 kB.** Cumulative PERF-1+PERF-2: main 953.88 → 193.93 kB (−80%). Vendor chunks теперь cacheable отдельно (огромный win для repeat visitors). 0 backend/Prisma/AI ledger/Telegram/auth/payload/dependency/route/page-code изменений. Closes M6 fully. | impl | P2 | ✅ done 2026-06-03 |
 | **P1** | **real-device QA session** | **Организовать iPhone/Android тест для K1/U2/U3/U4/S1/S2/M10 verification → MOBILE-FIX-1B.1/1B.3 + MOBILE-FIX-1B.2 expanded.** | qa | P1 | **⬜ todo — следующий (recommended)** |
-| P2 | PERF-2 | Vendor manualChunks split в `vite.config.ts` (react/react-dom/router/axios/i18n/zod/forms/zustand → отдельный vendor chunk) для устранения остаточного Vite >500 kB warning. Низкорисковый, parallel-safe. | impl | P2 | ⬜ todo (опционально) |
 | P1 | MOBILE-FIX-1B.1 | После real-device QA: ModalShell `92vh`→`92dvh` (K1) + verified fixes для M7 | qa+impl | P1 | ⬜ todo (после device QA) |
 | P2 | MOBILE-FIX-1B.3 | После real-device QA: Spotlight mobile (S1 dvh) + verified S2/M9 | qa+impl | P2 | ⬜ todo (после device QA) |
 | Later | PRODUCT-STRENGTH-AUDIT-1 | Полный продуктовый аудит — после refactor/QA (BL-104) | product | P1 | 💡 idea — позже |

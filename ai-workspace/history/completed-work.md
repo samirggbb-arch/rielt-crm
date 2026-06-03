@@ -4262,6 +4262,139 @@ rg -n "from '@/features/.+/pages/" frontend/src/components frontend/src/features
 
 Оба independent.
 
+---
+
+## PERF-2 — Vite vendor manualChunks split ✅ 2026-06-03
+
+**Скоуп:** устранение остаточного Vite `Some chunks are larger than 500 kB` warning после PERF-1 (main всё ещё 581.71 kB). Только build configuration — `frontend/vite.config.ts`, single-file change.
+
+### Что сделано
+
+Добавлен `build.rollupOptions.output.manualChunks` блок в `frontend/vite.config.ts`. Используется id-based matching: callback получает абсолютный path модуля, проверяет включает ли он `/node_modules/<pkg>/`, возвращает имя chunk-а либо `undefined` (fallback в default Rollup chunking для app-кода и не-vendor модулей).
+
+**3 vendor группы (порядок проверок важен — избегаем substring collisions):**
+
+| Chunk | Packages | Why grouped |
+|---|---|---|
+| `react-vendor` | react, react-dom, react-router-dom, react-router, scheduler | Самая большая и стабильная группа; tightly coupled (react-router-dom требует react-dom, react-dom требует react) |
+| `forms-vendor` | react-hook-form, @hookform/resolvers, zod | Используются вместе на edit-страницах + valida pipe; средний размер |
+| `i18n-vendor` | i18next, react-i18next | Локализационный pair |
+
+**Что осталось в main:** axios + zustand + остальные мелкие зависимости (date-fns helpers, classnames-like utils, и т.д.) + Landing + 4 auth страницы + DashboardLayout + shared comisio primitives + utils. axios и zustand не выделены в отдельный chunk потому что они маленькие и используются буквально везде (axios в каждом API клиенте, zustand в каждой странице через auth store).
+
+**Recharts** не получил отдельного chunk-а — он dead code в текущем коде (RevenueChart/FunnelChart не импортируются нигде), Vite tree-shake его исключает. Если в будущем чарты будут активированы, они автоматически попадут либо в AdminPage chunk (если только Admin использует), либо в отдельный vendor chunk (если несколько lazy routes используют — Rollup сам выделит).
+
+### Что НЕ тронуто
+
+- `plugins`, `resolve.alias`, `server`, `preview` — без изменений
+- `chunkFileNames`, `assetFileNames`, `chunkSizeWarningLimit` — не добавлены (избегаем over-engineering)
+- `package.json` — без изменений
+- `router/index.tsx` — без изменений (PERF-1 lazy logic полностью сохранён)
+- Все page компоненты, DashboardLayout, API клиенты, auth store, AI ledger, Telegram bot, EU gateway, Prisma, backend — нулевые изменения
+- Никаких новых зависимостей; ничего не удалено
+
+### Результат сборки
+
+**До (post-PERF-1):**
+```
+dist/assets/index-*.js   581.71 kB │ gzip: 175.49 kB  ← main + vendor + shell
++ 22 route chunks
+Vite warning: "Some chunks are larger than 500 kB"
+```
+
+**После (PERF-2):**
+```
+dist/assets/index-*.js          193.93 kB │ gzip:  54.84 kB  ← main shell only
+dist/assets/react-vendor-*.js   247.76 kB │ gzip:  78.58 kB
+dist/assets/forms-vendor-*.js    99.81 kB │ gzip:  29.68 kB
+dist/assets/i18n-vendor-*.js     47.81 kB │ gzip:  15.61 kB
+dist/assets/rolldown-runtime-*    0.69 kB │ gzip:   0.42 kB
++ 22 route chunks (unchanged from PERF-1)
+✓ NO WARNING — all chunks under 500 kB
+```
+
+| Metric | Pre-PERF-1 | Post-PERF-1 | Post-PERF-2 | Total Δ |
+|---|---|---|---|---|
+| Main `index` | 953.88 kB | 581.71 kB | **193.93 kB** | **−760 kB (−80%)** |
+| Main gzip | 258.40 kB | 175.49 kB | **54.84 kB** | **−203 kB (−79%)** |
+| Largest single chunk | 953.88 kB | 581.71 kB | **247.76 kB** (react-vendor) | **−706 kB (−74%)** |
+| Vite warning | YES | YES (581>500) | **NONE — all <500 kB** | ✅ closed |
+| Route chunks | 0 | 22 | 22 (unchanged) | +22 |
+| CSS | 212.61 kB | 212.66 kB | 212.66 kB | +0.05 kB |
+| HTML | 1.49 kB | 1.81 kB | 2.06 kB | +0.57 kB (modulepreload links) |
+
+**Главный вин для production:** vendor chunks теперь cacheable отдельно. При деплое новой версии app-кода (что происходит часто — feature work / bug fixes), browser cache react-vendor / forms-vendor / i18n-vendor не инвалидируется. Repeat visitors грузят только обновлённый `index-*.js` (~55 kB gzip) + page chunk вместо всех 580+ kB. Это критически важно для slow networks и mobile users.
+
+### Validation
+
+```
+PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
+```
+- ✅ branch / dirty / Prisma destructive / raw cm-overlay / cross-feature page imports / `#2D5BFF` / secret logging checks
+- ✅ backend tests **406/406**
+- ✅ backend build
+- ✅ frontend build (**no warning**)
+- ✅ EU gateway HMAC tests **31/31**
+
+### Source scans (TASK 7)
+
+```
+rg -n "manualChunks|rollupOptions|chunkFileNames|build:" frontend/vite.config.ts
+```
+- `vite.config.ts:31` `build:` block
+- `vite.config.ts:32` `rollupOptions:` block
+- `vite.config.ts:38` `manualChunks(id) { ... }`
+
+```
+rg -cn "lazy\(|Suspense|RouteFallback" frontend/src/router/index.tsx
+```
+- 24 hits — PERF-1 lazy infrastructure полностью сохранена.
+
+### Behavior preservation checklist
+
+- ✅ Route paths × 28 идентичны
+- ✅ `router/index.tsx` не редактировался (PERF-1 lazy состояние сохранено)
+- ✅ PrivateRoute / AdminRoute guards без изменений
+- ✅ DashboardLayout shell не тронут
+- ✅ Auth pages не тронуты
+- ✅ API клиенты, payloads — не изменены
+- ✅ Backend / Prisma / AI ledger / Telegram bot / EU gateway — нулевые изменения
+- ✅ `package.json` — без изменений, deps не trogal
+- ✅ CSS architecture — не тронута
+- ✅ User-facing copy — не менялась
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/vite.config.ts` | +`build.rollupOptions.output.manualChunks` блок (~32 строки) |
+
+### Что НЕ сделано (намеренно)
+
+- **chunkFileNames кастомизация** — не сделано; default `[name]-[hash].js` достаточно
+- **Preload hints для route chunks** — Vite уже добавляет `<link rel="modulepreload">` для main + 3 vendor; route chunks загружаются по требованию через dynamic import
+- **build.target тюнинг** — не трогал (Vite 8 default = browser >0.5% market share, разумно)
+- **chunkSizeWarningLimit raise** — не делал; warning ушёл органически, не нужно прятать порог
+- **Dead-code charts cleanup** — RevenueChart/FunnelChart остаются в коде (нигде не импортируются, не в bundle); отдельный mini-ticket, не блокирующий
+- **Бундл analyzer** — не добавлен (no new deps per spec)
+
+### Что осталось из MOBILE-PASS-1 / MOBILE-FIX-1B audit
+
+| Код | Приоритет | Статус | Следующий блок |
+|---|---|---|---|
+| M6 (Vite warning) | P2 | **✅ closed — warning УСТРАНЕН** | PERF-1 + PERF-2 ✅ |
+| K1 (vh→dvh ModalShell) | P1 hypothesis | требует device | MOBILE-FIX-1B.1 |
+| U2 (capture attr) | P2 | требует device | MOBILE-FIX-1B.2-expanded |
+| U3 (URL.revokeObjectURL) | P2 | требует device | MOBILE-FIX-1B.2-expanded |
+| U4 (HEIC) | P2 hypothesis | требует device | MOBILE-FIX-1B.2-expanded |
+| S1 (Spotlight vh) | P2 hypothesis | требует device | MOBILE-FIX-1B.3 |
+| S2 (Spotlight ⌘K affordance) | P3 | требует device | MOBILE-FIX-1B.3 |
+| M10 (Telegram Mini App) | deferred | отдельный блок | TELEGRAM-MINIAPP-POLISH-1 |
+
+**PERF backlog исчерпан.** Все code-confirmed mobile bugs из MOBILE-PASS-1 + MOBILE-FIX-1B audit + MOBILE-FIX-1A/1B.2-trim/1C + AUTH-VISUAL-POLISH-1 + PERF-1 + PERF-2 закрыты.
+
+**Next recommended block:** **organize real-device QA session** на iPhone/Android — для verification K1/U2/U3/U4/S1/S2/M10 перед targeted fixes MOBILE-FIX-1B.1/1B.2-expanded/1B.3. После device — TELEGRAM-MINIAPP-POLISH-1 → New-pages polish (ClientNew/DealNew/PropertyNew) → PROPERTY-QUICKVIEW-1 → ADMIN-AI-FINANCE-QA-1 → growth foundation.
+
 
 
 

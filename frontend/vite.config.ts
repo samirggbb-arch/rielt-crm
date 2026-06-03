@@ -28,4 +28,36 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        /* PERF-2: split shared vendor into stable chunks. Order matters
+           (react-router-dom before react-dom before react) to avoid
+           substring collisions in id matching. Anything else in
+           node_modules falls through to Rollup's default chunking. */
+        manualChunks(id) {
+          if (!id.includes('/node_modules/')) return
+          if (id.includes('/node_modules/react-router-dom/') || id.includes('/node_modules/react-router/')) {
+            return 'react-vendor'
+          }
+          if (id.includes('/node_modules/react-dom/') || id.includes('/node_modules/scheduler/')) {
+            return 'react-vendor'
+          }
+          if (id.includes('/node_modules/react/')) {
+            return 'react-vendor'
+          }
+          if (
+            id.includes('/node_modules/react-hook-form/') ||
+            id.includes('/node_modules/@hookform/') ||
+            id.includes('/node_modules/zod/')
+          ) {
+            return 'forms-vendor'
+          }
+          if (id.includes('/node_modules/i18next/') || id.includes('/node_modules/react-i18next/')) {
+            return 'i18n-vendor'
+          }
+        },
+      },
+    },
+  },
 })
