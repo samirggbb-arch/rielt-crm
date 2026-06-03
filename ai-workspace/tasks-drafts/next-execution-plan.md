@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅ 2026-06-03 (BL-131: 12/13 native confirm() заменены на ConfirmDialog на 9 страницах; prompt() для rent reject — deferred в BL-136)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅ 2026-06-03 (BL-136: last window.prompt в DealEditPage заменён на ModalShell text-input; zero native dialogs в product code)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -845,11 +845,34 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.21 — Next options
+### #7.21 — CONFIRM-DIALOG-ADOPTION-1B ✅ done 2026-06-03
+
+**Скоуп:** BL-136 — replace last `window.prompt('Причина отказа')` в `DealEditPage.tsx:308` (rent reject flow) на inline ModalShell text-input modal. Frontend-only, single file change.
+
+**Файлы:**
+- `frontend/src/features/deals/pages/DealEditPage.tsx` — +`ModalShell` import (из `@/components/comisio`), +2 useState (`rejectDialogOpen` + `rejectReason`), `runRentAction()` reject-branch теперь early-returns в open dialog, новый `confirmReject()` async handler (extracts existing API-call body байт-в-байт), новый `<ModalShell>` JSX рядом с ConfirmDialog в render.
+
+**Подход:** inline ModalShell (single callsite — не выделять reusable `<TextPromptDialog>` пока не появится 2-й use case). Title «Причина отказа», subtitle с инструкцией о fallback при пустом значении, textarea label «Комментарий», placeholder «Например: клиент выбрал другой объект», maxLength 500, rows 4. Footer «Отмена» / «Сохранить отказ» (cm-action ghost / cm-action danger). onClose guard блокирует backdrop/ESC во время `quickActionSaving === 'reject'`.
+
+**Empty handling сохранён байт-в-байт:** `rejectReason.trim() || 'Отказ арендатора'` — same fallback что был в native prompt.
+
+**Контракт сохранения:** `dealsApi.rentAction` payload/signature без изменений; `quickActionSaving` reused; other rent actions (schedule_showing, showing_liked, ready_deposit, thinking, etc.) — без изменений; ConfirmDialog из 1-А unchanged; ConfirmDialog primitive + ModalShell — не тронуты. 0 backend/Prisma/AI ledger/Telegram/auth/payload/dependency/route/business-logic изменений.
+
+**Build:** CSS unchanged 216.53 kB (reused `.dm-field/.dm-input/.cm-action/.cm-spacer`); DealEditPage chunk 21.45 → 22.83 kB (+1.38 kB); main `index` unchanged 197.91 kB.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, no Vite warning.
+
+**Source scan after:** `rg window.confirm|confirm\(|window.prompt|prompt\(` — only JSDoc reference в ConfirmDialog primitive + explanatory comment в DealEditPage:300 (mentions window.prompt в documentation капасити, не call). **Zero native browser dialogs в product code.**
+
+**Closes:** BL-136 + полностью завершает CONFIRM-DIALOG-ADOPTION (1 + 1B) — 13/13 native dialogs replaced.
+
+---
+
+### #7.22 — Next options
 
 - **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
-- **CONFIRM-DIALOG-ADOPTION-1B** (BL-136) — small focused: prompt() → text-input modal для rent reject. Не требует device.
 - **TELEGRAM-MINIAPP-POLISH-1** (BL-133) — Block 2.7, future, независимый.
+- **AUTH-LINKS-POLISH-1** (BL-129) / **CALENDAR-COLORS-POLISH-1** (BL-130) — P3 carry-overs.
 
 ---
 

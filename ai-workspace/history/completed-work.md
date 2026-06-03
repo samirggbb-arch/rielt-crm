@@ -4992,6 +4992,175 @@ Pre-existing carry-over hits в PropertyForm.tsx + CreatePropertyModal.tsx — �
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — последний P1 в Block 2. Альтернатива: **CONFIRM-DIALOG-ADOPTION-1B** (small focused block, не требует device).
 
+---
+
+## CONFIRM-DIALOG-ADOPTION-1B — Replace rent reject prompt with ModalShell text-input ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-136 — последний `window.prompt('Причина отказа')` в `DealEditPage.tsx:308` заменён на Comisio-стайл text-input modal. Frontend-only, single-file change. **Tightly scoped:** только rent reject flow; другие rent actions и delete ConfirmDialog из 1A не тронуты.
+
+### Audit findings
+
+Single callsite `window.prompt('Причина отказа')` использовался для сбора reason при `runRentAction('reject')`:
+
+```ts
+if (action === 'reject') {
+  const reason = window.prompt('Причина отказа')
+  if (reason === null) return                              // cancel aborts
+  payload.reason = reason.trim() || 'Отказ арендатора'    // empty → fallback
+}
+```
+
+После этого тот же `runRentAction()` продолжал общий flow: setQuickActionSaving + dealsApi.rentAction + applyDeal + setNotice / setError. То есть native prompt был встроен в середину единого handler.
+
+### Implementation — inline ModalShell
+
+**Smallest safe option chosen:** local ModalShell в DealEditPage (single callsite, не выделять reusable `<TextPromptDialog>` пока не появится второй use case). Все state живёт в DealEditPage, плюс одна строка JSX в конце render.
+
+**State (2 новые):**
+```ts
+const [rejectDialogOpen, setRejectDialogOpen] = useState(false)
+const [rejectReason, setRejectReason] = useState('')
+```
+
+**`runRentAction()` рефакторинг:** reject-branch теперь early-returns с открытием dialog (clear input + open):
+
+```ts
+async function runRentAction(action: RentAction) {
+  if (!id) return
+  if (action === 'reject') {
+    setRejectReason('')
+    setRejectDialogOpen(true)
+    return
+  }
+  // existing schedule_showing + general flow unchanged
+}
+```
+
+**Новый `confirmReject()`** содержит существующий API-call body для reject (extracted as-is):
+
+```ts
+async function confirmReject() {
+  if (!id) return
+  setQuickActionSaving('reject')
+  setError('')
+  try {
+    const res = await dealsApi.rentAction(id, {
+      action: 'reject',
+      reason: rejectReason.trim() || 'Отказ арендатора',
+    })
+    applyDeal(res.data)
+    setNotice('Арендное действие выполнено')
+    setRejectDialogOpen(false)
+    setRejectReason('')
+  } catch {
+    setError('Не удалось выполнить действие')
+  } finally {
+    setQuickActionSaving(null)
+  }
+}
+```
+
+**Modal JSX (рендерится рядом с ConfirmDialog из 1A):**
+- `<ModalShell open={rejectDialogOpen} size="sm" title="Причина отказа" subtitle="Укажите короткую причину, чтобы сохранить контекст по сделке. Можно оставить пустым — сохраним стандартную причину." onClose={...with double-submit guard}>` 
+- Body: `.dm-field` с label «Комментарий», textarea (id="reject-reason-input", rows=4, maxLength=500, placeholder «Например: клиент выбрал другой объект», disabled когда `quickActionSaving === 'reject'`)
+- Footer: «Отмена» (cm-action ghost) + cm-spacer + «Сохранить отказ» (cm-action danger; loading state shows «…», autoFocus); both buttons disabled во время `quickActionSaving === 'reject'`
+- onClose guard: `if (quickActionSaving === 'reject') return` — backdrop/ESC не закрывают modal во время API-call (double-submit + lost-state protection)
+
+### Behavior preservation — byte-for-byte
+
+| Aspect | Old (window.prompt) | New (modal) | Preserved? |
+|---|---|---|---|
+| Trigger button | «Отказ» rent-action click | same button | ✅ |
+| Cancel → abort | `if (reason === null) return` | Modal Cancel button + ESC/backdrop close (when not loading) | ✅ |
+| Empty reason | `reason.trim() \|\| 'Отказ арендатора'` | identical | ✅ |
+| API call | `dealsApi.rentAction(id, {action:'reject', reason})` | identical | ✅ |
+| Loading flag | `setQuickActionSaving('reject')` | identical (reused, no new flag) | ✅ |
+| Success | `applyDeal(res.data) + setNotice('Арендное действие выполнено')` | identical + close modal + clear input | ✅ |
+| Error | `setError('Не удалось выполнить действие')` | identical | ✅ |
+| Other rent actions | inline в runRentAction() | unchanged — schedule_showing, showing_liked, ready_deposit, thinking, etc. идут по old path | ✅ |
+| Delete dialog (1A) | ConfirmDialog | unchanged | ✅ |
+
+### Что НЕ тронуто
+
+- **dealsApi.rentAction** — без изменений (payload/function/signature)
+- **Other rent actions** (`schedule_showing`/`showing_liked`/`ready_deposit`/`thinking`/etc.) — без изменений; идут через тот же `runRentAction()` без диалога
+- **`quickActionSaving` semantics** — то же поле, тот же RentAction type, double-submit guard через disabled на all rent buttons
+- **`confirmDeleteDeal` ConfirmDialog** из 1-А — без изменений
+- **`completeTask`, `createTask`** и прочие DealEditPage handlers — без изменений
+- **ConfirmDialog primitive** + **ModalShell** — без изменений (reused as-is)
+- **Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, payload, dependencies, route paths** — нулевые изменения
+
+### Mobile / nested modal
+
+- ModalShell auto bottom-sheet на mobile (через `styles/modals.css` media queries)
+- `.dm-field` + textarea inherit existing modal-content styles (reused, no new CSS)
+- Footer buttons (cm-action ghost / cm-spacer / cm-action danger) wrap на узких экранах через flex
+- Nested не вводится — reject modal рендерится как sibling rest of page, не внутри ScheduleShowingModal или ConfirmDialog
+- onClose guard защищает от случайного закрытия во время API call
+
+### Source scans
+
+```
+rg -n "window\.confirm|window\.prompt|\bconfirm\(|\bprompt\(" frontend/src
+```
+После migration:
+- `components/comisio/modal/ConfirmDialog.tsx:23` — JSDoc reference (intended)
+- `features/deals/pages/DealEditPage.tsx:300` — explanatory comment mentioning `window.prompt` (документация, не call)
+
+**Zero `window.confirm()` / `window.prompt()` calls remain в product code.** ✅
+
+```
+rg -n "rejectDialogOpen|rejectReason|confirmReject|Причина отказа|Сохранить отказ" \
+   frontend/src/features/deals frontend/src/components
+```
+Все hits в DealEditPage (новый flow); ConfirmDialog primitive не тронут.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+- CSS: **216.53 kB unchanged** (no new CSS — reused `.dm-field`, `.dm-input`, `.cm-action ghost/danger`, `.cm-spacer`)
+- `DealEditPage` chunk: 21.45 → **22.83 kB (+1.38 kB)** — новый ModalShell + textarea body + 2 handlers + 2 useState
+- Main `index`: **unchanged 197.91 kB** — ModalShell уже был в main shell (shared между ConfirmDialog + другими modals)
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/deals/pages/DealEditPage.tsx` | +ModalShell import, +2 useState (rejectDialogOpen + rejectReason), runRentAction reject-branch refactored to open dialog, +confirmReject() async handler, +ModalShell JSX рядом с ConfirmDialog в render |
+
+### Behavior preservation checklist
+
+- ✅ Reject API call: `dealsApi.rentAction(id, {action:'reject', reason})` идентичен
+- ✅ Empty reason fallback: `'Отказ арендатора'` preserved
+- ✅ Cancel: closes dialog, no API call (matches `reason === null` aborts old behavior)
+- ✅ Loading: `quickActionSaving === 'reject'` blocks textarea + both footer buttons + backdrop/ESC close
+- ✅ Success: applyDeal + setNotice + close modal + clear input
+- ✅ Error: setError unchanged
+- ✅ Double-submit guard: disabled buttons + onClose guard during loading
+- ✅ Other rent actions (schedule_showing, showing_liked, etc.) — без изменений
+- ✅ Delete deal ConfirmDialog (из 1A) — без изменений
+- ✅ Backend / Prisma / API / payload / dependencies / route — zero changes
+- ✅ User-facing copy: title «Причина отказа» сохранён; добавлены description, label, placeholder, buttons (всё RU)
+
+### Что закрылось
+
+- ✅ **BL-136 CONFIRM-DIALOG-ADOPTION-1B** — last native browser dialog в product code
+- ✅ **CONFIRM-DIALOG-ADOPTION (1 + 1B) полностью закрыт** — 13/13 native dialogs replaced
+- ✅ **Zero native browser dialogs в product code** — clean source scan
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1
+- ⬜ TELEGRAM-MINIAPP-POLISH-1 (BL-133)
+- ⬜ AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) — P3 carry-overs
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134) — требует backend filter
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1 в Block 2; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива: TELEGRAM-MINIAPP-POLISH-1 (BL-133) или P3 carry-overs.
+
 
 
 

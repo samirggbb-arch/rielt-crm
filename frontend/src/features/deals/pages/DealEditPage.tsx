@@ -10,6 +10,7 @@ import {
   StatusBadge,
   NoticeBanner,
   ConfirmDialog,
+  ModalShell,
   type StatusBadgeTone,
 } from '@/components/comisio'
 import { formatLocalDate, formatLocalDateTime, toUTC } from '@/utils/date'
@@ -162,6 +163,8 @@ export default function DealEditPage() {
   const [quickActionSaving, setQuickActionSaving] = useState<RentAction | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
   const [form, setForm] = useState({
     title: '',
     dealType: 'purchase' as DealType,
@@ -292,6 +295,16 @@ export default function DealEditPage() {
 
   async function runRentAction(action: RentAction) {
     if (!id) return
+
+    // CONFIRM-DIALOG-ADOPTION-1B: reject opens a text-input modal instead of
+    // window.prompt. The actual API call lives in confirmReject() below;
+    // input behavior (empty → 'Отказ арендатора' fallback) is preserved.
+    if (action === 'reject') {
+      setRejectReason('')
+      setRejectDialogOpen(true)
+      return
+    }
+
     const payload: { action: RentAction; scheduledAt?: string | null; notes?: string | null; reason?: string | null } = {
       action,
     }
@@ -301,15 +314,6 @@ export default function DealEditPage() {
       payload.scheduledAt = toUTC(quickShowingAt)
     }
 
-    if (action === 'reject') {
-      // Deferred to CONFIRM-DIALOG-ADOPTION-1B: prompt → text-input modal is
-      // materially different (validation + async flow) from the confirm
-      // migrations completed in CONFIRM-DIALOG-ADOPTION-1.
-      const reason = window.prompt('Причина отказа')
-      if (reason === null) return
-      payload.reason = reason.trim() || 'Отказ арендатора'
-    }
-
     setQuickActionSaving(action)
     setError('')
     try {
@@ -317,6 +321,26 @@ export default function DealEditPage() {
       applyDeal(res.data)
       if (action === 'schedule_showing') setQuickShowingAt('')
       setNotice('Арендное действие выполнено')
+    } catch {
+      setError('Не удалось выполнить действие')
+    } finally {
+      setQuickActionSaving(null)
+    }
+  }
+
+  async function confirmReject() {
+    if (!id) return
+    setQuickActionSaving('reject')
+    setError('')
+    try {
+      const res = await dealsApi.rentAction(id, {
+        action: 'reject',
+        reason: rejectReason.trim() || 'Отказ арендатора',
+      })
+      applyDeal(res.data)
+      setNotice('Арендное действие выполнено')
+      setRejectDialogOpen(false)
+      setRejectReason('')
     } catch {
       setError('Не удалось выполнить действие')
     } finally {
@@ -968,6 +992,52 @@ export default function DealEditPage() {
         onCancel={() => setConfirmDeleteOpen(false)}
         loading={deleting}
       />
+      <ModalShell
+        open={rejectDialogOpen}
+        onClose={() => {
+          if (quickActionSaving === 'reject') return
+          setRejectDialogOpen(false)
+        }}
+        size="sm"
+        title="Причина отказа"
+        subtitle="Укажите короткую причину, чтобы сохранить контекст по сделке. Можно оставить пустым — сохраним стандартную причину."
+        footer={
+          <>
+            <button
+              type="button"
+              className="cm-action ghost"
+              onClick={() => setRejectDialogOpen(false)}
+              disabled={quickActionSaving === 'reject'}
+            >
+              Отмена
+            </button>
+            <div className="cm-spacer" />
+            <button
+              type="button"
+              className="cm-action danger"
+              onClick={() => void confirmReject()}
+              disabled={quickActionSaving === 'reject'}
+              autoFocus
+            >
+              {quickActionSaving === 'reject' ? '…' : 'Сохранить отказ'}
+            </button>
+          </>
+        }
+      >
+        <div className="dm-field">
+          <label htmlFor="reject-reason-input">Комментарий</label>
+          <textarea
+            id="reject-reason-input"
+            className="dm-input"
+            value={rejectReason}
+            onChange={(event) => setRejectReason(event.target.value)}
+            rows={4}
+            maxLength={500}
+            placeholder="Например: клиент выбрал другой объект"
+            disabled={quickActionSaving === 'reject'}
+          />
+        </div>
+      </ModalShell>
     </div>
   )
 }
