@@ -6128,6 +6128,58 @@ rg -n "propertyId" backend/src
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — physical-device session; либо если real devices не доступны: **BL-147 ADMIN-AI-FINANCE-CSV-ISO-1** (small P3, не требует devices) либо **BL-149 PROPERTY-RELATED-DEALS-2-BACKEND-FILTER** (если planning ahead для scale).
 
+---
+
+## BLOCK-2-VISUAL-STRUCTURE-SNAPSHOT — owner-facing Block 2 summary ✅ 2026-06-03 (docs-only)
+
+**Скоуп:** docs-only summary block. Создан owner-facing визуальный обзор всего Block 2 в `ai-workspace/reports/block-2-visual-structure-summary.md` (~480 строк, 12 sections). **0 runtime/backend/Prisma/AI ledger/Telegram/auth/payload/dependency изменений.**
+
+### Что сделано
+
+Создан новый docs-артефакт `ai-workspace/reports/block-2-visual-structure-summary.md` со следующей структурой:
+1. Краткий вывод (Block 2 closed на уровне кода; единственный open P1 — REAL-DEVICE-QA-1)
+2. Исходный план Блока 2 (4 пункта 2.1-2.4 + 3 дополнения 2.5-2.7) + reconciliation с реальностью
+3. Дерево подблоков — 28 ✅ + 1 🔍 partial + 1 ⬜ open
+4. Почему Блок 2 расширился (decomposition, не scope creep — 6 конкретных примеров)
+5. Visual hierarchy дерева (ASCII tree)
+6. До / после по 18 areas (Onboarding/Empty states/Auth/AI Coins/Clients/Deals/Properties/Tasks/Calendar/Settings/Telegram/Landing/Mobile/Performance/Dialogs/Visual/Admin/Agent workflow)
+7. Покрытие поверхностей продукта (Main CRM + Modal-first + Mobile + Performance checklists)
+8. Измеримые результаты (performance numbers, tests counts, UX counts, visual-token cleanup counts, Admin AI Finance results)
+9. Что стало аккуратнее (one-liner per item)
+10. Что осталось открытым (REAL-DEVICE-QA-1 P1 + post-beta scale items)
+11. Следующий рекомендуемый порядок (6 steps до controlled beta)
+12. Короткая copy-paste версия для отправки следующему агенту
+
+**Создана новая папка** `ai-workspace/reports/` для owner-facing summary documents.
+
+### Index docs обновлены
+
+| Файл | Изменение |
+|---|---|
+| `ai-workspace/reports/block-2-visual-structure-summary.md` | **NEW** (~480 строк, 12 sections) |
+| `ai-workspace/current-status.md` | +1 TL;DR bullet с reference |
+| `ai-workspace/history/completed-work.md` | this retrospective |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | reference в section |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | reference в Phase 4 |
+
+### Validation
+
+- ✅ `git status --short` — только docs files + new report; **no runtime changes**
+- ✅ Baseline не требует rerun (no code changes since PROPERTY-RELATED-DEALS-1 commit 1743e91)
+- ✅ Branch dev, prior PROPERTY-RELATED-DEALS-1 committed + pushed at start
+
+### Контракт сохранения
+
+- 0 runtime changes
+- 0 backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / payloads / dependencies / route paths
+- 0 build/test changes
+- Только новый docs-артефакт + 4 docs sync с references
+
+**Next recommended action для владельца проекта:**
+1. Прочитать `ai-workspace/reports/block-2-visual-structure-summary.md` для full overview Block 2.
+2. Решить приоритеты следующих steps: REAL-DEVICE-QA-1 session (P1, обязательно до beta) или один из P3 candidates (CSV ISO / CSV limit / backend property-filter / help-and-docs-in-app).
+3. Использовать Section 12 (короткая copy-paste версия) при handoff на следующего агента.
+
 
 
 

@@ -25,7 +25,9 @@
 
 ## Блок 2 — нормализованная структура (Product Flow QA + стабилизация)
 
-**Статус: 7/7 подблоков ✅ done; 2.7 TELEGRAM-MINIAPP-POLISH-1 остаётся future.**
+**Статус: Block 2 closed на уровне кода (28 ✅ + 1 🔍 partial + 1 ⬜ open). Единственный OPEN P1 — REAL-DEVICE-QA-1.**
+
+**Полный owner-facing визуальный обзор:** [`ai-workspace/reports/block-2-visual-structure-summary.md`](../reports/block-2-visual-structure-summary.md) — 12 sections (исходный план / реальное дерево / before/after / surface coverage / measurable wins / open items / next order / copy-paste handoff для агента).
 
 > Исходный план Блока 2 был верхнеуровневой картой из 4 пунктов (2.1 FLOW-QA-1 / 2.2 MOBILE-PASS-1 / 2.3 PROPERTY-QUICKVIEW-1 / 2.4 VISUAL-BUG-PASS-1). После реальной QA каждый пункт раскрылся в серию scoped fix-блоков — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Подробный лог — в `product-roadmap.md` секция «Блок 2 — Product Flow QA + стабилизация (normalized)» и в `completed-work.md`.
 

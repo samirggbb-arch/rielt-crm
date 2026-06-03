@@ -536,7 +536,9 @@ Comisio — command center, а не набор страниц:
 
 ## Блок 2 — Product Flow QA + стабилизация (normalized)
 
-**Статус: 7/7 подблоков ✅ done (2.3 PROPERTY-QUICKVIEW-1 ✅ closed 2026-06-03); 2.7 TELEGRAM-MINIAPP-POLISH-1 — отдельный future block**
+**Статус: Block 2 closed на уровне кода (28 ✅ + 1 🔍 partial + 1 ⬜ open). Единственный OPEN P1 — REAL-DEVICE-QA-1 (physical-device session).**
+
+**Полный owner-facing визуальный обзор:** [`ai-workspace/reports/block-2-visual-structure-summary.md`](../reports/block-2-visual-structure-summary.md) — 12 sections с before/after, дерево подблоков, measurable wins, copy-paste handoff для агента.
 
 > Исходный план Блока 2 был верхнеуровневой картой («проверить flow», «мобильный пас», «PropertyQV», «визуальные баги»). После QA он был разложен на конкретные исправления — это не отклонение от плана, а декомпозиция верхнеуровневой цели на исполнимые подблоки. Детальный лог каждого подблока — в P4.10 ниже и в `completed-work.md`.
 
