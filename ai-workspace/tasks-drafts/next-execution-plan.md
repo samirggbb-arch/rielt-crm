@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅ 2026-06-03 (BL-138: ~40 #2D5BFF brand hex literals → token; 6 carry-overs documented: hero neutral gradient + 5 SVG infographic attrs; pure neutrals не тронуты)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10 + Tg visual sanity + landing на real mobile)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1B ✅** → **TELEGRAM-MINIAPP-POLISH-1 ✅** → **SMALL-VISUAL-TOKEN-CLEANUP-1 ✅** → **ADMIN-TOKEN-POLISH-1 ✅** → **LANDING-POLISH-1 ✅** → **REAL-DEVICE-QA-1 🟡 prep-only 2026-06-03 (BL-128 остаётся OPEN — нет физических devices; создан prep-доc с чеклистом, baseline ✅, code-level гипотезы re-checked; нужна owner action на physical-device session)** → **owner action: организовать real-device session** → затем MOBILE-FIX-REAL-1A/1B/1C / TELEGRAM-MINIAPP-FIX-1 / LANDING-MOBILE-FIX-1 (targeted на основе findings) → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -957,11 +957,47 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.26 — Next options
+### #7.26 — REAL-DEVICE-QA-1 🟡 prep-only 2026-06-03 (NOT yet completed on physical devices)
 
-- **REAL-DEVICE-QA-1** (BL-128) — последний P1; K1/U2/U3/U4/S1/S2/M10 + Tg WebView visual sanity + Landing на real mobile.
-- **ADMIN-AI-FINANCE-QA-1** — P2 internal QA.
-- **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3.
+**Скоуп:** physical-device QA для K1/U2/U3/U4/S1/S2/M10 + Telegram Mini App real WebView + Landing real mobile sanity. **Реальное тестирование на физических устройствах НЕ выполнено** — отсутствует доступ к iPhone Safari, Android Chrome, Telegram-аккаунту привязанному к staging CRM, и Telegram Mini App. **Owner явно одобрил** approach «honest checklist + NOT TESTED» (не fabrication).
+
+**Что сделано:**
+- ✅ Baseline validation passed: backend 406/406, gateway 31/31, builds clean, no Vite warning
+- ✅ Code-level cross-check гипотез K1/U2/U3/U4/S1/S2/M10/Landing — **static observations, НЕ tests**:
+  - K1: `styles/modals.css:600,604` всё ещё `max-height: 92vh` / `calc(92vh - 140px)` — гипотеза валидна (CSS не менялся)
+  - U2: `PhotoUpload.tsx:98` `<input accept="image/jpeg,image/png,image/webp">` без `capture` — confirmed code-level
+  - U3: `PhotoUpload.tsx:61` `URL.createObjectURL` есть, но `URL.revokeObjectURL` отсутствует — memory leak risk confirmed code-level
+  - U4: HEIC не в `accept` — гипотеза валидна
+  - S1: `styles/layout.css:158` `.spotlight-overlay { padding: 11vh ... }` — нужен device test
+  - S2: no obvious code issue, device verify нужен
+  - M10: code-level Telegram polish done, real WebView visual не verified
+  - Landing: code-level polish done, real mobile не verified
+- ✅ **Создан** `ai-workspace/qa/real-device-qa-1-report.md` (~250 строк) — prep-doc с честным NOT-TESTED disclosure + step-by-step чеклистом для тестировщика с реальными devices (Section 10: ~80 step items для iPhone Safari, Android Chrome, Telegram Mini App iOS+Android, iPad)
+
+**Что НЕ сделано:** реальное тестирование на iPhone/Android/Telegram WebView. **0 runtime изменений** в этом блоке (per spec default).
+
+**BL-128 REAL-DEVICE-QA-1 остаётся ⬜ OPEN** — будет закрыт только после реальной QA-сессии на физических устройствах.
+
+**Файлы:** `qa/real-device-qa-1-report.md` (NEW), `current-status.md` / `next-execution-plan.md` / `product-roadmap.md` / `backlog.md` / `completed-work.md` (sync).
+
+**Validation:** baseline predeploy passed.
+
+**Closes:** ничего — prep-only, BL-128 остаётся открытым.
+
+---
+
+### #7.27 — Open next options (требуют owner action)
+
+- **🔴 OWNER ACTION: physical-device QA session** — пройти чеклист из Section 10 отчёта `real-device-qa-1-report.md` на реальных iPhone + Android + Telegram. После прохождения — заполнить Section 5/6/7/9 (results + findings).
+- **MOBILE-FIX-REAL-1A** (после K1 device-теста) — `92vh` → `92dvh` в `styles/modals.css`
+- **MOBILE-FIX-REAL-1B** (после U2/U3/U4 device-тестов) — PhotoUpload `capture` + `revokeObjectURL` + HEIC accept
+- **MOBILE-FIX-REAL-1C** (после S1/S2 device-тестов) — Spotlight mobile fixes
+- **TELEGRAM-MINIAPP-FIX-1** (после M10 real-WebView теста) — targeted Telegram WebView fixes
+- **LANDING-MOBILE-FIX-1** (после landing mobile теста) — targeted landing mobile fixes
+
+**Альтернативы (не требуют devices):**
+- **ADMIN-AI-FINANCE-QA-1** — P2 internal QA для admin AI Finance section
+- **PROPERTY-RELATED-DEALS-1** (BL-134) — требует backend filter, P3
 
 ---
 

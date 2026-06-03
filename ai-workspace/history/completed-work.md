@@ -5754,6 +5754,106 @@ rg -n "to=\"/auth/(login|signup)\"" frontend/src/features/landing/LandingPage.ts
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна для K1/U2/U3/U4/S1/S2/M10 verification + Telegram Mini App visual sanity + Landing на реальных мобильных устройствах. Альтернатива: **ADMIN-AI-FINANCE-QA-1** (P2 internal QA) или **PROPERTY-RELATED-DEALS-1** (BL-134, требует backend filter).
 
+---
+
+## REAL-DEVICE-QA-1 — prep-document (NOT yet completed on physical devices) 🟡 2026-06-03
+
+**Скоуп:** physical-device QA для K1/U2/U3/U4/S1/S2/M10 + Telegram Mini App real WebView + Landing real mobile sanity. **Реальное тестирование на физических устройствах НЕ выполнено в этой сессии** — у агента отсутствует доступ к iPhone Safari, Android Chrome, Telegram-аккаунту привязанному к staging CRM, и Telegram Mini App. Вместо fabrication false-positive "tested" claims, выбран честный путь: **prep-документ** для будущей real-device QA-сессии.
+
+### Что сделано в этой сессии
+
+1. **Honesty pre-flight check** с владельцем проекта — user явно одобрил approach (a): «Honest checklist + NOT TESTED».
+2. **Baseline validation passed:**
+   - `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅
+   - Backend tests: 406/406 pass
+   - EU gateway HMAC tests: 31/31 pass
+   - Backend build: clean
+   - Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved)
+   - Source scan: zero `window.confirm/prompt` в product code (только JSDoc + explanatory comment); zero `#2D5BFF` в active code (только documented landing carry-overs)
+3. **Code-level cross-check** существующих гипотез из MOBILE-FIX-1B audit — **static observations, не тесты:**
+   - **K1:** `styles/modals.css:600` всё ещё `max-height: 92vh`, `styles/modals.css:604` `calc(92vh - 140px)` — гипотеза «`vh` не shrinks при iOS keyboard» остаётся валидной на уровне CSS, код не менялся с MOBILE-FIX-1B audit.
+   - **U2:** `PhotoUpload.tsx:98` `<input type="file" accept="image/jpeg,image/png,image/webp">` — **no `capture` attribute**. Confirmed code-level: нет direct camera shortcut.
+   - **U3:** `PhotoUpload.tsx:61` `URL.createObjectURL(file)` для preview, **no `URL.revokeObjectURL` anywhere в файле**. Memory leak risk confirmed code-level (не measured на устройстве).
+   - **U4:** `accept` не содержит `image/heic|image/heif`. iOS Safari может silent-convert HEIC → JPEG (зависит от version) или отказать.
+   - **S1:** `styles/layout.css:158` `.spotlight-overlay { padding: 11vh 16px 16px }`. Spotlight search input может быть пушед под virtual keyboard.
+   - **S2:** Не найдено очевидной touch-event проблемы в SpotlightSearch component, но реальный device test нужен.
+   - **M10:** Code-level Telegram polish done (TELEGRAM-MINIAPP-POLISH-1 — все `#2D5BFF` literals replaced на token), реальный WebView visual sanity не verified.
+   - **Landing:** Code-level brand-hex polish done (LANDING-POLISH-1), real mobile sanity не verified.
+4. **Создан prep-документ** `ai-workspace/qa/real-device-qa-1-report.md` (~250 строк):
+   - Section 1: краткий вывод (NOT TESTED with reason)
+   - Section 2: device matrix (6 rows, все NOT TESTED с блокером)
+   - Section 3: что было протестировано (baseline + source scans)
+   - Section 4: что не было протестировано и почему (полный список с reason)
+   - Section 5/6/7: результаты iPhone Safari / Android Chrome / Telegram Mini App — все ⬜ NOT TESTED
+   - Section 8: code-level static observations гипотез (НЕ tests)
+   - Section 9: findings table — empty (нет real tests, нет findings)
+   - Section 10: **step-by-step чеклист** для тестировщика (~80 step items: 6 categories для iPhone, 6 для Android, 6 для Telegram iOS Mini App, 6 для Telegram Android, smoke test для iPad)
+   - Section 11: что можно считать closed (code/builds layer)
+   - Section 12: что остаётся открытым (BL-128 + 5 future fix blocks)
+
+### Code-level гипотезы — confidence table (НЕ tests)
+
+| ID | Гипотеза | Code-level confidence | Severity если confirmed на device | Next action |
+|---|---|---|---|---|
+| K1 | ModalShell `92vh` не учитывает iOS keyboard | **High** (CSS не менялся, hypothesis stands) | P1 | MOBILE-FIX-REAL-1A — `dvh` swap |
+| U2 | PhotoUpload без `capture` | **Confirmed** (no `capture` в .tsx) | P2 | MOBILE-FIX-REAL-1B — add `capture="environment"` |
+| U3 | PhotoUpload memory leak | **Confirmed** (no `revokeObjectURL`) | P2 | MOBILE-FIX-REAL-1B — add cleanup |
+| U4 | HEIC отклоняется | **High** (HEIC не в accept) | P2 | MOBILE-FIX-REAL-1B — add HEIC accept |
+| S1 | Spotlight `vh` keyboard | **Medium** (`11vh` padding, нужно device test) | P2 | MOBILE-FIX-REAL-1C |
+| S2 | Spotlight touch tap | **Low** (нет obvious code issue) | P3 | needs device verify |
+| M10 | Telegram WebView visual sanity | **Low** (code-level OK; нужно real test) | P2 visual | TELEGRAM-MINIAPP-FIX-1 if findings |
+| Landing | Real mobile after LANDING-POLISH-1 | **Low** (responsive classes preserved) | P3 | LANDING-MOBILE-FIX-1 if findings |
+
+### Что НЕ тронуто
+
+- **No runtime changes** — per spec default: «Do not implement fixes in this block unless they are tiny documentation-only corrections.»
+- Backend / Prisma / AI ledger / Telegram bot / EU gateway / auth / payloads / route paths / dependencies — нулевые изменения
+- Все runtime files unchanged; только docs обновлены
+
+### Что закрылось
+
+- ✅ Baseline validation passed (build healthy, no warnings)
+- ✅ Code-level гипотезы re-checked
+- ✅ Готовый prep-документ + чеклист для будущей сессии
+
+### Что остаётся открытым
+
+| ID | Что нужно | Зависимость |
+|---|---|---|
+| **REAL-DEVICE-QA-1 (BL-128)** | Реальное тестирование по чеклисту Section 10 на iPhone Safari + Android Chrome + Telegram iOS Mini App + Telegram Android Mini App | Доступ к физическим устройствам |
+| MOBILE-FIX-REAL-1A | После K1 device-теста: `92vh` → `92dvh` в modals.css | REAL-DEVICE-QA-1 done |
+| MOBILE-FIX-REAL-1B | После U2/U3/U4 device-тестов: PhotoUpload capture + revokeObjectURL + HEIC accept | REAL-DEVICE-QA-1 done |
+| MOBILE-FIX-REAL-1C | После S1/S2 device-тестов: Spotlight mobile fixes | REAL-DEVICE-QA-1 done |
+| TELEGRAM-MINIAPP-FIX-1 | После M10 real-WebView теста: targeted fixes if any | REAL-DEVICE-QA-1 done |
+| LANDING-MOBILE-FIX-1 | После landing mobile теста: targeted fixes if any | REAL-DEVICE-QA-1 done |
+| ADMIN-AI-FINANCE-QA-1 | Internal QA admin AI Finance section | независимо |
+| PROPERTY-RELATED-DEALS-1 (BL-134) | Backend filter + UI integration | независимо |
+
+### Файлы (0 runtime + 6 docs)
+
+| Файл | Изменение |
+|---|---|
+| `ai-workspace/qa/real-device-qa-1-report.md` | **NEW** (~250 строк) — prep-document с чеклистом |
+| `ai-workspace/current-status.md` | TL;DR + table row |
+| `ai-workspace/history/completed-work.md` | this retrospective |
+| `ai-workspace/tasks-drafts/next-execution-plan.md` | section + open table |
+| `ai-workspace/tasks-drafts/product-roadmap.md` | normalized Block 2 status (BL-128 ⬜) |
+| `ai-workspace/tasks-drafts/backlog.md` | BL-128 status updated (⬜ still open + 5 future fix-block placeholders) |
+
+### Validation
+
+- ✅ `git status --short` — только docs files dirty (+ new QA report file), no runtime files dirty
+- ✅ `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` — backend 406/406, gateway 31/31, builds clean, no Vite warning
+- ✅ Branch dev, prior LANDING-POLISH-1 (4f7ee9c) committed + pushed at start
+
+**Next recommended action для владельца проекта:**
+1. Назначить QA-сессию с реальными iPhone + Android + Telegram-аккаунтом, привязанным к staging
+2. Пройти чеклист Section 10 из `real-device-qa-1-report.md` (~30-60 минут на 2 устройства + отдельная сессия Telegram)
+3. Заполнить Section 5/6/7/9 (results + findings) в том же документе
+4. Создать targeted fix blocks (MOBILE-FIX-REAL-1A/1B/1C / TELEGRAM-MINIAPP-FIX-1 / LANDING-MOBILE-FIX-1) на основе findings
+
+**Альтернатива (если real-device QA не приоритет прямо сейчас):** **ADMIN-AI-FINANCE-QA-1** (P2 internal QA, не требует devices) или **PROPERTY-RELATED-DEALS-1** (BL-134, P3, требует backend filter — separate scope).
+
 
 
 
