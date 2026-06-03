@@ -1,9 +1,18 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
+import { PageHead, GlassControlCluster } from '@/components/comisio'
 import { DealForm } from '../components/DealForm'
 import type { DealFormData } from '@/types/deal'
+
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
 
 export default function DealNewPage() {
   const navigate = useNavigate()
@@ -24,12 +33,26 @@ export default function DealNewPage() {
   }
 
   return (
-    <div className="p-8 max-w-xl">
-      <div className="flex items-center gap-3 mb-6">
-        <Link to="/app/deals" className="text-gray-400 hover:text-gray-600">←</Link>
-        <h1 className="text-xl font-semibold text-gray-900">Новая сделка</h1>
-      </div>
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+    <div className="dn-page">
+      <PageHead
+        crumbs="CRM › Сделки › Новая"
+        title="Новая сделка"
+        subtitle="Создайте сделку и привяжите её к клиенту и объекту."
+        actions={
+          <GlassControlCluster>
+            <button
+              type="button"
+              onClick={() => navigate('/app/deals')}
+              className="dk-icon-btn"
+              title="Назад к сделкам"
+            >
+              <Icon><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></Icon>
+            </button>
+          </GlassControlCluster>
+        }
+      />
+
+      <div className="dn-shell">
         <DealForm
           onSubmit={handleSubmit}
           onCancel={() => navigate('/app/deals')}

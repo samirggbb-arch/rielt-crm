@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅ 2026-06-03 (BL-135: defaultPropertyId в CreateDealModal + «Создать сделку» в PropertyQuickView)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅ 2026-06-03 (BL-132: ClientNewPage full rewrite + DealNewPage/PropertyNewPage shell polish; Comisio 2.0 покрывает 100% `/app/*`)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -46,7 +46,7 @@
 |---|---|---|---|---|
 | 1 | **P1 (recommended)** | **REAL-DEVICE-QA-1** (BL-128) + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
 | 2 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
-| 3 | P3 | **NEW-PAGES-POLISH-1** (BL-132) — Comisio 2.0 для ClientNew/DealNew/PropertyNew | architecture | независим, mechanical (same pattern что Edit-pages) |
+| ~~3~~ | ✅ done | ~~NEW-PAGES-POLISH-1~~ — закрыт 2026-06-03; ClientNew full rewrite + DealNew/PropertyNew shell polish; Comisio 2.0 покрывает 100% `/app/*` | architecture | BL-132 |
 | 4 | P3 | **CONFIRM-DIALOG-ADOPTION-1** (BL-131) — global `window.confirm()` → `ConfirmDialog` migration | impl | независим, mechanical |
 | 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
@@ -796,11 +796,36 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.19 — Next options
+### #7.19 — NEW-PAGES-POLISH-1 ✅ done 2026-06-03
 
-- **REAL-DEVICE-QA-1** (BL-128) — P1, последний открытый блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
-- **NEW-PAGES-POLISH-1** (BL-132) — параллельный, mechanical (same pattern что Edit-pages), низкорисковый, не требует device.
+**Скоуп:** закрытие BL-132 — 3 legacy New-страницы полированы до Comisio 2.0. Frontend-only.
+
+**Файлы:**
+- `frontend/src/features/clients/pages/ClientNewPage.tsx` — full rewrite (438 → ~310 строк); replaced 6× `[#2D5BFF]` + raw Tailwind dots на PageHead + GlassControlCluster + StatusBadge + NoticeBanner + `.cn-*` namespace; aside «Прогресс» (live counter) + «Дальше» (3 numbered steps).
+- `frontend/src/features/deals/pages/DealNewPage.tsx` — light shell (43 → ~65 строк); PageHead + back-button + glass shell wrapping shared `DealForm` (untouched).
+- `frontend/src/features/properties/pages/PropertyNewPage.tsx` — light shell (53 → ~75 строк); PageHead + back-button + glass shell wrapping shared `PropertyForm` + `PhotoUpload` (untouched).
+- `clients.css` +~225 строк `.cn-*`; `deals.css` +~25 строк `.dn-*`; `properties.css` +~25 строк `.pn-*`.
+
+**Что НЕ тронуто:** DealForm (277 lines), PropertyForm (209 lines), PhotoUpload — все shared между Edit и New pages, остались байт-в-байт. clientsApi/dealsApi/propertiesApi.create payloads/validation/success-redirects — без изменений. CreateDealModal / CreatePropertyModal / CreateTaskPanel / ClientQuickView / DealQuickView / PropertyQuickView — без изменений.
+
+**Reachability findings:**
+- ClientNewPage — **active** (5+ UI links: FAB, ClientsListPage header + empty, DealsKanbanPage empty, TgDashboardPage, DashboardPage).
+- DealNewPage — **effectively orphaned** (FAB always provides `onCreateDeal` callback; fallback `navigate('/app/deals/new')` unreachable in production).
+- PropertyNewPage — **orphaned** (нет ни одного UI-link, только direct URL; всё через CreatePropertyModal).
+
+**Build:** CSS 214.49 → 216.53 kB (+2.04 kB); ClientNewPage chunk 14.53 → **12.02 kB (−2.51 kB net saving)**; DealNewPage 6.77 → 7.25 kB (+0.48 kB); PropertyNewPage 1.34 → 1.85 kB (+0.51 kB); main `index` 197.19 → 197.23 kB (+0.04 kB negligible).
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, no Vite warning.
+
+**Closes:** BL-132 + Block 2.4 VISUAL-BUG-PASS-1 (все legacy pages с raw Tailwind в `/app/*` закрыты). **Comisio 2.0 visual standard теперь покрывает 100% authenticated `/app/*` страниц.**
+
+---
+
+### #7.20 — Next options
+
+- **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
 - **TELEGRAM-MINIAPP-POLISH-1** (BL-133) — Block 2.7, future, независимый.
+- **CONFIRM-DIALOG-ADOPTION-1** (BL-131) — P3 mechanical.
 
 ---
 

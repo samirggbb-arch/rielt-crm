@@ -1,9 +1,18 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { propertiesApi } from '@/api/properties'
 import { getApiErrorMessage } from '@/api/errors'
+import { PageHead, GlassControlCluster } from '@/components/comisio'
 import { PropertyForm } from '../components/PropertyForm'
 import type { UploadedPhoto } from '../components/PhotoUpload'
+
+function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
 
 export default function PropertyNewPage() {
   const navigate = useNavigate()
@@ -34,12 +43,26 @@ export default function PropertyNewPage() {
   }
 
   return (
-    <div className="p-8 max-w-2xl">
-      <div className="flex items-center gap-3 mb-6">
-        <Link to="/app/properties" className="text-gray-400 hover:text-gray-600">←</Link>
-        <h1 className="text-xl font-semibold text-gray-900">Новый объект</h1>
-      </div>
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+    <div className="pn-page">
+      <PageHead
+        crumbs="CRM › Объекты › Новый"
+        title="Новый объект"
+        subtitle="Заполните карточку объекта — адрес, цену, параметры и фотографии."
+        actions={
+          <GlassControlCluster>
+            <button
+              type="button"
+              onClick={() => navigate('/app/properties')}
+              className="dk-icon-btn"
+              title="Назад к объектам"
+            >
+              <Icon><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></Icon>
+            </button>
+          </GlassControlCluster>
+        }
+      />
+
+      <div className="pn-shell">
         <PropertyForm
           onSubmit={handleSubmit}
           onCancel={() => navigate('/app/properties')}

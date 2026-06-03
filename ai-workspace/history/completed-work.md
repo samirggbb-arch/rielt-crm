@@ -4702,6 +4702,144 @@ rg -n "#2D5BFF|alert\(|console\.log|href=\"#\"" frontend/src/features/properties
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1 в Блоке 2; критически нужна real-device session для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.3 targeted fixes. Альтернатива — параллельный NEW-PAGES-POLISH-1 (low-risk mechanical, тот же паттерн что Edit-pages).
 
+---
+
+## NEW-PAGES-POLISH-1 — Comisio 2.0 polish for legacy New pages ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-132 — последний кусок visual polish из normalized Block 2.4 (VISUAL-BUG-PASS-1 remainder). 3 standalone `/new` страницы: ClientNewPage (active), DealNewPage (effectively orphaned), PropertyNewPage (orphaned). Frontend-only.
+
+### Audit — что было найдено
+
+| Route | Component | Reachability | Current UI | Form ownership | Polish action |
+|---|---|---|---|---|---|
+| `/app/dashboard/clients/new` | ClientNewPage (438 строк) | **active** — FAB / ClientsListPage (header + empty) / DealsKanbanPage empty / TgDashboardPage / DashboardPage | **раз raw Tailwind + 6× `[#2D5BFF]` + raw `bg-rose-500/amber-500/sky-500/slate-400` status-dots + raw `border-[#2D5BFF]` focus rings** | inline JSX (own form, no shared) | **полный rewrite** на Comisio 2.0 |
+| `/app/deals/new` | DealNewPage (43 строки) | **effectively orphaned** — FAB всегда передаёт `onCreateDeal` callback из DashboardLayout (line 777), fallback path unreachable в production; reachable только via direct URL | tiny `bg-white` shell вокруг shared `DealForm` (277 строк) | **DealForm** (shared with DealEditPage) | **light shell polish** только, форма не тронута |
+| `/app/properties/new` | PropertyNewPage (53 строки) | **orphaned** — ни одного UI-link, только direct URL; вся property-create UI идёт через `CreatePropertyModal` из PropertiesListPage | tiny `bg-white` shell вокруг shared `PropertyForm` + `PhotoUpload` | **PropertyForm + PhotoUpload** (shared with PropertyEditPage) | **light shell polish** только, форма+PhotoUpload не тронуты |
+
+### Что сделано
+
+**1. ClientNewPage — full rewrite (~310 строк новых, replacing 438 legacy):**
+- Заменены legacy `<h1>`/header markup на `<PageHead crumbs="CRM › Клиенты › Новый" title="Новый клиент" subtitle="Создайте карточку клиента и добавьте первый контекст для сделки." actions={<GlassControlCluster>...</GlassControlCluster>}>`.
+- Header actions: «Отмена» (icon-button) + «Сохранить клиента» (dk-primary-btn, type="submit" form="new-client-form").
+- Server error через `<NoticeBanner tone="err">` с dismiss-кнопкой (заменил custom `rose-200 bg-rose-50` блок).
+- 1fr/360px responsive grid — main `.cn-shell` glass card с form + right `.cn-aside` с двумя cards: «Прогресс» (live counter completedRequired / 4) + «Дальше» (3 numbered steps).
+- 8 form полей через `.cn-input-shell` (icon + input + suffix/prefix) с token-based focus ring `var(--c-accent)` + error state `var(--c-rose)`.
+- `StatusBadge size="sm" toneClass={STATUS_TONE[form.status]}>●</StatusBadge>` заменил raw `bg-rose-500/amber-500/sky-500/slate-400` dots (reuse существующего `STATUS_TONE` из constants).
+- `.cn-textarea` с auto-resize, char counter в label («— опционально · {notes.length} / 500»).
+- Mobile: 1100px breakpoint → 1-col grid + aside snaps below; 640px → 1-col fields + 12px page padding + compact card padding.
+- **Валидация байт-в-байт сохранена:** `+7 (XXX) XXX-XX-XX` regex для phone, email regex, status required, budget 0–999,999,999, notes ≤500 chars.
+- **Payload байт-в-байт:** `{fullName, phone, email, status, budget: Number|null, notes|null}` — `clientType/leadSource/utm` display-only поля сохранены но НЕ в payload (preserved как было).
+- **Success:** `navigate('/app/dashboard/clients', {state:{notice:'Клиент создан'}})` без изменений.
+- **Cancel:** `navigate('/app/dashboard/clients')` без изменений.
+
+**2. DealNewPage — light shell polish (~65 строк, replacing 43 legacy):**
+- `PageHead` + `GlassControlCluster` с back-button (icon-button → `/app/deals`).
+- Form обёрнут в новую `.dn-shell` glass card (border + glass background + shadow + 20px padding).
+- **DealForm НЕ тронут** — props (`onSubmit/onCancel/isSubmitting/submitLabel/serverError`) и поведение байт-в-байт.
+- dealsApi.create flow без изменений; success `navigate('/app/deals', {state:{notice:'Сделка создана'}})` без изменений.
+
+**3. PropertyNewPage — light shell polish (~75 строк, replacing 53 legacy):**
+- `PageHead` + `GlassControlCluster` с back-button (icon-button → `/app/properties`).
+- Form обёрнут в новую `.pn-shell` glass card (max-width 820px для photos grid).
+- **PropertyForm + PhotoUpload НЕ тронуты** — props и photos mapping (`photos.map((p) => ({storagePath, publicUrl}))`) байт-в-байт.
+- propertiesApi.create flow без изменений; OAuth/Avito flows не относятся (только edit-page).
+
+### CSS additions (token-based, no `#2D5BFF`)
+
+| File | Class namespace | Lines | Purpose |
+|---|---|---|---|
+| `frontend/src/features/clients/clients.css` | `.cn-*` | ~225 | ClientNewPage layout, fields, aside cards, mobile breakpoints, dark-mode parity |
+| `frontend/src/features/deals/deals.css` | `.dn-*` | ~25 | DealNewPage shell card |
+| `frontend/src/features/properties/properties.css` | `.pn-*` | ~25 | PropertyNewPage shell card |
+
+### Что НЕ тронуто (контракт сохранения)
+
+- **clientsApi.create / dealsApi.create / propertiesApi.create** — нулевые изменения
+- **Validation rules, payload shapes, success redirects, cancel behavior** — байт-в-байт
+- **DealForm.tsx (277 lines), PropertyForm.tsx (209 lines), PhotoUpload.tsx** — не редактировались
+- **ClientForm** не существует — ClientNewPage own form осталась inline (только визуально rewrite)
+- **CreateDealModal / CreatePropertyModal / CreateTaskPanel** — не тронуты
+- **Backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, ownership** — нулевые изменения
+- **package.json, dependencies, router paths, route guards** — без изменений
+- **Avito flows** — не относятся (только PropertyEditPage)
+
+### Mobile (code inspection)
+
+- ClientNewPage: 1100px → 1-col grid + aside snaps below; 640px → 1-col fields + 12px padding + compact cards
+- DealNewPage / PropertyNewPage shells: max-width 720/820 px на desktop; 640px → 12px margin + 14px padding
+- `flex-wrap: wrap` в action rows; full-width inputs в shell; no horizontal overflow likely
+- Real-device QA остаётся отдельным блоком (REAL-DEVICE-QA-1 BL-128).
+
+### Source scans
+
+```
+rg -n "#2D5BFF" frontend/src/features/clients/pages/ClientNewPage.tsx \
+   frontend/src/features/deals/pages/DealNewPage.tsx \
+   frontend/src/features/properties/pages/PropertyNewPage.tsx \
+   frontend/src/features/clients/clients.css \
+   frontend/src/features/deals/deals.css \
+   frontend/src/features/properties/properties.css
+```
+- Empty. **6× hardcoded `[#2D5BFF]` в ClientNewPage устранены.**
+
+```
+rg -n "cn-|dn-|pn-" frontend/src/features/.../pages/...NewPage.tsx
+```
+- 5+ hits подтверждают usage новых scoped namespaces.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved — largest chunk react-vendor 247.76 kB)
+- CSS: 214.49 → **216.53 kB** (+2.04 kB — три `.cn-*`/`.dn-*`/`.pn-*` блока combined)
+- `ClientNewPage` chunk: 14.53 → **12.02 kB** (**−2.51 kB net saving** — raw Tailwind заменён на shorter token classes)
+- `DealNewPage` chunk: 6.77 → 7.25 kB (+0.48 kB — PageHead+GlassControlCluster imports)
+- `PropertyNewPage` chunk: 1.34 → 1.85 kB (+0.51 kB — same imports)
+- Main `index`: 197.19 → 197.23 kB (+0.04 kB negligible)
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/clients/pages/ClientNewPage.tsx` | Полный rewrite (438 → ~310 строк, JS −2.51 kB) |
+| `frontend/src/features/deals/pages/DealNewPage.tsx` | Light shell rewrite (43 → ~65 строк) |
+| `frontend/src/features/properties/pages/PropertyNewPage.tsx` | Light shell rewrite (53 → ~75 строк) |
+| `frontend/src/features/clients/clients.css` | +~225 строк `.cn-*` namespace |
+| `frontend/src/features/deals/deals.css` | +~25 строк `.dn-*` namespace |
+| `frontend/src/features/properties/properties.css` | +~25 строк `.pn-*` namespace |
+
+### Behavior preservation checklist
+
+- ✅ clientsApi.create payload идентичен (fullName/phone/email/status/budget|null/notes|null)
+- ✅ ClientNewPage validation regex / status required / budget range / notes 500 chars — без изменений
+- ✅ ClientNewPage success navigate с notice = 'Клиент создан' — без изменений
+- ✅ Cancel/back navigation — без изменений во всех 3 страницах
+- ✅ DealForm props/onSubmit/onCancel — без изменений
+- ✅ PropertyForm + PhotoUpload props/photos mapping — без изменений
+- ✅ Backend / Prisma / API payload / auth / dependencies — нулевые изменения
+- ✅ Route paths × 28 идентичны
+- ✅ No user-facing copy changes outside polished page bodies (PageHead/banner/section titles)
+
+### Что закрылось
+
+- ✅ **BL-132 NEW-PAGES-POLISH-1** — last visual-cliff legacy New page
+- ✅ **Block 2.4 VISUAL-BUG-PASS-1** в normalized roadmap — все ключевые legacy pages с raw Tailwind закрыты (Edit pages + New pages)
+- ✅ **Comisio 2.0 visual standard теперь покрывает 100% authenticated `/app/*` страниц** (Dashboard / Clients list+new+edit / Deals kanban+new+edit / Properties list+new+edit / Tasks / Calendar / Settings / Integrations / Admin)
+
+### Что осталось
+
+- ⬜ **REAL-DEVICE-QA-1** (BL-128) — последний открытый P1 в Block 2
+- ⬜ MOBILE-FIX-1B.1 / 1B.3 / 1B.2-expanded (после device)
+- ⬜ TELEGRAM-MINIAPP-POLISH-1 (BL-133, Block 2.7)
+- ⬜ CONFIRM-DIALOG-ADOPTION-1 (BL-131)
+- ⬜ AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130)
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134) — требует backend filter
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна real-device session перед MOBILE-FIX-1B.1/1B.3.
+
 
 
 
