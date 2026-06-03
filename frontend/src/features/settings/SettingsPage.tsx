@@ -15,6 +15,7 @@ import {
   KpiCube,
   InsightBanner,
   AiCoinExplain,
+  ConfirmDialog,
 } from '@/components/comisio'
 import type { ApiKey, AppModules, NotificationPrefs, SettingsProfile, SettingsResponse, TeamMember } from '@/types/settings'
 
@@ -172,6 +173,13 @@ export default function SettingsPage() {
   const [telegramToken, setTelegramToken] = useState<string | null>(null)
   const [telegramTokenExpiry, setTelegramTokenExpiry] = useState<string | null>(null)
   const [telegramLoading, setTelegramLoading] = useState(false)
+  type PendingConfirm =
+    | { kind: 'member'; id: string }
+    | { kind: 'apiKey'; id: string }
+    | { kind: 'telegram' }
+    | null
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null)
+  const [confirmLoading, setConfirmLoading] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -302,14 +310,21 @@ export default function SettingsPage() {
     }
   }
 
-  async function deleteMember(id: string) {
-    if (!confirm('Удалить участника из команды?')) return
+  function deleteMember(id: string) {
+    setPendingConfirm({ kind: 'member', id })
+  }
+
+  async function confirmDeleteMember(id: string) {
     setError('')
+    setConfirmLoading(true)
     try {
       await settingsApi.deleteTeamMember(id)
       setSettings((current) => current ? { ...current, team: current.team.filter((member) => member.id !== id) } : current)
+      setPendingConfirm(null)
     } catch (deleteError) {
       setError(getApiErrorMessage(deleteError, 'Не удалось удалить участника'))
+    } finally {
+      setConfirmLoading(false)
     }
   }
 
@@ -328,14 +343,21 @@ export default function SettingsPage() {
     }
   }
 
-  async function revokeKey(id: string) {
-    if (!confirm('Отозвать API ключ?')) return
+  function revokeKey(id: string) {
+    setPendingConfirm({ kind: 'apiKey', id })
+  }
+
+  async function confirmRevokeKey(id: string) {
     setError('')
+    setConfirmLoading(true)
     try {
       await settingsApi.revokeApiKey(id)
       setSettings((current) => current ? { ...current, apiKeys: current.apiKeys.filter((key) => key.id !== id) } : current)
+      setPendingConfirm(null)
     } catch (revokeError) {
       setError(getApiErrorMessage(revokeError, 'Не удалось отозвать ключ'))
+    } finally {
+      setConfirmLoading(false)
     }
   }
 
@@ -354,19 +376,25 @@ export default function SettingsPage() {
     }
   }
 
-  async function disconnectTelegram() {
-    if (!confirm('Отключить Telegram от CRM?')) return
+  function disconnectTelegram() {
+    setPendingConfirm({ kind: 'telegram' })
+  }
+
+  async function confirmDisconnectTelegram() {
     setTelegramLoading(true)
+    setConfirmLoading(true)
     try {
       await telegramApi.revoke()
       setTelegramStatus((current) => current ? { ...current, connected: false, connection: null } : null)
       setTelegramToken(null)
       setTelegramTokenExpiry(null)
       setNotice('Telegram отключён')
+      setPendingConfirm(null)
     } catch {
       setError('Не удалось отключить Telegram')
     } finally {
       setTelegramLoading(false)
+      setConfirmLoading(false)
     }
   }
 
@@ -610,7 +638,7 @@ export default function SettingsPage() {
                             <div className="st-info-sub">@{telegramStatus.connection.username}</div>
                           ) : null}
                         </div>
-                        <button type="button" className="st-btn danger" disabled={telegramLoading} onClick={() => void disconnectTelegram()}>
+                        <button type="button" className="st-btn danger" disabled={telegramLoading} onClick={disconnectTelegram}>
                           Отключить
                         </button>
                       </div>
@@ -720,7 +748,7 @@ export default function SettingsPage() {
                       type="button"
                       className="st-btn danger"
                       disabled={member.role === 'owner'}
-                      onClick={() => void deleteMember(member.id)}
+                      onClick={() => deleteMember(member.id)}
                     >
                       {member.role === 'owner' ? 'Изменить' : 'Удалить'}
                     </button>
@@ -790,7 +818,7 @@ export default function SettingsPage() {
                     <div className="st-inline-empty">API ключей пока нет</div>
                   ) : null}
                   {settings.apiKeys.map((key) => (
-                    <ApiKeyRow key={key.id} apiKey={key} onRevoke={() => void revokeKey(key.id)} />
+                    <ApiKeyRow key={key.id} apiKey={key} onRevoke={() => revokeKey(key.id)} />
                   ))}
                 </div>
                 <div className="st-callout">
@@ -803,6 +831,35 @@ export default function SettingsPage() {
           </main>
         </div>
       )}
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={
+          pendingConfirm?.kind === 'member' ? 'Удалить участника?'
+            : pendingConfirm?.kind === 'apiKey' ? 'Отозвать API ключ?'
+            : pendingConfirm?.kind === 'telegram' ? 'Отключить Telegram?'
+            : ''
+        }
+        description={
+          pendingConfirm?.kind === 'member' ? 'Участник потеряет доступ к рабочему пространству. Действие нельзя отменить.'
+            : pendingConfirm?.kind === 'apiKey' ? 'Ключ перестанет работать сразу — все интеграции, использующие его, прекратят доступ.'
+            : pendingConfirm?.kind === 'telegram' ? 'CRM перестанет получать заявки и команды из Telegram. Подключить заново можно в любой момент.'
+            : ''
+        }
+        tone="danger"
+        confirmLabel={
+          pendingConfirm?.kind === 'apiKey' ? 'Отозвать'
+            : pendingConfirm?.kind === 'telegram' ? 'Отключить'
+            : 'Удалить'
+        }
+        onConfirm={() => {
+          if (!pendingConfirm) return
+          if (pendingConfirm.kind === 'member') void confirmDeleteMember(pendingConfirm.id)
+          else if (pendingConfirm.kind === 'apiKey') void confirmRevokeKey(pendingConfirm.id)
+          else void confirmDisconnectTelegram()
+        }}
+        onCancel={() => setPendingConfirm(null)}
+        loading={confirmLoading}
+      />
     </div>
   )
 }

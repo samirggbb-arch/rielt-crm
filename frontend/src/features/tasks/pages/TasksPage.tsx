@@ -16,7 +16,7 @@ import {
   FilterTabs,
   type FilterTabItem,
 } from '@/components/comisio'
-import { NoticeBanner } from '@/components/comisio'
+import { NoticeBanner, ConfirmDialog } from '@/components/comisio'
 import { STATUS_LABELS, PRIORITY_LABELS } from '@/features/tasks/constants'
 import type { Client } from '@/types/client'
 import type { Task, TaskPriority, TaskStatus } from '@/types/task'
@@ -174,6 +174,8 @@ export default function TasksPage() {
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   async function loadTasks() {
     setLoading(true)
@@ -319,16 +321,25 @@ export default function TasksPage() {
     }
   }
 
-  async function deleteTask(id: string) {
-    if (!confirm('Удалить задачу?')) return
+  function deleteTask(id: string) {
+    setPendingDeleteId(id)
+  }
+
+  async function confirmDeleteTask() {
+    const id = pendingDeleteId
+    if (!id) return
     setError('')
+    setDeleting(true)
     try {
       await tasksApi.delete(id)
       setTasks((prev) => prev.filter((task) => task.id !== id))
       setNotice('Задача удалена')
       window.dispatchEvent(new Event('tasks-changed'))
+      setPendingDeleteId(null)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось удалить задачу'))
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -522,6 +533,16 @@ export default function TasksPage() {
           }}
         />
       )}
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Удалить задачу?"
+        description="Задача будет удалена без возможности восстановления."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDeleteTask}
+        onCancel={() => setPendingDeleteId(null)}
+        loading={deleting}
+      />
     </div>
   )
 }

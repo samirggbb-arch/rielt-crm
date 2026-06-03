@@ -2,7 +2,7 @@
 
 **Обновлён:** 2026-06-03
 **Горизонт:** ближайший sprint / 1-2 сессии
-**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅ 2026-06-03 (BL-132: ClientNewPage full rewrite + DealNewPage/PropertyNewPage shell polish; Comisio 2.0 покрывает 100% `/app/*`)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
+**Источник порядка:** PAGE-POLISH-1 ✅ → QUALITY-FIX-1A/B/C ✅ → **ARCHITECTURE-AUDIT-1 ✅** → **ARCH-REFACTOR-1A..1F ✅** → **1G.1..1G.7 ✅ (Block 1 complete)** → **FLOW-QA-1 ✅** → **FLOW-FIX-1A..1D ✅** → **DEAL/CLIENT/PROPERTY-EDIT-POLISH-1 ✅** → **MOBILE-PASS-1 ✅** → **MOBILE-FIX-1A ✅** → **AUTH-VISUAL-POLISH-1 ✅** → **MOBILE-FIX-1C ✅** → **MOBILE-FIX-1B (audit, partial) ✅** → **MOBILE-FIX-1B.2-trim ✅** → **PERF-1 ✅** → **PERF-2 ✅** → **BLOCK-2-ROADMAP-SYNC ✅** → **PROPERTY-QUICKVIEW-1 ✅** → **CREATE-DEAL-FROM-PROPERTY-1 ✅** → **NEW-PAGES-POLISH-1 ✅** → **CONFIRM-DIALOG-ADOPTION-1 ✅ 2026-06-03 (BL-131: 12/13 native confirm() заменены на ConfirmDialog на 9 страницах; prompt() для rent reject — deferred в BL-136)** → **real-device session next (для K1/U2/U3/U4/S1/S2/M10)** → MOBILE-FIX-1B.1/1B.3 (после device) → TELEGRAM-MINIAPP-POLISH-1 → New-pages polish → Playwright route smoke (после approval) → ADMIN-AI-FINANCE-QA-1 → growth foundation (SEO + referral)
 
 > Этот файл фокусируется на 3-5 ближайших задачах.
 > Полный бэклог — в `backlog.md`. История выполненного — в `completed-work.md`.
@@ -47,7 +47,7 @@
 | 1 | **P1 (recommended)** | **REAL-DEVICE-QA-1** (BL-128) + MOBILE-FIX-1B.1 (K1 dvh) / 1B.3 (S1 Spotlight) / 1B.2-expanded (U2/U3/U4) | qa+impl | требует физических iPhone/Android |
 | 2 | P2 | **TELEGRAM-MINIAPP-POLISH-1** (2.7) — Mini App mobile/theme polish | impl | независим |
 | ~~3~~ | ✅ done | ~~NEW-PAGES-POLISH-1~~ — закрыт 2026-06-03; ClientNew full rewrite + DealNew/PropertyNew shell polish; Comisio 2.0 покрывает 100% `/app/*` | architecture | BL-132 |
-| 4 | P3 | **CONFIRM-DIALOG-ADOPTION-1** (BL-131) — global `window.confirm()` → `ConfirmDialog` migration | impl | независим, mechanical |
+| ~~4~~ | ✅ done | ~~CONFIRM-DIALOG-ADOPTION-1~~ — закрыт 2026-06-03; 12/13 native confirm() заменены; prompt() → BL-136 deferred | impl | BL-131 |
 | 5 | P3 | **VISUAL-BUG-PASS-1 remaining**: AUTH-LINKS-POLISH-1 (BL-129) / CALENDAR-COLORS-POLISH-1 (BL-130) | impl | low-priority cleanup |
 | 6 | P2 | **ADMIN-AI-FINANCE-QA-1** — QA для admin AI Finance section | qa | независим |
 | 7 | P3 | **PROPERTY-RELATED-DEALS-1** (new из PROPERTY-QUICKVIEW-1) — связанные сделки в QV (требует backend filter `propertyId`) | impl | требует backend; defer |
@@ -821,11 +821,35 @@ Axios + zustand остались в main — маленькие, везде ис
 
 ---
 
-### #7.20 — Next options
+### #7.20 — CONFIRM-DIALOG-ADOPTION-1 ✅ done 2026-06-03
+
+**Скоуп:** BL-131 — adopt существующий ConfirmDialog primitive во всех `window.confirm()` callsites.
+
+**Файлы (9):** PropertiesListPage, TasksPage, ClientsListPage, PropertyEditPage, ClientEditPage, DealsKanbanPage, DealEditPage, SettingsPage, IntegrationsPage.
+
+**12/13 callsites replaced:** delete property × 2, delete client × 2, delete deal × 2, delete task, delete team member, revoke API key, disconnect Telegram × 2, disconnect Avito.
+
+**1/13 deferred:** `window.prompt('Причина отказа')` в DealEditPage:307 → новый **BL-136 CONFIRM-DIALOG-ADOPTION-1B** (text-input modal требует материально другой структуры с validation/async/null-handling).
+
+**Pattern:** split существующего handler на `requestX()` (set state) + `confirmX()` (existing body); state — `pendingDeleteId: string|null` для list pages, `confirmDeleteOpen: boolean` для edit pages, discriminated union для SettingsPage/IntegrationsPage (multi-action). Single ConfirmDialog в конце render. Existing loading flags переиспользованы.
+
+**Контракт сохранения:** все 12 API calls / payloads / success-notices / navigations / error handlers / loading states — байт-в-байт; никаких изменений в backend, Prisma, AI ledger, Telegram bot, EU gateway, auth, payload, dependencies, route paths.
+
+**Build:** CSS unchanged 216.53 kB; 9 page chunks +0.3 до +1.16 kB (SettingsPage largest); main `index` +0.68 kB (ConfirmDialog hoisted в main shell — 9 chunks share). Total ~+5.8 kB.
+
+**Validation:** `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — backend 406/406, gateway 31/31, builds clean, no Vite warning.
+
+**Source scan after:** `rg window.confirm|confirm\(` — **zero** product-code hits. Only JSDoc reference в ConfirmDialog primitive + deferred prompt в DealEditPage (commented with reference to 1B).
+
+**Closes:** BL-131. ConfirmDialog primitive finally adopted (was exported из ARCH-REFACTOR-1B без callsite migration).
+
+---
+
+### #7.21 — Next options
 
 - **REAL-DEVICE-QA-1** (BL-128) — P1, единственный оставшийся блок с этим приоритетом; критически для K1/U2/U3/U4/S1/S2/M10 verification перед MOBILE-FIX-1B.1/1B.2-expanded/1B.3.
+- **CONFIRM-DIALOG-ADOPTION-1B** (BL-136) — small focused: prompt() → text-input modal для rent reject. Не требует device.
 - **TELEGRAM-MINIAPP-POLISH-1** (BL-133) — Block 2.7, future, независимый.
-- **CONFIRM-DIALOG-ADOPTION-1** (BL-131) — P3 mechanical.
 
 ---
 

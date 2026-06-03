@@ -4840,6 +4840,158 @@ rg -n "cn-|dn-|pn-" frontend/src/features/.../pages/...NewPage.tsx
 
 **Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — единственный оставшийся P1; критически нужна real-device session перед MOBILE-FIX-1B.1/1B.3.
 
+---
+
+## CONFIRM-DIALOG-ADOPTION-1 — Replace browser confirms with Comisio ConfirmDialog ✅ 2026-06-03
+
+**Скоуп:** закрытие BL-131 — глобальная migration с `window.confirm()` на shared `<ConfirmDialog>` primitive. ConfirmDialog был экспортирован из ARCH-REFACTOR-1B (`components/comisio/modal/ConfirmDialog.tsx`) но не adopted — теперь adopted во всех 9 страницах продакшен-кода.
+
+### Audit findings
+
+`rg window.confirm|window.prompt|\bconfirm\(|\bprompt\(` нашёл **13 callsites** в product code:
+
+| File | Line | Native call | Action | Replaced |
+|---|---|---|---|---|
+| PropertiesListPage:139 | `confirm('Удалить объект?')` | delete property | ✅ |
+| TasksPage:323 | `confirm('Удалить задачу?')` | delete task | ✅ |
+| ClientsListPage:170 | `confirm('Удалить клиента?')` | delete client | ✅ |
+| PropertyEditPage:199 | `confirm('Удалить объект? Это также удалит все связанные фотографии.')` | delete property | ✅ |
+| SettingsPage:306 | `confirm('Удалить участника из команды?')` | delete team member | ✅ |
+| SettingsPage:332 | `confirm('Отозвать API ключ?')` | revoke API key | ✅ |
+| SettingsPage:358 | `confirm('Отключить Telegram от CRM?')` | disconnect Telegram | ✅ |
+| IntegrationsPage:102 | `confirm('Отключить Авито от аккаунта?')` | disconnect Avito | ✅ |
+| IntegrationsPage:161 | `confirm('Отвязать Telegram от аккаунта?')` | revoke Telegram | ✅ |
+| ClientEditPage:227 | `confirm('Вы уверены? Это действие нельзя отменить.')` | delete client | ✅ |
+| DealsKanbanPage:308 | `confirm('Удалить сделку?')` | delete deal | ✅ |
+| DealEditPage:325 | `confirm('Удалить сделку?')` | delete deal | ✅ |
+| **DealEditPage:304** | **`window.prompt('Причина отказа')`** | **rent reject reason** | **⬜ DEFERRED → CONFIRM-DIALOG-ADOPTION-1B (BL-136)** |
+
+**Total: 12/13 native dialogs replaced; 1 prompt deferred (text-input flow is materially different — validation + async + state structure).**
+
+### Per-page migration pattern
+
+For each callsite, the body of the existing handler was split into two functions:
+- **`requestX(id?)` / `handleDelete(id?)`:** opens the dialog by setting state (`pendingDeleteId`, `confirmDeleteOpen`, or discriminated union `pendingConfirm`).
+- **`confirmX(id?)`:** body of the original handler from after the native `confirm()` line.
+
+A `<ConfirmDialog open={...} title="..." description="..." tone="danger" confirmLabel="..." onConfirm={...} onCancel={...} loading={...} />` was added at the end of render, paired with the state.
+
+**State patterns:**
+- **List pages** (PropertiesListPage / TasksPage / ClientsListPage / DealsKanbanPage): `pendingDeleteId: string | null` — carries id of pending target; existing `deletingId` reused for loading.
+- **Edit pages** (PropertyEditPage / ClientEditPage / DealEditPage): `confirmDeleteOpen: boolean` — single entity, simple boolean.
+- **Multi-action pages** (SettingsPage 3 confirms, IntegrationsPage 2 confirms): discriminated union state `{ kind: 'member', id } | { kind: 'apiKey', id } | { kind: 'telegram' } | null` or `'avito' | 'telegram' | null`; single `<ConfirmDialog>` whose title/description/confirmLabel/onConfirm derive from `pendingConfirm.kind`.
+
+### What's preserved byte-for-byte
+
+- All delete/revoke/disconnect API calls: `propertiesApi.delete`, `tasksApi.delete`, `clientsApi.delete`, `dealsApi.delete`, `settingsApi.deleteTeamMember`, `settingsApi.revokeApiKey`, `telegramApi.revoke`, `avitoApi.disconnect`
+- All success notices ('Объект удалён', 'Задача удалена', 'Клиент удалён', 'Сделка удалена', 'Авито отключён', 'Telegram отключён/отвязан')
+- All success navigations (`/app/dashboard/clients`, `/app/properties`, `/app/deals`)
+- All error handlers (showToast + setError paths)
+- All loading flags (`deletingId`, `isDeleting`, `isSubmitting`, `telegramLoading`, `avitoDisconnecting`, `saving`) reused
+- Double-submit guard via `disabled={loading}` already in ConfirmDialog footer buttons
+- No changes to payload, route paths, ownership/auth, backend, Prisma, AI ledger, Telegram bot, EU gateway
+
+### Deferred — DealEditPage:304 prompt
+
+`window.prompt('Причина отказа')` для rent reject flow остался без изменений. Replacement требует text-input modal с:
+- empty-string handling (текущее: fallback to 'Отказ арендатора')
+- null/cancel handling (текущее: `return` без действия)
+- placeholder/example copy
+- save/cancel button labels
+- async flow интеграция с `quickActionSaving`
+- typed payload `{ reason: string }`
+
+Это small focused block — отдельный CONFIRM-DIALOG-ADOPTION-1B (BL-136). Comment в коде обновлён с reference на 1B.
+
+### Mobile / nested modal notes
+
+ConfirmDialog использует ModalShell → auto bottom-sheet на mobile (через `styles/modals.css` media queries). Footer buttons (`cm-action ghost` + `cm-spacer` + `cm-action danger`) wrap корректно через flex. На multi-action страницах (SettingsPage, IntegrationsPage) одна ConfirmDialog instance переиспользуется для всех confirms — топовый ESC handler автоматический. **Nested не вводится** — ConfirmDialog рендерится как sibling rest of page (не внутри других модалов).
+
+### Source scans
+
+```
+rg -n "window\.confirm|window\.prompt|\bconfirm\(|\bprompt\(" frontend/src
+```
+После migration:
+- `components/comisio/modal/ConfirmDialog.tsx:23` — JSDoc reference (intended)
+- `features/deals/pages/DealEditPage.tsx:305-307` — deferred prompt с обновлённым comment пометкой «Deferred to CONFIRM-DIALOG-ADOPTION-1B»
+
+Zero `window.confirm()` calls remain в product code. ✅
+
+```
+rg -n "#2D5BFF|bg-blue|text-blue|border-blue|ring-blue" \
+   frontend/src/components/comisio frontend/src/features/deals frontend/src/features/clients frontend/src/features/properties \
+   --glob '*.tsx' --glob '*.css'
+```
+Pre-existing carry-over hits в PropertyForm.tsx + CreatePropertyModal.tsx — не introduced, out of scope.
+
+### Build / Validation
+
+- Backend tests: 406 / 406 pass
+- EU gateway HMAC tests: 31 / 31 pass
+- Backend build: clean
+- Frontend build: clean, **no Vite warning** (PERF-1+PERF-2 preserved — largest chunk react-vendor 247.76 kB)
+- CSS: **216.53 kB unchanged** (no new CSS — reused existing `.cm-action ghost/primary/danger` + `.cm-spacer`)
+- Bundle deltas per chunk (vs post-NEW-PAGES baseline):
+  - ClientsListPage: 10.40 → 10.88 (+0.48 kB)
+  - IntegrationsPage: 13.39 → 14.16 (+0.77 kB)
+  - ClientEditPage: 14.07 → 14.43 (+0.36 kB)
+  - TasksPage: 14.63 → 15.07 (+0.44 kB)
+  - PropertyEditPage: 16.43 → 16.76 (+0.33 kB)
+  - DealsKanbanPage: 18.07 → 18.48 (+0.41 kB)
+  - DealEditPage: 21.01 → 21.45 (+0.44 kB)
+  - PropertiesListPage: 26.89 → 27.62 (+0.73 kB)
+  - SettingsPage: 30.30 → 31.46 (+1.16 kB — largest, 3 confirms + discriminated union)
+  - Main `index`: 197.23 → 197.91 (+0.68 kB — ConfirmDialog hoisted в main shell поскольку 9 chunks используют)
+- **Total: ~+5.8 kB across 10 chunks** для замены 12 native confirm() dialogs на branded modal с consistent UX, focus management, theming, ARIA labelling, accessibility.
+
+### Файлы
+
+| Файл | Изменение |
+|---|---|
+| `frontend/src/features/properties/pages/PropertiesListPage.tsx` | +ConfirmDialog import, +pendingDeleteId state, requestDelete/confirmDelete split, +ConfirmDialog в render |
+| `frontend/src/features/tasks/pages/TasksPage.tsx` | same pattern + `deleting` boolean |
+| `frontend/src/features/clients/pages/ClientsListPage.tsx` | same pattern |
+| `frontend/src/features/properties/pages/PropertyEditPage.tsx` | +confirmDeleteOpen boolean + split + dialog |
+| `frontend/src/features/clients/pages/ClientEditPage.tsx` | same pattern |
+| `frontend/src/features/deals/pages/DealsKanbanPage.tsx` | same as list pattern |
+| `frontend/src/features/deals/pages/DealEditPage.tsx` | same edit pattern + deferred prompt comment update |
+| `frontend/src/features/settings/SettingsPage.tsx` | discriminated union pendingConfirm + 3 split handlers + single ConfirmDialog |
+| `frontend/src/features/integrations/IntegrationsPage.tsx` | 2-action union pendingConfirm + 2 split handlers + single ConfirmDialog |
+
+### Behavior preservation checklist
+
+- ✅ All 12 delete/revoke/disconnect API calls identical (function, payload, error path)
+- ✅ Loading flags reused (no new race conditions; double-submit guard via disabled buttons)
+- ✅ Success notices unchanged ('Объект удалён', 'Задача удалена', etc.)
+- ✅ Success navigations unchanged
+- ✅ Error handlers unchanged (setError, showToast, toast tone)
+- ✅ Cancel: closes dialog, no action
+- ✅ Confirm: performs exactly once (button disabled during loading)
+- ✅ stopPropagation preserved on delete buttons (PropertyCard, ClientCard, etc.)
+- ✅ ConfirmDialog primitive unchanged (no new props)
+- ✅ ModalShell unchanged
+- ✅ Backend / Prisma / API / payload / dependencies / route paths — zero changes
+- ✅ Telegram bot, EU gateway, AI ledger, auth — zero changes
+- ✅ User-facing copy in dialogs: improved (descriptions added: «Действие нельзя отменить», «Действие нельзя отменить», etc.) but core titles preserved («Удалить объект?» etc.)
+
+### Что закрылось
+
+- ✅ **BL-131 CONFIRM-DIALOG-ADOPTION-1** — 12/13 callsites replaced
+- ✅ ConfirmDialog primitive **finally adopted** (был exported из 1B без callsite migration; теперь adopted)
+- ✅ Browser-native prototype UX больше не появляется в delete flows
+
+### Что осталось
+
+- ⬜ **CONFIRM-DIALOG-ADOPTION-1B** (BL-136 new) — `window.prompt('Причина отказа')` → text-input modal
+- ⬜ REAL-DEVICE-QA-1 (BL-128)
+- ⬜ TELEGRAM-MINIAPP-POLISH-1 (BL-133)
+- ⬜ AUTH-LINKS-POLISH-1 / CALENDAR-COLORS-POLISH-1 (P3)
+- ⬜ PROPERTY-RELATED-DEALS-1 (BL-134)
+- ⬜ ADMIN-AI-FINANCE-QA-1
+
+**Next recommended block:** **REAL-DEVICE-QA-1** (BL-128) — последний P1 в Block 2. Альтернатива: **CONFIRM-DIALOG-ADOPTION-1B** (small focused block, не требует device).
+
 
 
 

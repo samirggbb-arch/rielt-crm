@@ -11,6 +11,7 @@ import {
   KpiCube,
   StatusBadge,
   NoticeBanner,
+  ConfirmDialog,
   type StatusBadgeTone,
 } from '@/components/comisio'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
@@ -135,6 +136,7 @@ export default function ClientEditPage() {
   const [createDealOpen, setCreateDealOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [form, setForm] = useState<ClientFormData | null>(null)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const isEditing = searchParams.get('mode') === 'edit'
 
   useEffect(() => {
@@ -220,17 +222,20 @@ export default function ClientEditPage() {
     }
   }
 
-  async function deleteClient() {
+  function deleteClient() {
     if (!id) return
-    // Behaviour-preserving: keep window.confirm — replacing with a custom dialog
-    // would be a behavior change outside CLIENT-EDIT-POLISH-1 scope.
-    if (!confirm('Вы уверены? Это действие нельзя отменить.')) return
+    setConfirmDeleteOpen(true)
+  }
+
+  async function confirmDeleteClient() {
+    if (!id) return
     setIsSubmitting(true)
     try {
       await clientsApi.delete(id)
       navigate('/app/dashboard/clients', { state: { notice: 'Клиент удалён' } })
     } catch (error) {
       setServerError(getApiErrorMessage(error, 'Не удалось удалить клиента'))
+      setConfirmDeleteOpen(false)
     } finally {
       setIsSubmitting(false)
     }
@@ -300,7 +305,7 @@ export default function ClientEditPage() {
       <Button type="button" variant="secondary" onClick={setEditMode}>
         Редактировать
       </Button>
-      <Button type="button" variant="danger" onClick={() => void deleteClient()} disabled={isSubmitting}>
+      <Button type="button" variant="danger" onClick={deleteClient} disabled={isSubmitting}>
         Удалить
       </Button>
     </GlassControlCluster>
@@ -604,6 +609,16 @@ export default function ClientEditPage() {
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Удалить клиента?"
+        description="Карточка клиента и связанная история будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDeleteClient}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        loading={isSubmitting}
+      />
     </div>
   )
 }

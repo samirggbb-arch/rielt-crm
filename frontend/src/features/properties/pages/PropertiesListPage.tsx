@@ -15,6 +15,7 @@ import {
   FilterTabs,
   ViewSwitch,
   NoticeBanner,
+  ConfirmDialog,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
@@ -67,6 +68,7 @@ export default function PropertiesListPage() {
   const [importingAvito, setImportingAvito] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const config = CATEGORY_CONFIG[category]
@@ -135,8 +137,13 @@ export default function PropertiesListPage() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm('Удалить объект?')) return
+  function requestDelete(id: string) {
+    setPendingDeleteId(id)
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId
+    if (!id) return
     setDeletingId(id)
     try {
       await propertiesApi.delete(id)
@@ -144,6 +151,7 @@ export default function PropertiesListPage() {
       setTotal((value) => Math.max(0, value - 1))
       setCategoryCounts((prev) => ({ ...prev, [category]: Math.max(0, prev[category] - 1) }))
       setNotice('Объект удалён')
+      setPendingDeleteId(null)
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Не удалось удалить объект'), 'error')
     } finally {
@@ -420,7 +428,7 @@ export default function PropertiesListPage() {
                 toneClass={config.toneClass}
                 deleting={deletingId === property.id}
                 onOpen={() => setSelectedProperty(property)}
-                onDelete={() => void handleDelete(property.id)}
+                onDelete={() => requestDelete(property.id)}
               />
             ))}
           </div>
@@ -461,7 +469,7 @@ export default function PropertiesListPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); void handleDelete(property.id) }}
+                    onClick={(e) => { e.stopPropagation(); requestDelete(property.id) }}
                     disabled={deletingId === property.id}
                     className="pr-act-btn danger"
                     title="Удалить"
@@ -493,6 +501,16 @@ export default function PropertiesListPage() {
           onClose={() => setSelectedProperty(null)}
         />
       ) : null}
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Удалить объект?"
+        description="Объект и связанные с ним фотографии будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+        loading={deletingId !== null && deletingId === pendingDeleteId}
+      />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import {
   KpiCube,
   InsightBanner,
   AiCoinExplain,
+  ConfirmDialog,
 } from '@/components/comisio'
 import type { AvitoAccountStatus } from '@/types/avito'
 
@@ -57,6 +58,7 @@ export default function IntegrationsPage() {
   const [avitoImporting, setAvitoImporting] = useState(false)
   const [avitoNotice, setAvitoNotice] = useState('')
   const [avitoError, setAvitoError] = useState('')
+  const [pendingConfirm, setPendingConfirm] = useState<'avito' | 'telegram' | null>(null)
 
   useEffect(() => {
     void load()
@@ -98,14 +100,18 @@ export default function IntegrationsPage() {
     }
   }
 
-  async function handleDisconnectAvito() {
-    if (!confirm('Отключить Авито от аккаунта?')) return
+  function handleDisconnectAvito() {
+    setPendingConfirm('avito')
+  }
+
+  async function confirmDisconnectAvito() {
     setAvitoDisconnecting(true)
     setAvitoError('')
     try {
       await avitoApi.disconnect()
       setAvitoAccount(null)
       setAvitoNotice('Авито отключён')
+      setPendingConfirm(null)
     } catch {
       setAvitoError('Не удалось отключить Авито')
     } finally {
@@ -157,8 +163,11 @@ export default function IntegrationsPage() {
     }
   }
 
-  async function revoke() {
-    if (!confirm('Отвязать Telegram от аккаунта?')) return
+  function revoke() {
+    setPendingConfirm('telegram')
+  }
+
+  async function confirmRevokeTelegram() {
     setSaving(true)
     setError('')
     try {
@@ -166,6 +175,7 @@ export default function IntegrationsPage() {
       setToken(null)
       await load()
       setNotice('Telegram отвязан')
+      setPendingConfirm(null)
     } catch {
       setError('Не удалось отвязать Telegram')
     } finally {
@@ -477,7 +487,7 @@ export default function IntegrationsPage() {
                     <button
                       type="button"
                       className="in-btn danger"
-                      onClick={() => void handleDisconnectAvito()}
+                      onClick={handleDisconnectAvito}
                       disabled={avitoDisconnecting}
                     >
                       {avitoDisconnecting ? 'Отключаем…' : 'Отключить'}
@@ -501,6 +511,25 @@ export default function IntegrationsPage() {
           </div>
         </section>
       </main>
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={pendingConfirm === 'avito' ? 'Отключить Авито?' : pendingConfirm === 'telegram' ? 'Отвязать Telegram?' : ''}
+        description={
+          pendingConfirm === 'avito'
+            ? 'Импорт объявлений и публикации остановятся. Подключить заново можно в любой момент.'
+            : pendingConfirm === 'telegram'
+              ? 'Бот перестанет принимать заявки и команды от вашего аккаунта. Подключить заново можно через код привязки.'
+              : ''
+        }
+        tone="danger"
+        confirmLabel={pendingConfirm === 'avito' ? 'Отключить' : 'Отвязать'}
+        onConfirm={() => {
+          if (pendingConfirm === 'avito') void confirmDisconnectAvito()
+          else if (pendingConfirm === 'telegram') void confirmRevokeTelegram()
+        }}
+        onCancel={() => setPendingConfirm(null)}
+        loading={pendingConfirm === 'avito' ? avitoDisconnecting : pendingConfirm === 'telegram' ? saving : false}
+      />
     </div>
   )
 }

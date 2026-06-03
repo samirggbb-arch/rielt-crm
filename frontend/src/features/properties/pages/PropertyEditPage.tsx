@@ -11,6 +11,7 @@ import {
   KpiCube,
   StatusBadge,
   NoticeBanner,
+  ConfirmDialog,
   type StatusBadgeTone,
 } from '@/components/comisio'
 import { PropertyForm } from '../components/PropertyForm'
@@ -93,6 +94,7 @@ export default function PropertyEditPage() {
   const [loadError, setLoadError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [statusSaving, setStatusSaving] = useState(false)
   const [serverError, setServerError] = useState('')
   const [notice, setNotice] = useState('')
@@ -193,10 +195,13 @@ export default function PropertyEditPage() {
     }
   }
 
-  async function handleDelete() {
-    // Behaviour-preserving: keep window.confirm — replacing with a custom dialog
-    // would be a behavior change outside PROPERTY-EDIT-POLISH-1 scope.
-    if (!id || !confirm('Удалить объект? Это также удалит все связанные фотографии.')) return
+  function handleDelete() {
+    if (!id) return
+    setConfirmDeleteOpen(true)
+  }
+
+  async function confirmDelete() {
+    if (!id) return
     setIsDeleting(true)
     try {
       await propertiesApi.delete(id)
@@ -204,6 +209,7 @@ export default function PropertyEditPage() {
     } catch (err) {
       setServerError(getApiErrorMessage(err, 'Не удалось удалить объект'))
       setIsDeleting(false)
+      setConfirmDeleteOpen(false)
     }
   }
 
@@ -339,7 +345,7 @@ export default function PropertyEditPage() {
       <Button type="button" variant="secondary" onClick={handleImportStub} loading={importLoading}>
         Импорт
       </Button>
-      <Button type="button" variant="danger" onClick={() => void handleDelete()} loading={isDeleting}>
+      <Button type="button" variant="danger" onClick={handleDelete} loading={isDeleting}>
         Удалить
       </Button>
     </GlassControlCluster>
@@ -633,6 +639,16 @@ export default function PropertyEditPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Удалить объект?"
+        description="Объект и все связанные с ним фотографии будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        loading={isDeleting}
+      />
     </div>
   )
 }

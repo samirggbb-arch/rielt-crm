@@ -18,7 +18,7 @@ import type { Client, ClientSortBy, ClientStatus, ClientsListParams, SortOrder }
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
 import { formatCompactMoney } from '@/utils/money'
 import { initials as makeInitials } from '@/utils/text'
-import { NoticeBanner } from '@/components/comisio'
+import { NoticeBanner, ConfirmDialog } from '@/components/comisio'
 import { STATUS_LABELS } from '@/features/clients/constants'
 
 interface ClientsLocationState {
@@ -93,6 +93,7 @@ export default function ClientsListPage() {
   const [deleteError, setDeleteError] = useState('')
   const [notice, setNotice] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
 
@@ -166,8 +167,13 @@ export default function ClientsListPage() {
     setSortOrder(nextSortBy === 'fullName' ? 'asc' : 'desc')
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm('Удалить клиента?')) return
+  function requestDelete(id: string) {
+    setPendingDeleteId(id)
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId
+    if (!id) return
     setDeleteError('')
     setDeletingId(id)
     try {
@@ -177,6 +183,7 @@ export default function ClientsListPage() {
       setNotice('Клиент удалён')
       setTotal((prev) => Math.max(0, prev - 1))
       if (nextClients.length === 0 && page > 1) setPage(page - 1)
+      setPendingDeleteId(null)
     } catch (deleteRequestError) {
       setDeleteError(getApiErrorMessage(deleteRequestError, 'Не удалось удалить клиента'))
     } finally {
@@ -420,7 +427,7 @@ export default function ClientsListPage() {
                         </Link>
                         <button
                           type="button"
-                          onClick={() => void handleDelete(client.id)}
+                          onClick={() => requestDelete(client.id)}
                           disabled={deletingId === client.id}
                           className="cl-card-btn danger"
                           title="Удалить"
@@ -505,6 +512,16 @@ export default function ClientsListPage() {
           onClose={() => setQuickViewClient(null)}
         />
       ) : null}
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Удалить клиента?"
+        description="Карточка клиента и связанная история будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+        loading={deletingId !== null && deletingId === pendingDeleteId}
+      />
     </>
   )
 }

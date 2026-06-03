@@ -15,6 +15,7 @@ import {
   InsightBanner,
   FilterTabs,
   ViewSwitch,
+  ConfirmDialog,
   type FilterTabItem,
   type ViewSwitchOption,
 } from '@/components/comisio'
@@ -274,6 +275,7 @@ export default function DealsKanbanPage() {
   const [createStage, setCreateStage] = useState<DealStage>('new_lead')
   const [createType, setCreateType] = useState<DealType>('rent')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
   const draggedId = useRef<string | null>(null)
@@ -304,13 +306,19 @@ export default function DealsKanbanPage() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm('Удалить сделку?')) return
+  function handleDelete(id: string) {
+    setPendingDeleteId(id)
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId
+    if (!id) return
     setDeletingId(id)
     try {
       await dealsApi.delete(id)
       setDeals((prev) => prev.filter((deal) => deal.id !== id))
       setNotice('Сделка удалена')
+      setPendingDeleteId(null)
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Не удалось удалить сделку'), 'error')
     } finally {
@@ -679,7 +687,7 @@ export default function DealsKanbanPage() {
                         deleting={deletingId === deal.id}
                         onOpen={() => navigate(`/app/deals/${deal.id}`)}
                         onOpenQuickView={() => setQuickViewDeal(deal)}
-                        onDelete={() => void handleDelete(deal.id)}
+                        onDelete={() => handleDelete(deal.id)}
                         onDragStart={() => onDragStart(deal.id)}
                       />
                     ))}
@@ -755,6 +763,16 @@ export default function DealsKanbanPage() {
           onClose={() => setQuickViewDeal(null)}
         />
       )}
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Удалить сделку?"
+        description="Сделка и связанная история действий будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+        loading={deletingId !== null && deletingId === pendingDeleteId}
+      />
     </div>
   )
 }

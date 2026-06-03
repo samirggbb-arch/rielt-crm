@@ -9,6 +9,7 @@ import {
   KpiCube,
   StatusBadge,
   NoticeBanner,
+  ConfirmDialog,
   type StatusBadgeTone,
 } from '@/components/comisio'
 import { formatLocalDate, formatLocalDateTime, toUTC } from '@/utils/date'
@@ -159,6 +160,8 @@ export default function DealEditPage() {
   const [showingModalOpen, setShowingModalOpen] = useState(false)
   const [quickShowingAt, setQuickShowingAt] = useState('')
   const [quickActionSaving, setQuickActionSaving] = useState<RentAction | null>(null)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [form, setForm] = useState({
     title: '',
     dealType: 'purchase' as DealType,
@@ -299,8 +302,9 @@ export default function DealEditPage() {
     }
 
     if (action === 'reject') {
-      // Behaviour-preserving: keep window.prompt — replacing with a custom dialog
-      // would be a behavior change outside DEAL-EDIT-POLISH-1 scope.
+      // Deferred to CONFIRM-DIALOG-ADOPTION-1B: prompt → text-input modal is
+      // materially different (validation + async flow) from the confirm
+      // migrations completed in CONFIRM-DIALOG-ADOPTION-1.
       const reason = window.prompt('Причина отказа')
       if (reason === null) return
       payload.reason = reason.trim() || 'Отказ арендатора'
@@ -320,14 +324,22 @@ export default function DealEditPage() {
     }
   }
 
-  async function deleteDeal() {
-    // Behaviour-preserving: keep window.confirm — same reason as window.prompt above.
-    if (!id || !confirm('Удалить сделку?')) return
+  function deleteDeal() {
+    if (!id) return
+    setConfirmDeleteOpen(true)
+  }
+
+  async function confirmDeleteDeal() {
+    if (!id) return
+    setDeleting(true)
     try {
       await dealsApi.delete(id)
       navigate('/app/deals', { state: { notice: 'Сделка удалена' } })
     } catch {
       setError('Не удалось удалить сделку')
+      setConfirmDeleteOpen(false)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -385,7 +397,7 @@ export default function DealEditPage() {
             <Button type="button" variant="secondary" onClick={() => navigate('/app/deals')}>
               К воронке
             </Button>
-            <Button type="button" variant="danger" onClick={() => void deleteDeal()}>
+            <Button type="button" variant="danger" onClick={deleteDeal}>
               Удалить
             </Button>
           </GlassControlCluster>
@@ -946,6 +958,16 @@ export default function DealEditPage() {
           }}
         />
       )}
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Удалить сделку?"
+        description="Сделка и связанная история действий будут удалены. Действие нельзя отменить."
+        tone="danger"
+        confirmLabel="Удалить"
+        onConfirm={confirmDeleteDeal}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        loading={deleting}
+      />
     </div>
   )
 }
