@@ -103,10 +103,10 @@ Main product scenarios:
 
 ## Frontend stack
 
-- React 18 + TypeScript
+- React 19 + TypeScript
 - Vite
 - React Router, Zustand, React Hook Form, Zod
-- Tailwind CSS v4 (CSS-first config — no `tailwind.config.js`; uses `@import "tailwindcss"` in index.css)
+- Tailwind CSS 3.4 (`@tailwind` directives in `frontend/src/styles/tokens.css`; `tailwind.config.js` exists)
 - CSS custom properties (design tokens): `--c-surface`, `--c-surface-2`, `--c-line`, `--c-line-2`, `--c-glass`, `--c-glass-hi`, `--c-shadow-sm/md`, `--c-accent`, `--c-accent-soft`, `--c-ink`, `--c-ink-2`, `--c-muted`, `--c-muted-2`, `--c-rose`, `--c-rose-soft`, `--c-amber`, `--c-amber-soft`
 - Recharts, Axios
 
@@ -353,9 +353,11 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 ## COMISIO FRONTEND ARCHITECTURE — Shared primitives, modals, refactor protocol
 
-**Status:** ARCH-REFACTOR-1A→1G complete. 1A page primitives, 1B ModalShell + 10 modal migration, 1C utils/constants, 1D token unification, 1E UI primitives, 1F CSS split + heavy component extraction + dead-CSS cleanup, 1G QA/testing contracts + backend regression coverage + lightweight pre-deploy automation. **Block 1 closure ✅ complete (2026-06-02)** — see [comisio-qa-testing-contracts.md](ai-workspace/architecture/comisio-qa-testing-contracts.md).
+**Status:** ARCH-REFACTOR-1A→1G complete. 1A page primitives, 1B ModalShell + 10 modal migration, 1C utils/constants, 1D token unification, 1E UI primitives, 1F CSS split + heavy component extraction + dead-CSS cleanup, 1G QA/testing contracts + backend regression coverage + lightweight pre-deploy automation. **Block 1 closure ✅ complete (2026-06-02)** — see [comisio-qa-testing-contracts.md](ai-workspace/architecture/comisio-qa-testing-contracts.md). **FRONTEND-ARCHITECTURE-GUARD-1 ✅ complete (2026-06-04)** adds the living guard doc + source-scan test for Block 2 frontend rules.
 
-**Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before refactor tasks. This section is the short operational summary.
+**Full architecture reference:** [ai-workspace/architecture/comisio-frontend-architecture.md](ai-workspace/architecture/comisio-frontend-architecture.md). Read it before frontend work. This section is the short operational summary.
+
+**Before frontend work:** read `ai-workspace/architecture/comisio-frontend-architecture.md`, preserve modal-first QuickViews, use `ModalShell`/`ConfirmDialog`, avoid native dialogs and hardcoded brand blue, preserve `lazyRoute` + `manualChunks`, and do not make "while I'm here" changes.
 
 **Practical developer handbook:** [ai-workspace/architecture/comisio-developer-handbook.md](ai-workspace/architecture/comisio-developer-handbook.md). Read it before complex tasks — covers repo map, local setup, env vars, frontend/backend workflows, Prisma safety, AI/Telegram/Avito specifics, manual QA checklist, debugging guide, common pitfalls. When the architecture doc says *why*, the handbook says *how*.
 
@@ -382,7 +384,7 @@ Pages that already open `QuickView` modals (`Deal`, `Client`, `Task`, `Showing`)
 
 **Use it for any new modal:** `import { ModalShell } from '@/components/comisio'`. Do NOT add local ESC/backdrop/scroll-lock workarounds — module-level `modalStack` already handles topmost-only behavior, so nested modals work without `closeOnEscape={!childOpen}` patches. If a behavior is wrong, fix `ModalShell.tsx` systemically.
 
-`ConfirmDialog` and `ActionSheet` are exported next to `ModalShell` but global adoption of `window.confirm()` callsites and `ActionSheet` usage is deferred to a later cleanup block. Focus trap, return-focus-on-close, and background `inert`/`aria-hidden` remain deferred.
+`ConfirmDialog` and `ActionSheet` are exported next to `ModalShell`. `ConfirmDialog` is the required primitive for destructive confirmations; native `window.confirm()`, `window.prompt()`, and `alert()` must not return to product code. Focus trap, return-focus-on-close, and background `inert`/`aria-hidden` remain deferred.
 
 Inner content classes `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` stay (active — they style ModalShell body content). Dead outer-shell classes (`.deal-modal`, `.dm-header`, `.dm-body`, `.dm-footer`, `.dv-modal`, etc.) were removed in 1F.4 — do not re-introduce them.
 
@@ -640,13 +642,16 @@ Do not create duplicate API clients.
 
 For every UI feature, include: loading state, empty state, error state, mobile-safe layout, clear CTA.
 
-### Frontend module structure (ARCH-REFACTOR-1 target)
+### Frontend module structure
 
-- `frontend/src/components/ui/` — shared primitives used across features: buttons, cards, badges, modals, inputs, selects, empty states, section headers. These must be truly shared — not feature-specific wrappers.
-- `frontend/src/features/<feature>/components/` — feature-specific components (e.g., `deals/components/DealCard.tsx`, `clients/components/ClientRow.tsx`)
-- `frontend/src/features/<feature>/pages/` — page-level components only
-- `frontend/src/utils/` — shared formatting, calculation, and parsing helpers (formatMoney, formatPhone, timeAgo, etc.) — not inline in page files
-- `frontend/src/index.css` — design tokens, global reset utilities, app-level CSS primitives (nav pill, spotlight, bottom-nav, comisio-card). **Not a dumping ground for feature-specific styles.** Feature-specific CSS belongs in co-located `.module.css` or scoped CSS blocks.
+Authoritative rules live in `ai-workspace/architecture/comisio-frontend-architecture.md`.
+
+- `frontend/src/components/comisio/` — Comisio shared primitives, including `ModalShell` and `ConfirmDialog`.
+- `frontend/src/components/ui/` — legacy small primitives still used by forms.
+- `frontend/src/features/<feature>/components/` — feature-specific cards, rows, forms, modals, QuickViews.
+- `frontend/src/features/<feature>/pages/` — page-level composition only.
+- `frontend/src/utils/` — shared formatting, calculation, and parsing helpers.
+- `frontend/src/index.css` — import hub only. New selectors go to `styles/*.css` or `features/<feature>/<feature>.css`.
 
 File size discipline:
 - A page file with 10+ internal components should be split — move components to `features/<feature>/components/`.

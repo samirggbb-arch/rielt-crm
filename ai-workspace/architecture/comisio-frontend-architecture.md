@@ -1,613 +1,421 @@
 # Comisio Frontend Architecture
 
-**Дата:** 2026-06-01
-**Статус:** v1 — после ARCH-REFACTOR-1A. Живой документ; обновляется при завершении каждого refactor блока.
-**Аудитория:** Claude Code, Codex, любой будущий разработчик.
+**Снимок:** 2026-06-04
+**Статус:** living handbook после Block 2 и FRONTEND-ARCHITECTURE-GUARD-1.
+**Аудитория:** Codex, Claude Code, будущие разработчики Comisio.
 
 ---
 
-## 1. Purpose
+## 1. Краткий вывод
 
-Этот документ описывает frontend архитектуру Comisio:
-
-- как строить страницы
-- где должны жить компоненты
-- как использовать shared primitives
-- как строить модалки
-- как развивать CSS / токены
-- как агенты должны работать безопасно
-
-**Это не один-в-один описание текущей физической структуры.** Часть правил — целевая архитектура, к которой движется проект через ARCH-REFACTOR блоки. Где currently ≠ target, это явно помечается.
-
-Когда AGENTS.md и этот документ противоречат, AGENTS.md — короткие операционные правила, этот файл — полная картина. Любой агент должен прочитать оба до старта рефактор-задачи.
+Этот документ защищает Comisio 2.0 frontend rules после Block 2: authenticated `/app/*` страницы должны оставаться token-based glass-интерфейсом, daily CRM-сценарии должны идти через modal-first QuickView, нативные browser dialogs не возвращаются, route-level lazy split и vendor manualChunks не ломаются, а CSS остаётся в feature namespaces без "while-I’m-here" переписываний.
 
 ---
 
-## 2. Current architecture snapshot
+## 2. Frontend stack
 
-**Stack**
-- React 18 + TypeScript
-- Vite
-- React Router, Zustand, React Hook Form, Zod
-- Tailwind CSS v4 (CSS-first; нет `tailwind.config.js`)
-- CSS custom properties как design tokens (`--c-*`)
-- Recharts, Axios
+Источник правды для версий - `frontend/package.json` на дату снимка.
 
-**Application shell**
-- Authenticated app под `/app/*`
-- `DashboardLayout` владеет `.app-ambient-canvas` (фон), floating pill nav на десктопе, mobile sticky header + BottomNav + MobileMoreSheet + AppFooter
-- Spotlight (`⌘K`) + FloatingActionButton (mobile) + Founder Lab (gated)
+- React `19.2.5` + React DOM `19.2.5`
+- Vite `8.0.10`
+- TypeScript `~6.0.2`
+- React Router DOM `6.30.4`
+- Zustand `5.0.13`
+- React Hook Form `7.75.0` + `@hookform/resolvers`
+- Zod `4.4.3`
+- Axios `1.16.0`
+- Recharts `3.8.1`
+- i18next + react-i18next
+- Tailwind CSS `3.4.19`; directives live in `frontend/src/styles/tokens.css`
+- CSS custom properties: Comisio `--c-*` tokens for CRM surfaces, legacy Telegram `--bg-*` / `--text-*` / `--accent` for Mini App
 
-**Comisio 2.0 visual system**
-- Founder-approved purple/indigo ambient gradient на `.app-ambient-canvas`
-- Liquid glass surfaces (token-driven)
-- Status semantics через `*-soft` tokens (rose / amber / green / accent / cyan)
-- Modal-first workflows для daily quick actions
-
-**Shared primitives** (`frontend/src/components/comisio/`)
-- `PageHead` — crumbs + h1 + subtitle + actions slot
-- `GlassControlCluster` — `.dk-ctrl-row` glass cluster
-- `KpiStrip` + `KpiCube` — 4-up KPI / status cubes
-- `InsightBanner` — AI / system insight banner (default label `AI ·`, может быть переопределён, напр. `Подсказка`)
-- `FilterTabs<V extends string>` — pill (`.cl-status-*`) и type (`.dk-type-*`) варианты
-- `ViewSwitch<V extends string>` — `.dk-view-switch`
-- barrel: `frontend/src/components/comisio/index.ts`
-
-**Pages migrated на primitives** (ARCH-REFACTOR-1A complete)
-- `/app/clients`, `/app/tasks`, `/app/properties`, `/app/integrations`, `/app/calendar`, `/app/settings`, `/app/deals`
-
-Dashboard остаётся на своём bespoke `dash-kpi-card` / `ai-command-strip` — намеренно (разный визуальный ритм, command strip page-specific).
-
-**Quality fixes уже применены**
-- QUALITY-FIX-1A: бренд / accent / mobile header glass (Comisio 2.0 brand унифицирован в видимом shell, кроме landing/auth deep redesign)
-- QUALITY-FIX-1B: typography utilities, motion tokens, Skeleton foundation, AI banner copy cleanup, console-log gating
-- QUALITY-FIX-1C: cm-* modal visual layer (overlay/shell/inputs/badges)
+Do not change dependencies in architecture guard blocks.
 
 ---
 
-## 3. Target frontend folder structure
+## 3. Frontend directory map
 
 ```
 frontend/src/
-  index.css              ← import hub ONLY (50 lines, @import chain)
-  styles/                ← system-level CSS (1F ✅)
-    tokens.css           ← fonts + @tailwind + :root + theme vars
-    base.css             ← body, scrollbar, dark coercion, theme switcher, founder lab
-    utilities.css        ← .num, .mono-*, motion tokens, reduced-motion
-    primitives.css       ← .kpi-card theme, .comisio-card, .skeleton*
-    layout.css           ← nav, header, footer, mobile, .app-ambient-canvas, .mms-*
-    modals.css           ← .dm-* inner + .ss-* + .dv-* + entire .cm-* layer
+  router/index.tsx              route map, PrivateRoute/AdminRoute, lazyRoute
   components/
-    comisio/
-      modal/             ← ModalShell, ConfirmDialog, ActionSheet (1B ✅)
-      PageHead.tsx, GlassControlCluster.tsx, KpiStrip.tsx, InsightBanner.tsx,
-        FilterTabs.tsx, ViewSwitch.tsx                            ← 1A ✅
-      StatusBadge.tsx, NoticeBanner.tsx, EmptyInline.tsx,
-        LiquidCard.tsx, LiquidRow.tsx, Pagination.tsx,
-        CopyableToken.tsx, FormField.tsx, Toggle.tsx              ← 1E ✅
-      index.ts
-    ui/                  ← legacy primitives (Button, Input, Select, Skeleton) — migrate over time
-    layout/              ← DashboardLayout, AppFooter, BottomNav, FAB,
-                          NavGroup.tsx (1F.3D), MobileMoreSheet.tsx (1F.3D)
+    comisio/                    shared Comisio 2.0 primitives
+      modal/                    ModalShell, ConfirmDialog, ActionSheet
+    ui/                         legacy small controls still used by forms
+    layout/                     DashboardLayout, nav groups, mobile sheet, footer
+    internal/                   Founder-only tools
+  styles/
+    tokens.css                  fonts, Tailwind directives, root/dark tokens
+    base.css                    body, dark utility coercion, theme controls
+    utilities.css               numeric/motion/tap utilities
+    primitives.css              shared cards/skeleton primitives
+    layout.css                  app shell, nav, footer, ambient canvas
+    modals.css                  dm/ss/dv/cm modal layers
   features/
-    dashboard/           ← dashboard.css + DashboardPage
-    deals/               ← deals.css + components/CreateDealModal.tsx (1F.3A),
-                          DealQuickView.tsx, ScheduleShowingModal.tsx, CreateTaskModal.tsx,
-                          ShowingQuickView.tsx, DealForm.tsx; constants.ts (with SALES_COLUMNS/RENT_COLUMNS/statusFromStage)
-    clients/             ← clients.css + components/ClientQuickView.tsx; constants.ts; pages/
-    tasks/               ← tasks.css + components/{TaskQuickView,CreateTaskPanel (1F.3C)}.tsx; constants.ts
-    properties/          ← properties.css + components/{PhotoUpload,CreatePropertyModal (1F.3B),PropertyCard (1F.3B)}.tsx;
-                          constants.ts (CATEGORY_CONFIG); helpers.ts
-    calendar/            ← calendar.css
-    integrations/        ← integrations.css
-    settings/            ← settings.css
-    auth/                ← auth.css
-    ai/                  ← future: AI primitives + ai action API client
-  utils/                 ← money, numbers, text, date, formatContact (1C ✅)
+    admin/
+    auth/
+    calendar/
+    clients/
+    dashboard/
+    deals/
+    integrations/
+    landing/
+    properties/
+    settings/
+    tasks/
+    telegram/
+  api/                          typed frontend API clients
+  store/                        Zustand stores
+  types/                        shared entity types
+  utils/                        date, money, numbers, text, contact helpers
 ```
 
-**Current vs target (status as of 1F ✅)**
-- `components/comisio/` flat structure (one level) — kept because all primitives fit. The `page/`/`data/`/`feedback/`/`controls/` subfolders from the original target are deferred until the directory truly outgrows flat (currently ~15 files, comfortable).
-- `components/ui/` still holds legacy `Button` / `Input` / `Select` / `Skeleton` — kept; migration to `comisio/controls/` deferred.
-- `features/ai/` not yet created — pending AI foundation block.
-- `styles/` ✅ created and populated in 1F.2. `index.css` is now a 50-line import hub.
-
-**Принцип:** не двигать файлы преждевременно. Структура меняется когда количество компонентов в категории достигает 4-5+.
+Page files compose; shared/reusable pieces live in `components/` folders. Do not import reusable UI from another feature's `pages/` file.
 
 ---
 
-## 4. Feature folder rules
+## 4. Comisio 2.0 visual standard
 
-Стандартная структура для каждой feature:
-
-```
-features/<feature>/
-  pages/                ← page-level components only
-  components/           ← feature-specific cards, rows, modals, forms
-  constants.ts          ← STATUS_LABELS, STAGE_LABELS, тоновые карты
-  utils.ts              ← feature-specific helpers (stuckDays, previewNotes, ...)
-  types.ts              ← feature-specific types если не глобальные
-  api.ts                ← only if feature has its own wrapper (обычно использует @/api/*)
-```
-
-**Правила**
-- Pages должны composить feature components и shared primitives. Pages не содержат больших inline компонентов.
-- Большие компоненты не остаются embedded внутри page файлов (>200 строк inline = warning sign).
-- Feature-specific cards / rows / modals живут в `components/`. Пример: `features/deals/components/DealCard.tsx`, `DealQuickView.tsx`, `CreateDealModal.tsx`.
-- Status labels / status colors / stage maps живут в `constants.ts`. Не дублировать в каждом QuickView.
-- Feature-specific format helpers (`previewNotes`, `stuckDays`) живут в `utils.ts`.
-- Generic formatting (`formatMoney`, `dateTimeRu`, `formatPhone`) живёт в `src/utils/`.
-- Один файл с >500 строк mixed concerns — кандидат на split.
-
-**Текущие исключения, которые надо чинить в 1E/1F:**
-- `CreateDealModal` экспортируется из `pages/DealsKanbanPage.tsx` — должен переехать в `components/CreateDealModal.tsx` (BL-085 frontend audit).
-- `DealCard`, `PropertyCard`, `CreatePropertyModal` живут inline в page файлах.
-- Status maps дублируются в `DealQuickView`, `ClientQuickView`, `TaskQuickView`, `ShowingQuickView`, page файлах — должны переехать в `features/<feature>/constants.ts`.
+- `/app/*` pages share `.app-ambient-canvas` from `DashboardLayout`. Page roots stay transparent.
+- New surfaces use glass classes/tokens: `--c-glass`, `--c-glass-hi`, `--c-line`, `--c-line-2`, `--c-shadow-*`.
+- Status/risk colors use soft tokens: `--c-rose-soft`, `--c-amber-soft`, `--c-green-soft`, `--c-accent-soft`.
+- Active brand actions use `var(--c-accent)` or component classes that resolve to it.
+- No raw visual cliffs: no `bg-white` page chrome, no raw saturated Tailwind state blocks, no hardcoded app-level brand blue.
+- Long AI/Telegram-parsed text in compact cards/lists must be clamped; full text belongs in QuickView/detail surfaces.
+- Dark mode parity is required for new glass surfaces.
 
 ---
 
-## 5. Shared Comisio primitives rules
+## 5. Modal-first command center
 
-**Когда использовать**
+Default entity click opens QuickView first. Full edit pages remain, but are opened from explicit actions like "Открыть карточку ->", edit icons, or direct route navigation.
 
-| Primitive | Use it for |
+| Entity | Default modal |
 |---|---|
-| `PageHead` | каждая `/app/*` page — crumbs + h1 + actions |
-| `GlassControlCluster` | search + icon buttons + primary action на page-head |
-| `KpiStrip` + `KpiCube` | 4-up KPI/status row под page-head |
-| `InsightBanner` | AI / system insight под KPI strip (label override для не-AI текстов) |
-| `FilterTabs<V>` | status/category/type табы; `variant: 'pill' \| 'type'` |
-| `ViewSwitch<V>` | grid/list/kanban segmented switch |
-| `LiquidCard` (1E) | будущий унифицированный glass card (cl-card / tk-row / pr-card / in-card) |
-| `LiquidRow` (1E) | будущий унифицированный row внутри списка |
-| `StatusBadge` (1E) | замена inline `cm-tone-*` пиллов везде |
-| `NoticeBanner` (1E) | замена inline `cl-notice` блоков |
-| `EmptyInline` (1E) | замена inline `tk-inline-empty` / `pr-inline-empty` / `cal-inline-empty` / `st-inline-empty` |
-| `Skeleton` (есть, 1E nominal) | стандартный loading state |
-| `ModalShell` (1B) | shared overlay + ESC + backdrop + z-index + mobile sheet |
+| Client | `ClientQuickView` |
+| Deal | `DealQuickView` |
+| Property | `PropertyQuickView` |
+| Task | `TaskQuickView` |
+| Showing | `ShowingQuickView` |
 
-**Правила**
-- Новые `/app/*` страницы **обязаны** использовать `PageHead`. Никакого copy-paste `<div className="dk-page-head">` markup.
-- Новые KPI / status блоки — `KpiStrip` + `KpiCube`. Не верстать руками с `dk-kpi-card`.
-- Новые AI / system banners — `InsightBanner`. Не дублировать `dk-ai-banner` markup.
-- Новые фильтры / табы — `FilterTabs` если значения union string'ов. Если кастомные badge'и — обсуждать перед extension.
-- Новые grid/list/kanban toggle — `ViewSwitch`.
-- Если новая страница нуждается в чём-то, чего нет в primitives — сначала задать вопрос: это новая категория для всех страниц или feature-specific? Если для всех — расширяем primitive в 1E. Если feature-specific — feature `components/`.
-
-**Anti-patterns**
-- `<div className="dk-page-head"><div className="dk-page-crumbs">…</div>` в новой странице — **нет**.
-- `<div className="dk-kpi-card">` × 4 inline — **нет**.
-- Свой forked KpiCube с дополнительным prop'ом ради одного use case — **нет**. Лучше пропсом расширить общий.
-- Custom CSS class только потому что хочется отличаться — **нет**.
+Pinned surfaces:
+- Clients list card/row click -> `ClientQuickView`
+- Deals kanban/list card click -> `DealQuickView`
+- Properties grid/list click -> `PropertyQuickView`
+- Tasks row click -> `TaskQuickView`
+- Calendar event chips for tasks/deals/showings -> matching QuickView
+- Dashboard compact cards keep QuickView opening for recent entities
 
 ---
 
-## 6. Visual system rules
+## 6. ModalShell / ConfirmDialog rules
 
-- **Ambient canvas:** `.app-ambient-canvas` (purple/indigo gradient) — единственный фон authenticated shell. Founder-approved (VISUAL-STANDARD-1).
-- **No flat backgrounds:** не вводить `bg-white` / `bg-black` / `bg-slate-50` для страниц. Page root — transparent.
-- **Tokens only:** использовать `--c-bg`, `--c-surface`, `--c-glass`, `--c-glass-2`, `--c-glass-hi`, `--c-line`, `--c-line-2`, `--c-line-strong`, `--c-accent`, `--c-accent-soft`, `--c-accent-glow`, `--c-ink`, `--c-ink-2`, `--c-muted`, `--c-muted-2`, `--c-rose`, `--c-rose-soft`, `--c-amber`, `--c-amber-soft`, `--c-green`, `--c-green-soft`, `--c-cyan`, `--c-cyan-soft`, `--c-violet`.
-- **Legacy accent `#2D5BFF` запрещён** в новом коде. Использовать `var(--c-accent)` (`#5B5DD8` / `#7C7CFF`). Audit Section 1A.4 нашёл 82 оставшихся usage'а в legacy sidebar / landing / auth — чистится в 1D.
-- **Tailwind tonal blocks (`bg-amber-100 text-amber-700` и т.п.) запрещены** в новых Comisio surfaces. Использовать `cm-tone-*` классы или `StatusBadge` (1E).
-- **Liquid glass first:** prefer liquid cards/lists/rows. Native `<table>` — только когда действительно tabular с sortable columns; даже тогда — glass tokens.
-- **Long parsed text clamping:** длинный AI/Telegram-parsed текст (notes, descriptions, addresses, lead text) **обязан** быть clamp'нут в list/card previews (`-webkit-line-clamp` 1-2). Полный raw text — только в QuickView / detail surfaces.
-- **Status colors:** overdue/cancelled → `--c-rose-soft`; warning/amber → `--c-amber-soft`; done/success → `--c-green-soft`; active/primary → `--c-accent` / `--c-accent-soft`. **Никогда** full saturated red block для overdue.
-- **Dark mode parity:** каждый новый glass surface определяет `[data-theme="dark"] .your-class { background: var(--c-glass-2); ... }`. Light-only ship'ить нельзя.
-- **`AI ·` label:** для system insight banners — preferred style. Personifying verbs ("AI-ассистент обнаружил…") избегать когда данные — derived counts, не LLM inference.
+Forbidden in product code:
+- `window.confirm`
+- `window.prompt`
+- `confirm(...)` / `prompt(...)` native calls
+- `alert(...)`
 
----
+Required:
+- Destructive confirmation uses `ConfirmDialog`.
+- Any custom text input or complex dialog uses `ModalShell`.
+- Non-modal feedback uses inline `NoticeBanner`, toast, form error text, or page error state.
+- New modal styling goes through `styles/modals.css` and existing `.cm-*` / `.dm-*` classes unless a feature-specific inner class is justified.
 
-## 6.5. CSS architecture (after 1F)
-
-`frontend/src/index.css` is a **thin import hub**. All CSS rules live in dedicated files. Splitting was done in 1F.2; dead-CSS cleanup + App.css removal + token swap in 1F.4.
-
-**File map**
-
-| File | Owns | Examples |
-|---|---|---|
-| `styles/tokens.css` | Google Fonts `@import`, `@tailwind` directives, `:root` + `[data-theme="dark"]` token defs | `--c-*`, `--bg-*` (Telegram legacy), `--text-*` (Telegram legacy), `--motion-*`, `--ease-*` |
-| `styles/base.css` | body/scrollbar, dark-mode Tailwind coercion, theme switcher, user dropdown, calendar legend, Founder Lab `[data-founder-lab]` rules | `body`, `[data-theme="dark"] .bg-white`, `.theme-switcher-compact`, `.user-dropdown` |
-| `styles/utilities.css` | tabular-nums + mono typography utilities, motion tokens, universal press/lift transitions, reduced-motion, mobile tappable min-heights | `.num`, `.mono-num`, `.mono-label`, `.cl-card:active`/lift, `@media (prefers-reduced-motion)` |
-| `styles/primitives.css` | shared visual primitives | `.kpi-card` theme-aware, `.comisio-card*`, `.skeleton*` |
-| `styles/layout.css` | app shell chrome | `.desktop-nav-pill`, `.nav-*`, `.mobile-app-header`, `.bottom-nav*`, `.mms-*`, `.spotlight-*`, `.app-footer*`, `.app-ambient-canvas` |
-| `styles/modals.css` | modal layer (in this order: `.dm-*` inner → `.ss-*` → `.dv-*` → `.cm-*`) | `.dm-section`, `.dm-input`, `.dm-grid`, `.dm-field`, `.dm-btn`, `.dm-footer-right`, `.dm-error`, `.dm-stage-pill`, `.dm-rent-box`, `.ss-*`, `.dv-meta*`, `.dv-info*`, `.dv-task*`, `.dv-showing*`, `.dv-notes-text`, `.dv-open-btn`, `.cm-overlay`, `.cm-shell*`, `.cm-action`, `.cm-tone-*` |
-| `features/<feature>/<feature>.css` | feature-scoped rules | `.dk-*` (deals.css), `.cl-*` + `.cqv-*` (clients.css), `.tk-*` (tasks.css), `.pr-*` (properties.css), `.cal-*` (calendar.css), `.st-*` (settings.css), `.in-*` (integrations.css), `.dash-*`/`.ai-*`/`.dlr-*`/`.nlc-*`/`.rdc-*` (dashboard.css) |
-| `features/auth/auth.css` | `.auth-*` legacy auth shell | |
-
-**Import order** (in `index.css`):
-
-```css
-@import './styles/tokens.css';      /* fonts + @tailwind + roots — must be first */
-@import './styles/base.css';        /* dark coercion targets @tailwind utilities */
-@import './styles/utilities.css';
-@import './styles/primitives.css';
-@import './styles/layout.css';
-@import './styles/modals.css';
-@import './features/auth/auth.css';
-@import './features/dashboard/dashboard.css';
-@import './features/deals/deals.css';        /* carries shared dk-* used by other pages */
-@import './features/clients/clients.css';    /* carries shared cl-notice* / cl-pagination / cl-page-btn */
-@import './features/tasks/tasks.css';
-@import './features/integrations/integrations.css';
-@import './features/properties/properties.css';
-@import './features/calendar/calendar.css';
-@import './features/settings/settings.css';
-```
-
-**Rules**
-
-1. **Do NOT add rules to `index.css`.** It is an `@import` hub only.
-2. **Style destination**:
-   - global / utility / primitive / app-shell rule → appropriate `styles/*.css` file.
-   - feature-scoped rule → `features/<feature>/<feature>.css`.
-   - modal rule → `styles/modals.css` (and only `.dm-*` inner + `.ss-*` + `.dv-*` + `.cm-*` are accepted there; outer-shell selectors are dead).
-3. **Dead-CSS deletion policy**: never delete a selector without a source scan: `grep -rln '\.classname' frontend/src --include="*.tsx" --include="*.ts"`. If zero TSX hits, also check selector chains in other CSS (`grep -rn '\.classname' frontend/src --include="*.css"`).
-4. **Class rename policy**: do not rename a CSS class without updating every TSX callsite in the same commit. Use `replace_all` only when the search string is precise.
-5. **Cross-feature shared classes deviation** (1F.2 documented): shared `.dk-*` primitives subset (`dk-page-head`, `dk-kpi-*`, `dk-ai-banner`, `dk-view-switch`) live in `features/deals/deals.css` (not `styles/primitives.css`) because extracting would fragment cascade into 6+ disconnected pieces. Same for shared `.cl-notice*` / `.cl-pagination` / `.cl-page-btn` in `features/clients/clients.css`. **Cascade works correctly** because feature CSS loads in the global chain. Future maintainers may relocate this subset only with careful selector-by-selector cascade verification.
-6. **Telegram legacy tokens** (`--bg-primary/secondary`, `--text-primary/secondary/tertiary`, `--accent`) live in `tokens.css` and **must not be removed** — Telegram Mini App pages still consume them via `tg.themeParams`.
-7. **Mobile bottom-sheet** behavior is owned by the `.cm-overlay` media query in `modals.css`. New modals get it for free via `<ModalShell>`. Do NOT hand-roll mobile-sheet CSS.
-8. **`.dm-*` outer-shell classes are dead** (1F.4 removed `.deal-modal`, `.dm-header`, `.dm-hicon`, `.dm-htitle`, `.dm-hsub`, `.dm-hclose`, `.dm-body`, outer `.dm-footer`, `.dv-modal`). Do not re-introduce them. Inner `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` / `.dm-stage-pill` / `.dm-rent-box` are active and styled inside ModalShell body.
+`ModalShell` owns portal to `document.body`, ARIA dialog attributes, topmost-only ESC/backdrop behavior, scroll lock, z-index 200/240, and mobile bottom-sheet behavior. Do not add local ESC/backdrop/scroll-lock workarounds in feature code.
 
 ---
 
-## 7. Typography rules
+## 7. Token color rules
 
-**Families**
-- **Inter** (`body { font-family: 'Inter' }`) — main UI text.
-- **Manrope** (`.font-display`) — display / wordmark / hero title only. Не для body.
-- **JetBrains Mono** (`.font-mono-ui`, `.mono-num`, `.mono-label`) — numeric values, dates, phone numbers, prices, slash commands, code, tokens.
+Forbidden for brand UI:
+- `#2D5BFF`
+- `bg-blue-*`, `text-blue-*`, `border-blue-*`, `ring-blue-*` for brand actions
+- arbitrary brand-blue Tailwind classes like `bg-[#2D5BFF]`
 
-**Numeric utilities (QUALITY-FIX-1B)**
-- `.num` / `.numeric` — `font-variant-numeric: tabular-nums` для любого numeric run
-- `.mono-num` — JetBrains Mono + tabular
-- `.mono-label` — 10.5px uppercase mono micro-label (matches `--c-muted-2`)
-- Selector-based application к `.dk-kpi-val/unit`, `.dash-kpi-value/unit`, `.pr-price`, `.pr-row-price`, `.pr-ppm`, `.cal-time-label`, `.cal-event-time`, `.cal-tevent-time`, `.tk-foot-date`, `.cl-card-date`, `.cl-count`, `.dk-tab-cnt`, `.st-usage-val`, `.st-key-meta`
+Required:
+- `var(--c-accent)`
+- `var(--c-accent-soft)`
+- `var(--accent)` only inside Telegram Mini App surfaces where legacy Telegram tokens are intentionally used
 
-**Body baseline**
-- `font-feature-settings: "ss01", "cv11"; font-optical-sizing: auto` на `body`
-
-**Hierarchy**
-- h1 page title — `.dk-page-h1` (26px, -0.04em letter-spacing, через `PageHead`)
-- h2 section title — `.cm-shell-title` (15px, -0.01em) в модалках, `.st-section-title` (20px, -0.02em) в settings
-- Mono micro-labels (10-11px) — `dk-kpi-label`, `dk-page-crumbs`, `cm-section-title`, `in-section-title`, `tk-group-label`, `st-group-label`
-- Inline labels в формах — `.cm-label` (11.5px font-weight 700)
-
-**Правила**
-- **Tabular для всех чисел** где они выровнены в столбец (KPI, price, date).
-- **Не создавать новые text scales** без обоснования. 26px / 20px / 15px / 13.5px / 12.5px / 11.5px / 10.5px — текущий набор.
-- **`text-slate-*`, `text-gray-*` Tailwind utility classes** избегать в новых Comisio surfaces — использовать `--c-muted` / `--c-muted-2` / `--c-ink-2`.
-- **Letter-spacing:** -0.02em стандарт для h1; -0.04em зарезервирован для wordmark `comisio`.
+Documented exceptions:
+- SVG artwork can keep literal colors when CSS variables would not work cleanly; current allowed example is the landing infographic SVG.
+- Documentation comments may mention old literals when explaining a cleanup.
+- `styles/base.css` may coerce legacy Tailwind utility selectors in dark mode; this is compatibility CSS, not new brand UI.
+- Any new exception must be listed here and in the source-scan test allowlist with a rationale.
 
 ---
 
-## 8. Motion rules
+## 8. CSS namespace discipline
 
-**Tokens (QUALITY-FIX-1B `:root`)**
-```
---motion-fast:  120ms   /* color/background hover, micro state */
---motion-base:  180ms   /* borders, simple state */
---motion-lift:  220ms   /* card hover lift + soft spring */
---motion-enter: 260ms   /* modal/sheet/spotlight entrance */
---ease-out:     cubic-bezier(0.22, 0.61, 0.36, 1)
---ease-spring:  cubic-bezier(0.34, 1.4, 0.64, 1)
---ease-enter:   cubic-bezier(0.32, 0.72, 0, 1)
-```
+Feature CSS owns feature UI. Global CSS is only for deliberate primitives/layout/tokens.
 
-**Применение**
-- **Press feedback:** `transform: scale(0.97)` на `:active` для `.dk-primary-btn`, `.st-btn.primary`, `.st-btn.danger`, `.in-btn.primary/.success/.danger`, `.cal-today-btn`, `.dk-icon-btn`, `.app-footer-top-btn`, `.cm-action`.
-- **Card lift:** `.cl-card`, `.tk-row`, `.pr-card`, `.in-card`, `.dk-kpi-card`, `.dash-kpi-card` используют единый `border-color + box-shadow + transform` transition с `--motion-base/lift` и `--ease-spring`.
-- **Modal enter:** `.cm-overlay` opacity fade `--motion-enter`; `.cm-shell` translate+scale spring; на mobile — bottom-sheet slide-up.
-- **Skeleton shimmer:** `1.4s ease-in-out infinite` через `::after` gradient + translateX keyframes.
-- **AI mark spin:** `dkSpin` 4s linear infinite на `.dk-ai-mark`.
+| Feature | Namespaces |
+|---|---|
+| clients | `cl-`, `cqv-`, `cn-`, `ce-` |
+| deals | `dk-`, `de-`, `dn-` |
+| properties | `pr-`, `pe-`, `pn-`, `pqv-` |
+| tasks | `tk-` |
+| calendar | `cal-` |
+| telegram | `tg-` |
+| settings | `st-` |
+| integrations | `in-` |
+| admin | scoped admin classes or existing Admin component-local classes |
 
-**Правила**
-- Buttons должны иметь press feedback (scale-down).
-- Cards/KPIs могут lift'иться subtly. Не делать full 3D / strong shadow jump.
-- Modals/sheets — enter motion.
-- `@media (prefers-reduced-motion: reduce)` обязательно: убирать active-scale, card lift, modal animation, skeleton shimmer.
-- **Никаких animation libraries** (framer-motion, motion-one, etc.) без explicit approval.
+Rules:
+- `frontend/src/index.css` is an import hub. Do not add selectors there.
+- Page-specific CSS goes to `features/<feature>/<feature>.css`.
+- Shared primitives go to `styles/primitives.css`, `styles/layout.css`, or `styles/modals.css` only after source/cascade check.
+- Do not rename/delete CSS selectors without scanning TSX and CSS consumers.
+- Telegram legacy tokens must stay; Mini App still consumes them.
 
 ---
 
-## 9. Modal architecture rules
+## 9. Route/lazy-loading rules
 
-**Current state (после QUALITY-FIX-1C)**
-- CSS layer `cm-*` существует: `.cm-overlay`, `.cm-shell`, `.cm-shell-head/-body/-footer/-icon/-close/-title/-sub`, `.cm-input/textarea/select`, `.cm-action.primary/.danger/.ghost`, `.cm-info-card.is-ok/-warn/-danger/-info`, `.cm-tone-*` badges, mobile bottom-sheet rules
-**Status (1B ✅ complete)**: все 10 целевых модалов на shared `<ModalShell>`. Inner content классы `.dm-section` / `.dm-input` / `.dm-grid` / `.dm-field` / `.dm-btn` / `.dm-footer-right` / `.dm-error` остаются в использовании внутри migrated modals (cleanup отложен до 1F CSS split).
+PERF-1 introduced route-level code splitting in `frontend/src/router/index.tsx`.
 
-**Current** (`components/comisio/modal/`)
-```
-components/comisio/modal/
-  ModalShell.tsx        ← shared overlay + shell + header/body/footer slots + topmost stack
-  ConfirmDialog.tsx     ← exported, adoption deferred (11 window.confirm callsites)
-  ActionSheet.tsx       ← exported, broad adoption deferred
-  index.ts
-```
-
-`ModalShell` стандартизирует (1B implemented):
-- portal в `document.body` (`createPortal`)
-- overlay markup (`role="dialog"`, `aria-modal="true"`, `aria-labelledby` from `title` or `aria-label` from `ariaLabel`)
-- Escape close — **only topmost modal** через module-level `modalStack`
-- backdrop click → onClose — also only topmost
-- `stopPropagation` on shell (clicks внутри не закрывают)
-- refcounted body scroll lock — snapshot prior overflow на первом open, restore на последнем close
-- z-index 200 (base) / 240 (`nested` prop) per Section 10
-- mobile bottom-sheet behavior через media-query в `index.css` (`max-height: 92vh`, safe-area-inset-bottom padding)
-- visual layer через `.cm-overlay` / `.cm-shell` / `.cm-shell-head` / `.cm-shell-body` / `.cm-shell-footer` / `.cm-shell-icon` / `.cm-shell-title` / `.cm-shell-sub` / `.cm-shell-close`
-- `onCloseRef` для защиты от stale-closure
-
-**Deferred (explicitly)**
-- focus trap (Tab cycling внутри modal)
-- return-focus-on-close к trigger element
-- `inert` / `aria-hidden` на background siblings
-- broad `window.confirm()` → `ConfirmDialog` migration
-- broad `ActionSheet` adoption
-
-**Migration order (✅ all complete 2026-06-01)**
-1. ✅ `GoogleSyncModal` (1B canary)
-2. ✅ `CreateEventModal` (1B canary)
-3. ✅ `ScheduleShowingModal` (1B.2)
-4. ✅ `CreateTaskModal` (1B.2)
-5. ✅ `ShowingQuickView` (1B.3)
-6. ✅ `TaskQuickView` (1B.3)
-7. ✅ `ClientQuickView` (1B.4)
-8. ✅ `DealQuickView` (1B.5 — drove systemic stack fix)
-9. ✅ `CreateDealModal` (1B.6 ModalShell migration; extracted into `features/deals/components/CreateDealModal.tsx` in 1F.3A)
-10. ✅ `CreatePropertyModal` (1B.6 ModalShell migration; extracted into `features/properties/components/CreatePropertyModal.tsx` in 1F.3B)
-11. ✅ `CreateTaskPanel` (1F.3C — last raw `cm-overlay` wrapper migrated to ModalShell; extracted into `features/tasks/components/CreateTaskPanel.tsx`)
-
-**Правила для новых модалов и cleanup blocks**
-- Use `ModalShell` для любого нового modal. **Не добавлять локальные ESC/backdrop/scroll-lock workaround'ы** — module-level `modalStack` уже решает topmost behavior. Если поведение неправильное, починить `ModalShell.tsx` системно.
-- Preserve handlers и API payloads побайтово при дальнейшем cleanup.
-- Preserve sensitive token behavior (Telegram token reveal, API key one-time display) когда соответствующие модалы будут мигрированы.
-- `TasksPage.CreateTaskPanel` обёрнут в raw `<div className="cm-overlay">` — не входил в 10-modal scope; мигрировать в отдельном блоке или в 1F.
+Rules:
+- `/app/*`, `/admin`, and `/tg/*` page components stay `React.lazy` loaded.
+- Use the `lazyRoute(<Page />)` wrapper for lazy pages.
+- Landing/auth/DashboardLayout may stay eager because they are first-paint shell surfaces.
+- Do not import heavy app pages into the main shell.
+- Do not change route paths silently. Route changes need product approval and docs updates.
 
 ---
 
-## 10. Z-index ladder
+## 10. ManualChunks/performance rules
 
-| Layer | z-index | Notes |
-|---|---|---|
-| Ambient background blobs | 0 | `.app-ambient-canvas` radial gradients |
-| Page content | 1 | default flow |
-| Header / nav (`desktop-nav-pill`, mobile sticky header) | 30 | fixed top |
-| BottomNav / FAB | 40 | fixed bottom-right/center |
-| Dropdowns / popovers (`user-dropdown`) | 80 | absolute over nav |
-| MobileMoreSheet | 120 | slide-up sheet |
-| Modal overlay | 200 | `cm-overlay` / `deal-modal-overlay` |
-| Nested modal overlay | 240 | modal opened from within another modal |
-| Spotlight | 400 | ⌘K command palette — above all modals |
-| Toast | 9999 | `ToastContainer` — above everything, screen-readable |
+PERF-2 introduced Vite vendor chunks in `frontend/vite.config.ts`.
 
-**Правила**
-- **Не добавлять random `z-[999]` values.** Если новый layer нужен — обновить эту таблицу первой.
-- Spotlight остаётся выше modal stack (user может вызвать ⌘K из открытого модала).
-- Toast выше всего (errors must be visible).
-- Nested modal idempotent (✅ 1B): `ModalShell` поддерживает stack через module-level `modalStack`. Visual z-index 200 / 240 (через `nested` prop); ESC и backdrop отрабатывают только для topmost instance.
+Current expected split:
+- `react-vendor`: React, React DOM, React Router, scheduler
+- `forms-vendor`: React Hook Form, hookform resolvers, Zod
+- `i18n-vendor`: i18next, react-i18next
 
-**Discrepancies остаются (cleanup в 1F/1E)**:
-- `BottomNav` использует `z-100` (Tailwind = z-index: 100) — больше чем nav (30). Должно быть 40.
-- `user-dropdown` использует inline `z-index: 100` — должно быть 80.
-- `MobileMoreSheet` backdrop `z-index: 299` — должно быть 120.
-- Admin drawer `z-[51]` / `z-[52]` — мигрировать на 200/240 в 1D-1E.
+Rules:
+- Do not remove `manualChunks` casually.
+- Keep React Router matching before broader React matching to avoid substring collisions.
+- `npm run build --workspace frontend` must not regress to Vite's `>500 kB` warning.
+- New large libraries require explicit approval and bundle-size rationale.
 
 ---
 
-## 11. Utils and constants rules
+## 11. How to add a new page
 
-**Target structure** (создаётся в 1C; сейчас только `date.ts` + `formatContact.ts` существуют)
-
-```
-frontend/src/utils/
-  date.ts          ← dateTimeRu, formatRelativeDate, isToday, isOverdue, localYMD (есть), toUTC (есть)
-  money.ts         ← formatMoney, formatCompactMoney, fmtKpi, formatPricePerMeter
-  text.ts          ← normalizeWhitespace, clampText, previewText, initials
-  contact.ts       ← formatPhone, formatEmail, isTechnicalEmail, hideTgPhone, getTelegramId (есть как formatContact.ts)
-  numbers.ts       ← safePercent, safeAverage, parseNumberInput
-  status.ts        ← cross-feature status tokens если такие появятся
-  ai.ts            ← AI source/action labels + Coins formatting (future)
-```
-
-**Что куда переехать (текущие inline дубли)**
-- `formatMoney` определён в 3+ местах (DealQuickView, ClientQuickView, page files) — `utils/money.ts`
-- `fmtKpi` (5+ копий) — `utils/money.ts`
-- `formatDate` / `dateTimeRu` (несколько копий с лёгкими вариациями) — `utils/date.ts`
-- `initials` (минимум 4 копии в Settings/Clients/Dashboard) — `utils/text.ts`
-- `parseNumberInput` (Deals + Properties) — `utils/numbers.ts`
-- `previewNotes` deals-specific — оставить в `features/deals/utils.ts`
-- `stuckDays` deals-specific — `features/deals/utils.ts`
-
-**Constants**
-- Feature-specific status maps → `features/<feature>/constants.ts` (`STATUS_LABELS`, `STAGE_LABELS`, `STAGE_COLORS`, `PRIORITY_LABELS`, `TYPE_LABELS`)
-- Сейчас они дублируются в 6-7 файлах (`DealQuickView`, `ClientQuickView`, `TaskQuickView`, `ShowingQuickView`, `DealsKanbanPage`, `ClientEditPage`, `TasksPage`). Дедуп в 1C.
-
-**Правила**
-- Не дублировать money / date / status formatting внутри pages.
-- Не определять `formatMoney` локально если уже есть в `utils/`.
-- Feature-specific status maps живут в feature `constants.ts`, не в QuickView.
-- Shared helpers живут в `src/utils/`.
-- **Не удалять** privacy filters `@rieltcrm.local` и `@comisio.local` в `formatContact.ts` и `SpotlightSearch.tsx` (см. AGENTS section).
+Checklist:
+- Add the route lazily with `React.lazy` + `lazyRoute`.
+- Use `PageHead`; use `GlassControlCluster`, `KpiStrip`, `InsightBanner`, `FilterTabs`, `ViewSwitch` when applicable.
+- Use feature namespace CSS, not `index.css`.
+- Use token colors; no raw `#2D5BFF` or brand `bg-blue-*`.
+- Include loading, empty, and error states.
+- Verify mobile layout and no page-level horizontal overflow.
+- Preserve route paths and API payloads.
+- Update backlog/current docs when the page changes product scope.
 
 ---
 
-## 12. API contract hygiene
+## 12. How to add a new modal
 
-**9-layer checklist** (из P0-1 lesson 2026-05-31: Zod silently stripped `clientId`)
-
-При добавлении нового поля на entity:
-
-1. **Frontend type/interface** включает поле (`types/<entity>.ts`)
-2. **Form/payload** отправляет поле (`api/<entity>.ts` или RHF form values)
-3. **Validation schema (Zod)** разрешает поле (backend `validators/`). **Zod silently strips unknown fields** — это причина бага P0-1.
-4. **API client** передаёт поле (axios call shape)
-5. **Controller** читает поле из `req.body`
-6. **Prisma schema / DB column** существует если поле persisted (`backend/prisma/schema.prisma`)
-7. **Mapper / serializer** возвращает поле (`mapTask()`, `mapDeal()` etc.)
-8. **Frontend читает / рендерит / фильтрует** поле корректно
-9. **Tests** покрывают full path (schema pass-through + mapper output + UI render)
-
-**Правила**
-- Не доверять payload alone. Symptom "field sent from UI, not saved in DB" — почти всегда Zod middleware, не DB.
-- Add regression tests для missing-field bugs.
-- Prisma changes должны быть additive / non-destructive unless explicitly approved.
-- **Никогда не запускать `prisma migrate reset`** — уничтожает данные.
-- **Никогда не использовать `db push`** в staging/prod — только `migrate deploy`.
-- Только additive: новые поля nullable (`String?`, `Int?`) или с default.
-- `--create-only` flow для preview SQL перед apply.
+Checklist:
+- Use `ModalShell` from `@/components/comisio`.
+- Use `ConfirmDialog` for destructive confirmations.
+- Let `ModalShell` own ESC/backdrop/scroll lock/mobile bottom sheet.
+- Provide footer actions with clear primary/secondary/danger states.
+- Avoid native browser dialogs.
+- Keep nested modal behavior topmost-only; do not patch parent modals locally.
+- Add a source-scan guard if the regression is likely to return.
 
 ---
 
-## 13. AI foundation architecture
+## 13. How to add a new entity card/list action
 
-**Current state**
-- EU AI Gateway работает в production (HMAC + anti-replay)
-- `parseLeadTextFromTelegram` + `parseIntakeMessage` — два spend paths, оба пишут в `AiUsageLedger`
-- Comisio Coins ledger + admin AI Finance dashboard готовы
-- Frontend AI surfaces сейчас: AI command strip на дашборде, AI banners на каждой странице (decorative, derived counts, не LLM inference)
+Checklist:
+- Default card/list row click opens QuickView.
+- Full page/edit navigation is an explicit action.
+- Nested icon buttons call `event.stopPropagation()`.
+- Destructive action uses `ConfirmDialog`.
+- Quick actions preserve API payload shape.
+- Long previews are clamped in cards/lists.
+- New action states have loading/error feedback.
 
-**Target structure**
-```
-frontend/src/features/ai/
+---
+
+## 14. How to do UI bugfix safely
+
+Checklist:
+- One block, one area, one user-visible problem.
+- No "while-I’m-here" rewrites.
+- Do not change routes, payloads, auth, Prisma, AI ledger, Telegram runtime, or gateway runtime unless the task explicitly requires it.
+- Fix only the failing surface.
+- Add a source-scan contract test for easy-to-reintroduce patterns.
+- Update `BROWSER-UI-SMOKE-1` only with actual findings/status; do not mark partial manual QA complete.
+
+---
+
+## 15. Forbidden list
+
+Top forbidden patterns:
+- Native `window.confirm`, `window.prompt`, `alert`.
+- Raw `#2D5BFF` in active app UI.
+- Brand action classes based on raw `bg-blue-*`, `text-blue-*`, `border-blue-*`, `ring-blue-*`.
+- New raw `cm-overlay` wrappers outside `ModalShell`.
+- Direct navigation from entity cards to edit pages when QuickView exists.
+- Eager imports of heavy `/app/*` or `/tg/*` pages in the router shell.
+- Removing `manualChunks` without an explicit performance block.
+- Adding selectors to `frontend/src/index.css`.
+- Broad "while-I’m-here" refactors.
+- Runtime backend/API/Prisma/auth/security changes during docs/test guard blocks.
+
+---
+
+## 16. Known open frontend findings
+
+Do not fix these inside architecture guard blocks:
+
+- `PROPERTY-CREATE-MODAL-RESPONSIVE-POLISH-1`
+- `TASKS-MOBILE-CHECKBOX-FIX-1`
+- `TELEGRAM-MINIAPP-UI-FIX-1`
+- `TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1`
+- `CLIENT-CREATE-MODAL-1`
+- `TASK-CREATE-MODAL-1`
+- `DASHBOARD-ACTION-OVERLAP-FIX-1`
+- `AI-ICON-CONSISTENCY-1`
+- `PROPERTY-QUICKVIEW-PHOTO-VIEWER-1`
+- `PROPERTY-PHOTO-STORAGE-BACKEND-1`
+- `REAL-DEVICE-QA-1` remains open until tested on physical devices.
+- `BROWSER-UI-SMOKE-1` remains partial until owner completes the browser checklist.
+
+---
+
+## 17. Source-scan guard tests
+
+`backend/test/frontend-architecture-guard.contract.test.ts` protects static frontend invariants without DB, network, or browser:
+
+- no native dialogs in `frontend/src` product code;
+- `ModalShell` and `ConfirmDialog` primitives exist and are exported;
+- five QuickView components exist and main surfaces reference them;
+- hardcoded brand blue and raw blue Tailwind brand actions do not return outside documented allowlist;
+- `lazyRoute` / `React.lazy` route split remains in router;
+- key `/app/*` and `/tg/*` routes stay lazy-loaded;
+- Vite `manualChunks` still contains PERF-2 vendor split;
+- representative CSS namespaces exist;
+- this document keeps references to modal-first, ConfirmDialog, token-based colors, lazy routes, and no while-I’m-here.
+
+What it does not protect:
+- pixel-perfect visual quality;
+- actual browser rendering;
+- physical mobile/Telegram WebView behavior;
+- API behavior or DB ownership.
+
+Those remain covered by builds, backend contract tests, `BROWSER-UI-SMOKE-1`, and `REAL-DEVICE-QA-1`.
+
+---
+
+## 18. Handoff for future agents
+
+Before touching frontend, read this doc + `ai-workspace/reports/block-2-visual-structure-summary.md` + `ai-workspace/qa/browser-ui-smoke-1-report.md`.
+
+Then run `git status --short`, confirm branch `dev`, inspect the exact feature files, and state what you will not touch. If the task is a guard/docs/test block, keep it docs/test-only and do not fix unrelated UI findings.
+
+---
+
+## Приложение A. Сохранённые reference notes из ARCH-REFACTOR-1
+
+Эти notes сохраняют ценные правила предыдущей версии документа. Они не заменяют guard rules выше; они объясняют, почему текущая структура выглядит именно так.
+
+### App shell и primitives status
+
+- `DashboardLayout` владеет authenticated shell: `.app-ambient-canvas`, desktop floating pill nav, mobile sticky header, BottomNav, MobileMoreSheet, AppFooter, Spotlight, FAB, Founder Lab gate.
+- `components/comisio/` остаётся плоским каталогом, пока количество primitives комфортное. Не создавать подкаталоги только ради "архитектурности".
+- `components/ui/` остаётся legacy small-controls зоной (`Button`, `Input`, `Select`, `Skeleton`). Переносить только в отдельном scoped cleanup.
+- `DashboardPage` сохраняет bespoke command-center rhythm (`dash-*`), а не обязан механически стать копией `dk-*` pages.
+- Shared primitives после ARCH-REFACTOR-1A/1E: `PageHead`, `GlassControlCluster`, `KpiStrip`, `KpiCube`, `InsightBanner`, `FilterTabs`, `ViewSwitch`, `StatusBadge`, `NoticeBanner`, `EmptyInline`, `LiquidCard`, `LiquidRow`, `Pagination`, `CopyableToken`, `FormField`, `Toggle`.
+
+### Feature folder rules
+
+Recommended shape:
+
+```text
+features/<feature>/
+  pages/
   components/
-    AiSourceBadge.tsx       ← "✦ AI" chip на entities created via Telegram parse
-    AiActionButton.tsx      ← кнопка с inline coins cost badge
-    AiCostBadge.tsx         ← "−1 Coin" indicator
-    AiPaywallModal.tsx      ← upsell когда Coins закончились
-    AiResultPanel.tsx       ← surface for AI-generated text + accept/reject
-  api.ts                    ← typed wrappers for /api/ai/actions/*
-  constants.ts              ← AI action types, cost map
-  utils.ts                  ← Coins formatting, action label resolution
+  constants.ts
+  utils.ts
+  types.ts
 ```
 
-**Backend / API target**
-- `POST /api/ai/actions/next-step` — given deal/client, suggest next action
-- `POST /api/ai/actions/follow-up` — draft message for client
-- `POST /api/ai/actions/daily-focus` — daily summary for dashboard
-- `POST /api/ai/actions/property-match` — match client ↔ property
-- `POST /api/ai/actions/showing-summary` — summarize showing notes
-- Все идут через EU gateway, charge Coins, write to ledger
+Rules:
+- Page files compose and orchestrate. They should not own large reusable inline components.
+- Feature components live in `features/<feature>/components/`.
+- Feature status maps and labels live in `constants.ts`.
+- Feature-only helpers live in `utils.ts`.
+- Shared formatting lives in `src/utils/`.
+- A page over 500 lines with mixed concerns is a split candidate, but split only in a refactor block.
 
-**Правила**
-- **AI должен быть real product value, не decorative banners.**
-- `AI ·` label в `InsightBanner` — OK для system insights derived из data.
-- **Не claim'ить LLM inference** ("AI-ассистент обнаружил…") когда данные — derived counts. QUALITY-FIX-1B убрал эту лексику.
-- Любое AI action должно показывать cost в Comisio Coins когда платное.
-- AI usage должна писать в ledger (`callStatus: 'success' | 'fallback' | 'error'`).
-- AI pricing должна align'иться с admin AI finance dashboard.
-- **PII redaction** перед EU gateway (AI-REDACTION-1) обязательна до high-volume production AI flow.
-- AI Coin invariants (см. AGENTS Section AI parsing rules) **нельзя нарушать.**
+### CSS architecture reference
 
----
+`frontend/src/index.css` is an import hub only. Do not add rules there.
 
-## 14. Growth architecture
+| File | Owns |
+|---|---|
+| `styles/tokens.css` | Google Fonts, Tailwind directives, `:root`, `[data-theme="dark"]`, Comisio tokens, legacy Telegram tokens |
+| `styles/base.css` | body, scrollbar, Tailwind dark-mode coercion, theme switcher, user dropdown, Founder Lab hooks |
+| `styles/utilities.css` | numeric classes, motion tokens, reduced-motion, tappable utilities |
+| `styles/primitives.css` | `.kpi-card`, `.comisio-card`, skeleton foundation |
+| `styles/layout.css` | app shell, nav, mobile header, bottom nav, footer, `.app-ambient-canvas`, `.mms-*` |
+| `styles/modals.css` | `.dm-*`, `.ss-*`, `.dv-*`, `.cm-*` modal layer |
+| `features/<feature>/<feature>.css` | feature-specific page/card/list/modal-inner rules |
 
-**Status:** planned после core stabilization (ARCH-REFACTOR-1B..1G + FLOW-QA-1).
+Current intentional deviations:
+- Shared `.dk-*` page primitives still live in `features/deals/deals.css`.
+- Shared `.cl-notice*` / `.cl-pagination` / `.cl-page-btn` still live in `features/clients/clients.css`.
+- These are cascade-preserving deviations; do not relocate casually.
 
-**Order**
-1. **SEO-BASE-1** — meta tags, sitemap.xml, robots.txt, OG-теги, structured data, Yandex Metrica, basic landing semantics
-2. **SEO-LANDING-TEMPLATE-1** — reusable `<SeoLanding>` template (hero / features / pricing / faq slots), MDX или JSON-driven content
-3. **SEO-PAGES-1** — first 10 landing страниц через template (сегменты × города)
-4. **SEO-PAGES-2** — expand to 30 pages, internal linking, sitemap update
-5. **REFERRAL-FOUNDATION-1** — Prisma `Referral` / `ReferralRedemption` model, code generation, source tracking, anti-self-referral
-6. **REFERRAL-MVP-1** — UI "Пригласи друга" в Settings, `/r/:code` landing, Coins начисление, admin overview
+### Modal architecture and z-index
 
-**Правила**
-- **`/app/*` и `/admin/*` должны быть `noindex`.** Не индексировать authenticated CRM.
-- Public SEO pages должны использовать **reusable landing template**, не 30 отдельных компонентов.
-- **Referral tracking должен быть запланирован до public growth push** — иначе атрибуция теряется.
-- Не делать SEO pages до того, как `<SeoLanding>` template готов.
-- Не делать landing redesign в рамках architecture refactor — отдельный pass перед public re-launch.
+`ModalShell` owns portal, ARIA, topmost-only ESC/backdrop behavior, refcounted body scroll lock, and mobile bottom-sheet behavior. Fix modal shell issues centrally, not with local modal patches.
 
----
+| Layer | z-index |
+|---|---|
+| Page content | 1 |
+| Header / nav | 30 |
+| BottomNav / FAB | 40 |
+| Dropdowns / popovers | 80 |
+| MobileMoreSheet | 120 |
+| Modal overlay | 200 |
+| Nested modal | 240 |
+| Spotlight | 400 |
+| Toast | 9999 |
 
-## 15. Agent execution protocol
+No random `z-[999]` values. If a new layer is required, document it first.
 
-**Это критичный раздел.** Каждый Claude Code / Codex task должен следовать этому протоколу.
+### Utilities, constants, and API hygiene
 
-### Before editing
+- Do not redefine `formatMoney`, `fmtKpi`, `dateTimeRu`, `initials`, or `parseNumberInput` locally when a shared helper exists.
+- Feature-specific maps such as statuses, priorities, stages, property category labels, and tones belong in feature `constants.ts`.
+- Do not remove privacy filters for technical emails like `@rieltcrm.local` / `@comisio.local`.
+- When adding an entity field, follow the 9-layer checklist: frontend type, form payload, backend Zod schema, API client, controller/service, Prisma column, mapper, frontend render/filter, tests.
+- Zod silently strips unknown fields. If browser payload has a field but DB does not save it, inspect validation before assuming Prisma is wrong.
+- Prisma rules remain: no `migrate reset`, no prod/staging `db push`, additive-only schema changes, and no schema work in frontend guard blocks.
 
-1. **Run** `git status --short`
-2. **Run** `git branch --show-current`
-3. **Confirm branch is `dev`** unless user explicitly says otherwise. Никогда не работать на `main` без явного approval.
-4. **Identify scope:** какие файлы / папки / features входят в задачу. Что вне scope.
-5. **Inspect relevant files** перед редактированием. Read > Edit > Verify.
-6. **Output short implementation plan** если задача сложная (3+ файлов, миграция, новый компонент). Plan не нужен для тривиальных правок.
+### Deferred frontend architecture work
 
-### During editing
-
-1. **Не трогать unrelated files.** "While I'm here" cleanup запрещён — это причина regression.
-2. **Не делать "while I'm here" changes.** Сcope task — закон.
-3. **Не модифицировать backend** в frontend-only tasks.
-4. **Не модифицировать Prisma** без explicit permission.
-5. **Не запускать destructive commands** (rm -rf, `prisma migrate reset`, force-push, etc.).
-6. **Prefer existing primitives** перед созданием новых паттернов. Сначала проверить `components/comisio/`.
-7. **Preserve business logic** unless task explicitly просит её менять.
-8. **Avoid global search/replace** unless audited и зарепорчен в plan.
-9. **Keep changes small и committable.** Один логический change → один commit.
-
-### After editing
-
-1. **Run required build/test command** (`npm run build --workspace frontend`).
-2. **Output changed files** list.
-3. **Summarize behavior preserved** (handlers, API calls, modals, sensitive flows).
-4. **Summarize intentionally deferred items.**
-5. **Provide git add commands.**
-6. **Report build/test result** with stats (modules, CSS/JS size delta).
-7. **Mention any risks** или manual QA needed.
-
-### Anti-patterns
-
-- "Я заодно пофиксил ..." — нет
-- "Это мелочь, в plan не вписывал" — нет
-- "Build clean ✓" без actual output — нет
-- "Migrated all pages" в задаче про одну страницу — нет
-- "Added new utility class because it felt right" — нет
-
----
-
-## 16. Refactor roadmap
-
-| Block | Status | Scope |
-|---|---|---|
-| **ARCH-REFACTOR-1A** Shared page primitives | ✅ complete | PageHead, GlassControlCluster, KpiStrip/KpiCube, InsightBanner, FilterTabs, ViewSwitch — Clients/Tasks/Properties/Integrations/Calendar/Settings/Deals migrated |
-| **ARCH-REFACTOR-1B** ModalShell | ✅ complete | ModalShell with stack-aware topmost behavior; ConfirmDialog/ActionSheet exported (adoption deferred); z-index 200/240 ladder; all 10 target modals migrated. Focus trap deferred. |
-| **ARCH-REFACTOR-1C** Utils/constants | ✅ complete | `utils/money/numbers/text/date.ts` + feature `constants.ts` for deals/clients/tasks/properties; deduplicated formatMoney/parseNumberInput/initials and status maps |
-| **ARCH-REFACTOR-1D** Token unification | ✅ complete | App shell `#2D5BFF` user-facing usage removed (`DashboardLayout`, `Spinner`, `ErrorBoundary`, `LanguageSwitcher`, `AppSectionPage`, `PhotoUpload`, `Button` primary); CSS `.mms-avatar` literal swapped in 1F.4 |
-| **ARCH-REFACTOR-1E** UI primitives | ✅ complete | StatusBadge + NoticeBanner shipped with canary migrations; EmptyInline/LiquidCard/LiquidRow/Pagination/CopyableToken/FormField/Toggle exported (broad adoption deferred per page) |
-| **ARCH-REFACTOR-1F** CSS/page split | ✅ complete | `index.css` split into 6 `styles/*.css` + 9 `features/*/<feature>.css` (1F.2); extracted CreateDealModal/CreatePropertyModal/PropertyCard/CreateTaskPanel/NavGroup/MobileMoreSheet (1F.3); dead modal-shell CSS + App.css removed, last CSS `#2D5BFF` swapped (1F.4). Shared `dk-*`/`cl-*` primitives subset stays in feature CSS (deviation documented) |
-| **ARCH-REFACTOR-1G** QA/testing contracts | 🔄 1G.1 ✅ done 2026-06-02 (QA runbook + invariants + API contract checklist + automation plan → see [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md)); 1G.2–1G.7 staged | Manual QA runbook (12 flows), 9-layer API/Zod contract checklist, 16 frontend invariants, validation command matrix, staged automation roadmap |
-
-**После refactor**
-- **FLOW-QA-1** — end-to-end realtor workflow QA
-- **MOBILE-PASS-1** — mobile polish на новых primitives
-- **PROPERTY-QUICKVIEW-1** — последний modal-first quickview
-- **AI foundation** (Section 13) — AiSourceBadge сначала (frontend-only), потом real AI actions
-- **Growth foundation** (Section 14) — SEO + referral
-
----
-
-## 17. What not to do yet
-
-- **Не добавлять real new AI actions** до того, как ModalShell + utils contracts готовы. AI actions будут open'иться в modals — нужен shell.
-- **Не строить SEO pages** до того, как `<SeoLanding>` template готов. Каждая landing — copy-paste = технический долг.
-- **Не делать deep redesign landing / auth** в architecture refactor. Отдельная задача перед public re-launch.
-- **Не сплитить CSS** до того, как primitives и ModalShell стабилизированы. CSS split во время primitive churn = merge hell.
-- **Не переименовывать internal package names** (`bieltcrm-frontend` в `package.json`). Не stable identifier для users.
-- **Не удалять `@rieltcrm.local` privacy filters** в `formatContact.ts` и `SpotlightSearch.tsx`. Это защита от утечек technical emails в UI.
-- **Не трогать Telegram bot** unless task explicitly это запросила. Production gotchas (CRM_API_URL `/api` suffix, `CRM_APP_URL`, DNS ipv4first) — fragile.
-- **Не делать new abstractions ради абстракций.** Извлекать primitive когда 3+ copies pattern, не на первом дубле.
-- **Не вводить animation libraries**. Текущие `--motion-*` + CSS transitions достаточны.
-- **Не делать `git push --force main`.** Никогда.
+- Dashboard inner-component extraction waits for a focused Dashboard 2.0 pass.
+- Legacy edit/new page deep cleanup should stay in page-specific polish blocks.
+- Modal focus trap / return-focus-on-close is deferred.
+- Broad `ActionSheet` adoption is deferred.
+- Landing redesign and Telegram Mini App theme cleanup remain separate product blocks.
+- New AI product actions need their own foundation block; decorative insight banners must not call an LLM.
+- SEO/referral growth work should use reusable templates and must keep `/app/*` and `/admin/*` `noindex`.
 
 ---
 
 ## Связанные документы
 
-- [AGENTS.md](../../AGENTS.md) — короткие операционные правила для агентов
-- [comisio-developer-handbook.md](comisio-developer-handbook.md) — практические recipes (how)
-- [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md) — QA runbook, API/Zod contract checklist, frontend invariants, future automation plan (1G.1 ✅)
-- [ai-workspace/current-status.md](../current-status.md) — текущий статус продукта
-- [ai-workspace/tasks-drafts/next-execution-plan.md](../tasks-drafts/next-execution-plan.md) — ближайшие задачи
-- [ai-workspace/tasks-drafts/backlog.md](../tasks-drafts/backlog.md) — все BL-задачи
-- [ai-workspace/tasks-drafts/product-roadmap.md](../tasks-drafts/product-roadmap.md) — product roadmap
-- [ai-workspace/history/completed-work.md](../history/completed-work.md) — completed work archive
+- [AGENTS.md](../../AGENTS.md)
+- [comisio-developer-handbook.md](comisio-developer-handbook.md)
+- [comisio-qa-testing-contracts.md](comisio-qa-testing-contracts.md)
+- [block-2-visual-structure-summary.md](../reports/block-2-visual-structure-summary.md)
+- [browser-ui-smoke-1-report.md](../qa/browser-ui-smoke-1-report.md)
+- [current-status.md](../current-status.md)

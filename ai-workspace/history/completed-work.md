@@ -8323,3 +8323,37 @@ NEW `backend/test/calendar-ui.contract.test.ts` source-scan test pins:
 - `frontend/src/features/calendar/calendar.css`
 - `backend/test/calendar-ui.contract.test.ts`
 - docs: `current-status.md`, `completed-work.md`, `browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## FRONTEND-ARCHITECTURE-GUARD-1 — Block 2 frontend guard ✅ 2026-06-04
+
+**Тип:** docs + source-scan contract test
+**Приоритет:** P1 architecture guard
+**Связано:** Block 2, PERF-1, PERF-2, modal-first command center, BROWSER-UI-SMOKE-1
+
+### Что сделано
+
+- Обновлён living handbook `ai-workspace/architecture/comisio-frontend-architecture.md` на русском: актуальный frontend stack из `frontend/package.json`, repo map, Comisio 2.0 visual standard, modal-first QuickViews для Client/Deal/Property/Task/Showing, `ModalShell`/`ConfirmDialog` rules, token color discipline, CSS namespaces, route lazy loading, PERF-2 manualChunks, чеклисты для новых страниц/модалов/entity actions/UI bugfixes, forbidden list, known open findings, source-scan guard scope, handoff для future agents.
+- Добавлен `backend/test/frontend-architecture-guard.contract.test.ts` — 13 source-scan tests без DB/network/browser. Guards: no native `confirm/prompt/alert`, primitives exist/export, 5 QuickView components exist and main list/dashboard/calendar surfaces reference them, `#2D5BFF` and raw blue Tailwind do not return outside explicit allowlist (landing SVG artwork + dark-mode compatibility coercion), `React.lazy`/`lazyRoute`, key `/app` + `/tg` routes lazy-loaded, Vite `manualChunks` vendor split, representative CSS namespaces, doc topic references.
+- `AGENTS.md` получил краткую ссылку на guard doc и stale sentence про deferred `ConfirmDialog` adoption обновлён: native dialogs must not return.
+- Planning docs updated: `current-status.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`.
+
+### Контракт сохранения
+
+- 0 frontend runtime behavior changes.
+- 0 backend runtime changes.
+- 0 Prisma schema/migration changes.
+- 0 API payload/route/auth/security changes.
+- 0 AI ledger / Telegram bot runtime / EU gateway runtime changes.
+- 0 dependencies.
+- Known UI findings remain open; BROWSER-UI-SMOKE-1 remains partial; REAL-DEVICE-QA-1 remains open.
+
+### Валидация
+
+Final validation: targeted guard test 13/13; full backend suite 555/555; frontend build clean with no Vite chunk warning; backend build clean; EU gateway 31/31; predeploy and `git diff --check` clean.
+
+### Файлы
+
+- `ai-workspace/architecture/comisio-frontend-architecture.md`
+- `backend/test/frontend-architecture-guard.contract.test.ts`
+- `AGENTS.md`
+- docs: `current-status.md`, `completed-work.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
