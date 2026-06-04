@@ -145,8 +145,14 @@ function statusToBadge(status: DealStatus): BadgeVariant {
   return map[status]
 }
 function CHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+  /* DASHBOARD-ACTION-OVERLAP-FIX-1: `dash-card-head` marker class lets
+     dashboard.css reserve right-padding only inside `.dash-grid-block`
+     wrappers (the draggable grid), so the action arrow ("Все →") doesn't
+     sit under the desktop drag grip positioned `absolute top-2.5 right-
+     2.5 z-20` in the wrapper. Non-draggable CHead instances elsewhere
+     (AI Command Strip, KPI sections) are unaffected. */
   return (
-    <div className="mb-4 flex items-start justify-between gap-2">
+    <div className="dash-card-head mb-4 flex items-start justify-between gap-2">
       <div>
         <h3 className="text-[14px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--c-ink)' }}>{title}</h3>
         {sub ? <span className="text-[11.5px]" style={{ color: 'var(--c-muted-2)' }}>{sub}</span> : null}
@@ -1075,7 +1081,10 @@ export default function DashboardPage() {
                 return (
                   <div
                     key={id}
-                    className={`relative group ${BLOCK_SPANS[id]} transition-all duration-150 ${isDragging ? 'opacity-40 scale-[0.97]' : ''}`}
+                    /* DASHBOARD-ACTION-OVERLAP-FIX-1: `dash-grid-block` marker
+                       so dashboard.css can reserve right-padding on the inner
+                       `.dash-card-head` only inside draggable blocks. */
+                    className={`dash-grid-block relative group ${BLOCK_SPANS[id]} transition-all duration-150 ${isDragging ? 'opacity-40 scale-[0.97]' : ''}`}
                     onDragOver={e => onBlockDragOver(e, id)}
                     onDrop={() => onBlockDrop(id)}
                     style={isOver ? { outline: '2px solid var(--c-accent)', outlineOffset: '4px', borderRadius: '18px' } : undefined}

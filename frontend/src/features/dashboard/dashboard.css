@@ -717,3 +717,17 @@
 @media (max-width: 1023px) {
   .dash-mobile-hint { display: block; }
 }
+
+/* DASHBOARD-ACTION-OVERLAP-FIX-1: reserve right padding on the CHead row
+   inside draggable grid blocks so the action arrow (e.g., "Все →") doesn't
+   sit under the desktop drag grip positioned `absolute top-2.5 right-2.5
+   z-20` in the block wrapper. Geometry: grip box ≈ 28px wide, right-offset
+   10px from wrapper edge → grip's left edge at 38px; card padding-right is
+   22px → action's right edge sits at 22px from wrapper edge, overlapping
+   the grip. Adding 36px right-padding to the CHead row (28px grip + 8px
+   breathing) moves the action past the grip's left edge cleanly. Mobile
+   (<1024px) is unaffected because the grip itself is hidden via
+   `hidden lg:block`. */
+@media (min-width: 1024px) {
+  .dash-grid-block .dash-card-head { padding-right: 36px; }
+}

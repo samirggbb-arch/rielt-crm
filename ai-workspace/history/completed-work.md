@@ -9980,3 +9980,92 @@ NEW `backend/test/client-create-modal.contract.test.ts` — 15 source-scan tests
 - `frontend/src/components/FloatingActionButton.tsx` (+`onCreateClient?: () => void` prop + ternary in client action ~6 net lines)
 - `backend/test/client-create-modal.contract.test.ts` (new, 15 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## DASHBOARD-ACTION-OVERLAP-FIX-1 — Dashboard CTA action arrow vs desktop drag-grip overlap ✅ 2026-06-05 (BL-183)
+
+**Тип:** frontend-only CSS-only scoped fix + 2 marker classes + source-scan contract test
+**Приоритет:** P2 visual polish
+**Связано:** BROWSER-UI-SMOKE-1 (partial); MOBILE-FIX-1A (M5 desktop drag-grip introduction — preserves mobile `hidden lg:block` rule)
+
+### Контекст
+
+Owner browser UI smoke: on the Dashboard, the CTA action arrow ("Все →" link rendered inside each draggable grid block's `CHead` header row) is visually overlapped by the desktop drag/move grip icon on hover. Each draggable block wrapper renders:
+
+```
+<div class="relative group ${BLOCK_SPANS[id]} ...">
+  <div class="hidden lg:block absolute top-2.5 right-2.5 z-20 ..."> ← grip (28×28 box)
+    <GripHandle />
+  </div>
+  <div class="dash-liquid-card ..."> ← padding 20px 22px
+    <CHead title=... action={ <Link>Все →</Link> } />
+    ...
+  </div>
+</div>
+```
+
+**Geometry:** `.dash-liquid-card` reserves 22px right-padding, so the action's right edge sits 22px from the wrapper edge. The grip is positioned `right-2.5` (10px) with width ≈ 28px → grip's left edge at 38px from the wrapper edge. Overlap zone ≈ 16px wide. The grip's `opacity-0 group-hover:opacity-100` reveal means the collision only becomes visible on hover, but the action arrow is then unclickable in the overlap zone.
+
+Mobile (<1024px) is unaffected because the grip itself is `hidden lg:block` (per MOBILE-FIX-1A M5 — desktop-only DnD; mobile shows a textual `.dash-mobile-hint` instead).
+
+### Diagnosis
+
+Cause is purely CSS: both elements correctly positioned per their independent specs (card has uniform 22px padding, grip is `absolute top-2.5 right-2.5 z-20`). The container's CHead row was never sized with knowledge of an overlay sibling. No DnD logic / no `<button>` quirk / no z-index race — just unreserved space.
+
+### Fix (CSS-only, scoped to `.dash-*` namespace)
+
+1. **JSX — 2 marker classes (zero behavior change):**
+   - `dash-grid-block` added to the outer draggable block wrapper (the same element that owns `relative group ${BLOCK_SPANS[id]}` + DnD handlers). This scopes the rule strictly to draggable grid blocks (`KPI` row + `AICommandStrip` also use `CHead` but they live above the draggable grid and don't get the wrapper class → fix is leak-proof).
+   - `dash-card-head` added to the `CHead` function's flex header `<div>`. This anchors the CSS selector.
+
+2. **dashboard.css — 1 scoped rule:**
+   ```css
+   @media (min-width: 1024px) {
+     .dash-grid-block .dash-card-head { padding-right: 36px; }
+   }
+   ```
+   `36px = 28px grip width + 8px breathing`. Pushes the action's right edge from 22px to 22 + (36 − 22) = 36px from the wrapper edge — clear of the grip's left edge at 38px. Mobile branch (<1024px) unaffected because the rule is gated, and the grip itself is hidden there anyway.
+
+### Не трогаем
+
+- **Не трогаем** Prisma / migrations / API контракты / backend runtime / auth / AI ledger / Telegram bot runtime / EU gateway runtime / dependencies.
+- **Не трогаем** DnD JSX (`draggable`, `onDragStart`, `onDragEnd`, `onDragOver`) / grip position (`absolute top-2.5 right-2.5 z-20`) / grip mobile-hide rule (`hidden lg:block`) / `opacity-0 group-hover:opacity-100` reveal pattern / `.dash-mobile-hint` MOBILE-FIX-1A indicator.
+- **Не трогаем** `KPI` row, `AICommandStrip`, `DashboardWidget` interior content, dashboard data fetching, deal-aware suggestion / status weights logic, or any other dashboard behavior.
+- **Не трогаем** other `CHead` usages outside draggable blocks (token discipline preserved: no hardcoded `#2D5BFF` / Tailwind blue classes introduced).
+
+### Source-scan contract test
+
+`backend/test/dashboard-action-overlap.contract.test.ts` (10 tests, all pass):
+
+- A. CSS: `@media (min-width: 1024px) { .dash-grid-block .dash-card-head { padding-right: 36px } }` exists in `dashboard.css`
+- A. CSS: `.dash-mobile-hint` `display: none` default + `@media (max-width: 1023px) { display: block }` preserved (MOBILE-FIX-1A regression guard)
+- B. JSX: `CHead` function's `<div>` has `className="dash-card-head mb-4 flex items-start justify-between gap-2"`
+- B. JSX: draggable block wrapper has `className=\`dash-grid-block relative group ${BLOCK_SPANS[id]} ...\``
+- C. JSX: grip retains `hidden lg:block absolute top-2.5 right-2.5 z-20` className (no position/z-index/mobile-hide change)
+- C. JSX: `onDragStart`, `onDragEnd`, `onDragOver` handlers preserved verbatim
+- D. Discipline: no `window.confirm/prompt/alert` / `console.*` in DashboardPage
+- D. Discipline: new scoped rule does not introduce `#2D5BFF` / `text-blue-*` / `bg-blue-*` / `border-blue-*`
+- E. Regression: `FloatingActionButton` retains `onCreateTask?: () => void` (BL-181) + `onCreateClient?: () => void` (BL-182) props
+- E. No backend file under `backend/src` mentions `DASHBOARD-ACTION-OVERLAP-FIX-1` (frontend-only)
+
+### Validation
+
+- Backend tests: 738/738 (was 728 after BL-182; +10 new). Backend build: clean.
+- EU gateway tests: 31/31. Predeploy local: passed.
+- Frontend build: clean in 470ms. Main `index` bundle: **202.40 kB** (gzip 56.80 kB) — **unchanged** from BL-182 (CSS-only fix lives in lazy `DashboardPage` chunk: 33.73 kB).
+- `git diff --check`: clean (no whitespace errors).
+
+### Owner verification steps
+
+1. Deploy `dev` to dev.comisio.ru and reload Dashboard at desktop width (≥1024px).
+2. Hover any draggable grid block (Activity, KPI Calendar / Tasks block, etc.) — the grip icon should appear in the top-right corner with the "Все →" arrow visibly clear of it (≥8px breathing).
+3. Click "Все →" in each draggable block — navigation works (no dead clicks inside the previous overlap zone).
+4. Drag a block by the grip — DnD behaves identically (no change to handlers).
+5. Open Dashboard at <1024px (mobile) — grip is hidden (`hidden lg:block`), `.dash-mobile-hint` shows the desktop-only hint, no padding shift on CHead rows.
+6. Visit other surfaces using CHead-like rows (e.g., KPI row, AI Command Strip) — no unintended padding shift (rule is scoped to `.dash-grid-block`).
+
+### Файлы
+
+- `frontend/src/features/dashboard/DashboardPage.tsx` (+ 2 marker classes on CHead and draggable block wrapper, ~4 net lines including comment)
+- `frontend/src/features/dashboard/dashboard.css` (+ 1 scoped media rule + explanatory comment block, ~16 net lines)
+- `backend/test/dashboard-action-overlap.contract.test.ts` (new, 10 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
