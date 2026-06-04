@@ -2,9 +2,9 @@
 
 **Назначение:** real browser UI smoke на staging.evometr.ru для click-level / visual / responsive verification.
 
-**Снимок:** 2026-06-04. Создан как **prep document** для owner manual session; обновляется по owner findings из real browser smoke.
+**Снимок:** 2026-06-05. Финализирован — все 16 owner findings закрыты scoped fix-blocks (BL-164..BL-184). Re-smoke staging verification остаётся за owner.
 
-**Тип:** 🟡 **PARTIAL** — CLI среда не имеет real browser; owner выполняет manual session. Первые findings уже зафиксированы и закрываются отдельными scoped fix-blocks.
+**Тип:** ✅ **CODE-COMPLETE, OWNER STAGING VERIFICATION PENDING** — CLI среда не имеет real browser; код всех findings закрыт и merged в `dev`. Owner re-smoke after dev deploy of BL-170..BL-184 закроет staging gate; затем REAL-DEVICE-QA-1.
 
 **Покрытие existing tests:** уже covered API-level и code-level — см. INTERACTIVE-STAGING-SMOKE-1 (HTTP/API verified live) + Block 2/3 contract tests. Этот блок отвечает на question: «работает ли UI вживую в браузере как ожидается, не появляются ли visual regressions / console errors / broken modals?»
 
@@ -16,18 +16,19 @@
 
 | Уровень | Status | Источник |
 |---|---|---|
-| Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN | этот блок |
+| Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN (backend 753/753, gateway 31/31) | этот блок |
 | Staging HTTP/infrastructure (5 endpoints, CORS, headers, auth gate) | ✅ verified live | FINAL-BETA-SMOKE-1 |
 | Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
-| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182 локально готовы (BL-178 supersedes BL-176+BL-177; BL-182 CLIENT-CREATE-MODAL-1), full checklist still pending | этот блок |
+| **Browser UI rendering / click-level** | ✅ **CODE-COMPLETE** — 16 findings closed by BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184 (BL-178 supersedes BL-176+BL-177; 1 PROPERTY-THUMBNAIL-RAIL deferred carry-over from a different lineage). Owner re-smoke staging verification pending | этот блок |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
-| REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ OPEN (Block 2 P1) | требует physical devices |
+| REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ **NEXT REQUIRED QA STAGE** (Block 2 P1) | требует physical devices |
+| PROD-ROLLOUT-1 | ⬜ NOT STARTED — requires owner approval after REAL-DEVICE-QA-1 closure | downstream gate |
 
 ### Что делать дальше
 
-Owner выполняет manual UI smoke в реальном браузере по checklist в Section 4-17 (~30 минут). После прогона — присылает findings, я обновляю этот report с actual results.
+**Все 16 findings закрыты в коде (merged в `dev`).** Owner re-smoke-ит staging после dev deploy полного набора BL-170..BL-184, чтобы verify visual fixes реально работают в браузере. Затем переход к REAL-DEVICE-QA-1 (physical iPhone/Android + Telegram WebView). PROD-ROLLOUT-1 не стартует пока эти два gates не закрыты + явное owner approval.
 
-**Не fake testing.** Все 22 UI scenarios честно помечены ⬜ TO BE TESTED BY OWNER (статус будет update-ться после real session).
+**Не fake testing.** Code-level закрытие (все scoped fixes shipped с source-scan contract tests) ≠ staging visual verification — staging session остаётся за owner.
 
 ### Findings (текущий state)
 
@@ -376,10 +377,24 @@ Owner findings закрываются отдельными scoped fix blocks:
 
 | Fix block | Status | Summary |
 |---|---|---|
-| PROPERTY-PHOTO-UPLOAD-404-FIX-1 / BL-164 | ✅ fixed locally; staging re-check pending | PhotoUpload больше не вызывает non-existent `/api/properties/upload`; uses `FileReader.readAsDataURL` client-side. |
-| PROPERTY-PHOTO-SAVE-500-FIX-1 / BL-165 | ✅ fixed locally; staging re-check pending | Backend JSON limit поднят до `10mb`, чтобы property photo data URLs не падали на save. |
-| CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending | Calendar event chips open existing QuickViews; future empty periods keep grid + `.cal-period-empty`. |
-| CALENDAR-EVENT-UX-FIX-1 / BL-168 | ✅ fixed locally; staging re-check pending | Calendar chips are semantic buttons and long labels are compact/truncated; month grid width stays stable. |
+| PROPERTY-PHOTO-UPLOAD-404-FIX-1 / BL-164 | ✅ merged dev; staging re-check pending | PhotoUpload больше не вызывает non-existent `/api/properties/upload`; uses `FileReader.readAsDataURL` client-side. |
+| PROPERTY-PHOTO-SAVE-500-FIX-1 / BL-165 | ✅ merged dev; staging re-check pending | Backend JSON limit поднят до `10mb`, чтобы property photo data URLs не падали на save. |
+| CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ merged dev; staging re-check pending | Calendar event chips open existing QuickViews; future empty periods keep grid + `.cal-period-empty`. |
+| CALENDAR-EVENT-UX-FIX-1 / BL-168 | ✅ merged dev; staging re-check pending | Calendar chips are semantic buttons and long labels are compact/truncated; month grid width stays stable. |
+| PROPERTY-CREATE-MODAL-RESPONSIVE-POLISH-1 / BL-170 | ✅ merged dev; staging re-check pending | `CreatePropertyModal` Comisio 2.0 polish — `.pcm-*` scoped namespace + `dm-btn` footer + ModalShell `size="lg"`. |
+| PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 / BL-171 | ✅ merged dev; staging re-check pending | Photo gallery viewer modal в PropertyQuickView с keyboard nav + thumb rail. |
+| TASKS-MOBILE-CHECKBOX-FIX-1 / BL-172 | ✅ merged dev; staging re-check pending | Mobile task card checkbox/squeeze polish. |
+| PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1 / BL-173 | ✅ merged dev; staging re-check pending | Properties filter `listingCategory` mapping + QuickView photo visibility. |
+| PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1 / BL-175 | ✅ merged dev; staging re-check pending | PropertyQuickView hero thin-strip fix (`heroPhotoSrc` + absolute fill). |
+| PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3 / BL-178 | ✅ merged dev; staging re-check pending | Supersedes BL-176 + BL-177 — `<span class="pqv-thumb-frame">` escape hatch wrapping img inside `<button>`. |
+| TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1 / BL-179 | ✅ merged dev; staging re-check pending | Hide synthetic `@rieltcrm.local` / `@comisio.local` emails в TgDealPage через canonical `formatEmail()`. |
+| TELEGRAM-MINIAPP-UI-FIX-1 / BL-180 | ✅ merged dev; staging re-check pending | `.tg-primary-btn` `height` → `min-height` + vertical breathing для narrow Telegram WebView. |
+| TASK-CREATE-MODAL-1 / BL-181 | ✅ merged dev; staging re-check pending | FAB "Новая задача" opens CreateTaskPanel modal in-place; mirrors existing `onCreateDeal` callback pattern. |
+| CLIENT-CREATE-MODAL-1 / BL-182 | ✅ merged dev; staging re-check pending | New `CreateClientModal` wraps existing `ClientForm` в ModalShell; ClientsListPage + FAB modal-first. |
+| DASHBOARD-ACTION-OVERLAP-FIX-1 / BL-183 | ✅ merged dev; staging re-check pending | Dashboard CTA "Все →" больше не перекрывается desktop drag-grip — 2 marker classes + `@media (min-width: 1024px) { .dash-grid-block .dash-card-head { padding-right: 36px } }`. |
+| AI-ICON-CONSISTENCY-1 / BL-184 | ✅ merged dev; staging re-check pending | NEW shared `@/components/comisio/AiIcon` primitive — canonical filled 5-point star. InsightBanner / AICommandStrip / AdminPage AI Финансы nav consume unified icon. AiCoinExplain 🪙 intentionally untouched (Coin currency ≠ AI agent). |
+
+**Closure summary:** 16 findings — 0 open. Re-smoke pending after dev deploy.
 
 ---
 
@@ -393,35 +408,43 @@ Owner findings закрываются отдельными scoped fix blocks:
 | F-TASK-1 task status enum docs | P3 deferred (docs gap) |
 | F-AI-1 staging AI balance period stale | P3 diagnostic |
 | F-CSP-1 CSP wildcard | known → SECURITY-HARDENING-1B |
-| REAL-DEVICE-QA-1 (BL-128) | **STILL OPEN** physical session needed |
-| Telegram bot interactive | NOT TESTED — owner manual в Telegram app |
+| **PROPERTY-THUMBNAIL-RAIL-DEFERRED-1** | **Intentionally deferred** — отдельная visual exploration после BL-178 escape-hatch. Hero + photo viewer modal работают (BL-175 + BL-171), и BL-178 закрыл thumbnail rail thin-strip. Этот deferred carry-over покрывает потенциальную дальнейшую rail polish exploration; **НЕ блокирует BROWSER-UI-SMOKE-1 closure** и **не блокирует REAL-DEVICE-QA-1 / PROD-ROLLOUT-1**. Owner может re-open отдельным fix-block если staging re-smoke выявит regression. |
+| REAL-DEVICE-QA-1 (BL-128) | **NEXT REQUIRED QA STAGE** — physical session needed (iPhone Safari / Android Chrome / Telegram WebView). См. `real-device-qa-1-report.md`. |
+| Telegram bot interactive | NOT TESTED — owner manual в Telegram app (часть REAL-DEVICE-QA-1 scope) |
+| PROD-ROLLOUT-1 | **NOT STARTED** — requires owner approval **после** owner re-smoke staging closure + REAL-DEVICE-QA-1 closure |
 
 ---
 
 ## 21. Main / beta readiness recommendation
 
-### Текущее состояние (после INTERACTIVE-STAGING-SMOKE-1)
+### Текущее состояние (после BL-184 finalization)
 
 | Gate | Status |
 |---|---|
-| Backend tests local | ✅ 520/520 |
+| Backend tests local | ✅ **753/753** (BL-184 baseline) |
+| Backend build | ✅ clean (tsc) |
+| EU gateway tests | ✅ 31/31 |
+| Frontend build / predeploy local | ✅ clean |
 | Staging HTTP/infrastructure | ✅ verified live (FINAL-BETA-SMOKE-1) |
 | Staging HTTP/API interactive (5 entities CRUD + CSV + admin + Telegram backend) | ✅ verified live (INTERACTIVE-STAGING-SMOKE-1) |
-| **Browser UI rendering** | 🟡 **PARTIAL owner manual session** — 3 findings fixed locally; full checklist still not complete |
+| **Browser UI rendering (code)** | ✅ **CODE-COMPLETE** — 16 findings closed by scoped fix-blocks (BL-164..BL-184), все merged в `dev` |
+| Browser UI rendering (staging visual verification) | ⬜ **PENDING owner re-smoke after dev deploy** |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED |
-| Mobile real-device | ⬜ OPEN (Block 2 P1) |
+| Mobile real-device (REAL-DEVICE-QA-1 / BL-128) | ⬜ **NEXT REQUIRED QA STAGE** |
+| PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 | ⬜ **DEFERRED** (intentional carry-over; hero + viewer работают; не блокер) |
+| PROD-ROLLOUT-1 | ⬜ NOT STARTED — requires owner approval **after** REAL-DEVICE-QA-1 closure |
 
 ### Recommendation
 
-**На уровне кода + API + infrastructure: ready для main-merge sync.** Все verified live.
+**Код-уровень:** ready. Все 16 browser smoke findings закрыты scoped fix-blocks; baseline 753 tests + 31 gateway tests + clean builds + predeploy ✅.
 
-**Для production deploy trigger всё ещё нужны 3 manual gates:**
-1. 🟡 TODO: Continue Browser UI smoke after staging deploy of BL-164/165/167/168 fixes
-2. ✅ TODO: Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app)
-3. ✅ TODO: REAL-DEVICE-QA-1 physical session (~2-4 hours per `real-device-qa-1-report.md` Section 10)
-4. Owner explicit approval
+**Для PROD-ROLLOUT-1 trigger всё ещё нужны:**
+1. ⬜ Owner re-smoke staging после dev deploy полного набора BL-170..BL-184 (визуально verify что фиксы работают в реальном браузере; ~30 минут по checklist Section 4-17).
+2. ⬜ Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app) — часть REAL-DEVICE-QA-1.
+3. ⬜ REAL-DEVICE-QA-1 physical session (iPhone Safari / Android Chrome / Telegram WebView, ~2-4 hours per `real-device-qa-1-report.md` Section 10).
+4. ⬜ Owner explicit approval для PROD-ROLLOUT-1.
 
-**Bottom line:** не fake-уем результаты. Owner manual session ~30 минут по checklist в Section 4-17 закроет browser-rendering gate; затем Telegram + real-device → готовы к beta.
+**Bottom line:** не fake-уем результаты. Код закрыт честно (source-scan contract tests pin invariants), но staging visual verification + real-device QA остаются за owner-ом перед production rollout.
 
 ---
 
@@ -433,7 +456,8 @@ Owner findings закрываются отдельными scoped fix blocks:
 - **2026-06-04 (calendar finding)** — Owner browser smoke нашёл Calendar interaction regression: task/showing/deal event clicks не открывали detail/QuickView, а переход на future empty month/week выглядел broken because grid disappeared. **FIXED through `CALENDAR-INTERACTION-FIX-1`** (BL-167, separate frontend-only fix block): MonthView/WeekView event chips теперь вызывают `onEventClick`; CalendarPage открывает `TaskQuickView` / `ShowingQuickView` / `DealQuickView`; future empty periods keep grid + compact `.cal-period-empty`. Routes/APIs/payloads/event colors/month-week switch preserved. Frontend build ✅, backend 536/536 ✅, backend build ✅, gateway 31/31 ✅, predeploy ✅. Staging re-check pending next dev push.
 - **2026-06-04 (calendar event UX follow-up)** — Owner re-check уточнил UX issue: long month event chips («22:37 Созвониться…», «20:00 Показ · ...») выглядели слишком широкими/тяжёлыми и могли растягивать cells. **FIXED through `CALENDAR-EVENT-UX-FIX-1`** (BL-168): event chips стали semantic buttons; month day cells — `div role="button"` + keyboard Enter/Space; CSS получил shrinkable grid tracks `minmax(0,1fr)`, `.cal-event-title`, `min-width:0`, `max-width:100%`, compact fixed height + ellipsis. NEW `calendar-ui.contract.test.ts` pins click and compact CSS. Staging re-check pending next dev push.
 - **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 photo flow and Section 11 Calendar fixes (event clicks + compact chips + future empty grid) живут на staging.
+- **2026-06-05 — BROWSER-UI-SMOKE-1-FINALIZE.** Полный набор browser findings закрыт scoped fix-blocks (BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184). BL-184 AI-ICON-CONSISTENCY-1 закрыл последний open finding (AI icon visual inconsistency across surfaces) через NEW shared `@/components/comisio/AiIcon` primitive. **0 owner findings still open**; baseline backend 753/753, gateway 31/31, builds clean. `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` остаётся intentionally deferred (hero + viewer работают; не блокер). **NEXT REQUIRED QA STAGE: REAL-DEVICE-QA-1** (physical iPhone/Android/Telegram WebView). PROD-ROLLOUT-1 не стартует пока owner re-smoke staging + REAL-DEVICE-QA-1 не закрыты + owner approval.
 
 ---
 
-**Конец prep отчёта.** Real browser UI smoke остаётся за owner-ом.
+**Конец отчёта.** Code-level закрытие BROWSER-UI-SMOKE-1 завершено; staging re-smoke + REAL-DEVICE-QA-1 остаются за owner-ом перед PROD-ROLLOUT-1.

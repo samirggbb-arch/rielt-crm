@@ -10169,3 +10169,80 @@ Cause: canonical AI mark жил только inside `InsightBanner.tsx` как i
 - `frontend/src/features/admin/AdminPage.tsx` (+1 import line, pulse `<Icon><polyline.../></Icon>` → `<AiIcon className="h-4 w-4" />`, net ≈ −1 line)
 - `backend/test/ai-icon-consistency.contract.test.ts` (new, 15 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## BROWSER-UI-SMOKE-1-FINALIZE — Code-level closure documented; staging + real-device gates remain owner-driven ✅ 2026-06-05
+
+**Тип:** docs/QA finalization (no feature code)
+**Приоритет:** P1 status hygiene before moving to REAL-DEVICE-QA-1
+**Связано:** BROWSER-UI-SMOKE-1 (parent), BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184 (closed), BL-128 REAL-DEVICE-QA-1 (next required QA stage), PROD-ROLLOUT-1 (downstream gate, not started)
+
+### Контекст
+
+После BL-184 AI-ICON-CONSISTENCY-1 закрыл последний open browser smoke finding, нужно зафиксировать финальный status BROWSER-UI-SMOKE-1 в проектных docs:
+- что было проверено;
+- что закрыто scoped fix-blocks;
+- что осталось intentionally deferred;
+- что требует staging visual verification;
+- что переходит в REAL-DEVICE-QA-1;
+- может ли проект двигаться к REAL-DEVICE-QA-1 и затем PROD-ROLLOUT-1.
+
+### Findings classification (final)
+
+**16 owner browser findings closed** (chronological):
+- BL-164 PROPERTY-PHOTO-UPLOAD-404-FIX-1
+- BL-165 PROPERTY-PHOTO-SAVE-500-FIX-1
+- BL-167 CALENDAR-INTERACTION-FIX-1
+- BL-168 CALENDAR-EVENT-UX-FIX-1
+- BL-170 PROPERTY-CREATE-MODAL-RESPONSIVE-POLISH-1
+- BL-171 PROPERTY-QUICKVIEW-PHOTO-VIEWER-1
+- BL-172 TASKS-MOBILE-CHECKBOX-FIX-1
+- BL-173 PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1
+- BL-175 PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1
+- BL-178 PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3 (supersedes BL-176 + BL-177)
+- BL-179 TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1
+- BL-180 TELEGRAM-MINIAPP-UI-FIX-1
+- BL-181 TASK-CREATE-MODAL-1
+- BL-182 CLIENT-CREATE-MODAL-1
+- BL-183 DASHBOARD-ACTION-OVERLAP-FIX-1
+- BL-184 AI-ICON-CONSISTENCY-1
+
+**0 owner browser findings still open.** BROWSER-UI-SMOKE-1 **code-level closed**.
+
+**Intentionally deferred (carry-over):** PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 — отдельная visual exploration после BL-178 escape-hatch. Hero (BL-175) + photo viewer modal (BL-171) работают; BL-178 закрыл thumbnail rail thin-strip. Owner может re-open отдельным fix-block если staging re-smoke выявит regression. **Не блокер** для BROWSER-UI-SMOKE-1 closure, REAL-DEVICE-QA-1, или PROD-ROLLOUT-1.
+
+### Honest status separation
+
+| Gate | Status |
+|---|---|
+| Code validation (backend tests, builds, gateway, predeploy) | ✅ **PASSED** — backend 753/753, gateway 31/31, frontend build clean, predeploy ✅, `git diff --check` clean |
+| Browser UI source-scan contract tests | ✅ pinned (BL-164..BL-184 каждый имеет dedicated contract test) |
+| Staging HTTP/infrastructure | ✅ verified live (FINAL-BETA-SMOKE-1) |
+| Staging HTTP/API interactive | ✅ verified live (INTERACTIVE-STAGING-SMOKE-1) |
+| **Staging visual owner re-smoke after dev deploy** | ⬜ **PENDING** — ~30 минут по checklist Section 4-17 в `browser-ui-smoke-1-report.md` после deploy полного набора BL-170..BL-184 |
+| Telegram bot interactive в Telegram app | ⬜ NOT TESTED (часть REAL-DEVICE-QA-1 scope) |
+| **REAL-DEVICE-QA-1 (BL-128)** | ⬜ **NEXT REQUIRED QA STAGE** — physical iPhone Safari / Android Chrome / Telegram WebView session (~2-4 hours per `real-device-qa-1-report.md` Section 10) |
+| **PROD-ROLLOUT-1** | ⬜ **NOT STARTED** — requires owner explicit approval **после** staging re-smoke + REAL-DEVICE-QA-1 closure |
+
+### Не трогаем (compliance с FINALIZE block constraints)
+
+- **No feature code changes** — docs/QA/status only.
+- **No Prisma / migrations / backend runtime / auth / AI ledger / Telegram bot runtime / EU gateway / dependencies.**
+- **No property thumbnails work** (PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 stays deferred).
+- **No backend refactor.**
+- **No PROD-ROLLOUT-1 start; no merge to main.**
+- **No "while-I'm-here" refactors.**
+
+### Validation (lightweight — docs-only block)
+
+- Backend tests: **753/753** (BL-184 baseline preserved; no test deltas).
+- `git diff --check`: clean (no whitespace errors in docs).
+- Working tree status: untracked `ai-workspace/.DS_Store` + two `*.docx` files — pre-existing carry-over from earlier sessions, not introduced by this block.
+
+### Файлы
+
+- `ai-workspace/current-status.md` (TL;DR finalization bullet + lead entry)
+- `ai-workspace/history/completed-work.md` (this entry)
+- `ai-workspace/qa/browser-ui-smoke-1-report.md` (Section 1 status flip + Section 19 fixes table expansion + Section 20 deferred items + Section 21 readiness recommendation + Update log entry)
+- `ai-workspace/tasks-drafts/backlog.md` (BL-185 BROWSER-UI-SMOKE-1-FINALIZE row + detail block)
+- `ai-workspace/tasks-drafts/next-execution-plan.md` (sequence tail flip to REAL-DEVICE-QA-1 as NEXT REQUIRED)
+- `ai-workspace/tasks-drafts/product-roadmap.md` (BROWSER-UI-SMOKE-1 closure milestone added)
