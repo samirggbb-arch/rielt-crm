@@ -42,9 +42,21 @@ async function fetchProperty(id: string, userId: string) {
 }
 
 export async function listProperties(userId: string, query: PropertyListQuery) {
-  const { page, limit, type, status, minPrice, maxPrice, search } = query
+  const { page, limit, listingCategory, type, status, minPrice, maxPrice, search } = query
   const where: Record<string, unknown> = { userId }
   if (type) where['type'] = type
+  // PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: honor `listingCategory` query.
+  // Until a future PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 adds a dedicated
+  // column, derive category from existing `type` enum: anything besides
+  // `commercial` is treated as residential. `rent` cannot be expressed in the
+  // current schema and yields an empty result by design (the rent tab will
+  // show nothing until persistence лands). Explicit `query.type` still wins,
+  // because it is a finer constraint than the category-level filter.
+  if (!type && listingCategory) {
+    if (listingCategory === 'commercial') where['type'] = 'commercial'
+    else if (listingCategory === 'residential') where['type'] = { not: 'commercial' }
+    else if (listingCategory === 'rent') where['type'] = '__rent_not_persisted__'
+  }
   if (status) where['status'] = status
   if (search) where['address'] = { contains: search, mode: 'insensitive' }
   if (minPrice !== undefined || maxPrice !== undefined) {

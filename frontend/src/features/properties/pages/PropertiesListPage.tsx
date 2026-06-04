@@ -25,7 +25,7 @@ import {
   CATEGORY_ORDER,
   TYPE_LABELS,
 } from '@/features/properties/constants'
-import { getPricePerMeter, statusLabel } from '@/features/properties/helpers'
+import { getPricePerMeter, matchesCategory, statusLabel } from '@/features/properties/helpers'
 import { CreatePropertyModal } from '@/features/properties/components/CreatePropertyModal'
 import { PropertyCard } from '@/features/properties/components/PropertyCard'
 import PropertyQuickView from '@/features/properties/components/PropertyQuickView'
@@ -188,21 +188,31 @@ export default function PropertiesListPage() {
     setPage(1)
   }
 
+  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: defensive client-side filter.
+     Backend `listProperties` теперь honors `listingCategory` (после fix-а
+     в этом же блоке), но фильтр остаётся как safety net на случай stale deploy
+     или если deployment отстаёт. Predicate один и тот же между visible list и
+     stats — никакого drift между cards и KPI. */
+  const visibleProperties = useMemo(
+    () => properties.filter((p) => matchesCategory(p, category)),
+    [properties, category],
+  )
+
   const stats = useMemo(() => {
-    const active = properties.filter((p) => p.status === 'active').length
-    const sold = properties.filter((p) => p.status === 'sold').length
-    const totalArea = properties.reduce((sum, property) => sum + (property.area ?? 0), 0)
-    const pricePerMeterValues = properties.map(getPricePerMeter).filter((value): value is number => Boolean(value))
+    const active = visibleProperties.filter((p) => p.status === 'active').length
+    const sold = visibleProperties.filter((p) => p.status === 'sold').length
+    const totalArea = visibleProperties.reduce((sum, property) => sum + (property.area ?? 0), 0)
+    const pricePerMeterValues = visibleProperties.map(getPricePerMeter).filter((value): value is number => Boolean(value))
     const avgMeter = pricePerMeterValues.length
       ? Math.round(pricePerMeterValues.reduce((sum, value) => sum + value, 0) / pricePerMeterValues.length)
       : 0
-    const avgPrice = properties.length
-      ? Math.round(properties.reduce((sum, property) => sum + property.price, 0) / properties.length)
+    const avgPrice = visibleProperties.length
+      ? Math.round(visibleProperties.reduce((sum, property) => sum + property.price, 0) / visibleProperties.length)
       : 0
-    const incomplete = properties.filter((p) => !p.area || !p.thumbnail).length
+    const incomplete = visibleProperties.filter((p) => !p.area || !p.thumbnail).length
 
     return { total, active, sold, totalArea, avgMeter, avgPrice, incomplete }
-  }, [properties, total])
+  }, [visibleProperties, total])
 
   const totalPages = Math.ceil(total / LIMIT)
 
@@ -298,7 +308,7 @@ export default function PropertiesListPage() {
         <KpiCube
           label={config.rentLike ? 'Сдаётся' : 'Продаётся'}
           value={stats.active > 0 ? stats.active : '—'}
-          delta={`из ${properties.length} в выдаче`}
+          delta={`из ${visibleProperties.length} в выдаче`}
         />
         <KpiCube
           label={config.rentLike ? 'Средн. ставка' : 'Средн. ₽/м²'}
@@ -404,7 +414,7 @@ export default function PropertiesListPage() {
       <main className="pr-main">
         {loading ? (
           <div className="pr-inline-empty">Загружаем объекты…</div>
-        ) : properties.length === 0 ? (
+        ) : visibleProperties.length === 0 ? (
           search || status ? (
             <div className="pr-inline-empty">
               По текущему фильтру объектов нет
@@ -420,7 +430,7 @@ export default function PropertiesListPage() {
           )
         ) : viewMode === 'grid' ? (
           <div className="pr-grid">
-            {properties.map((property) => (
+            {visibleProperties.map((property) => (
               <PropertyCard
                 key={property.id}
                 property={property}
@@ -434,7 +444,7 @@ export default function PropertiesListPage() {
           </div>
         ) : (
           <div className="pr-list">
-            {properties.map((property) => (
+            {visibleProperties.map((property) => (
               <button
                 key={property.id}
                 type="button"
@@ -484,7 +494,7 @@ export default function PropertiesListPage() {
 
         {totalPages > 1 ? (
           <div className="pr-pagination">
-            <span>Показано <b>{properties.length}</b> из <b>{total}</b></span>
+            <span>Показано <b>{visibleProperties.length}</b> из <b>{total}</b></span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Button variant="secondary" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Назад</Button>
               <span style={{ padding: '0 8px' }}>{page} / {totalPages}</span>

@@ -48,9 +48,16 @@ test('PropertyQuickView: viewer state declared (viewerOpen + viewerIndex)', () =
 test('PropertyQuickView: viewablePhotos derived from property.photos with publicUrl/storagePath fallback', () => {
   // Защита что viewer использует existing photo shape — BL-164 stores
   // base64 data URL в обоих полях; prefer publicUrl, fall back to storagePath.
+  //
+  // PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1 refactor: fallback logic
+  // вынесена в shared `getPhotoSrc()` helper. Accept либо inline form
+  // (legacy) либо helper invocation (new). Helper-side fallback chain
+  // pinned separately в `helpers.ts` source-scan (см.
+  // property-filter-and-photo-visibility.contract.test.ts).
   assert.ok(
+    /property\.photos[\s\S]{0,400}\.map\(\s*getPhotoSrc\s*\)/.test(PQV_SRC) ||
     /property\.photos[\s\S]{0,400}\.map\([\s\S]{0,200}publicUrl\s*\?\?\s*p\.storagePath/.test(PQV_SRC),
-    'viewablePhotos должен использовать publicUrl ?? storagePath fallback',
+    'viewablePhotos должен использовать getPhotoSrc helper или inline publicUrl ?? storagePath fallback',
   )
   assert.ok(
     /\.filter\(/.test(PQV_SRC),

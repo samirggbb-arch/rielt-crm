@@ -6,7 +6,7 @@ import { ModalShell, StatusBadge, type StatusBadgeTone } from '@/components/comi
 import { formatCompactMoney, formatCurrencyRub, formatMoney } from '@/utils/money'
 import { formatShortDateRu } from '@/utils/date'
 import { CATEGORY_CONFIG, TYPE_LABELS } from '@/features/properties/constants'
-import { getCategory, getPricePerMeter, getRooms, statusLabel } from '@/features/properties/helpers'
+import { getCategory, getPhotoSrc, getPricePerMeter, getRooms, statusLabel } from '@/features/properties/helpers'
 import { STAGE_COLORS, STAGE_LABELS_COMPACT } from '@/features/deals/constants'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 import { dealsApi } from '@/api/deals'
@@ -52,22 +52,25 @@ export default function PropertyQuickView({ property, onClose }: Props) {
   const pricePerMeter = getPricePerMeter(property)
   const photoCount = property.photos.length
 
-  /* PROPERTY-QUICKVIEW-PHOTO-VIEWER-1: usable image URLs derived from
-     property.photos. After BL-164 photos are stored as base64 data URLs in
-     both `publicUrl` and `storagePath`; prefer publicUrl, fall back to
-     storagePath. Filter out empty entries so the viewer never tries to render
-     an empty src. Wrap-around navigation (Next from last → first, Prev from
-     first → last) is intentional for ergonomics on small galleries. */
+  /* PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 + PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1:
+     usable image URLs derived from property.photos via shared `getPhotoSrc`
+     helper. После BL-164 backend stores base64 data URL в обоих полях; helper
+     делает chain fallback publicUrl ?? storagePath. Empty/non-string fields
+     отфильтровываются. Wrap-around navigation в showPrev/Next ниже. */
   const viewablePhotos = useMemo(
     () =>
       property.photos
-        .map((p) => p.publicUrl ?? p.storagePath)
-        .filter((url): url is string => typeof url === 'string' && url.length > 0),
+        .map(getPhotoSrc)
+        .filter((url): url is string => url !== null),
     [property.photos],
   )
   const viewableCount = viewablePhotos.length
   const safeIndex = viewableCount === 0 ? 0 : ((viewerIndex % viewableCount) + viewableCount) % viewableCount
   const activePhoto = viewableCount > 0 ? viewablePhotos[safeIndex] : null
+  /* Hero source: prefer property.thumbnail (already normalized backend-side),
+     fall back to the first viewable photo. Both come from the same data URL
+     pool, so equivalent in BL-164; the fallback covers stale thumbnail nullability. */
+  const heroPhotoSrc: string | null = property.thumbnail ?? viewablePhotos[0] ?? null
 
   const openPhotoViewer = useCallback((index: number) => {
     if (viewableCount === 0) return
@@ -191,14 +194,14 @@ export default function PropertyQuickView({ property, onClose }: Props) {
       }
     >
       {/* Hero photo — clickable when there is at least one viewable photo */}
-      {viewableCount > 0 ? (
+      {viewableCount > 0 && heroPhotoSrc ? (
         <button
           type="button"
           className={`pqv-hero pqv-hero-button ${config.toneClass}`}
           onClick={() => openPhotoViewer(0)}
           aria-label={`Открыть фотографии объекта (${viewableCount})`}
         >
-          <img src={property.thumbnail ?? viewablePhotos[0]} alt="" className="pqv-hero-img" />
+          <img src={heroPhotoSrc} alt={`Фото объекта ${property.address}`} className="pqv-hero-img" />
           <span className="pqv-hero-photos" aria-hidden="true">
             <Icon className="h-3.5 w-3.5">
               <rect x="3" y="5" width="18" height="14" rx="2" />

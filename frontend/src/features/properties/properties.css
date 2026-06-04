@@ -988,6 +988,10 @@
   justify-content: center;
   width: 100%;
   height: 180px;
+  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: defensive floor чтобы button-
+     обёртка из BL-171 (`.pqv-hero-button`) не схлопывала хост-высоту в Safari
+     при `<img height="100%">` и thin-strip rendering пропадал. */
+  min-height: 180px;
   border-radius: 12px;
   overflow: hidden;
   margin-bottom: 14px;
@@ -1006,8 +1010,17 @@
 .pqv-hero-img {
   width: 100%;
   height: 100%;
+  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: float defenses чтобы
+     `height: 100%` не разрешалось в 0 если родитель — `<button>` где Safari
+     не пробрасывает explicit height в content-area. min-height тянет img
+     к 180px минимум (или 150px на mobile), object-fit cover croperies aspect. */
+  min-height: 180px;
   object-fit: cover;
   display: block;
+}
+
+@media (max-width: 540px) {
+  .pqv-hero-img { min-height: 150px; }
 }
 
 .pqv-hero-empty {
@@ -1066,7 +1079,7 @@
 }
 
 @media (max-width: 540px) {
-  .pqv-hero { height: 150px; }
+  .pqv-hero { height: 150px; min-height: 150px; }
   .pqv-detail-row { grid-template-columns: 96px 1fr; gap: 10px; }
 }
 
@@ -1317,7 +1330,12 @@
   border: 1px solid var(--c-line);
   padding: 0;
   cursor: zoom-in;
-  display: block;
+  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: do NOT override `display`
+     here — `.pqv-hero` уже задаёт `display: flex` + `align-items/justify-
+     content: center` для img child. Прошлый `display: block` ломал высоту
+     в Safari (UA button-baseline collapse) и фото показывалось thin strip.
+     Defensive min-height defenses на .pqv-hero/.pqv-hero-img ниже + здесь. */
+  min-height: inherit;
   text-align: left;
   font: inherit;
   color: inherit;

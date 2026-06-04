@@ -8705,3 +8705,175 @@ NEW `backend/test/tasks-mobile-ui.contract.test.ts` — 18 source-scan tests:
 - `frontend/src/features/tasks/tasks.css`
 - `backend/test/tasks-mobile-ui.contract.test.ts`
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1 — Filter correctness + QuickView photo visibility ✅ 2026-06-04
+
+**Тип:** frontend + minimal backend behavior-only fix + source-scan contract test
+**Приоритет:** P1 (real owner-found bugs in production-class smoke)
+**Связано:** BROWSER-UI-SMOKE-1 (partial), PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 (BL-171 — фото viewer reuses fix), PROPERTY-PHOTO-UPLOAD-404-FIX-1 (BL-164 data URL preserved), PROPERTY-PHOTO-SAVE-500-FIX-1 (BL-165)
+
+### Контекст
+
+Owner manual browser smoke нашёл два реальных бага после photo upload/save fix и PropertyQuickView photo viewer rollout:
+
+**Bug 1 — Property filters wrong:**
+- property `Квартира · Жилая` появляется под вкладкой «Коммерция»
+- все 3 category counts identical
+- ожидалось: residential properties только в Жилая, commercial только в Коммерция
+
+**Bug 2 — PropertyQuickView photos counted но не visible:**
+- QuickView показывает photo count = 3
+- но в hero/preview area видны только thin cropped strips (тонкие полоски) вместо реального фото
+
+### Root cause
+
+**Bug 1 (BACKEND):** `backend/src/services/properties.service.ts:listProperties` destructure-нул `type, status, minPrice, maxPrice, search` из validated query, **но silently dropped `listingCategory`**:
+```ts
+const { page, limit, type, status, minPrice, maxPrice, search } = query
+const where: Record<string, unknown> = { userId }
+if (type) where['type'] = type     // ← only type, no listingCategory mapping
+```
+Validator уже принимал `listingCategory` (3-value enum), но service игнорировал. Frontend верил backend-ответу без re-filtering. Каждый из 3 category API calls возвращал тот же property pool → counts identical, list mixed.
+
+Дополнительно: `mapProperty` (line 20) derive-ит `listingCategory` только как `'commercial'` или `'residential'` (никогда `'rent'`) — schema не содержит rent flag column. Это ОК (просто видимая projection), но это значит будущий rent persistence требует schema change (PROPERTY-LISTING-CATEGORY-PERSISTENCE-1).
+
+**Bug 2 (CSS regression from BL-171):** `.pqv-hero-button { display: block }` overrides `.pqv-hero { display: flex }` на одном и том же элементе. В Safari `<button>` element с `<img height: 100%>` schлопывает content-area под UA button-baseline rules когда нет min-height chain — image height resolves в ~0-10px вместо 180px → owner видит thin strips. PropertyCard `.pr-hero` использует тот же `display: block` без проблем потому что НЕ конфликтует с base flex rule на том же элементе.
+
+### Что сделано
+
+**1. Backend behavior fix (6 lines, no schema/migration/API contract change):**
+
+`backend/src/services/properties.service.ts:listProperties` — добавлен `listingCategory` mapping:
+```ts
+if (!type && listingCategory) {
+  if (listingCategory === 'commercial') where['type'] = 'commercial'
+  else if (listingCategory === 'residential') where['type'] = { not: 'commercial' }
+  else if (listingCategory === 'rent') where['type'] = '__rent_not_persisted__'
+}
+```
+- `'commercial'` → `where.type = 'commercial'`.
+- `'residential'` → `where.type = { not: 'commercial' }` (apartment/house/land).
+- `'rent'` → sentinel value `'__rent_not_persisted__'` который не существует в `type` enum → Prisma returns 0 rows (rent tab empty by design до schema fix).
+- Explicit `query.type` wins над category mapping (finer constraint).
+
+**2. Frontend helpers** (`frontend/src/features/properties/helpers.ts`):
+
+- `matchesCategory(property, category): boolean` — wraps `getCategory(property) === category`.
+- `matchesStatus(property, status): boolean` — `!status` (Все) → true; иначе `property.status === status`.
+- `getPhotoSrc(photo): string | null` — `photo.publicUrl ?? photo.storagePath` chain, returns null для empty/non-string.
+
+**3. PropertiesListPage defensive client-side filter:**
+
+- Import `matchesCategory`.
+- `const visibleProperties = useMemo(() => properties.filter((p) => matchesCategory(p, category)), [properties, category])`.
+- All consumers переведены: `visibleProperties.map(<PropertyCard ...>)`, `visibleProperties.map(<button .pr-row>)`, `visibleProperties.length === 0` empty-state gate, `visibleProperties.length` в pagination, KPI `delta`, и stats `useMemo` derive из `visibleProperties` (active/sold count, totalArea, avg meter/price, incomplete).
+- One predicate между cards и stats — никакого drift между visual list и KPI numbers.
+
+**4. PropertyQuickView photo normalization:**
+
+- Import `getPhotoSrc`.
+- `viewablePhotos = property.photos.map(getPhotoSrc).filter((u): u is string => u !== null)` — shared helper consistent с future surfaces.
+- Новый `heroPhotoSrc: string | null = property.thumbnail ?? viewablePhotos[0] ?? null` — explicit fallback chain.
+- Hero button gated на `viewableCount > 0 && heroPhotoSrc` (защита от рендера broken `<img src="">`).
+- Img `alt` теперь `Фото объекта ${property.address}` (a11y improvement).
+
+**5. CSS hero fix** (`frontend/src/features/properties/properties.css`):
+
+- `.pqv-hero-button` — `display: block` удалён (теперь inherit `display: flex` от `.pqv-hero`). Заменён на `min-height: inherit` для defensive chain.
+- `.pqv-hero` — добавлен `min-height: 180px` defensive floor.
+- `.pqv-hero-img` — добавлен `min-height: 180px` (тянет img к 180px floor + `object-fit: cover` croperies aspect).
+- `@media (max-width: 540px)` — `.pqv-hero { height: 150px; min-height: 150px }` + новый block `.pqv-hero-img { min-height: 150px }`.
+
+### Поведение байт-в-байт preserved
+
+- PropertyQuickView props (`property`, `onClose`), CreateDealModal flow (`defaultPropertyId={property.id}` + `setDealsReloadKey`).
+- Related deals section (`dealsApi.getAll()` + client-side `d.propertyId === property.id` filter).
+- «Открыть карточку →» navigates `/app/properties/${id}`.
+- Footer кнопки (Закрыть / Создать сделку / Открыть карточку).
+- Photo viewer modal (BL-171): nested ModalShell + wrap-around prev/next + keyboard ArrowLeft/Right + counter `i+1/N` + thumb rail с `.is-active`.
+- PropertyCard, PropertyForm, PropertyEditPage, PropertyNewPage, CreatePropertyModal — не тронуты.
+- propertiesApi facade — не тронут.
+- PhotoUpload (BL-164 data URL flow + MIME/size guard) — не тронут.
+- ConfirmDialog для destructive delete — не тронут.
+- Backend `mapProperty` projection logic (line 20) — не тронут (видимая projection, не filter).
+- Backend `createProperty`, `updateProperty`, `deleteProperty`, `getProperty`, `deletePhoto`, `getImportStub` — не тронуты.
+- Backend routes file — не тронут.
+- Validator — не тронут (уже принимал `listingCategory`).
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений.
+- 0 API contract / payload shape изменений (validator уже принимал `listingCategory`, изменение только behavior).
+- 0 auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 routes added / removed / renamed.
+- Все 8 existing properties routes preserved.
+
+### Регрессионный pin
+
+**NEW** `backend/test/property-filter-and-photo-visibility.contract.test.ts` — 24 source-scan tests:
+
+1. backend listProperties destructure `listingCategory` из query.
+2. backend maps `listingCategory: 'commercial'` → `where.type = 'commercial'`.
+3. backend maps `listingCategory: 'residential'` → `where.type = { not: 'commercial' }`.
+4. backend gates `listingCategory: 'rent'` через sentinel → empty result.
+5. backend explicit `query.type` wins над category mapping.
+6. backend no new routes added (route count 7-10 sanity).
+7. helpers.ts exports `matchesCategory(property, category): boolean`.
+8. helpers.ts exports `matchesStatus(property, status)` с empty-string passthrough.
+9. helpers.ts exports `getPhotoSrc(photo): string | null` с `publicUrl ?? storagePath` chain.
+10. PropertiesListPage imports matchesCategory.
+11. PropertiesListPage `visibleProperties = useMemo(properties.filter(matchesCategory))`.
+12. Grid view использует `visibleProperties.map`.
+13. stats useMemo derives из visibleProperties.
+14. empty-state condition использует `visibleProperties.length === 0`.
+15. PropertyQuickView imports `getPhotoSrc`.
+16. PropertyQuickView viewablePhotos через `.map(getPhotoSrc).filter(non-null)`.
+17. PropertyQuickView `heroPhotoSrc = property.thumbnail ?? viewablePhotos[0] ?? null`.
+18. PropertyQuickView hero button gated на `viewableCount > 0 && heroPhotoSrc`.
+19. PropertyQuickView img alt включает `property.address`.
+20. `.pqv-hero` имеет `min-height: 180px`.
+21. `.pqv-hero-img` имеет `min-height: 180px` + `object-fit: cover`.
+22. mobile @540 overrides `min-height` to 150px на обоих.
+23. **regression guard:** `.pqv-hero-button` НЕ содержит `display: block` (strip comments to avoid mention-false-positive).
+24. PhotoUpload BL-164 + MIME/size preserved; PropertyQuickView CreateDealModal/related deals/openFull preserved; no native dialogs / console / #2D5BFF в pqv namespace.
+
+**Updated** `backend/test/property-quickview-photo-viewer.contract.test.ts` (BL-171) — accept либо inline `publicUrl ?? storagePath` либо `.map(getPhotoSrc)` invocation (semantically equivalent after refactor).
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 620ms; main `index` 198.35 kB / gzip 55.92 kB (unchanged); PropertiesListPage chunk 27.91 → 31.60 kB (+3.69 kB visibleProperties + filter helpers); CSS 223.02 → **223.13 kB** (+0.11 kB defensive min-heights).
+- `npm test --workspace backend` ✅ — **638/638 pass** (614 baseline + 24 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть Properties.
+3. Property `Казань Мамадышский тракт 8` (Квартира · Жилая) появляется ТОЛЬКО под «Жилая», НЕ под «Коммерция» и НЕ под «Аренда».
+4. Category counters разные (не identical между вкладками).
+5. Status filter Все / Продаётся / Бронь / Продан / Архив правильно фильтрует subset.
+6. Counters match visible cards.
+7. Открыть property с фото в QuickView → hero показывает РЕАЛЬНОЕ ФОТО (не thin strips).
+8. Photo count chip (overlay на hero) и meta-card «Фото» показывают одинаковое число.
+9. Клик на hero → photo viewer открывается → большое фото видно полностью (object-fit: contain).
+10. Prev/Next работают; counter `1/N` обновляется; ArrowLeft/Right keyboard работают.
+11. Property без фото показывает placeholder home icon, hero non-clickable.
+12. Mobile responsive (≤540 px): hero 150px, фото видно без overflow.
+
+### Documented follow-up (NOT in this block)
+
+- **PROPERTY-LISTING-CATEGORY-PERSISTENCE-1** — добавить `listingCategory` enum column в Prisma `Property` schema + миграцию, чтобы rent tab возвращал реальный rent pool вместо empty. Schema change + миграция требует отдельного approval (Block 3 backend refactor).
+
+### Файлы
+
+- `backend/src/services/properties.service.ts`
+- `frontend/src/features/properties/helpers.ts`
+- `frontend/src/features/properties/pages/PropertiesListPage.tsx`
+- `frontend/src/features/properties/components/PropertyQuickView.tsx`
+- `frontend/src/features/properties/properties.css`
+- `backend/test/property-filter-and-photo-visibility.contract.test.ts` (new)
+- `backend/test/property-quickview-photo-viewer.contract.test.ts` (updated to accept new helper form)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

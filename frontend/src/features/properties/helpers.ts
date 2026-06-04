@@ -6,11 +6,49 @@
  * other.
  */
 
-import type { ListingCategory, Property } from '@/types/property'
+import type { ListingCategory, Property, PropertyPhoto, PropertyStatus } from '@/types/property'
 import { STATUS_LABELS, TYPE_LABELS } from '@/features/properties/constants'
 
 export function getCategory(property: Property): ListingCategory {
   return property.listingCategory ?? (property.propertyType === 'commercial' ? 'commercial' : 'residential')
+}
+
+/**
+ * Defensive category match — used by PropertiesListPage to filter the visible
+ * list and the counts по одному предикату. Это защищает UI даже если backend
+ * deployment ещё stale и не учитывает `listingCategory` query param
+ * (PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1).
+ *
+ * Про 'rent': текущая Prisma `Property` НЕ хранит rent-флаг; backend всегда
+ * мапит `listingCategory` в `'commercial'` или `'residential'` based on
+ * `type`. Будущий PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 добавит persistence;
+ * до этого rent-вкладка пуста by design, но фильтр остаётся честным.
+ */
+export function matchesCategory(property: Property, category: ListingCategory): boolean {
+  return getCategory(property) === category
+}
+
+/**
+ * Status match. Backend filters by `status` correctly, но использование того же
+ * helper-а здесь держит visible list и потенциальные counts derive consistent.
+ * Empty string — «Все», passes всё.
+ */
+export function matchesStatus(property: Property, status: PropertyStatus | ''): boolean {
+  if (!status) return true
+  return property.status === status
+}
+
+/**
+ * Normalize a PropertyPhoto в displayable image src. После BL-164 backend
+ * хранит data URL в `publicUrl` (== `storagePath`); в случае внешнего storage
+ * (future PROPERTY-PHOTO-STORAGE-BACKEND-1) `publicUrl` будет CDN-URL, а
+ * `storagePath` — обычный bucket key. Helper делает chain fallback:
+ *   publicUrl ?? storagePath
+ * Empty / non-string значения отфильтровываются вызывающим кодом.
+ */
+export function getPhotoSrc(photo: PropertyPhoto): string | null {
+  const candidate = photo.publicUrl ?? photo.storagePath
+  return typeof candidate === 'string' && candidate.length > 0 ? candidate : null
 }
 
 export function getRooms(property: Property): string {
