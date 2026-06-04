@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { propertiesApi } from '@/api/properties'
 import { getApiErrorMessage } from '@/api/errors'
-import { Button } from '@/components/ui/Button'
 import { ModalShell } from '@/components/comisio'
 import { parseNumberInput } from '@/utils/numbers'
 import { PhotoUpload, type UploadedPhoto } from '@/features/properties/components/PhotoUpload'
@@ -84,8 +83,7 @@ export function CreatePropertyModal({
     <ModalShell
       open
       onClose={onClose}
-      size="xl"
-      shellStyle={{ maxWidth: 880 }}
+      size="lg"
       title={config.addLabel}
       subtitle={config.title}
       icon={
@@ -95,94 +93,148 @@ export function CreatePropertyModal({
         </Icon>
       }
       footer={
-        <div className="flex justify-end gap-3" style={{ width: '100%' }}>
-          <Button type="button" variant="secondary" className="h-12 rounded-xl px-7 text-sm" onClick={onClose}>Отмена</Button>
-          <Button type="submit" form="create-property-form" loading={saving} className="h-12 rounded-xl px-7 text-sm shadow-lg shadow-blue-500/25">
-            <Icon className="h-5 w-5"><path d="m5 12 4 4L19 6" /></Icon>
-            Сохранить объект
-          </Button>
+        <div className="dm-footer-right">
+          <button type="button" className="dm-btn dm-btn-ghost" onClick={onClose}>
+            Отмена
+          </button>
+          <button type="submit" form="create-property-form" className="dm-btn dm-btn-primary" disabled={saving}>
+            {saving ? (
+              <>
+                <Icon className="h-3.5 w-3.5 animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></Icon>
+                Сохранение...
+              </>
+            ) : (
+              <>
+                <Icon className="h-3.5 w-3.5"><path d="m5 12 4 4L19 6" /></Icon>
+                Сохранить объект
+              </>
+            )}
+          </button>
         </div>
       }
     >
       <form id="create-property-form" onSubmit={handleSubmit}>
-        <section>
-                <h3 className="text-lg font-extrabold text-slate-950">Фотографии</h3>
-                <div className="mt-3 border-t border-slate-100 pt-4">
-                  <PhotoUpload photos={photos} onChange={setPhotos} maxSizeMb={10} />
-                </div>
-              </section>
+        <section className="pcm-section">
+          <div className="pcm-section-title">Фотографии</div>
+          <div className="pcm-photos">
+            <PhotoUpload photos={photos} onChange={setPhotos} maxSizeMb={10} />
+          </div>
+        </section>
 
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Основная информация</h3>
-                <div className="mt-3 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Тип объекта</span>
-                    <select
-                      value={propertyType}
-                      onChange={(event) => setPropertyType(event.target.value as PropertyType)}
-                      disabled={category === 'commercial'}
-                      className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-semibold text-slate-950 outline-none focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)] disabled:bg-slate-50"
-                    >
-                      {TYPE_OPTIONS.filter((option) => category === 'commercial' ? option.value === 'commercial' : option.value !== 'commercial').map((option) => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
-                    </select>
-                  </label>
+        <section className="pcm-section">
+          <div className="pcm-section-title">Основная информация</div>
+          <div className="pcm-grid pcm-grid-2">
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-type">Тип объекта</label>
+              <select
+                id="pcm-type"
+                className="pcm-select"
+                value={propertyType}
+                onChange={(event) => setPropertyType(event.target.value as PropertyType)}
+                disabled={category === 'commercial'}
+              >
+                {TYPE_OPTIONS.filter((option) => category === 'commercial' ? option.value === 'commercial' : option.value !== 'commercial').map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
 
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Статус</span>
-                    <select
-                      value={status}
-                      onChange={(event) => setStatus(event.target.value as PropertyStatus)}
-                      className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-semibold text-slate-950 outline-none focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]"
-                    >
-                      <option value="active">{category === 'rent' ? 'Сдаётся' : 'Продаётся'}</option>
-                      <option value="reserved">{category === 'rent' ? 'Занята' : 'Бронь'}</option>
-                      <option value="sold">{category === 'rent' ? 'Освобождается' : 'Продан'}</option>
-                      <option value="draft">Черновик</option>
-                      <option value="archived">Архив</option>
-                    </select>
-                  </label>
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-status">Статус</label>
+              <select
+                id="pcm-status"
+                className="pcm-select"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as PropertyStatus)}
+              >
+                <option value="active">{category === 'rent' ? 'Сдаётся' : 'Продаётся'}</option>
+                <option value="reserved">{category === 'rent' ? 'Занята' : 'Бронь'}</option>
+                <option value="sold">{category === 'rent' ? 'Освобождается' : 'Продан'}</option>
+                <option value="draft">Черновик</option>
+                <option value="archived">Архив</option>
+              </select>
+            </div>
 
-                  <label className="block md:col-span-2">
-                    <span className="text-sm font-extrabold text-slate-900">Адрес</span>
-                    <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Москва, ул. Арбат, 12, кв. 47" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                  </label>
+            <div className="pcm-field pcm-grid-full">
+              <label className="pcm-label" htmlFor="pcm-address">Адрес</label>
+              <input
+                id="pcm-address"
+                className="pcm-input"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="Москва, ул. Арбат, 12, кв. 47"
+              />
+            </div>
 
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">{category === 'rent' ? 'Ставка в месяц' : 'Цена'}</span>
-                    <input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder={category === 'rent' ? '85 000' : '18 500 000'} className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                  </label>
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-price">{category === 'rent' ? 'Ставка в месяц' : 'Цена'}</label>
+              <input
+                id="pcm-price"
+                className="pcm-input"
+                value={price}
+                onChange={(event) => setPrice(event.target.value)}
+                inputMode="decimal"
+                placeholder={category === 'rent' ? '85 000' : '18 500 000'}
+              />
+            </div>
 
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Площадь, м²</span>
-                    <input value={area} onChange={(event) => setArea(event.target.value)} inputMode="decimal" placeholder="68" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                  </label>
-                </div>
-              </section>
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-area">Площадь, м²</label>
+              <input
+                id="pcm-area"
+                className="pcm-input"
+                value={area}
+                onChange={(event) => setArea(event.target.value)}
+                inputMode="decimal"
+                placeholder="68"
+              />
+            </div>
+          </div>
+        </section>
 
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Параметры</h3>
-                <div className="mt-3 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Комнат</span>
-                    <input value={bedrooms} onChange={(event) => setBedrooms(event.target.value)} inputMode="numeric" placeholder="2" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                  </label>
-                  <label className="block">
-                    <span className="text-sm font-extrabold text-slate-900">Санузлов</span>
-                    <input value={bathrooms} onChange={(event) => setBathrooms(event.target.value)} inputMode="numeric" placeholder="1" className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-semibold text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                  </label>
-                </div>
-              </section>
+        <section className="pcm-section">
+          <div className="pcm-section-title">Параметры</div>
+          <div className="pcm-grid pcm-grid-2">
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-bedrooms">Комнат</label>
+              <input
+                id="pcm-bedrooms"
+                className="pcm-input"
+                value={bedrooms}
+                onChange={(event) => setBedrooms(event.target.value)}
+                inputMode="numeric"
+                placeholder="2"
+              />
+            </div>
+            <div className="pcm-field">
+              <label className="pcm-label" htmlFor="pcm-bathrooms">Санузлов</label>
+              <input
+                id="pcm-bathrooms"
+                className="pcm-input"
+                value={bathrooms}
+                onChange={(event) => setBathrooms(event.target.value)}
+                inputMode="numeric"
+                placeholder="1"
+              />
+            </div>
+          </div>
+        </section>
 
-              <section className="mt-6">
-                <h3 className="text-lg font-extrabold text-slate-950">Описание</h3>
-                <div className="mt-3 border-t border-slate-100 pt-4">
-                  <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} maxLength={2000} placeholder="Планировка, ремонт, условия показа, преимущества объекта..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base font-medium text-slate-950 outline-none placeholder:text-slate-400 focus:border-[var(--c-accent)] focus:ring-4 focus:ring-[var(--c-accent-soft)]" />
-                </div>
-              </section>
+        <section className="pcm-section">
+          <div className="pcm-section-title">Описание</div>
+          <div className="pcm-field">
+            <textarea
+              className="pcm-textarea"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={4}
+              maxLength={2000}
+              placeholder="Планировка, ремонт, условия показа, преимущества объекта..."
+            />
+          </div>
+        </section>
 
-        {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</div>}
+        {error && <div className="pcm-error" role="alert">{error}</div>}
       </form>
     </ModalShell>
   )

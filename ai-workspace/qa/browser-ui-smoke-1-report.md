@@ -19,7 +19,7 @@
 | Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN | этот блок |
 | Staging HTTP/infrastructure (5 endpoints, CORS, headers, auth gate) | ✅ verified live | FINAL-BETA-SMOKE-1 |
 | Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
-| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168 локально готовы, full checklist still pending | этот блок |
+| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168/170 локально готовы, full checklist still pending | этот блок |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
 | REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ OPEN (Block 2 P1) | требует physical devices |
 
@@ -31,8 +31,8 @@ Owner выполняет manual UI smoke в реальном браузере п
 
 ### Findings (текущий state)
 
-- **4 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167), compact Calendar chips (BL-168).
-- **0 open P0/P1/P2** на момент последнего docs update; remaining browser scenarios still need owner completion.
+- **5 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167), compact Calendar chips (BL-168), CreatePropertyModal Comisio 2.0 responsive polish (BL-170 — 2026-06-04).
+- **8 owner browser findings still open** (отдельные scoped fix-blocks): TASKS-MOBILE-CHECKBOX-FIX-1, TASK-CREATE-MODAL-1, CLIENT-CREATE-MODAL-1, DASHBOARD-ACTION-OVERLAP-FIX-1, AI-ICON-CONSISTENCY-1, TELEGRAM-MINIAPP-UI-FIX-1, TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1, PROPERTY-QUICKVIEW-PHOTO-VIEWER-1. **BROWSER-UI-SMOKE-1 не закрыт** — owner re-smoke pending после dev deploy с BL-170.
 - **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs).
 
 ---

@@ -8357,3 +8357,96 @@ Final validation: targeted guard test 13/13; full backend suite 555/555; fronten
 - `backend/test/frontend-architecture-guard.contract.test.ts`
 - `AGENTS.md`
 - docs: `current-status.md`, `completed-work.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-CREATE-MODAL-RESPONSIVE-POLISH-1 — «Добавить жильё» Comisio 2.0 polish ✅ 2026-06-04
+
+**Тип:** frontend-only UI polish (CSS + JSX scope-локально) + source-scan contract test
+**Приоритет:** P2/P3 visual consistency
+**Связано:** BROWSER-UI-SMOKE-1 (partial), Comisio 2.0 modal system, PROPERTY-PHOTO-UPLOAD-404-FIX-1, PROPERTY-PHOTO-SAVE-500-FIX-1 (preserve)
+
+### Контекст
+
+Owner manual browser UI smoke на staging нашёл что «Добавить жильё» / CreatePropertyModal визуально несогласован с остальной Comisio 2.0 modal-системой:
+- модал воспринимается слишком крупным (overall ~30% больше CreateDealModal/ScheduleShowingModal/CreateTaskModal scale);
+- inputs 48px высотой + 16px text;
+- section headings 18px extrabold;
+- raw Tailwind palette (`text-slate-950`, `border-slate-200`, `bg-red-50`) вместо токенов;
+- кастомный `shellStyle={{ maxWidth: 880 }}` inline override на `size="xl"` — не совпадает ни с одной другой модалкой;
+- footer кнопки 48px вместо стандартных 36px;
+- на 390/430 px mobile bottom-sheet cramps от oversized inputs.
+
+### Что сделано
+
+**JSX** (`frontend/src/features/properties/components/CreatePropertyModal.tsx`):
+- `size="xl" shellStyle={{ maxWidth: 880 }}` → `size="lg"` (cm-shell.lg = 720px); inline override убран, token владеет шириной.
+- 4 секции (Фотографии / Основная информация / Параметры / Описание) перешли на `.pcm-section` + `.pcm-section-title` (10.5px mono uppercase muted-2 — совпадает с `.dm-section-title` / `.cm-section-title` rhythm).
+- Поля обёрнуты в `.pcm-field`; labels → `.pcm-label` (11.5px 700 ink-2); inputs/selects/textarea → `.pcm-input` / `.pcm-select` / `.pcm-textarea` (38px / 9px radius / token focus-ring `var(--c-accent-soft)` / token border `var(--c-line-2)`).
+- Grid: `md:grid-cols-2` → `.pcm-grid .pcm-grid-2` с `.pcm-grid-full` для address (full-width row). Полная коллапсия в 1-col на ≤540px через `@media`.
+- Footer переведён на shared `.dm-btn .dm-btn-ghost` (Отмена) + `.dm-btn .dm-btn-primary` (Сохранить) + `.dm-footer-right` helper. Кнопки теперь 36px (вместо 48), inline icon уменьшен `h-3.5 w-3.5`. Loading state — анимация spinner на той же кнопке.
+- Error block → `.pcm-error` (token rose-soft вместо `border-red-200 bg-red-50`).
+- Добавлены `htmlFor`/`id` пары для всех label/input (a11y).
+- Удалён неиспользуемый импорт `Button` из `@/components/ui/Button`.
+
+**CSS** (`frontend/src/features/properties/properties.css`):
+- Новый `.pcm-*` namespace в конце файла (~110 строк): `.pcm-section`, `.pcm-section-title`, `.pcm-grid` + `.pcm-grid-2` + `.pcm-grid-full`, `.pcm-field`, `.pcm-label`, `.pcm-input` / `.pcm-select` / `.pcm-textarea` (с light-theme override на `background: var(--c-surface)`, focus state с accent border + accent-soft box-shadow, disabled `opacity: 0.55`), `.pcm-error` (rose-soft token block), `.pcm-photos` wrapper. Mobile media `@media (max-width: 540px)` коллапсит `.pcm-grid-2` в 1-col (matches `.cm-grid-2` cutoff).
+
+**Sохранено байт-в-байт:**
+- `CreatePropertyModalProps` (`category/onClose/onCreated`).
+- Submit payload (`propertiesApi.create` + `photos.map(({storagePath, publicUrl}))` mapping); `listingCategory`, `propertyType` routing для коммерции, `status`, `address.trim()`, `parseNumberInput(price/area/bedrooms/bathrooms)`, `description.trim() || null` — без изменений.
+- Валидация: `!address.trim()` → "Укажи адрес объекта"; `parsedPrice === null || NaN || < 0` → "Укажи корректную цену".
+- `CATEGORY_CONFIG` / `TYPE_OPTIONS` фильтры; status options + RU копии (Сдаётся/Продаётся/Бронь/Черновик/Архив) — байт-в-байт.
+- PhotoUpload props (`photos`, `onChange`, `maxSizeMb={10}`); BL-164 data URL flow (FileReader.readAsDataURL) + BL-165 (express body limit 10mb) preserved; PhotoUpload internals/MIME/size/maxPhotos guard не тронуты.
+- PropertyForm + PropertyEditPage + PropertyNewPage не тронуты.
+
+**Регрессионный pin** (`backend/test/property-create-modal-ui.contract.test.ts`, 18 source-scan tests):
+1. ModalShell + PhotoUpload still imported and rendered.
+2. Submit payload shape: `propertiesApi.create` + `photos.map(({storagePath, publicUrl}))` + `listingCategory`.
+3. propertiesApi facade used (no direct `api`/`axios` import).
+4. No `window.confirm/prompt/alert`, no bare `confirm()`.
+5. No `console.*` calls.
+6. `.pcm-section-title` / `.pcm-field` / `.pcm-input` / `.pcm-select` / `.pcm-textarea` classes used.
+7. Footer: `.dm-btn .dm-btn-ghost` + `.dm-btn .dm-btn-primary` + `.dm-footer-right`.
+8. **Oversized Tailwind regression guard:** `h-12`, `text-base font-semibold`, `text-lg font-extrabold`, `border-slate-200`, `shellStyle maxWidth: 880` — ВСЕ блокируются.
+9. `.pcm-error` used, no `border-red-200`.
+10. `properties.css`: `.pcm-section-title` font-size 10.5px uppercase, `.pcm-input` height 38px + radius 9px, `@media (max-width: 540px) .pcm-grid-2 { 1fr }`, focus uses `var(--c-accent-soft)`, no `#2D5BFF` / Tailwind blue в .pcm-* block.
+11. PhotoUpload: `readAsDataURL` preserved, no `/properties/upload` reference; ALLOWED_TYPES + size guard preserved.
+12. PropertyForm `onSubmit: (FormInput, UploadedPhoto[]) => Promise<void>` signature preserved.
+
+### Контракт сохранения
+
+- 0 backend runtime / route / controller / service / validators / Prisma schema / migration изменений.
+- 0 API payload / contract / auth / security изменений.
+- 0 AI ledger / Telegram bot runtime / EU gateway runtime изменений.
+- 0 dependencies added.
+- 0 изменений в PhotoUpload (BL-164/BL-165) или propertiesApi.
+- 0 изменений в PropertyForm / PropertyEditPage / PropertyNewPage / PropertyQuickView.
+- Все остальные browser smoke findings (CALENDAR-EVENT-UX-FIX-1 ✅, TASKS-MOBILE-CHECKBOX-FIX-1, TASK-CREATE-MODAL-1, CLIENT-CREATE-MODAL-1, DASHBOARD-ACTION-OVERLAP-FIX-1, AI-ICON-CONSISTENCY-1, TELEGRAM-MINIAPP-UI-FIX-1, TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1) — open, не закрыты этим fix.
+- BROWSER-UI-SMOKE-1 остаётся partial; REAL-DEVICE-QA-1 open.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — built 737ms; `index` main chunk 198.35 kB / gzip 55.92 kB; CSS 217.24 → 218.34 kB (+1.1 kB новые `.pcm-*` правила).
+- `npm test --workspace backend` ✅ — **573/573 pass** (536 baseline + 19 frontend-architecture-guard.contract + 18 новых property-create-modal-ui.contract).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть staging.
+3. Кликнуть «Добавить жильё» (на Sale, Rent, Commercial категориях).
+4. Desktop ≥1100 px — модал ≈720 px шириной, calmer чем раньше; section headers компактные uppercase mono; inputs 38 px; footer кнопки 36 px.
+5. 768 px tablet — 2-col grid сохраняется.
+6. 430 / 390 px — bottom-sheet, 1-col grid, нет horizontal scroll.
+7. Создать тестовый объект без фото (BL-165 regression guard).
+8. Создать/редактировать объект с одним маленьким (~500 KB) фото — BL-164 upload без 404 + BL-165 save без 500.
+9. Удалить тестовые данные если staging shared.
+
+### Файлы
+
+- `frontend/src/features/properties/components/CreatePropertyModal.tsx`
+- `frontend/src/features/properties/properties.css`
+- `backend/test/property-create-modal-ui.contract.test.ts`
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
