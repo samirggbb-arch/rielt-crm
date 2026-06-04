@@ -9223,3 +9223,152 @@ Owner staging re-smoke после BL-175:
 - `frontend/src/features/properties/properties.css` (4 scoped diff blocks ~30 net lines change)
 - `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (new, 19 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2 — Real fix using existing absolute-fill project pattern ✅ 2026-06-04 (supersedes BL-176)
+
+**Тип:** frontend-only CSS-only fix + updated contract test (in-place, no new file)
+**Приоритет:** P1 (BL-176 fix did not solve the issue per owner staging re-smoke)
+**Связано:** PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1 (BL-176 — wrong theory, this supersedes), PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1 (BL-175 — different bug, preserved)
+
+### Контекст
+
+Owner staging re-smoke после BL-176:
+- Main hero photo still displays correctly (BL-175 intact).
+- **Thumbnails still NOT OK.**
+
+BL-176 did not actually fix the rendering issue.
+
+### Why BL-176 didn't fix it
+
+BL-176 was built on a **wrong root-cause theory** — that the bug was the same Safari `<button>` content-area quirk as BL-175 hero. Two facts make this theory wrong:
+
+1. `.pqv-thumb` was **never `display: flex/grid` container** to begin with — adding `display: block` to it was a **no-op** in flex children context (flex layout overrides child `display` for layout purposes).
+2. `min-width: 56px` / `min-height: 56px` on the img don't kick in because the browser sizes `<img>` direct children of `<button>` via **intrinsic baseline** through the button content-area algorithm. The image's `height: 100%` resolves against an indeterminate basis before `min-height` floors apply, and the result is the intrinsic image baseline at the button's content-area scale.
+
+The actual problem is **the path `<button>` → `<img>` as a direct child** with `height: 100%`. Browser button content-area indirection breaks the `%`-against-button-content resolution.
+
+### Real root cause table
+
+| Element / source | Actual class/selector | Actual problem | Fix |
+|---|---|---|---|
+| `frontend/.../PropertyQuickView.tsx:243-252` `<button class="pqv-thumb"><img class="pqv-thumb-img"></button>` | `.pqv-thumb` line 1375; `.pqv-thumb-img` line 1404 | `<img>` is **direct child of `<button>`**. Button content-area algorithm doesn't reliably propagate explicit button height as % basis for child img. `min-height` floors on img don't kick in before intrinsic baseline sizing applies. BL-176's `appearance: none` + `display: block` + `min-*` on img don't address the direct-child-of-button path. | **`position: absolute; inset: 0` on the img inside a `position: relative` button.** Bypasses button content-area layout entirely — the image fills the positioned context regardless of how button lays out internal content. **Same proven pattern already in the project:** `.pr-hero-empty` (line 88), `.pe-hero-placeholder` (line 469), `.pqv-viewer-stage` (line 1405). |
+| `properties.css:1481` `.pqv-viewer-thumb` + `.pqv-viewer-thumb-img` | Same | Same direct-child-of-button path at 64×48 scale | Same `position: relative` parent + `position: absolute; inset: 0` img |
+| Mobile @540 img `min-width: 48px; min-height: 48px` etc. | properties.css:1542 | min-* on img unnecessary with absolute fill | Kept as harmless belt-and-braces (no removal needed) |
+
+### Comparison with existing working patterns in the same file
+
+- **`.pr-hero-empty`** (PropertyCard placeholder, line 88) — `position: absolute; inset: 0; display: grid; place-items: center`.
+- **`.pe-hero-placeholder`** (PropertyEditPage placeholder, line 469) — `position: absolute; inset: 0; display: grid; place-items: center`.
+- **`.pqv-viewer-stage`** (photo viewer stage, line 1405) — `position: relative` parent + absolute-positioned content.
+
+These all use the same absolute-fill pattern that bypasses any parent-content-area layout issues. **Reusing this pattern on `.pqv-thumb-img` / `.pqv-viewer-thumb-img` is the project-consistent way to solve the bug.**
+
+### Что сделано (CSS-only, ~8 net lines change, reuses existing pattern)
+
+`frontend/src/features/properties/properties.css`:
+
+**1. `.pqv-thumb` — add `position: relative` (positioning context):**
+
+```diff
+.pqv-thumb {
+  appearance: none;
+  display: block;
++ position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  ...
+}
+```
+
+**2. `.pqv-thumb-img` — absolute fill, drop redundant min-*:**
+
+```diff
+.pqv-thumb-img {
++ position: absolute;
++ inset: 0;
+  width: 100%;
+  height: 100%;
+- min-width: 56px;
+- min-height: 56px;
+  object-fit: cover;
+  display: block;
+}
+```
+
+**3. `.pqv-viewer-thumb` + `.pqv-viewer-thumb-img` — same pattern at 64×48 scale.**
+
+Mobile @540 unchanged (button min-* defenses preserved; img min-* mobile rules are harmless belt-and-braces and remain in place).
+
+### Поведение байт-в-байт preserved
+
+- **JSX `PropertyQuickView.tsx` NOT touched (BL-176 carry-over).**
+- Thumbnail rail gated на `viewableCount > 1`.
+- Thumb `<button class="pqv-thumb">` with `<img class="pqv-thumb-img">`.
+- `onClick={() => openPhotoViewer(i)}`.
+- `role="listitem"` + `aria-label` с index/total a11y.
+- `.pqv-viewer-thumb.is-active` highlight (border-color + box-shadow accent-soft) preserved (BL-171).
+- Photo viewer behavior (BL-171): nested ModalShell + wrap-around prev/next + ArrowLeft/Right keyboard + counter.
+- **BL-175 hero invariants all preserved:** `.pqv-hero { display: block + min-height: 180px }`, `.pqv-hero-img { min-height: 180px + object-fit cover + display block }`, `.pqv-hero-button { !min-height: inherit }`.
+- CreateDealModal flow (`defaultPropertyId` + `setDealsReloadKey`), related deals (`dealsApi.getAll` + `propertyId` filter), «Открыть карточку» navigate, footer buttons.
+- PropertyCard, PropertyForm, PropertyEditPage, PropertyNewPage, CreatePropertyModal, propertiesApi, PhotoUpload (BL-164/BL-165) — не тронуты.
+- Backend / Prisma / API / auth / AI ledger / Telegram bot / EU gateway / dependencies — не тронуты.
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений.
+- 0 backend / API contract / payload shape / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 routes / validators / services touched.
+- 0 JSX изменений во всём frontend.
+- 0 new files (test file updated in place — no new test infrastructure).
+- 0 new patterns introduced — reused existing `.pr-hero-empty` / `.pe-hero-placeholder` / `.pqv-viewer-stage` absolute-fill pattern.
+
+### Регрессионный pin
+
+**UPDATED** `backend/test/property-quickview-thumbnail-rail.contract.test.ts` — 19 tests now pin the **actual real bulletproof structure** (replacing BL-176's wrong-theory `min-*` floor assertions):
+
+1. `.pqv-thumb` имеет `position: relative` (critical — positioning context for absolute img) + `appearance: none` + `display: block` + 56×56 + min-*.
+2. `.pqv-thumb` сохраняет button styling (padding/border/background/overflow/cursor/flex).
+3. `.pqv-thumb-img` absolute-fills parent — **`position: absolute` + `inset: 0`** (critical assertions, replacing BL-176 `min-width: 56px` / `min-height: 56px` on img); 100% × 100% + object-fit cover + display block.
+4. `.pqv-viewer-thumb` имеет same `position: relative` + button reset at 64×48.
+5. `.pqv-viewer-thumb-img` absolute-fills parent (same pattern).
+6. `.pqv-viewer-thumb.is-active` highlight preserved (BL-171).
+7-8. Mobile @540 — `.pqv-thumb` 48×48 + min-* + `.pqv-viewer-thumb` 56×42 + min-*.
+9-10. `.pqv-thumb-rail` + `.pqv-viewer-rail` остаются flex (`<div>` parents).
+11-13. **BL-175 regression guards** preserved (hero `display: block`, hero-img `min-height: 180px + object-fit cover`, hero-button no `min-height: inherit`).
+14-17. JSX preservations (rail gating, markup, onClick, a11y).
+18. No native dialogs / no console.
+19. No `#2D5BFF` / Tailwind blue в pqv namespace.
+
+**BL-175 16 tests + BL-173 24 tests + BL-171 23 tests + frontend-architecture-guard 19 tests all green.**
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 669ms; main `index` 198.35 kB / gzip 55.93 kB unchanged; CSS 223.41 → **223.43 kB** (+0.02 kB — net: dropped 4 min-* declarations on img, added 4 position/inset declarations).
+- `npm test --workspace backend` ✅ — **673/673 pass** (count unchanged — 19 BL-176 tests updated in place).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть `https://staging.evometr.ru/app/properties`.
+3. Открыть property «Казань Мамадышский тракт 8».
+4. **Main hero photo все ещё displays correctly** (BL-175 intact, 180 px desktop / 150 px mobile).
+5. **Thumbnail rail под hero показывает NORMAL 56×56 image previews** — не thin strips, не empty boxes, не collapsed.
+6. Клик на любой thumb открывает photo viewer на правильное фото.
+7. Photo viewer открывается + показывает large photo correctly.
+8. **Viewer internal rail (низ viewer modal) тоже показывает 64×48 previews** + `.is-active` highlight на current photo.
+9. Prev/Next работают; counter обновляется; ArrowLeft/Right keyboard работают.
+10. Property без фото показывает placeholder home icon (центрирован).
+11. Mobile <=540 px: hero 150 + thumbs 48×48 (main) / 56×42 (viewer) без horizontal overflow.
+
+### Файлы
+
+- `frontend/src/features/properties/properties.css` (4 scoped diff blocks ~8 net lines change — added 4 `position: relative` + 4 `position: absolute; inset: 0` + dropped 4 `min-*` from imgs)
+- `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (updated in place — 19 tests now pin absolute-fill pattern instead of BL-176's wrong-theory `min-*` floors)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

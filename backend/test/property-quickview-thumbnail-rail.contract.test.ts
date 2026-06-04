@@ -4,27 +4,32 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1 contract tests.
+// PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2 contract tests
+// (supersedes BL-176 — BL-176's defensive `min-*` floors были insufficient).
 //
-// Owner staging re-smoke после BL-175: main hero фикс закрыл primary thin-strip
-// bug. Но thumbnail rail ПОД hero по-прежнему показывает thumbnails как тонкие
-// horizontal strips вместо normal 56×56 image previews.
+// Owner staging re-smoke после BL-176: thumbnails по-прежнему broken.
 //
-// Root cause: тот же Safari `<button>` content-area quirk, scaled к thumb
-// dimensions. `.pqv-thumb` (`<button>`) с `<img height: 100%>` внутри —
-// Safari не пробрасывает explicit button height в % basis для img height →
-// `<img>` коллапсируется к intrinsic baseline (~3-6px для wide aspect фото).
-// Owner видит тонкие strips. Same bug class как BL-175 hero.
+// Why BL-176 didn't fix it: BL-176 theory was identical-Safari-quirk-as-hero.
+// Actual root cause: `<img height: 100%>` direct child of `<button>` — browser
+// button content-area algorithm не propagates explicit button height в %
+// basis для child img, и `min-height` floors на img не kick in before
+// intrinsic baseline sizing applies. BL-176 added `appearance: none` +
+// `display: block` + `min-*` on img, but those don't address the direct-
+// child-of-button rendering path.
 //
-// Fix (CSS-only, mirrors BL-175 pattern на thumb scale):
-// (a) `.pqv-thumb` (и `.pqv-viewer-thumb` preventive) получили `appearance:
-//     none` + `display: block` + `min-width`/`min-height` defensive floor.
-// (b) `.pqv-thumb-img` (и `.pqv-viewer-thumb-img`) получили `min-width`/
-//     `min-height` defensive floor (56×56 для thumb, 64×48 для viewer-thumb).
-// (c) Mobile `@media (max-width: 540px)` extended: min-* overrides matching
-//     bumped sizes (.pqv-thumb 48×48, .pqv-viewer-thumb 56×42).
+// BL-177 real fix (bulletproof, reuses existing project pattern):
+//   `.pqv-thumb` becomes `position: relative` container.
+//   `.pqv-thumb-img` becomes `position: absolute; inset: 0; width: 100%;
+//     height: 100%; object-fit: cover; display: block`.
+// This bypasses `<button>` content-area layout entirely — the image fills
+// the positioned context regardless of how button lays out internal content.
+// Same proven pattern as `.pr-hero-empty`, `.pe-hero-placeholder`,
+// `.pqv-viewer-stage` (all in the same properties.css file).
 //
-// JSX `PropertyQuickView.tsx` НЕ тронут. BL-175 hero fix preserved.
+// Same fix applied preventively to `.pqv-viewer-thumb` / `.pqv-viewer-thumb-img`.
+//
+// JSX `PropertyQuickView.tsx` НЕ тронут (BL-176 carry-over). BL-175 hero
+// fix preserved (regression guards).
 //
 // Никаких backend / Prisma / API / auth / AI ledger / Telegram / EU gateway /
 // dependency изменений.
@@ -51,18 +56,22 @@ function extractBlock(css: string, selector: string): string {
   return m ? m[0] : ''
 }
 
-// ── A. .pqv-thumb (button) — button reset + defensive floor ────────────────
+// ── A. .pqv-thumb (button) — position: relative + button reset + min-* ─────
 
-test('properties.css: .pqv-thumb имеет appearance: none + display: block + min-width/min-height defensive floor', () => {
+test('properties.css: .pqv-thumb имеет position: relative + appearance: none + display: block + min-* floor', () => {
   const block = extractBlock(PROPERTIES_CSS, '.pqv-thumb')
   assert.ok(block.length > 0, '.pqv-thumb declaration должен присутствовать')
   assert.ok(
+    /\bposition\s*:\s*relative\b/.test(block),
+    '.pqv-thumb ДОЛЖЕН иметь position: relative — это positioning context для absolutely-positioned `.pqv-thumb-img`. Без этого absolute-fill не работает (PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2 critical assertion).',
+  )
+  assert.ok(
     /\bappearance\s*:\s*none\b/.test(block),
-    '.pqv-thumb должен иметь appearance: none (UA button reset — устраняет Safari content algorithm interference)',
+    '.pqv-thumb должен иметь appearance: none (UA button reset)',
   )
   assert.ok(
     /\bdisplay\s*:\s*block\b/.test(block),
-    '.pqv-thumb должен иметь display: block (Safari button content layout safeguard, mirrors BL-175 hero fix)',
+    '.pqv-thumb должен иметь display: block (button-content layout safeguard)',
   )
   assert.ok(/\bwidth\s*:\s*56px\s*;/.test(block), '.pqv-thumb должен иметь width: 56px')
   assert.ok(/\bheight\s*:\s*56px\s*;/.test(block), '.pqv-thumb должен иметь height: 56px')
@@ -86,30 +95,38 @@ test('properties.css: .pqv-thumb сохраняет button styling (padding/bord
   assert.ok(/\bflex\s*:\s*0\s+0\s+auto\s*;/.test(block), '.pqv-thumb должен иметь flex: 0 0 auto (не растягивается в flex rail)')
 })
 
-// ── B. .pqv-thumb-img — img fill + defensive floor ─────────────────────────
+// ── B. .pqv-thumb-img — absolute fill (bypasses button content-area) ───────
 
-test('properties.css: .pqv-thumb-img sохраняет 100% × 100% + object-fit cover + display block + min-* floor', () => {
+test('properties.css: .pqv-thumb-img absolute-fills parent (position: absolute + inset: 0 + 100% × 100%)', () => {
   const block = extractBlock(PROPERTIES_CSS, '.pqv-thumb-img')
   assert.ok(block.length > 0, '.pqv-thumb-img declaration должен присутствовать')
+  // PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2 critical assertions:
+  // image must absolute-fill the `position: relative` parent button. This
+  // bypasses the `<button>` content-area layout that broke BL-176.
+  assert.ok(
+    /\bposition\s*:\s*absolute\b/.test(block),
+    '.pqv-thumb-img ДОЛЖЕН иметь position: absolute — bypass button content-area layout (real fix vs BL-176 `min-*` floors which were insufficient)',
+  )
+  assert.ok(
+    /\binset\s*:\s*0\b/.test(block),
+    '.pqv-thumb-img ДОЛЖЕН иметь inset: 0 — fills parent positioned context',
+  )
+  // width/height: 100% + object-fit are belt-and-braces and required.
   assert.ok(/\bwidth\s*:\s*100%\s*;/.test(block), '.pqv-thumb-img должен иметь width: 100%')
   assert.ok(/\bheight\s*:\s*100%\s*;/.test(block), '.pqv-thumb-img должен иметь height: 100%')
-  assert.ok(
-    /\bmin-width\s*:\s*56px\s*;/.test(block),
-    '.pqv-thumb-img должен иметь min-width: 56px (если Safari button не пробрасывает % basis)',
-  )
-  assert.ok(
-    /\bmin-height\s*:\s*56px\s*;/.test(block),
-    '.pqv-thumb-img должен иметь min-height: 56px (defensive floor против collapse)',
-  )
   assert.ok(/\bobject-fit\s*:\s*cover\s*;/.test(block), '.pqv-thumb-img должен использовать object-fit: cover')
   assert.ok(/\bdisplay\s*:\s*block\s*;/.test(block), '.pqv-thumb-img должен иметь display: block')
 })
 
 // ── C. .pqv-viewer-thumb — same preventive pattern ─────────────────────────
 
-test('properties.css: .pqv-viewer-thumb имеет same button reset + defensive floor (preventive)', () => {
+test('properties.css: .pqv-viewer-thumb имеет position: relative + button reset (preventive same pattern)', () => {
   const block = extractBlock(PROPERTIES_CSS, '.pqv-viewer-thumb')
   assert.ok(block.length > 0, '.pqv-viewer-thumb declaration должен присутствовать')
+  assert.ok(
+    /\bposition\s*:\s*relative\b/.test(block),
+    '.pqv-viewer-thumb должен иметь position: relative (positioning context для absolutely-positioned img)',
+  )
   assert.ok(/\bappearance\s*:\s*none\b/.test(block), '.pqv-viewer-thumb должен иметь appearance: none')
   assert.ok(/\bdisplay\s*:\s*block\b/.test(block), '.pqv-viewer-thumb должен иметь display: block')
   assert.ok(/\bwidth\s*:\s*64px\s*;/.test(block), '.pqv-viewer-thumb должен иметь width: 64px')
@@ -118,11 +135,19 @@ test('properties.css: .pqv-viewer-thumb имеет same button reset + defensive
   assert.ok(/\bmin-height\s*:\s*48px\s*;/.test(block), '.pqv-viewer-thumb должен иметь min-height: 48px')
 })
 
-test('properties.css: .pqv-viewer-thumb-img defensive floor 64×48', () => {
+test('properties.css: .pqv-viewer-thumb-img absolute-fills parent (position: absolute + inset: 0)', () => {
   const block = extractBlock(PROPERTIES_CSS, '.pqv-viewer-thumb-img')
   assert.ok(block.length > 0, '.pqv-viewer-thumb-img declaration должен присутствовать')
-  assert.ok(/\bmin-width\s*:\s*64px\s*;/.test(block), '.pqv-viewer-thumb-img должен иметь min-width: 64px')
-  assert.ok(/\bmin-height\s*:\s*48px\s*;/.test(block), '.pqv-viewer-thumb-img должен иметь min-height: 48px')
+  assert.ok(
+    /\bposition\s*:\s*absolute\b/.test(block),
+    '.pqv-viewer-thumb-img ДОЛЖЕН иметь position: absolute',
+  )
+  assert.ok(
+    /\binset\s*:\s*0\b/.test(block),
+    '.pqv-viewer-thumb-img ДОЛЖЕН иметь inset: 0',
+  )
+  assert.ok(/\bwidth\s*:\s*100%\s*;/.test(block), '.pqv-viewer-thumb-img должен иметь width: 100%')
+  assert.ok(/\bheight\s*:\s*100%\s*;/.test(block), '.pqv-viewer-thumb-img должен иметь height: 100%')
   assert.ok(/\bobject-fit\s*:\s*cover\s*;/.test(block), '.pqv-viewer-thumb-img должен использовать object-fit: cover')
   assert.ok(/\bdisplay\s*:\s*block\s*;/.test(block), '.pqv-viewer-thumb-img должен иметь display: block')
 })
