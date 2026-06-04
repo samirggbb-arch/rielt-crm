@@ -11,6 +11,7 @@ import DealQuickView from '@/features/deals/components/DealQuickView'
 import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
+import { AiIcon } from '@/components/comisio'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Client, ClientStatus } from '@/types/client'
@@ -216,10 +217,7 @@ function AiCommandStrip({ tasks, deals, showings, onRefresh, onCreateDeal }: {
       {/* Left: icon + label */}
       <div className="ai-cs-left">
         <div className={`ai-cs-dot${hasAlerts ? ' has-alerts' : ''}`}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-            strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
+          <AiIcon className="h-3.5 w-3.5" />
         </div>
         <div className="ai-cs-label">AI · что важно</div>
       </div>
