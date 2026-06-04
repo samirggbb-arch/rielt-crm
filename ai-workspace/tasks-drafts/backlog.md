@@ -2708,8 +2708,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** docs only  
 **Приоритет:** P3  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R15
+**Статус:** ✅ done 2026-06-04 (как BACKEND-DEVELOPER-HANDBOOK-1)  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R15  
+**Закрывает R15 + BL-157.** NEW `ai-workspace/architecture/comisio-backend-developer-handbook.md` (~1100 строк, 20 секций) — practical handbook для developer/agent (daily work focus, не theoretical). Содержит: local setup; env tables (3 verified .env.example); commands в 4 классах (safe daily / validation / approval / forbidden); Prisma workflow + 2-step removal; 10-step add-endpoint checklist; how-to-add-test с 5 типов + templates; contract-tests explanation (table 9 файлов); ownership/auth/AI ledger/integrations checklists; deploy/staging flow; pre-commit checklist; 15-item forbidden top-list; troubleshooting table (15+ failures); where-to-read-more table; copy-paste handoff. **3 documentation gaps documented как "needs follow-up"** (FU1 backend/.env.example legacy ANTHROPIC_API_KEY; FU2 AI_GATEWAY_ORIGIN/SHARED_SECRET не документированы; FU3 Telegram bot prod env gotchas только в handbook не в .env.example). Источник истины — verified package.json + */.env.example + existing architecture doc; никаких выдуманных commands/env vars. **0 runtime изменений.** Retrospective: `ai-workspace/history/completed-work.md` → «BACKEND-DEVELOPER-HANDBOOK-1 ✅ 2026-06-04».
 
 **Миссия:** собрать единый backend handbook: инвентарь one-off scripts, таблица env vars, deploy flow, ссылки на audit-отчёт.
 

@@ -537,7 +537,7 @@ Comisio — command center, а не набор страниц:
 ## Блок 3 — Backend foundation hardening (started 2026-06-03)
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).  
-**Прогресс:** 7.5/10 blocks закрыты (DEPLOY-HARDENING-1 ✅ R2 / BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules / SETTINGS-CONTRACT-1 ✅ R3 / AVITO-INTEGRATION-QA-1 ✅ R1 / TELEGRAM-BACKEND-QA-1 ✅ R4 / SECURITY-HARDENING-**1A** ✅ logger + posture audit; 1B+ deferred / BACKEND-CONTRACT-HARDENING-1 ✅ R5 / BACKEND-TEST-GAPS-1 ✅ R6+R12). Backend 520/520 pass.
+**Прогресс:** 8.5/10 blocks закрыты (DEPLOY-HARDENING-1 ✅ R2 / BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules / SETTINGS-CONTRACT-1 ✅ R3 / AVITO-INTEGRATION-QA-1 ✅ R1 / TELEGRAM-BACKEND-QA-1 ✅ R4 / SECURITY-HARDENING-**1A** ✅ logger + posture audit; 1B+ deferred / BACKEND-CONTRACT-HARDENING-1 ✅ R5 / BACKEND-TEST-GAPS-1 ✅ R6+R12 / BACKEND-DEVELOPER-HANDBOOK-1 ✅ R15+BL-157). Backend 520/520 pass.
 
 Артефакты:
 - **Audit snapshot:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence
@@ -545,7 +545,7 @@ Comisio — command center, а не набор страниц:
 
 **Top P1 risks:** ~~R2 CORS staging mismatch~~ ✅ closed by DEPLOY-HARDENING-1 / ~~R3 Settings tests~~ ✅ closed by SETTINGS-CONTRACT-1 / ~~R1 Avito tests~~ ✅ closed by AVITO-INTEGRATION-QA-1 / ~~R4 Telegram webhook design~~ ✅ closed by TELEGRAM-BACKEND-QA-1. **Все 4 P1 закрыты.**
 
-**Recommended next blocks:** ~~DEPLOY-HARDENING-1~~ ✅ → ~~BACKEND-ARCHITECTURE-DOCS-1~~ ✅ → ~~SETTINGS-CONTRACT-1~~ ✅ → ~~AVITO-INTEGRATION-QA-1~~ ✅ → ~~TELEGRAM-BACKEND-QA-1~~ ✅ → ~~SECURITY-HARDENING-**1A**~~ ✅ → ~~BACKEND-CONTRACT-HARDENING-1~~ ✅ → ~~BACKEND-TEST-GAPS-1~~ ✅ → **SECURITY-HARDENING-1B** (CSP wildcard) ИЛИ **APIKEY-HASH-AT-REST-1** / **AVITO-TOKEN-ENCRYPT-AT-REST-1** (schema-first, owner approval) ИЛИ **TASKS-SERVICE-EXTRACT-1** → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DEVELOPER-HANDBOOK-1 → EMAIL-AUDIT-1 → BLOCK-3-BACKEND-SNAPSHOT.
+**Recommended next blocks:** ~~DEPLOY-HARDENING-1~~ ✅ → ~~BACKEND-ARCHITECTURE-DOCS-1~~ ✅ → ~~SETTINGS-CONTRACT-1~~ ✅ → ~~AVITO-INTEGRATION-QA-1~~ ✅ → ~~TELEGRAM-BACKEND-QA-1~~ ✅ → ~~SECURITY-HARDENING-**1A**~~ ✅ → ~~BACKEND-CONTRACT-HARDENING-1~~ ✅ → ~~BACKEND-TEST-GAPS-1~~ ✅ → ~~BACKEND-DEVELOPER-HANDBOOK-1~~ ✅ → **SECURITY-HARDENING-1B** (CSP wildcard) ИЛИ **APIKEY-HASH-AT-REST-1** / **AVITO-TOKEN-ENCRYPT-AT-REST-1** (schema-first, owner approval) ИЛИ **TASKS-SERVICE-EXTRACT-1** → LEGACY-SUPABASE-CLEANUP-1 → EMAIL-AUDIT-1 → BLOCK-3-BACKEND-SNAPSHOT.
 
 ---
 

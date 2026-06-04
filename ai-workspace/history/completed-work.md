@@ -6300,6 +6300,112 @@ rg -n "propertyId" backend/src
 
 ---
 
+## BACKEND-DEVELOPER-HANDBOOK-1 — Practical backend developer handbook ✅ 2026-06-04 (docs-only)
+
+**Тип:** docs-only block (0 runtime изменений)  
+**Приоритет:** P3 (Block 3, closes BL-157)  
+**Связано:** BACKEND-ARCHITECTURE-DOCS-1 (architecture rules); все Block 3 contract test файлы
+
+### Цель
+
+После Block 3 у backend много architecture rules + contract tests + hardening guards. Architecture handbook описывает **как устроен backend**. Нужен complementary **developer handbook** — описывает **как делать ежедневную работу**: команды, env, workflow, troubleshooting. Цель — новый developer/agent может работать в backend без перечитывания всей истории чата.
+
+### Что сделано
+
+**NEW** `ai-workspace/architecture/comisio-backend-developer-handbook.md` (~1100 строк, **20 секций**):
+
+| # | Секция | Что содержит |
+|---|---|---|
+| 1 | Краткий вывод | 5 hard rules + daily flow в одной команде |
+| 2 | Что это за проект | 4 workspaces table + branches→envs mapping |
+| 3 | One-screen overview backend | Tree layout + ссылки на детали |
+| 4 | Локальный запуск | Install → npm run dev → local URLs |
+| 5 | Env files + переменные | 3 verified `.env.example` tables (backend + EU gateway + frontend) + **3 documented "needs follow-up"** |
+| 6 | Команды | 3 классные tables: daily / validation / approval-required + forbidden |
+| 7 | Prisma workflow | Safe + schema-change-flow + 2-step removal |
+| 8 | How to add endpoint | 10-step checklist + cross-link на architecture Section 16 |
+| 9 | How to add backend feature | Workflow для multi-endpoint features |
+| 10 | How to add test | 5 type classification + templates |
+| 11 | Contract tests explanation | Table 9 contract files + что pin-ит каждый + почему не "хрупкие" |
+| 12 | Ownership/auth checklist | 12 проверок |
+| 13 | AI ledger checklist | 5 paths + 3-state coin invariant + 86 protective tests reference |
+| 14 | Integrations checklist | Telegram + Avito + EU Gateway + Email |
+| 15 | Deploy/staging checklist | Local push → smoke check → production approval |
+| 16 | Pre-commit/push checklist | 4 zones: test/build/scan/docs |
+| 17 | Что нельзя делать | Top-15 forbidden list |
+| 18 | Troubleshooting | Table 15+ common failures + likely causes + fix directions |
+| 19 | Where to read more | Table 12 docs с when-to-read |
+| 20 | Short handoff for new developer | Copy-paste handoff block |
+
+### Documentation gaps documented (NOT fixed — out of scope docs block)
+
+Все 3 — pure documentation gaps (не runtime bugs); fixes требуют env file edits или separate audit.
+
+**FU1:** `backend/.env.example` всё ещё содержит legacy `ANTHROPIC_API_KEY=sk-ant-CHANGE_ME`. По правилу (AGENTS.md + architecture handbook Section 12) `ANTHROPIC_API_KEY` живёт ТОЛЬКО на EU gateway. Поле legacy — следует removed или explicitly помечен "deprecated / use EU gateway path". Future: env-update block.
+
+**FU2:** `backend/.env.example` не документирует `AI_GATEWAY_ORIGIN` и `AI_GATEWAY_SHARED_SECRET` — оба используются в backend (`app.ts:36` + сервисы для подписи запросов на EU gateway). Должны быть установлены в production. Default `AI_GATEWAY_ORIGIN`: `https://*.evometr.ru` (CSP wildcard, см. SECURITY-HARDENING-1B for future tightening).
+
+**FU3:** Telegram bot production env требует 2 gotchas: `CRM_API_URL` должен включать `/api` суффикс; `NODE_OPTIONS=--dns-result-order=ipv4first`. Документированы в Section 5 + Section 18 troubleshooting, но **не** в `.env.example`.
+
+### Источник истины (verification)
+
+- **Scripts:** `package.json` (root), `backend/package.json`, `frontend/package.json`, `eu-gateway/package.json` — все 30+ команд documented с exact source
+- **Env vars:** `backend/.env.example` (88 lines), `eu-gateway/.env.example` (16 lines), `frontend/.env.example` (3 lines) — verified
+- **One-off scripts:** `backend/scripts/` (db-push-guard.sh, smoke-check.sh, fix-deal-types.ts, grant-ai-credits.ts, reset-password.ts, supabase/) — все 6 documented
+- **Predeploy gate:** `scripts/pre-deploy.sh` — orchestrator logic referenced (branch check + working-tree + Prisma scan + tests + builds + drift)
+- **CI workflows:** `.github/workflows/` (deploy.yml, quality.yml) — referenced
+- **Architecture rules:** existing `comisio-backend-architecture.md` (18 sections) — cross-linked везде, не duplicated
+
+**Никаких выдуманных commands или env vars.** Если что-то не задокументировано в source — помечено "needs follow-up" в handbook.
+
+### Контракт сохранения
+
+- **0 runtime изменений** — никакого backend/frontend/Telegram bot/EU gateway/Prisma/scripts/CI/dependencies кода не тронуто
+- Existing architecture docs (`comisio-backend-architecture.md`, `comisio-developer-handbook.md`, `comisio-frontend-architecture.md`, `comisio-qa-testing-contracts.md`) не тронуты — handbook cross-references на них
+- Все факты — из verified source code/config inspection
+- `.env.example` файлы НЕ обновлены (3 docs gaps маркированы как future "needs follow-up")
+- Никаких новых зависимостей
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `git status --short` (только docs/local artifacts) | ✅ verified — 1 NEW handbook + 5 modified planning docs, 0 runtime файлов |
+
+Build/тесты не запускались (docs-only block); baseline остаётся **520/520 backend + 31/31 gateway** после BACKEND-TEST-GAPS-1.
+
+### Что остаётся deferred
+
+**Документация:**
+- `backend/.env.example` update (FU1+FU2) — small future env-update block (можно сделать заодно с SECURITY-HARDENING-1B где `AI_GATEWAY_ORIGIN` будет tightened)
+
+**Hardening:**
+- **SECURITY-HARDENING-1B** (CSP wildcard tightening)
+- **APIKEY-HASH-AT-REST-1** / **AVITO-TOKEN-ENCRYPT-AT-REST-1** (schema-first, owner approval)
+- **TASKS-SERVICE-EXTRACT-1** (F3 cleanup из CONTRACT-HARDENING-1)
+- **LEGACY-SUPABASE-CLEANUP-1** (BL-156)
+- **EMAIL-AUDIT-1** (BL-158)
+
+### Файлы
+
+- `ai-workspace/architecture/comisio-backend-developer-handbook.md` (**NEW**, ~1100 строк, 20 sections)
+- `ai-workspace/current-status.md` — TL;DR entry
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-157 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+
+### Next recommended block
+
+**Owner choice (5 options):**
+1. **SECURITY-HARDENING-1B** — CSP wildcard tightening (нужен test matrix staging+prod+Mini App)
+2. **APIKEY-HASH-AT-REST-1** или **AVITO-TOKEN-ENCRYPT-AT-REST-1** — schema-first, requires owner approval
+3. **TASKS-SERVICE-EXTRACT-1** — F3 cleanup из CONTRACT-HARDENING-1 (refactor tasks layer на service pattern)
+4. **LEGACY-SUPABASE-CLEANUP-1** (BL-156) — removal cleanup если confirmed unused
+5. **BLOCK-3-BACKEND-SNAPSHOT** — owner-facing visual summary всего Block 3 (по типу как BLOCK-2-VISUAL-STRUCTURE-SNAPSHOT)
+
+---
+
 ## BACKEND-TEST-GAPS-1 — Analytics + deals CSV + property photo delete contracts ✅ 2026-06-04 (test-only)
 
 **Тип:** test-only block (0 runtime изменений)  
