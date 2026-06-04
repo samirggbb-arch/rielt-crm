@@ -31,7 +31,7 @@ export async function status(req: AuthRequest, res: Response) {
   try {
     res.json(await telegramService.getConnectionStatus(req.userId!))
   } catch (err) {
-    console.error('Failed to fetch Telegram status', err)
+    logger.error('[telegram status] failed to fetch', err)
     res.json({
       connected: false,
       connection: null,
@@ -46,7 +46,7 @@ export async function createToken(req: AuthRequest, res: Response) {
   try {
     res.status(201).json(await telegramService.createLinkToken(req.userId!))
   } catch (err) {
-    console.error('Failed to create Telegram link token', err)
+    logger.error('[telegram link-token] create failed', err)
     res.status(500).json({ error: 'Failed to create Telegram link token' })
   }
 }

@@ -464,21 +464,21 @@ test('avito.service.ts: 0 console.* calls (strict — service не должен 
   )
 })
 
-test('avito.controller.ts: ≤1 console.* call (документированный console.error в oauthCallback — F1 finding)', () => {
-  // F1: единственный допустимый console.error('[avito oauth callback]', err)
-  // в catch блоке oauthCallback. Future hardening: AVITO-LOGGER-MIGRATE-1.
+test('avito.controller.ts: 0 console.* calls (F1 закрыт SECURITY-HARDENING-1A — все логи через logger)', () => {
+  // SECURITY-HARDENING-1A 2026-06-04: F1 `console.error('[avito oauth callback]', err)`
+  // мигрирован на `logger.error('[avito oauth callback] handler failed', err)`.
+  // Теперь строгая 0-tolerance для console.* в Avito controller.
   const consoleCalls = CTRL_SRC.match(/console\.(log|error|warn|info|debug)\s*\(/g) ?? []
-  assert.ok(
-    consoleCalls.length <= 1,
-    `avito.controller.ts должен иметь ≤1 console.* call (документированный F1); найдено ${consoleCalls.length}: ${consoleCalls.join(', ')}`,
+  assert.equal(
+    consoleCalls.length,
+    0,
+    `avito.controller.ts не должен содержать console.* (используй logger из utils/logger). Найдено: ${consoleCalls.join(', ')}`,
   )
-  if (consoleCalls.length === 1) {
-    // Verify это именно тот документированный log в oauthCallback
-    assert.ok(
-      /console\.error\(\s*['"]\[avito oauth callback\]['"]/.test(CTRL_SRC),
-      'Единственный console.* должен быть документированный console.error("[avito oauth callback]", err)',
-    )
-  }
+  // Verify что migration действительно произошла: должен присутствовать logger.error для OAuth callback
+  assert.ok(
+    /logger\.error\(\s*['"]\[avito oauth callback\][^'"]*['"]/.test(CTRL_SRC),
+    'avito.controller.ts должен использовать logger.error для OAuth callback errors (вместо console.error)',
+  )
 })
 
 test('avito layer не имеет template-literal interpolation с access_token / refresh_token / client_secret', () => {

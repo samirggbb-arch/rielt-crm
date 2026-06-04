@@ -2601,10 +2601,18 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ### BL-153 — SECURITY-HARDENING-1: Cookie flags + JWT + CSP
 
-**Тип:** backend hardening (small)  
+**Тип:** backend hardening (multi-phase)  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
+**Статус:** 🟡 partial — 1A done 2026-06-04 (logger migration + audit posture + PINNED deferred items); 1B+ deferred  
 **Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R9, R10, R14
+
+**1A done 2026-06-04:** Backend security audit (cookie/JWT/bcrypt/CORS/CSP/rate-limit posture verified — все P0 уже correct); 4 tiny logger migrations (analytics + avito + telegram × 2 controllers — все console.error → logger.error по convention `logger.error('[scope] message', err)`); 12 new contract tests в `backend/test/security-hardening.contract.test.ts` + 2 existing tests tightened (≤N console.* → strict 0); 3 PINNED DEFERRED tests fail-when-regressed для APIKEY-HASH/AVITO-TOKEN-ENCRYPT/CSP-tightening. Backend tests 477 → 490/490. **0 schema/payload/auth изменений.** Retrospective: `completed-work.md` → «SECURITY-HARDENING-1A ✅ 2026-06-04».
+
+**Deferred (требуют schema или broad policy):**
+- **1B SECURITY-HARDENING-1B** — CSP wildcard tightening (per-env explicit connectSrc list; test matrix staging+prod+Mini App WebView)
+- **APIKEY-HASH-AT-REST-1** — schema change + dual-write migration
+- **AVITO-TOKEN-ENCRYPT-AT-REST-1** — encryption strategy + key management + migration
+- **AVITO-FEED-TOKEN-ROTATION-1** — rotation API + UI
 
 **Миссия:** проверить и при необходимости подтянуть security-настройки auth/JWT/CSP.
 

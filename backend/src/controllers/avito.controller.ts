@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as avitoService from '../services/avito.service'
+import { logger } from '../utils/logger'
 
 function asText(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
@@ -78,7 +79,7 @@ export async function oauthCallback(req: Request, res: Response) {
       res.redirect(`${frontendUrl}/app/properties?avitoError=invalid_state`)
       return
     }
-    console.error('[avito oauth callback]', err)
+    logger.error('[avito oauth callback] handler failed', err)
     res.redirect(`${frontendUrl}/app/properties?avitoError=server_error`)
   }
 }

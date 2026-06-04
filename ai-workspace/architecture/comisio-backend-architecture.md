@@ -604,6 +604,7 @@ R3 (audit) — **settings.service.ts без dedicated test file**. Закрыв�
   - Direct env access: `console.log(process.env.SECRET)`
   - Bare `token` / `secret` identifiers: `console.log(token, ...)`
 - **Можно** логировать startup validation: `console.error('TELEGRAM_BOT_SECRET is required')` (не value, а fact что отсутствует)
+- **После SECURITY-HARDENING-1A (2026-06-04):** правило ужесточено до **0 `console.*` calls** в backend runtime tree (`src/routes`, `src/controllers`, `src/services`, `src/middleware`). Защищено source-scan тестом `backend/test/security-hardening.contract.test.ts`. Все логи — через `logger` (winston). Convention: `logger.error('[scope] message', err)`. Pattern примеры: `scheduler.ts` (cron logs), `audit-log.service.ts`, `analytics/avito/telegram` controllers.
 
 ### Error messages
 

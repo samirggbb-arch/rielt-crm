@@ -6300,6 +6300,146 @@ rg -n "propertyId" backend/src
 
 ---
 
+## SECURITY-HARDENING-1A — Security audit + tiny logger migration ✅ 2026-06-04
+
+**Тип:** security audit + tiny runtime fixes + tests  
+**Приоритет:** P2 (Block 3, partial closure of audit R9/R10/R14 batch via BL-153)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R9/R10/R14, AVITO-INTEGRATION-QA-1 F1, TELEGRAM-BACKEND-QA-1 F1; BL-153 (partial)
+
+### Цель
+
+Audit security posture после закрытия всех 4 P1 audit risks. Применить **только tiny safe fixes** где existing infrastructure (winston logger) уже доступна. Документировать schema-requiring и broad-CSP items для отдельного approval flow.
+
+### Security findings inventory
+
+| Finding | Source block | Severity | Safe fix в 1A? | Schema? | Action 1A |
+|---|---|---|---|---|---|
+| F1-A AVITO-LOGGER-MIGRATE-1 | AVITO-QA-1 | P3 | ✅ | no | **DONE** |
+| F1-T TELEGRAM-LOGGER-MIGRATE-1 | TELEGRAM-QA-1 | P3 | ✅ | no | **DONE** |
+| NEW ANALYTICS-LOGGER-MIGRATE-1 | этот audit | P3 | ✅ | no | **DONE** |
+| Cookie flags verify | этот audit | P0-verify | ✅ already correct | no | **VERIFIED OK** |
+| JWT (HS256, ≥32, getJwtSecret helper) | этот audit | P0-verify | ✅ already correct | no | **VERIFIED OK** |
+| bcrypt 12 rounds | этот audit | P0-verify | ✅ already correct | no | **VERIFIED OK** |
+| CORS no wildcard | этот audit | P0-verify | ✅ already correct (DEPLOY-HARDENING-1) | no | **VERIFIED OK** |
+| helmet CSP + 3 rate-limit | этот audit | P0-verify | ✅ already correct | no | **VERIFIED OK** |
+| APIKEY-HASH-AT-REST-1 | SETTINGS-CONTRACT-1 | P2 | ❌ | YES | **DEFERRED + PINNED** |
+| AVITO-TOKEN-ENCRYPT-AT-REST-1 | AVITO-QA-1 F2 | P3 | ❌ | YES + design | **DEFERRED + PINNED** |
+| AVITO-FEED-TOKEN-ROTATION-1 | AVITO-QA-1 F3 | P3 | ❌ | possible | **DEFERRED** |
+| CSP wildcard tightening | DEPLOY-HARDENING-1 + этот audit | P2 | ❌ — broad change | no | **DEFERRED → SECURITY-HARDENING-1B** + PINNED |
+
+### Что сделано
+
+**1. Tiny runtime fixes (4 lines in 3 controllers — logger migration):**
+
+| Файл | До | После |
+|---|---|---|
+| `analytics.controller.ts:10` | `console.error('Failed to fetch analytics', err)` | `logger.error('[analytics] failed to fetch', err)` |
+| `avito.controller.ts:82` | `console.error('[avito oauth callback]', err)` | `logger.error('[avito oauth callback] handler failed', err)` |
+| `telegram.controller.ts:34` | `console.error('Failed to fetch Telegram status', err)` | `logger.error('[telegram status] failed to fetch', err)` |
+| `telegram.controller.ts:49` | `console.error('Failed to create Telegram link token', err)` | `logger.error('[telegram link-token] create failed', err)` |
+
+Imports `import { logger } from '../utils/logger'` добавлены в analytics + avito (telegram уже импортировал). Convention `logger.error('[scope] message', err)` следует существующему pattern в `scheduler.ts` (3 cron logs) + `audit-log.service.ts` + `auth.middleware.ts`. Response behavior не изменился (winston не блокирует caller).
+
+**Bonus finding закрыт:** `analytics.controller.ts` имел недокументированный `console.error` — найден только в этом audit (не был в audit-отчёте). Заодно мигрирован.
+
+**2. NEW test file `backend/test/security-hardening.contract.test.ts` (~280 строк, 12 tests, 5 групп):**
+
+A. **Logger discipline (2 tests):**
+1. Backend runtime tree (routes + controllers + services + middleware) — **0 console.*** calls (filesystem walk + exhaustive scan)
+2. logger.*/console.* lines никогда не интерполируют secret env values (10 secret identifiers с exception для startup-validation messages)
+
+B. **Cookie / JWT security (3 tests):**
+3. `COOKIE_OPTS`: httpOnly + sameSite=strict + secure tied to NODE_ENV
+4. `utils/jwt.ts`: HS256 algorithm + algorithms whitelist в verify + `getJwtSecret()` helper + никаких raw `process.env.JWT_SECRET` в `jwt.sign/verify`
+5. `auth.service.ts`: bcrypt rounds ≥12
+
+C. **CORS / CSP / helmet / rate-limit (3 tests):**
+6. `allowedOrigins` НЕ содержит wildcard `'*'`; cors callback validates через `.includes(origin)`
+7. helmet CSP mounted + objectSrc='none' + frameSrc='none' + defaultSrc='self'
+8. 3 rateLimit configurations (global/auth/upload) + authLimiter mounted на 3 paths (login/signup/telegram-miniapp)
+
+D. **Response shape secret leakage (2 tests):**
+9. `avito.controller.ts` response shapes 0 accessToken/refreshToken/clientSecret leakage
+10. `settings.service.ts mapApiKey` re-pinned (no key/token/key_hash в response)
+
+E. **PINNED DEFERRED — fail-when-regressed safety net (3 tests):**
+11. Prisma `ApiKey.key String @unique` всё ещё plaintext + нет `keyHash` field (APIKEY-HASH-AT-REST-1)
+12. `avito.service.ts` всё ещё пишет `access_token: tokens.accessToken` plaintext + нет encryptToken/decryptToken helpers (AVITO-TOKEN-ENCRYPT-AT-REST-1)
+13. `app.ts` CSP `connectSrc` всё ещё содержит default `"https://*.evometr.ru"` wildcard (SECURITY-HARDENING-1B)
+
+PINNED тесты служат двойной цели: документируют current deferred state + триггерят review когда work начинается (partial-fix провалит test).
+
+**3. Tightened existing tests (2 files):**
+- `avito.contract.test.ts` test #23: было «≤1 console.*» → strict **0 console.*** + verify logger.error для OAuth callback
+- `telegram-backend.contract.test.ts` test #19: было «≤2 console.*» → strict **0 console.*** + verify logger.error для status + createToken
+
+### Контракт сохранения
+
+- 0 API payload изменений
+- 0 cookie/JWT/CORS/CSP/rate-limit behavior изменений (только observable fix: logs идут в winston transports + file rotation вместо stdout)
+- 0 Prisma schema/migration/dependency изменений
+- 0 изменений в auth flow / ownership / AI ledger / Telegram bot runtime / EU gateway
+- Frontend / CI / production deploy не тронуты
+- Response status codes / error messages пользователя — без изменений (только internal log destination)
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **490/490 pass** (было 477; +13: 12 new в security-hardening + 1 net от tightened tests) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ clean, built in 612ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans after
+
+- `rg console.* backend/src/{routes,controllers,services,middleware}` → **0 hits** ✅ (было 4)
+- `rg secret-env-interpolation в logger/console calls` → **0 hits** ✅
+
+### Что остаётся deferred (требуют schema + owner approval ИЛИ broad-policy decision)
+
+| ID | Тип | Требует |
+|---|---|---|
+| **APIKEY-HASH-AT-REST-1** | schema change | new field `keyHash`, dual-write transition, migration, deprecation of plaintext `key` field |
+| **AVITO-TOKEN-ENCRYPT-AT-REST-1** | schema + design | encryption strategy (AES-GCM?), key management (env? KMS?), at-rest migration, decrypt path на каждом request |
+| **AVITO-FEED-TOKEN-ROTATION-1** | feature | rotation API + frontend UI + Avito-side update flow |
+| **SECURITY-HARDENING-1B** | broad CSP | per-env explicit connectSrc list (staging vs prod) + test matrix для CRM SPA + Telegram Mini App WebView |
+| **BACKEND-CONTRACT-HARDENING-1** | refactor | унификация 3 validation patterns (A/B/C в Section 6 backend handbook) |
+
+### Файлы
+
+**Runtime (3 controllers, 4 lines):**
+- `backend/src/controllers/analytics.controller.ts` (+1 import, 1 swap)
+- `backend/src/controllers/avito.controller.ts` (+1 import, 1 swap)
+- `backend/src/controllers/telegram.controller.ts` (2 swaps; import уже был)
+
+**Tests:**
+- `backend/test/security-hardening.contract.test.ts` (**NEW**, ~280 строк, 12 tests)
+- `backend/test/avito.contract.test.ts` (tightened test #23: ≤1 → 0 console.*)
+- `backend/test/telegram-backend.contract.test.ts` (tightened test #19: ≤2 → 0 console.*)
+
+**Docs:**
+- `ai-workspace/current-status.md` — TL;DR + test count 477 → 490
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-153 partial
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — security batch footnote
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 13 правило "0 console.* в runtime tree" — pinned by test
+
+### Next recommended block
+
+**Один из четырёх — owner-driven:**
+1. **SECURITY-HARDENING-1B** (CSP wildcard tightening) — нужен test matrix staging+prod+Mini App WebView; broad CSP change может сломать external integration
+2. **BACKEND-CONTRACT-HARDENING-1** (R5 P2) — унификация 3 validation patterns; рефакторинг без runtime risk
+3. **APIKEY-HASH-AT-REST-1** — schema-first; нужен явный owner approval + migration plan
+4. **BACKEND-TEST-GAPS-1** (R6/R12 P2) — analytics endpoint + deals CSV export tests
+
+Альтернатива (если backend hardening пауза): **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157 P3 docs).
+
+---
+
 ## TELEGRAM-BACKEND-QA-1 — Audit + contract tests for Telegram backend ✅ 2026-06-04 (audit + test-only)
 
 **Тип:** audit + test-only block (0 runtime изменений)  

@@ -347,26 +347,25 @@ test('telegram.service.ts: 0 console.* calls (использует logger — Se
   )
 })
 
-test('telegram.controller.ts: ≤2 console.* calls (documented F1: status L34 + createToken L49)', () => {
-  // F1: documented findings в этом блоке — controller-level legacy debug logs
-  // в `status` и `createToken` handlers. Future hardening: TELEGRAM-LOGGER-MIGRATE-1.
-  // Тест допускает текущее count чтобы не блокировать runtime; ужесточится после
-  // F1 закрытия.
+test('telegram.controller.ts: 0 console.* calls (F1 закрыт SECURITY-HARDENING-1A — все логи через logger)', () => {
+  // SECURITY-HARDENING-1A 2026-06-04: F1 console.error в status (L34) + createToken (L49)
+  // мигрированы на logger.error('[telegram status] failed to fetch', err) и
+  // logger.error('[telegram link-token] create failed', err). Теперь strict 0-tolerance.
   const consoleCalls = CTRL_SRC.match(/console\.(log|error|warn|info|debug)\s*\(/g) ?? []
-  assert.ok(
-    consoleCalls.length <= 2,
-    `telegram.controller.ts должен иметь ≤2 console.* calls (documented F1); найдено ${consoleCalls.length}: ${consoleCalls.join(', ')}`,
+  assert.equal(
+    consoleCalls.length,
+    0,
+    `telegram.controller.ts не должен содержать console.* (используй logger из utils/logger). Найдено: ${consoleCalls.join(', ')}`,
   )
-  if (consoleCalls.length > 0) {
-    // Verify это именно те 2 documented logs — не новые
-    const documented = /console\.error\(\s*['"]Failed to (fetch Telegram status|create Telegram link token)['"]/g
-    const documentedMatches = CTRL_SRC.match(documented) ?? []
-    assert.equal(
-      documentedMatches.length,
-      consoleCalls.length,
-      `все console.* должны быть documented F1 patterns (Failed to fetch Telegram status / create Telegram link token); найдено ${consoleCalls.length} total vs ${documentedMatches.length} documented`,
-    )
-  }
+  // Verify migration действительно произошла: logger.error должен быть для обоих legacy handlers
+  assert.ok(
+    /logger\.error\(\s*['"]\[telegram status\][^'"]*['"]/.test(CTRL_SRC),
+    'telegram.controller.ts status handler должен использовать logger.error (вместо console.error)',
+  )
+  assert.ok(
+    /logger\.error\(\s*['"]\[telegram link-token\][^'"]*['"]/.test(CTRL_SRC),
+    'telegram.controller.ts createToken handler должен использовать logger.error (вместо console.error)',
+  )
 })
 
 test('telegram layer не имеет template literals с TELEGRAM_BOT_TOKEN / TELEGRAM_BOT_SECRET interpolation', () => {
