@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { AiIcon } from './AiIcon'
 
 interface InsightBannerProps {
   /** Strong-styled prefix, default "AI ·" */
@@ -20,9 +21,7 @@ export function InsightBanner({ label = 'AI ·', children, actions, className }:
   return (
     <div className={`dk-ai-banner${className ? ' ' + className : ''}`}>
       <span className="dk-ai-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-        </svg>
+        <AiIcon />
       </span>
       <span className="dk-ai-text">
         <strong>{label}</strong>{children !== undefined && children !== null ? <> {children}</> : null}

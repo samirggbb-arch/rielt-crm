@@ -49,3 +49,6 @@ export { Toggle } from './Toggle'
 
 // AI Coins explanation (FLOW-FIX-1D / AI-HINTS-1).
 export { AiCoinExplain } from './AiCoinExplain'
+
+// AI icon mark — canonical 5-point star (AI-ICON-CONSISTENCY-1).
+export { AiIcon } from './AiIcon'

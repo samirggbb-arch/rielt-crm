@@ -10069,3 +10069,103 @@ Cause is purely CSS: both elements correctly positioned per their independent sp
 - `frontend/src/features/dashboard/dashboard.css` (+ 1 scoped media rule + explanatory comment block, ~16 net lines)
 - `backend/test/dashboard-action-overlap.contract.test.ts` (new, 10 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## AI-ICON-CONSISTENCY-1 — AI icon visual consistency across user-facing surfaces ✅ 2026-06-05 (BL-184)
+
+**Тип:** frontend-only — NEW shared primitive + замена inline SVG в 3 surfaces + source-scan contract test
+**Приоритет:** P2/P3 visual consistency
+**Связано:** BROWSER-UI-SMOKE-1 (closes the last open finding — full closure); ARCH-REFACTOR-1A InsightBanner shared primitive lineage; FLOW-FIX-1D / AI-HINTS-1 (AiCoinExplain — intentionally distinct concept)
+
+### Контекст
+
+Owner browser UI smoke: AI mark visually inconsistent across CRM surfaces. AI — часть продуктового позиционирования (Comisio AI-штаб для риэлтора), поэтому AI иконка должна выглядеть как один cohesive product primitive, а не как несколько unrelated symbols/styles.
+
+### Diagnosis
+
+Найдено 3 разных SVG renderings для AI agent mark + 1 intentionally distinct icon (Coin):
+
+| Surface | Current implementation | Problem |
+|---------|------------------------|---------|
+| `InsightBanner` (shared, used by Calendar/Settings/Integrations/Clients/Tasks/Deals/Properties — 7 страниц) | Inline `<svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4..."/></svg>` — filled 5-point star, внутри `.dk-ai-mark` rotating circle (border 1.5px `var(--c-accent)`, 4s spin) | Canonical icon but duplicated inline в одном файле — нет shared primitive |
+| Dashboard `AiCommandStrip` ("AI · что важно" badge) | Inline `<svg><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>` — lightning bolt, stroke-based, внутри `.ai-cs-dot` squircle (30×30, r:9, `var(--c-accent-soft)` bg) | **Different icon shape** (bolt vs star), different stroke style — visually unrelated to InsightBanner |
+| AdminPage "AI Финансы" nav item | `<Icon><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></Icon>` — heart-rate / pulse polyline через generic stroke wrapper | **Wrong icon entirely** (pulse, не имеет связи с AI) |
+| `AiCoinExplain` (compact + card) | 🪙 coin emoji | **Intentional**: маркер Coin currency, не AI agent — оставлен untouched |
+| Telegram Mini App AI labels ("AI временно отключён", "AI-штаб") | Text only; brand `LOGO_SVG` это Comisio "C" boxes | Text-only — adding AI icon = redesign, out of scope |
+
+Cause: canonical AI mark жил только inside `InsightBanner.tsx` как inline SVG; нет shared primitive чтобы import. AICommandStrip и AdminPage picked different stroke-based icons (bolt, pulse) потому что не было shared primitive.
+
+### Fix (frontend-only, ~30 net lines)
+
+1. **NEW** `frontend/src/components/comisio/AiIcon.tsx` (~30 lines):
+   - Renders canonical filled 5-point star path: `d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"` (тот же что был в InsightBanner).
+   - `viewBox="0 0 24 24" fill="currentColor"` — caller controls size + colour через className/parent CSS.
+   - Decorative by default (`aria-hidden="true"`); optional `title` prop включает `role="img" + aria-label + <title>` для accessible usage.
+   - Pure presentational, no state/effects/dependencies, no new icon library.
+
+2. **`components/comisio/index.ts`** — re-export `AiIcon` (single source of truth).
+
+3. **`InsightBanner.tsx`** — импортирует AiIcon, заменяет inline SVG на `<AiIcon />`. Resulting DOM identical (`<svg viewBox="0 0 24 24" fill="currentColor"><path d="..."/></svg>` внутри `.dk-ai-mark`); CSS `.dk-ai-mark svg { width: 13px; height: 13px; fill: currentColor }` still matches → **7 consumers visually unchanged**.
+
+4. **`DashboardPage.tsx`** AICommandStrip — заменяет lightning bolt polygon SVG на `<AiIcon className="h-3.5 w-3.5" />`. `.ai-cs-dot` squircle + `has-alerts` pulse animation preserved.
+
+5. **`AdminPage.tsx`** ai-finance nav — заменяет `<Icon><polyline.../></Icon>` (pulse) на `<AiIcon className="h-4 w-4" />`. AdminNavItem container + label "AI Финансы" preserved.
+
+### Не трогаем
+
+- **Не трогаем** Prisma / migrations / backend API contracts / backend runtime / auth / AI ledger / Telegram bot runtime / EU gateway runtime / dependencies.
+- **Не трогаем** `AiCoinExplain` (🪙 — Coin marker, разный концепт; pinned by test as intentional).
+- **Не трогаем** Telegram Mini App labels + brand `LOGO_SVG` (text-only, product logo, не AI icon).
+- **Не трогаем** dead `.ai-mark` CSS в dashboard.css (lines 14–28 — defined but unused; "while-I'm-here" cleanup out of scope).
+- **Не трогаем** container chrome (`.dk-ai-mark` rotating circle, `.ai-cs-dot` squircle + has-alerts animation, AdminNavItem styling, AI Command Strip `.ai-cs-label` / `.ai-cs-body` / `.ai-cs-pills`).
+- **Не трогаем** business logic / routing / data fetching / suggestion logic / AI pricing/coins policy / copy.
+- **Не трогаем** other icons (we changed only AI icon visuals).
+- **Не трогаем** BL-183 DASHBOARD-ACTION-OVERLAP-FIX-1, BL-182 CLIENT-CREATE-MODAL-1, BL-181 TASK-CREATE-MODAL-1 — all preserved (regression guards в тестах).
+
+### Source-scan contract test
+
+`backend/test/ai-icon-consistency.contract.test.ts` — 15 source-scan tests, all pass:
+
+- (A) AiIcon primitive exists at expected path; exports named `AiIcon` function; contains canonical star path; `fill="currentColor"`; `viewBox="0 0 24 24"`; supports decorative + labelled usage; barrel re-export from `index.ts`.
+- (B) InsightBanner imports AiIcon (relative `./AiIcon`); renders `<AiIcon />`; no longer contains inline star path (single source of truth); `.dk-ai-banner`/`.dk-ai-mark`/`.dk-ai-text`/`.dk-ai-pills` markup preserved.
+- (C) DashboardPage imports AiIcon from `@/components/comisio`; `.ai-cs-dot` renders `<AiIcon className="h-3.5 w-3.5" />`; lightning bolt polygon (`"13 2 3 14..."`) gone; `.ai-cs-dot has-alerts` toggle preserved; "AI · что важно" label preserved.
+- (D) AdminPage imports AiIcon; `section === 'ai-finance'` AdminNavItem renders `<AiIcon className="h-4 w-4" />`; pulse polyline (`"22 12 18 12 15 21..."`) gone.
+- (E) AiCoinExplain still contains 🪙 emoji; does NOT import AiIcon (regression guard against future confusion of Coin vs AI symbols).
+- (F) AiIcon source has no `#2D5BFF` / `text-blue-*` / `bg-blue-*` / `border-blue-*` / `fill-blue-*` (token discipline).
+- (G) Touched files (AiIcon, InsightBanner, DashboardPage, AdminPage) have no `window.confirm/prompt/alert` / `console.*` (discipline carry-over).
+- (G) BL-183 `.dash-grid-block` + `.dash-card-head` marker classes preserved (regression guard).
+- (G) BL-181 `onCreateTask` + BL-182 `onCreateClient` FAB props preserved (regression guards).
+- (H) No backend file under `backend/src` mentions `AI-ICON-CONSISTENCY-1` marker (frontend-only).
+
+### Validation
+
+- Backend tests: **753/753** (738 baseline + 15 new). Backend build: clean.
+- EU gateway tests: 31/31. Predeploy local: passed.
+- Frontend build: clean in 650ms.
+- Main `index` bundle: 202.40 → **202.59 kB** (+0.19 kB AiIcon primitive on eager comisio barrel; gzip +0.05 kB).
+- DashboardPage lazy chunk: 33.73 → 33.52 kB (−0.21 kB lightning bolt SVG removed).
+- AdminPage lazy chunk: 61.09 → 61.04 kB (−0.05 kB pulse polyline removed).
+- **Net bundle impact ≈ 0** — primitive cost offset by removed inline paths.
+- `git diff --check`: clean.
+
+### Owner verification steps
+
+1. Open `/app/clients` / `/app/deals` / `/app/tasks` / `/app/properties` / `/app/calendar` / `/app/settings` / `/app/integrations` — InsightBanner AI mark rotates clockwise inside `.dk-ai-mark` circle, looks **identical** to before (no visual regression).
+2. Open `/app` (Dashboard) — AI Command Strip "AI · что важно" badge shows **filled 5-point star** (was lightning bolt) inside accent-soft squircle; `has-alerts` pulse animation still triggers when overdue tasks present; star is `var(--c-accent)`.
+3. Open `/app/admin` (if superadmin) → "AI Финансы" sidebar item shows **filled 5-point star** (was pulse line); selection highlight + label preserved.
+4. AI Coin balance dropdown still shows 🪙 + "AI Coin списывается только при успешном распознавании заявки." — **intentionally unchanged**.
+5. Open Telegram Mini App — no visual changes (text-only AI labels, brand logo preserved).
+6. No layout shift across any surface.
+7. Dashboard overlap fix from BL-183 still holds (action arrow clear of grip on hover).
+8. Task/client modals from BL-181/BL-182 still open in-place from FAB.
+
+**BROWSER-UI-SMOKE-1 fully closed.**
+
+### Файлы
+
+- `frontend/src/components/comisio/AiIcon.tsx` (new, ~30 lines)
+- `frontend/src/components/comisio/index.ts` (+1 line — `AiIcon` re-export)
+- `frontend/src/components/comisio/InsightBanner.tsx` (+1 import line, inline SVG → `<AiIcon />`, net ≈ −3 lines)
+- `frontend/src/features/dashboard/DashboardPage.tsx` (+1 import line, lightning bolt SVG → `<AiIcon className="h-3.5 w-3.5" />`, net ≈ −3 lines)
+- `frontend/src/features/admin/AdminPage.tsx` (+1 import line, pulse `<Icon><polyline.../></Icon>` → `<AiIcon className="h-4 w-4" />`, net ≈ −1 line)
+- `backend/test/ai-icon-consistency.contract.test.ts` (new, 15 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

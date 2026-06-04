@@ -8,6 +8,7 @@ import type {
   AdminTenant,
   AdminUserWithBilling,
 } from '@/types/admin'
+import { AiIcon } from '@/components/comisio'
 import AdminUserBillingDrawer from './AdminUserBillingDrawer'
 import AdminAiFinanceSection from './AdminAiFinanceSection'
 
@@ -362,7 +363,7 @@ export default function AdminPage() {
           <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></Icon>
         </AdminNavItem>
         <AdminNavItem active={section === 'ai-finance'} label="AI Финансы" onClick={() => setSection('ai-finance')}>
-          <Icon><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></Icon>
+          <AiIcon className="h-4 w-4" />
         </AdminNavItem>
 
         <div className="px-2 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">Поддержка</div>
