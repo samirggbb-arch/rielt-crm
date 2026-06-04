@@ -6300,6 +6300,277 @@ rg -n "propertyId" backend/src
 
 ---
 
+## BACKEND-TEST-GAPS-1 — Analytics + deals CSV + property photo delete contracts ✅ 2026-06-04 (test-only)
+
+**Тип:** test-only block (0 runtime изменений)  
+**Приоритет:** P2 (Block 3, closes audit R6 + R12)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R6, R12
+
+### Цель
+
+Закрыть remaining backend test gaps идентифицированные во время Block 3 audit: analytics endpoint (R6 — без dedicated test file), deals CSV export (R12 — без CSV-shape tests), property photo delete (без dedicated ownership-around-photos test). Все три surfaces — backend read/export/delete которые могут silently регрессировать.
+
+### Audit results (0 P0/P1 findings)
+
+**Analytics** (`GET /api/analytics`):
+- ✅ `router.use(authMiddleware)` mounted
+- ✅ controller passes `req.userId!` к service + graceful fallback на `emptyAnalytics()` при error
+- ✅ Service Supabase path `.eq('user_id', userId)` для `deals` + `deal_showings`; Prisma fallback `prisma.deal.findMany({where: {userId}})`
+- ✅ Response shape только numeric aggregates `{kpi, revenueChart, funnel}` — никаких PII (email/phone/password)
+- ✅ Logger.error (post-SECURITY-HARDENING-1A); 0 stack leak в response
+
+**Deals CSV export** (`GET /api/deals/export.csv`):
+- ✅ Auth + controller delegates с `req.userId!`
+- ✅ Headers: `Content-Type: text/csv; charset=utf-8` + `Content-Disposition: attachment; filename="deals.csv"` + UTF-8 BOM (`﻿` для Excel-compatibility)
+- ✅ Service re-uses `listDeals(userId)` (already user-scoped)
+- ✅ 9-column whitelist: Название, Этап, Статус, Клиент, Телефон, Объект, Сумма, Комиссия %, Создано
+- ✅ `csvEscape(value)` — null/undefined → `''`; escapes `"` → `""`; wraps в `"..."` (CSV quoted-string handles `,` и `\n` автоматически)
+- ✅ Никаких forbidden fields (password/token/secret/apiKey/access_token/refresh_token/client_secret/rawText/prompt) в row mapping
+- ✅ **Routing order** — `GET /export.csv` mounted ПЕРЕД `GET /:id` (защита от collision где Express попытался бы match `id="export.csv"`)
+
+**Property photo delete** (`DELETE /api/properties/:id/photos/:photoId`):
+- ✅ Auth + controller извлекает propertyId+photoId из `req.params` (server-resolved IDs)
+- ✅ НЕ принимает `storagePath`/`publicUrl`/`path`/`filename` из body (защита от arbitrary storage deletion)
+- ✅ Service `deletePhoto(propertyId, photoId, userId)` ПЕРВЫМ делает ownership check (`fetchProperty(propertyId, userId)` throws NOT_FOUND если не owned)
+- ✅ `prisma.propertyPhoto.deleteMany({where: {id: photoId, propertyId}})` — **double-scoped** (defense-in-depth)
+
+### Что сделано
+
+**NEW** `backend/test/backend-test-gaps.contract.test.ts` (~310 строк, **17 tests**, 4 группы):
+
+**A. Analytics contracts (4 tests):**
+1. route requires authMiddleware (router.use) + no isAdminMiddleware
+2. controller passes `getAnalytics(req.userId!)` + graceful `emptyAnalytics()` fallback + 0 err.* в response
+3. service oба paths user-scoped (Supabase `.eq('user_id', userId)` ≥2 + Prisma `findMany({where:{userId}})`)
+4. response shape only numeric aggregates (kpi/revenueChart/funnel keys; 0 PII keys email/phone/password/apiKey/etc.)
+
+**B. Deals CSV contracts (6 tests):**
+5. GET /export.csv mounted с authMiddleware (router.use)
+6. controller sets Content-Type text/csv + charset=utf-8 + Content-Disposition attachment + UTF-8 BOM + passes `req.userId!`
+7. csvEscape handles null/undefined + escapes `"` → `""` + wraps в `"..."`
+8. exportDealsCsv re-uses `listDeals(userId)` + 9-column Russian header whitelist
+9. exportDealsCsv 0 forbidden fields в CSV mapping
+10. routing order — `/export.csv` ПЕРЕД `/:id` (collision protection)
+
+**C. Property photo delete contracts (4 tests):**
+11. DELETE /:id/photos/:photoId mounted с authMiddleware
+12. controller передаёт server-resolved propertyId+photoId+userId; никаких storagePath/publicUrl/path/filename из body
+13. service `deletePhoto` ownership check `fetchProperty(propertyId, userId)` ПЕРЕД `prisma.propertyPhoto.deleteMany`
+14. `propertyPhoto.deleteMany` double-scoped `{id: photoId, propertyId}` (defense-in-depth)
+
+**D. PINNED DEFERRED (3 tests, fail-when-regressed):**
+15. **F1** `csvEscape` всё ещё использует always-quote strategy (не имеет explicit `,`/`\n` `replace()` calls)
+16. **F2** `exportDealsCsv` всё ещё без row limit (no `take:N` / `limit:N`)
+17. **F3** `deletePhoto` всё ещё не cleanup external storage (no `supabase.storage`/`s3.deleteObject`/etc.)
+
+### Iterations (debugging)
+
+1 failing test — analytics response shape regex требовал `field:` (explicit colon), но `revenueChart` в `buildAnalytics` return — shorthand (`return { kpi: {...}, revenueChart, funnel: {...} }`). Fix: same pattern как в SECURITY-HARDENING-1A — regex `\b${key}\b\s*(?::|[,}\n])` принимает обе формы. Также первый attempt regex `return\s*\{([\s\S]*?)\}` failed на nested objects → switched to window-scan from function declaration to next function/end-of-file (~1500 chars).
+
+### Findings (P3, documented, NOT fixed — out of scope test-only block)
+
+| ID | Sev | Finding | Rationale | Future hardening |
+|---|---|---|---|---|
+| F1 | P3 | `csvEscape` использует always-quote strategy (relies on CSV quoted-string standard для commas/newlines) | Standard-compliant per RFC 4180; commas/newlines внутри quoted fields interpreted literally; explicit escape добавил бы complexity без correctness gain | `DEALS-CSV-ESCAPE-EXPLICIT-1` (cosmetic — explicit comma/newline replace) |
+| F2 | P3 | `exportDealsCsv` без row limit/pagination | Большой user → большой response; current scale acceptable; future с >10k deals может потребоваться | `DEALS-CSV-EXPORT-LIMIT-1` (chunked download или `?limit=N` param) |
+| F3 | P3 | `deletePhoto` только удаляет Prisma row, не cleanup external storage | URLs в `propertyPhoto` table reference external CDN/storage; orphan files могут накапливаться; acceptable если storage costs не critical | `PROPERTY-PHOTO-STORAGE-CLEANUP-1` (call storage delete API при photo delete) |
+
+**0 P0/P1 findings.** Runtime correct по существу. Никакого runtime fix в этом блоке.
+
+### Контракт сохранения
+
+- 0 runtime изменений (route/controller/service не тронуты — surfaces correct)
+- 0 Prisma schema / migration / dependency изменений
+- 0 API payload изменений
+- 0 изменений в auth / ownership / AI ledger / Telegram bot / EU gateway
+- Frontend / CI / production deploy не тронуты
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **520/520 pass** (было 503; +17) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ built in 636ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans summary
+
+- `rg console.* backend/src/{routes,controllers,services,middleware}` → **0 hits** ✅ (baseline 1A)
+- `rg "req.body.userId|req.body.ownerId|req.params.userId" backend/src/{routes,controllers}` → **0 hits** ✅ (baseline CONTRACT-1)
+- `rg "password|access_token|refresh_token|client_secret"` в 3 audited services → **0 hits** ✅
+
+### Что остаётся deferred
+
+- **F1** `DEALS-CSV-ESCAPE-EXPLICIT-1` (cosmetic)
+- **F2** `DEALS-CSV-EXPORT-LIMIT-1` (scale future)
+- **F3** `PROPERTY-PHOTO-STORAGE-CLEANUP-1` (если storage costs matter)
+- **SECURITY-HARDENING-1B** (CSP wildcard tightening — нужен test matrix)
+- **APIKEY-HASH-AT-REST-1** / **AVITO-TOKEN-ENCRYPT-AT-REST-1** (schema-first, owner approval)
+- **TASKS-SERVICE-EXTRACT-1** (F3 cleanup из CONTRACT-HARDENING-1)
+- **LEGACY-SUPABASE-CLEANUP-1** (BL-156)
+- **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157)
+- **EMAIL-AUDIT-1** (BL-158)
+
+### Файлы
+
+- `backend/test/backend-test-gaps.contract.test.ts` (**NEW**, ~310 строк, 17 tests)
+- `ai-workspace/current-status.md` — TL;DR + test count 503 → 520
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-155 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — R6+R12 closed footnote
+
+### Next recommended block
+
+**Owner choice (5 options):**
+1. **SECURITY-HARDENING-1B** — CSP wildcard tightening; нужен test matrix staging+prod+Mini App
+2. **APIKEY-HASH-AT-REST-1** или **AVITO-TOKEN-ENCRYPT-AT-REST-1** — schema-first, requires owner approval
+3. **TASKS-SERVICE-EXTRACT-1** — refactor tasks layer на service pattern (F3 cleanup)
+4. **LEGACY-SUPABASE-CLEANUP-1** (BL-156) — removal cleanup если confirmed unused
+5. **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157 P3 docs)
+
+---
+
+## BACKEND-CONTRACT-HARDENING-1 — Validation discipline pinned via contract tests ✅ 2026-06-04
+
+**Тип:** audit + test-only (0 runtime изменений)  
+**Приоритет:** P2 (Block 3, closes audit R5)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R5
+
+### Цель
+
+Audit R5 — backend имеет 3 active validation patterns (A `validate()` middleware, B `validateXxxBody()`, C `schema.safeParse()`). Broad migration на единый pattern запрещён (риск для живого code). Альтернатива: **pin discipline source-scan тестами** так чтобы новый mutating endpoint не мог быть добавлен без validation либо явного exception с rationale.
+
+### Validation pattern inventory
+
+| Pattern | Где | Mutating routes |
+|---|---|---|
+| **A. Route-level `validate(Schema)` middleware** | `validators/schemas.ts` (helper) + 13 Zod schemas | **7** (auth: 5 / tasks: 2) |
+| **B. Controller-level `validateXxxBody/Query()`** | `validators/{clients,deals,properties}.validator.ts` | **13** (clients: 2 / deals: 8 / properties: 2 + 1 query) |
+| **C. Controller-level `safeParse()` / `parseBody()` helper** | `validators/admin.validator.ts` + `admin.controller.ts:30` | **~7** (admin grant/revoke plan/coins/etc.) |
+| inline (typeof / required-field) | settings (4), telegram bot (8), avito (1 webhook) | covered separately (SETTINGS/TELEGRAM/AVITO CONTRACT tests) |
+
+Total mutating routes: **61** POST/PUT/PATCH/DELETE across 11 route files.
+
+### Findings (0 P0/P1, 2 P3 PINNED, 1 noted exception)
+
+| ID | Sev | Что | Future block |
+|---|---|---|---|
+| F1 | P3 | `PUT /api/settings/notifications` body передаётся в `settingsService.updateNotifications(userId, req.body)` без Zod | **SETTINGS-NOTIFICATIONS-SCHEMA-1** |
+| F2 | P3 | `dealsController.updateShowing` использует inline `{result} = req.body` destructure; нет full-shape Zod | **DEALS-SHOWING-SCHEMA-1** |
+| F3 | tech-debt | `tasks.controller.ts` использует `prisma.*` напрямую (≥4 calls); нет `tasks.service.ts` | **TASKS-SERVICE-EXTRACT-1** |
+
+F3 — legitimate legacy exception (whitelisted в test); F1/F2 — PINNED fail-when-regressed (если попытаются fix partial — тесты заметят). Никаких P0/P1 → 0 runtime fixes в этом блоке (changes payload acceptance = risk).
+
+### Что сделано
+
+**NEW** `backend/test/backend-contract-hardening.contract.test.ts` (~330 строк, **13 tests**, 4 группы):
+
+**A. Mutating-route coverage (3 tests):**
+1. Каждая mutating route либо validation pattern (A/B/C detected on route file + controller file) либо documented exception в `MUTATION_EXCEPTIONS` list
+2. Каждый exception имеет reason ≥10 chars
+3. Total mutating routes ≥50 sanity check (catches accidental route deletions)
+
+**B. Anti-pattern guards (4 tests):**
+4. Controllers НЕ trust `req.body.userId`/`user_id`/`ownerId`/`req.params.userId` (filesystem walk; **0 hits**)
+5. `app.ts` global error handler НЕ возвращает `err.stack`/`err.message` в response (только generic 500)
+6. Route files НЕ импортируют `prisma` (бизнес-логика → services)
+7. Controllers импортируют `prisma` напрямую только в **2 whitelisted exception files** (`tasks.controller.ts` F3 legacy + `auth.controller.ts` telegramMiniAppAuth lookup)
+
+**C. Schema completeness (2 tests):**
+8. `validators/schemas.ts` экспортирует 13 CRM core schemas + `validate()` helper
+9. entity validators (clients/deals/properties/admin) импортированы соответствующими controllers
+
+**D. PINNED DEFERRED (4 tests):**
+10. F1 settings/notifications: pinned `settingsService.updateNotifications(req.userId!, req.body)` без validation
+11. F2 dealsController.updateShowing: pinned inline `const {result} = req.body` + `validateUpdateShowingBody` пока не существует
+12. F3 tasks.controller: pinned ≥4 direct `prisma.*` calls (legacy exception)
+13. canonical pattern doc-reference: handbook содержит правило про route-level validate() preference
+
+**`MUTATION_EXCEPTIONS` list (37 documented exceptions):**
+- id-only mutations (DELETE/PATCH без body) — 8
+- stubs (POST /import без body) — 1
+- settings inline checks (profile/modules/team/api-keys) — 4
+- auth special (logout без body; telegram-miniapp covered by other tests) — 2
+- telegram bot self-auth + inline guards — 11
+- avito public webhook (incoming-message) + no-body actions (account delete, import, publish, sync-price) — 5
+- admin id-only (DELETE access/plan, unblock-ai toggle) — 3
+- PINNED F1+F2 — 2
+- tasks DELETE id only — 1
+
+### Architecture handbook updates
+
+**Section 6 "Validation patterns"** — добавлены 2 новых sub-секции:
+- **"Discipline (locked by `backend-contract-hardening.contract.test.ts`)"** — 6 правил pinned by tests (mutating routes + exceptions + no req.body.userId trust + routes не импортируют prisma + controllers whitelist + global error handler не leak stack)
+- **"Known gaps (PINNED DEFERRED — fail-when-regressed tests)"** — таблица с F1/F2/F3 mapped в future blocks
+
+**Section 17 "Requires explicit owner approval"** — добавлено 3 новых правила:
+- Удаление `validate(...)` middleware из existing route requires approval (защищено тестом)
+- Добавление exception в `MUTATION_EXCEPTIONS` без rationale ≥10 chars провалит test
+- Добавление `prisma.*` import в новый controller (не whitelist) запрещено
+
+### Iterations (debugging)
+
+3 initial test failures, все regex/detection logic:
+1. Mutating-route coverage не учитывал Pattern B/C (validation в controller, не в route line) → rewrite: проверяем route file ИЛИ controller file content
+2. Global error handler regex с balanced braces failed на nested objects → switched to anchor-based slice (find `app.use((err: Error`, take next 800 chars)
+3. Schema completeness regex требовал `z.` immediately after `=` (не работало для `UpdateClientSchema = CreateClientSchema.partial().refine(...)`) → loosened to just `export const SchemaName =`
+
+Also missed `tasks.routes.ts DELETE /:id` exception — added with F3-related rationale.
+
+### Контракт сохранения
+
+- 0 runtime изменений (route/controller/service/validator не тронуты)
+- 0 API payload изменений
+- 0 Prisma schema / migration / dependency изменений
+- 0 изменений в auth flow / ownership / AI ledger / Telegram bot / EU gateway
+- Frontend / CI / production deploy не тронуты
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **503/503 pass** (было 490; +13) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ built in 619ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Что остаётся deferred
+
+- **SETTINGS-NOTIFICATIONS-SCHEMA-1** (F1) — add Zod schema для notification prefs (backward-compat concern)
+- **DEALS-SHOWING-SCHEMA-1** (F2) — full-shape validation для showing update
+- **TASKS-SERVICE-EXTRACT-1** (F3) — extract `tasks.service.ts` чтобы соответствовать другим entities
+- **BACKEND-CONTRACT-UNIFICATION-1** (future broader) — миграция всех B/C на единый pattern A через адаптер (не делать без отдельного блока)
+- **SECURITY-HARDENING-1B** (CSP wildcard tightening) — нужен test matrix
+- **APIKEY-HASH-AT-REST-1** / **AVITO-TOKEN-ENCRYPT-AT-REST-1** — schema-first, owner approval
+
+### Файлы
+
+- `backend/test/backend-contract-hardening.contract.test.ts` (**NEW**, ~330 строк, 13 tests, 37 documented exceptions)
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 6 (new sub-sections) + Section 17 (3 new rules)
+- `ai-workspace/current-status.md` — TL;DR + test count 490 → 503
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — new BL row для R5 closure
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — R5 closed footnote
+
+### Next recommended block
+
+**BACKEND-TEST-GAPS-1** (R6/R12 P2) — analytics endpoint + deals CSV export + properties photo delete tests. Pure test-only, no runtime risk, продолжает test-discipline trend.
+
+Альтернативы:
+- **SECURITY-HARDENING-1B** — CSP wildcard tightening (нужен test matrix)
+- **APIKEY-HASH-AT-REST-1** или **AVITO-TOKEN-ENCRYPT-AT-REST-1** — schema-first, requires owner approval
+- **TASKS-SERVICE-EXTRACT-1** (F3 cleanup) — refactor task layer на service pattern
+- **BACKEND-DEVELOPER-HANDBOOK-1** (BL-157 docs)
+
+---
+
 ## SECURITY-HARDENING-1A — Security audit + tiny logger migration ✅ 2026-06-04
 
 **Тип:** security audit + tiny runtime fixes + tests  

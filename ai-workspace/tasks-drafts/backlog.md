@@ -2660,8 +2660,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** backend tests only  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R6, R12
+**Статус:** ✅ done 2026-06-04  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R6, R12  
+**Закрывает R6 + R12.** Добавлено 17 source-scan contract tests в `backend/test/backend-test-gaps.contract.test.ts` (backend 503 → 520/520). Защищены: **analytics** route+controller+service (authMiddleware, req.userId!, oба paths user-scoped, response shape only numeric aggregates); **deals CSV export** (Content-Type/Disposition/UTF-8 BOM, csvEscape null+quote+wrap, 9-column whitelist, 0 forbidden fields, routing order /export.csv ПЕРЕД /:id); **property photo delete** (auth, no body storagePath trust, ownership check `fetchProperty` ПЕРЕД deleteMany, double-scoped `{id, propertyId}`). **3 P3 findings (PINNED DEFERRED, not fixed):** F1 csvEscape always-quote strategy (standard-compliant) → future DEALS-CSV-ESCAPE-EXPLICIT-1; F2 exportDealsCsv без row limit → future DEALS-CSV-EXPORT-LIMIT-1; F3 deletePhoto не cleanup external storage → future PROPERTY-PHOTO-STORAGE-CLEANUP-1. **0 P0/P1**, **0 runtime изменений**. Полный retrospective: `ai-workspace/history/completed-work.md` → «BACKEND-TEST-GAPS-1 ✅ 2026-06-04».
 
 **Миссия:** добить gaps в test coverage backend-а.
 
@@ -2724,6 +2725,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 - Никаких новых зависимостей
 
 **Связанные:** BACKEND-ARCHITECTURE-AUDIT-1 (R15); developer onboarding
+
+---
+
+### BL-160 — BACKEND-CONTRACT-HARDENING-1: Validation discipline pinned source-scan тестами
+
+**Тип:** backend test-only + handbook update  
+**Приоритет:** P2  
+**Статус:** ✅ done 2026-06-04  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R5
+
+**Закрывает R5.** 13 новых contract tests в `backend/test/backend-contract-hardening.contract.test.ts` (backend 490 → 503/503). Pin discipline: каждая mutating route либо validation pattern (A/B/C) либо documented exception с rationale (37 documented exceptions); controllers НЕ trust req.body.userId/ownerId; routes НЕ импортируют prisma; controllers импортируют prisma напрямую только в 2 whitelisted (`tasks`, `auth`); global error handler не leak stack/err.* в response; 13 CRM core schemas присутствуют в `validators/schemas.ts`. **3 PINNED DEFERRED tests** для F1 (settings notifications без Zod → future SETTINGS-NOTIFICATIONS-SCHEMA-1), F2 (dealsController.updateShowing inline-only → DEALS-SHOWING-SCHEMA-1), F3 (tasks.controller direct prisma — legacy exception, future TASKS-SERVICE-EXTRACT-1). Architecture handbook Section 6 расширен "Discipline" + "Known gaps" sub-sections, Section 17 — 3 новых approval-required правила (удаление validate() / новый exception без rationale / новый controller с direct prisma). **0 runtime изменений, 0 P0/P1 findings.** Полный retrospective: `ai-workspace/history/completed-work.md` → «BACKEND-CONTRACT-HARDENING-1 ✅ 2026-06-04».
 
 ---
 

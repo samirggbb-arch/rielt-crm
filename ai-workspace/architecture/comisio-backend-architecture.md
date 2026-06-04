@@ -272,9 +272,28 @@ export async function listClients({ userId, page, limit, ... }: ListParams) {
 - Не вызывай Prisma в validator-е (только schema validation)
 - Не дублируй проверки в разных слоях (если Zod уже проверил тип `email`, не вызывай вторичный regex в controller)
 
-### Future hardening
+### Discipline (locked by `backend/test/backend-contract-hardening.contract.test.ts`)
 
-**BACKEND-CONTRACT-HARDENING-1** (future block, see Section 18) — унифицировать на один паттерн (предположительно route-level `validate()`), мигрировать controller-level `validateXxxBody()` на router-level через адаптер. Не делать без отдельного блока: рискованно мигрировать живой код только ради единообразия.
+После **BACKEND-CONTRACT-HARDENING-1 (2026-06-04)** — source-scan тесты pin discipline на текущей структуре:
+
+- Каждый mutating route (POST/PUT/PATCH/DELETE) должен иметь validation pattern (A/B/C) ИЛИ documented exception в `MUTATION_EXCEPTIONS` list с rationale. Новый endpoint без validation провалит test.
+- Каждый exception в `MUTATION_EXCEPTIONS` должен иметь reason (≥10 chars) — нельзя добавить exception без объяснения.
+- Controllers НЕ доверяют `req.body.userId` / `req.body.user_id` / `req.body.ownerId` / `req.params.userId`. Owner — только из `req.userId` (set by `authMiddleware`) или server-derived (например, через `findSettingsByChatId` для telegram bot).
+- Route files (`backend/src/routes/*.ts`) НЕ импортируют `prisma` напрямую. Бизнес-логика → services.
+- Controllers импортируют `prisma` напрямую только в whitelisted exception files: `tasks.controller.ts` (legacy — `tasks.service` ещё не extracted, F3 PINNED) + `auth.controller.ts` (`telegramMiniAppAuth` user lookup).
+- Global error handler в `app.ts` НЕ возвращает `err.stack`/`err.message` клиенту — только generic `'Внутренняя ошибка сервера'`. Стек идёт только в winston.
+
+### Known gaps (PINNED DEFERRED — fail-when-regressed tests)
+
+| ID | Severity | Что | Future block |
+|---|---|---|---|
+| F1 | P3 | `PUT /api/settings/notifications` body без Zod schema (передаётся в `settingsService.updateNotifications(userId, req.body)` напрямую) | **SETTINGS-NOTIFICATIONS-SCHEMA-1** (add `NotificationsSchema` к pattern A/B; mind backward compatibility) |
+| F2 | P3 | `dealsController.updateShowing` использует только inline `{result}` destructure — нет full-shape Zod | **DEALS-SHOWING-SCHEMA-1** |
+| F3 | tech-debt | `tasks.controller.ts` использует Prisma напрямую (≥4 calls); нет `tasks.service.ts` | **TASKS-SERVICE-EXTRACT-1** (рефакторинг tasks layer в service-pattern, чтобы соответствовать другим entities) |
+
+### Future broader hardening
+
+Полная унификация на один pattern (например, всех controller-level `validateXxxBody` мигрировать на route-level `validate(...)` через адаптер) — отдельный future block **BACKEND-CONTRACT-UNIFICATION-1** (не в scope 1; рискованно мигрировать живой code только ради единообразия).
 
 ---
 
@@ -894,6 +913,9 @@ PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
 - Cookie flag changes
 - Pricing constants (`aiProviderCost.service.ts`)
 - Удаление endpoint-а (breaking change для фронта/Telegram bot)
+- **Удаление `validate(...)` middleware из existing route** — снимает Zod validation, может расширить acceptable payload (защищено `backend-contract-hardening.contract.test.ts`)
+- **Добавление exception в `MUTATION_EXCEPTIONS` list** в `backend-contract-hardening.contract.test.ts` без rationale ≥10 chars (test проваливается на пустых reasons)
+- **Добавление direct `prisma.*` import в новый controller** (whitelist: только `tasks.controller.ts` + `auth.controller.ts`) — новые controllers должны делегировать в services
 
 ### 🚨 Forbidden
 
