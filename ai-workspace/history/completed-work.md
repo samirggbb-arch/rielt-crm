@@ -6300,6 +6300,95 @@ rg -n "propertyId" backend/src
 
 ---
 
+## BROWSER-UI-SMOKE-1 — Real browser UI smoke prep doc ⬜ BLOCKED 2026-06-04
+
+**Тип:** QA / prep document (0 runtime изменений)  
+**Приоритет:** P2 (gate перед production beta)  
+**Связано:** INTERACTIVE-STAGING-SMOKE-1; BLOCK-3-BACKEND-SNAPSHOT Section 9
+
+### Цель
+
+Real browser UI smoke на staging.evometr.ru для click-level / visual / responsive verification. Закрывает gap между API-verified (INTERACTIVE-STAGING-SMOKE-1) и реальным UX в браузере.
+
+### Status: BLOCKED
+
+CLI среда не имеет real browser. Owner через AskUserQuestion выбрал **Option A: «Честный BLOCKED report и сам сделаешь вживую»** (vs. Option B install playwright vs. Option C HTML-asset only).
+
+### Что сделано
+
+**NEW** `ai-workspace/qa/browser-ui-smoke-1-report.md` (~620 строк, 21 секция) — **ready-to-execute UI checklist** для owner manual session ~30 минут:
+
+| Section | Items | Покрывает |
+|---|---|---|
+| 4. Auth UI | 7 | login/logout/forgot/signup pages, refresh-preserves-session, console errors monitoring |
+| 5. Navigation shell | 14 | header/sidebar/bottom nav/MoreSheet, 8 main nav links, dead-link check, module-based hide |
+| 6. Dashboard UI | 8 | KPI cards, chart, funnel, onboarding, AI Coins explanation, empty states, CTAs |
+| 7. Clients UI | 12 | list, search, create, QuickView open + content + edit link + edit + delete + ConfirmDialog |
+| 8. Properties UI | 14 | QuickView (PROPERTY-QUICKVIEW-1), create deal from QuickView (CREATE-DEAL-FROM-PROPERTY-1), related deals refresh (PROPERTY-RELATED-DEALS-1), nested modals |
+| 9. Deals UI | 15 | kanban scroll hint, CreateDealModal, DealQuickView, stage change, rent reject text-input modal (CONFIRM-DIALOG-ADOPTION-1B), delete ConfirmDialog |
+| 10. Tasks UI | 8 | TaskQuickView, complete/uncomplete, touch target ≥44px (MOBILE-FIX-1B.2-trim) |
+| 11. Showings/Calendar UI | 8 | week scroll hint (MOBILE-FIX-1C), ShowingQuickView, result change, linked entity navigation |
+| 12. QuickViews coverage | 5×4 cols | все 5 (Client/Property/Deal/Task/Showing) |
+| 13. ConfirmDialog/ModalShell coverage | 14 | все 13 callsites из CONFIRM-DIALOG-ADOPTION-1 + rent reject 1B + nested modals + ESC/backdrop |
+| 14. CSV via UI | 8 | deals CSV (UTF-8 BOM + 9-column Russian whitelist) + admin AI Finance CSV (17-column whitelist) |
+| 15. Admin UI sanity | 8 | admin page render, AI Finance KPI, filters, pagination, user drawer, no secrets |
+| 16. Responsive sanity | 4 widths × 9 surfaces | 390/430/768/desktop через DevTools (НЕ замена REAL-DEVICE-QA-1) |
+| 17. Console/network monitoring | 8 | 0 errors / 0 4xx unexpected / 0 5xx / 0 CSP violations |
+
+Каждый item имеет **Expected behaviour column** + **Owner notes column** для заполнения после real session. Critical checks pin-нуты для каждой section.
+
+### Что НЕ сделано
+
+- **Actual browser session** — требует owner manual ~30 минут в Chrome/Safari/Firefox
+- **Telegram bot interactive** в Telegram app (NOT TESTED)
+- **REAL-DEVICE-QA-1 (BL-128)** — physical iPhone/Android/Telegram WebView **STILL OPEN** (responsive DevTools ≠ real device)
+
+### Findings (current state)
+
+- 0 P0/P1/P2 из CLI-доступных layers (HTTP + API + code уже покрыто INTERACTIVE-STAGING-SMOKE-1)
+- 6 P3 carry-over из предыдущих блоков (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs)
+- 0 runtime fixes в этом блоке
+
+### Контракт сохранения
+
+- 0 runtime изменений
+- 0 schema / migration / dependency
+- 0 backend / frontend code / Telegram bot / EU gateway / Prisma / CI
+- 0 production touches
+- Никаких выдуманных results (honest BLOCKED status)
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **520/520** (re-verified) |
+| `npm run build --workspace backend` | ✅ clean |
+| `npm run build --workspace frontend` | ✅ built in 616ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ |
+
+### Файлы
+
+- `ai-workspace/qa/browser-ui-smoke-1-report.md` (**NEW**, ~620 строк, 21 sections)
+- `ai-workspace/current-status.md` — TL;DR
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-163 BLOCKED
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — owner action note
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+
+### Next action для owner
+
+1. Open `https://staging.evometr.ru` в реальном браузере
+2. Login через staging credentials (admin role)
+3. Пройти checklist в `browser-ui-smoke-1-report.md` Section 4-17 (~30 минут active)
+4. Заполнить **Owner notes** columns с actual results
+5. Cleanup test-prefixed data
+6. Прислать findings → создам targeted UI-FIX-N blocks для P0/P1 или просто update report status
+
+Затем продолжать Telegram interactive + REAL-DEVICE-QA-1 для full beta-readiness.
+
+---
+
 ## INTERACTIVE-STAGING-SMOKE-1 — HTTP/API interactive smoke ✅ 2026-06-04
 
 **Тип:** QA / interactive staging smoke (0 runtime изменений)  

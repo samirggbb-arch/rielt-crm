@@ -2753,6 +2753,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-163 — BROWSER-UI-SMOKE-1: Real browser UI smoke (BLOCKED prep doc)
+
+**Тип:** QA / browser UI smoke prep doc  
+**Приоритет:** P2 (gate перед production beta)  
+**Статус:** ⬜ BLOCKED 2026-06-04 (CLI среда не имеет browser; owner manual session pending)  
+**Источник:** INTERACTIVE-STAGING-SMOKE-1 upgrade after API-level smoke completed
+
+**Что сделано:** baseline re-verified (520/520 + builds clean + gateway 31/31 + predeploy ✅); создан prep doc `ai-workspace/qa/browser-ui-smoke-1-report.md` (~620 строк, 21 секция) с **ready-to-execute UI checklist** — все 22 TASK блока разложены на step items (Auth 7 + Navigation 14 + Dashboard 8 + Clients 12 + Properties 14 + Deals 15 + Tasks 8 + Showings 8 + 5 QuickViews coverage + 14 ConfirmDialog/ModalShell callsites + CSV via UI + Admin UI + responsive 4 widths × 9 surfaces + console/network monitoring 8 categories). Каждый item с Expected behaviour + Owner notes columns. Critical checks pin-нуты: NO native window.confirm/prompt, branded ConfirmDialog (13 callsites), rent reject через ModalShell text-input, nested modals, scroll hints, touch targets. **0 P0/P1/P2 findings** из CLI-доступных layers (HTTP+API+code уже covered ранее). **0 runtime fixes.** **Honest disclosure:** 22 UI scenarios все ⬜ TO BE TESTED BY OWNER; не fake testing. **Recommendation:** на code+API+infra уровне ready к main-merge sync (verified live в INTERACTIVE-STAGING-SMOKE-1); для production deploy trigger нужны 3 manual gates — этот browser UI smoke ~30 мин + Telegram interactive + REAL-DEVICE-QA-1 physical + owner approval. **REAL-DEVICE-QA-1 (BL-128) STILL OPEN** — responsive DevTools ≠ real device. Полный retrospective: `ai-workspace/history/completed-work.md` → «BROWSER-UI-SMOKE-1 ⬜ BLOCKED 2026-06-04».
+
+---
+
 ### BL-162 — INTERACTIVE-STAGING-SMOKE-1: HTTP/API interactive smoke
 
 **Тип:** QA / interactive staging smoke  

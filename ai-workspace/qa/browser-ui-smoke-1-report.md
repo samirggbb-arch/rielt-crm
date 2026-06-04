@@ -1,0 +1,422 @@
+# BROWSER-UI-SMOKE-1
+
+**Назначение:** real browser UI smoke на staging.evometr.ru для click-level / visual / responsive verification.
+
+**Снимок:** 2026-06-04. Создан как **prep document** для owner manual session (BLOCKED для автоматического execution из CLI).
+
+**Тип:** ⬜ **BLOCKED** — CLI среда не имеет real browser; owner выбрал Option A: «Честный BLOCKED report + сам сделаешь вживую». Document contains ready-to-execute checklist (все 22 tasks разбиты на step items) для owner manual session ~30 минут.
+
+**Покрытие existing tests:** уже covered API-level и code-level — см. INTERACTIVE-STAGING-SMOKE-1 (HTTP/API verified live) + Block 2/3 contract tests. Этот блок отвечает на question: «работает ли UI вживую в браузере как ожидается, не появляются ли visual regressions / console errors / broken modals?»
+
+---
+
+## 1. Краткий вывод
+
+### Status
+
+| Уровень | Status | Источник |
+|---|---|---|
+| Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN | этот блок |
+| Staging HTTP/infrastructure (5 endpoints, CORS, headers, auth gate) | ✅ verified live | FINAL-BETA-SMOKE-1 |
+| Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
+| **Browser UI rendering / click-level** | ⬜ **BLOCKED** (нет браузера в CLI) | этот блок |
+| Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
+| REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ OPEN (Block 2 P1) | требует physical devices |
+
+### Что делать дальше
+
+Owner выполняет manual UI smoke в реальном браузере по checklist в Section 4-17 (~30 минут). После прогона — присылает findings, я обновляю этот report с actual results.
+
+**Не fake testing.** Все 22 UI scenarios честно помечены ⬜ TO BE TESTED BY OWNER (статус будет update-ться после real session).
+
+### Findings (текущий state)
+
+- **0 P0/P1/P2** из CLI-доступных layers (HTTP + API + code)
+- **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs)
+- **0 runtime fixes** в этом блоке
+
+---
+
+## 2. Environment / credentials / browser
+
+| Item | Status |
+|---|---|
+| Staging URL | `https://staging.evometr.ru` |
+| Owner credentials | ✅ provided для INTERACTIVE-STAGING-SMOKE-1 (admin role); wipe-after-use policy applied |
+| Browser (interactive) | ❌ **NOT AVAILABLE в CLI среде** |
+| Headless browser (Playwright/Puppeteer) | ❌ would require `npm install` — задача forbids "Do not add dependencies" |
+| Screenshot tooling | ❌ N/A |
+| Test data permission | ✅ create/delete test-prefixed allowed |
+| Cleanup policy | applied (см. Section 21) |
+
+**Owner action required:** open `https://staging.evometr.ru` в реальном браузере (Chrome / Safari / Firefox); login через provided staging credentials; пройти checklist в Section 4-17.
+
+---
+
+## 3. Baseline validation
+
+| Команда | Результат | Re-verified |
+|---|---|---|
+| `npm test --workspace backend` | ✅ **520/520 pass** | 2026-06-04 этот блок |
+| `npm run build --workspace backend` | ✅ clean (tsc) | same |
+| `npm run build --workspace frontend` | ✅ built in 616ms, **no Vite warning** | same |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** | same |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." | same |
+
+---
+
+## 4. Auth UI — checklist для owner
+
+| # | Шаг | Expected | Owner notes |
+|---|---|---|---|
+| 4.1 | Открыть `https://staging.evometr.ru/auth/login` | Login page рендерится; форма с полями email/password + button «Войти»; нет visual break | _____ |
+| 4.2 | Ввести invalid creds (wrong password) → submit | Friendly error message (Russian), не raw error stack, не English fallback; form остаётся usable | _____ |
+| 4.3 | Ввести valid staging creds → submit | Successful redirect на `/app/dashboard`; нет console errors | _____ |
+| 4.4 | Browser refresh (F5) на dashboard | Session preserved; пользователь остаётся logged in; dashboard re-renders | _____ |
+| 4.5 | Click «Выйти» (logout button в settings/header) | Redirect на `/auth/login` или landing; cookie cleared; subsequent /app/* redirects обратно на login | _____ |
+| 4.6 | `/auth/forgot-password` | Page рендерится; форма с email + button «Восстановить пароль» | _____ |
+| 4.7 | `/auth/signup` | Page рендерится; форма с registration fields | _____ |
+
+**Verify (на каждом шаге):** no layout break; no console errors (open DevTools → Console); no failed network requests (DevTools → Network → status filter 4xx/5xx).
+
+---
+
+## 5. Navigation shell
+
+| # | Surface | Expected | Owner notes |
+|---|---|---|---|
+| 5.1 | Header / sidebar | Visible; brand «Comisio»; user avatar (если есть) | _____ |
+| 5.2 | Bottom nav (mobile width) | 4 primary tabs + More | _____ |
+| 5.3 | MoreSheet (mobile) | Открывается; содержит остальные routes (Calendar, Settings, etc.) | _____ |
+| 5.4 | Nav links: Dashboard | `/app/dashboard` opens; KPI page rendered | _____ |
+| 5.5 | Nav links: Clients | `/app/clients` opens | _____ |
+| 5.6 | Nav links: Deals | `/app/deals` opens | _____ |
+| 5.7 | Nav links: Properties | `/app/properties` opens | _____ |
+| 5.8 | Nav links: Calendar | `/app/calendar` opens | _____ |
+| 5.9 | Nav links: Tasks | `/app/tasks` opens | _____ |
+| 5.10 | Nav links: Settings | `/app/settings` opens | _____ |
+| 5.11 | Nav links: Integrations | `/app/integrations` opens | _____ |
+| 5.12 | Nav links: Admin (admin only) | `/admin` opens | _____ |
+| 5.13 | No dead/broken nav items | каждая ссылка → valid route | _____ |
+| 5.14 | Reports hidden (если module disabled в settings) | invisible в nav | _____ |
+
+---
+
+## 6. Dashboard UI
+
+| # | Element | Expected | Owner notes |
+|---|---|---|---|
+| 6.1 | KPI cards | render (total deals, revenue, closed, avg deal, conversion, avg days, etc.) | _____ |
+| 6.2 | Revenue chart | renders без crash | _____ |
+| 6.3 | Funnel | renders 4 stages (inquiry/viewing/offer/closed) | _____ |
+| 6.4 | OnboardingCard | visible если account eligible (не too много данных) | _____ |
+| 6.5 | AI Coins explanation | где-то visible (recent change FLOW-FIX-1D) | _____ |
+| 6.6 | Recent/activity sections | не overflow; scroll работает | _____ |
+| 6.7 | Empty states | useful CTA если account имеет 0 данных в категории | _____ |
+| 6.8 | CTA buttons (create client/deal/etc.) | navigate correctly | _____ |
+
+---
+
+## 7. Clients UI flow
+
+**Test data:** `Smoke UI Client 2026-06-04 HH:mm`
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 7.1 | Open `/app/clients` | List page renders | _____ |
+| 7.2 | Search/filter UI | enter "Smoke" → list filters; does not crash | _____ |
+| 7.3 | Click «Создать клиента» / FAB | Form opens (page или modal); fields visible | _____ |
+| 7.4 | Fill form: fullName, phone, email, status | inputs accept text; validation messages clear | _____ |
+| 7.5 | Submit | 201 → success notification → list refreshes → client visible | _____ |
+| 7.6 | Click on Smoke UI Client row/card | **ClientQuickView opens** (modal, not edit page) | _____ |
+| 7.7 | QuickView shows: full name, phone, email, status, budget, notes | data correct | _____ |
+| 7.8 | Click «Открыть полную карточку →» | navigates `/app/clients/:id` edit page | _____ |
+| 7.9 | Edit fields (e.g. status Warm → Hot) → save | success notification; data persists на refresh | _____ |
+| 7.10 | Return to list (back button или nav) | list shows updated status | _____ |
+| 7.11 | Click delete (test client only!) | **ConfirmDialog** appears (branded, NOT browser native `confirm()`) | _____ |
+| 7.12 | Confirm delete | client removed from list; success notification | _____ |
+
+**Critical checks:**
+- ✅ NO native browser `confirm()` / `prompt()` dialog
+- ✅ ConfirmDialog (CONFIRM-DIALOG-ADOPTION-1 verified)
+- ✅ No broken/dead buttons
+- ✅ No stale list state
+
+---
+
+## 8. Properties UI flow
+
+**Test data:** `Smoke UI Property 2026-06-04 HH:mm, Тестовая ул. 1`
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 8.1 | Open `/app/properties` | List/grid renders | _____ |
+| 8.2 | Click «Создать объект» / FAB | Form opens | _____ |
+| 8.3 | Fill: address, type, category, price (50000), area (45), bedrooms (1) | inputs accept; validation clear | _____ |
+| 8.4 | Submit | 201 → list refreshes → property visible | _____ |
+| 8.5 | Click property card (НЕ edit button) | **PropertyQuickView opens** (PROPERTY-QUICKVIEW-1) | _____ |
+| 8.6 | QuickView shows metrics (price/area/bedrooms/status) + photo placeholder | renders | _____ |
+| 8.7 | Click «Создать сделку» в QuickView footer | CreateDealModal opens **nested** (PropertyQuickView остаётся открытым позади) | _____ |
+| 8.8 | Fill deal form → submit | 201 → modal closes → **«Связанные сделки»** section в PropertyQuickView refreshes показывает new deal (PROPERTY-RELATED-DEALS-1) | _____ |
+| 8.9 | Click new deal row → navigates to deal edit page; PropertyQuickView closes | _____ | _____ |
+| 8.10 | Return to property → click edit button | full edit page `/app/properties/:id` opens | _____ |
+| 8.11 | Edit и save | success | _____ |
+| 8.12 | Photo upload (если safe; иначе skip) | input accepts JPG/PNG/WebP; preview shows | _____ |
+| 8.13 | Photo delete (если photo uploaded) | ConfirmDialog → success | _____ |
+| 8.14 | Delete test property | ConfirmDialog → success; list refreshes | _____ |
+
+**Critical checks:**
+- ✅ Card click → QuickView (NOT edit page)
+- ✅ Edit/delete buttons на card работают correctly
+- ✅ Nested modal behavior (PropertyQuickView + CreateDealModal)
+- ✅ Related deals refresh после create
+
+---
+
+## 9. Deals UI flow
+
+**Test data:** `Smoke UI Deal 2026-06-04 HH:mm`
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 9.1 | Open `/app/deals` | **Kanban view** opens (default) | _____ |
+| 9.2 | Toggle list/kanban view (если available) | switch works | _____ |
+| 9.3 | Kanban horizontal scroll hint (mobile width) | visible (MOBILE-FIX-1A) | _____ |
+| 9.4 | Click «Создать сделку» | CreateDealModal opens | _____ |
+| 9.5 | Fill: title, type rent, client, property, amount, commission, stage | dropdowns/inputs work | _____ |
+| 9.6 | Submit | 201 → kanban refreshes → deal в "new_lead" column | _____ |
+| 9.7 | Click deal card | **DealQuickView opens** | _____ |
+| 9.8 | QuickView: title, client, stage badge, amount, related entities | renders | _____ |
+| 9.9 | Click «Открыть полную карточку →» | navigates `/app/deals/:id` | _____ |
+| 9.10 | Change stage (drag-and-drop в kanban OR stage dropdown в edit page) | persists | _____ |
+| 9.11 | Add task from deal edit page | task appears в list | _____ |
+| 9.12 | Schedule showing | showing appears | _____ |
+| 9.13 | **Rent reject action** (test deal only!) | **branded text-input modal** opens (CONFIRM-DIALOG-ADOPTION-1B); type reason → submit → deal status updates | _____ |
+| 9.14 | **VERIFY:** rent reject НЕ использует `window.prompt()` | ✅ branded ModalShell с textarea | _____ |
+| 9.15 | Delete test deal | ConfirmDialog → success | _____ |
+
+**Critical checks:**
+- ✅ Kanban scroll hint visible на mobile
+- ✅ Stage/status badges правильные colors (DEAL-STAGE-PALETTE-1)
+- ✅ Rent reject = branded text modal (NOT window.prompt)
+- ✅ No native confirm/prompt anywhere
+- ✅ History/activity appears на deal edit page
+
+---
+
+## 10. Tasks UI flow
+
+**Test data:** `Smoke UI Task 2026-06-04 HH:mm`
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 10.1 | Open `/app/tasks` | Tasks page renders | _____ |
+| 10.2 | Click «Создать задачу» | CreateTaskPanel opens (ModalShell) | _____ |
+| 10.3 | Fill: title, description, priority, due | inputs accept | _____ |
+| 10.4 | Submit | 201 → list refreshes | _____ |
+| 10.5 | Click task | **TaskQuickView opens** | _____ |
+| 10.6 | Toggle complete (button or checkbox) | status updates (visual + persists) | _____ |
+| 10.7 | Touch target size на mobile width | button ≥44px (MOBILE-FIX-1B.2-trim) | _____ |
+| 10.8 | Delete test task | ConfirmDialog → success | _____ |
+
+---
+
+## 11. Showings / Calendar UI flow
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 11.1 | Open `/app/calendar` | Calendar page renders (default month view) | _____ |
+| 11.2 | Switch to week view (если available) | renders | _____ |
+| 11.3 | Calendar week scroll hint (mobile width) | visible (MOBILE-FIX-1C) | _____ |
+| 11.4 | Existing showings render как events | colors согласно type | _____ |
+| 11.5 | Click existing showing | **ShowingQuickView opens** | _____ |
+| 11.6 | QuickView: scheduled date, deal link, client | renders | _____ |
+| 11.7 | Click linked deal/client | navigates to entity edit/QuickView | _____ |
+| 11.8 | Change result (planned → completed) | persists | _____ |
+
+---
+
+## 12. QuickViews coverage
+
+| QuickView | Opens from | Shows expected data | Primary actions work | Full page link works | Owner status |
+|---|---|---|---|---|---|
+| ClientQuickView | Clients list/card click | name/phone/email/status/budget/notes/+deal button | ✅/❌ | ✅/❌ | _____ |
+| PropertyQuickView | Properties card/list click | address/price/area/bedrooms/photo/+deal button/related deals | ✅/❌ | ✅/❌ | _____ |
+| DealQuickView | Deals kanban/list click | title/client/stage/amount/commission/related | ✅/❌ | ✅/❌ | _____ |
+| TaskQuickView | Tasks list click | title/description/priority/due/complete button | ✅/❌ | ✅/❌ | _____ |
+| ShowingQuickView | Calendar event click | date/deal/client/result | ✅/❌ | ✅/❌ | _____ |
+
+**All 5 expected working** per Block 2 docs (BL-087/088/089/090/existing). Owner verifies actual visual rendering.
+
+---
+
+## 13. ConfirmDialog / ModalShell coverage
+
+| Scenario | Expected | Owner notes |
+|---|---|---|
+| Delete client | ConfirmDialog (NOT `window.confirm`) | _____ |
+| Delete deal | ConfirmDialog | _____ |
+| Delete property | ConfirmDialog | _____ |
+| Delete task | ConfirmDialog | _____ |
+| Delete team member (Settings) | ConfirmDialog | _____ |
+| Revoke API key (Settings) | ConfirmDialog | _____ |
+| Disconnect Telegram (Settings) | ConfirmDialog | _____ |
+| Disconnect Avito (Integrations) | ConfirmDialog | _____ |
+| Revoke Telegram (Integrations) | ConfirmDialog | _____ |
+| Rent reject (Deal edit) | branded ModalShell с textarea (NOT `window.prompt`) | _____ |
+| PropertyQuickView → CreateDealModal | nested modal; PropertyQuickView позади | _____ |
+| ClientQuickView → CreateDealModal | nested modal | _____ |
+| ESC key close topmost modal | works | _____ |
+| Backdrop click close topmost modal | works | _____ |
+
+**13 native dialogs replaced** per CONFIRM-DIALOG-ADOPTION-1 + 1B. Owner verifies all 13 callsites.
+
+---
+
+## 14. CSV / exports via UI
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 14.1 | Deals page → «Экспорт CSV» button | downloads `deals.csv` | _____ |
+| 14.2 | Open CSV в Excel/Numbers | Russian column headers correctly displayed (UTF-8 BOM verified live) | _____ |
+| 14.3 | Headers: `Название,Этап,Статус,Клиент,Телефон,Объект,Сумма,Комиссия %,Создано` | exact 9 columns | _____ |
+| 14.4 | No secret columns (password/token/secret) | only safe fields | _____ |
+| 14.5 | Empty/null fields safe (empty string в CSV) | no `null`/`undefined` literals | _____ |
+| 14.6 | Admin AI Finance → «Экспорт CSV» (admin only) | downloads | _____ |
+| 14.7 | Admin CSV headers: `id,createdAt,userId,userEmail,userName,actionType,provider,model,inputTokens,outputTokens,cachedInputTokens,providerCostUsd,providerCostRub,durationMs,callStatus,creditsDelta,creditsBalanceAfter` | exact 17 columns | _____ |
+| 14.8 | Admin CSV no `rawText`/`prompt`/`apiKey` columns | only metadata | _____ |
+
+**Verified live HTTP-level** в INTERACTIVE-STAGING-SMOKE-1 — owner verifies actual button click + Excel open.
+
+---
+
+## 15. Admin UI sanity
+
+| # | Action | Expected | Owner notes |
+|---|---|---|---|
+| 15.1 | Open `/admin` (admin role required) | admin dashboard renders | _____ |
+| 15.2 | AI Finance section | KPI cards (totalRequests/successCount/grossMargin/etc.) | _____ |
+| 15.3 | Filters (date range, user, action type) | inputs work | _____ |
+| 15.4 | Pagination | works (next/prev page) | _____ |
+| 15.5 | User drawer (click row) | drawer opens с billing info | _____ |
+| 15.6 | «Экспорт CSV» button | downloads | _____ |
+| 15.7 | No raw prompts/secrets/rawText displayed | only safe fields | _____ |
+| 15.8 | Legacy «нет данных» fallback | для null callStatus rows |  _____ |
+
+---
+
+## 16. Responsive browser sanity
+
+Browser DevTools → Responsive Mode (Chrome: Cmd+Shift+M; Safari: Develop → Enter Responsive Design Mode; Firefox: Ctrl+Shift+M).
+
+| Width | Surface | Expected | Owner notes |
+|---|---|---|---|
+| 390px (iPhone 12/13) | Landing first screen | renders без overflow; CTA visible above fold | _____ |
+| 390px | Auth page | aside hidden; form full width | _____ |
+| 390px | Dashboard bottom nav | 4 tabs + More visible; height ≤80px | _____ |
+| 390px | Clients/Deals/Properties list | cards stack vertically; no horizontal overflow | _____ |
+| 390px | QuickViews | open as bottom sheet (ModalShell) или fullscreen | _____ |
+| 390px | Tasks touch target | button ≥44px | _____ |
+| 390px | Calendar week hint | scroll hint visible | _____ |
+| 390px | Kanban scroll hint | visible | _____ |
+| 430px (iPhone 14 Pro Max) | as above | works | _____ |
+| 768px (iPad portrait) | layouts switch to tablet-like | sidebar OR adaptive nav | _____ |
+| Desktop (≥1280px) | full sidebar visible | desktop layout | _____ |
+
+**NOT REAL-DEVICE-QA-1 closure** — responsive mode не = real iPhone Safari/Android Chrome/Telegram WebView. REAL-DEVICE-QA-1 (BL-128) STILL OPEN unless owner запускает physical session per `real-device-qa-1-report.md` Section 10.
+
+---
+
+## 17. Console / network errors
+
+DevTools → Console + Network monitoring during whole smoke session.
+
+| Error type | Expected | Owner notes |
+|---|---|---|
+| Console errors | 0 unexpected | _____ |
+| Console warnings | минимум; известные libs OK | _____ |
+| Network 4xx (kromе intended 401 unauthenticated probes) | 0 unexpected | _____ |
+| Network 5xx | 0 | _____ |
+| Chunk load failures | 0 | _____ |
+| CORS failures | 0 (verified в FINAL-BETA-SMOKE-1: `staging.evometr.ru` explicitly allowed) | _____ |
+| CSP violations | 0 unexpected | _____ |
+| Auth redirect loops | 0 | _____ |
+
+**НЕ записывать в report:** actual cookie values, JWT tokens, OAuth tokens, password.
+
+---
+
+## 18. Findings table
+
+Owner заполняет после real session:
+
+| ID | Severity | Area | Finding | Repro steps | Expected | Actual | Suggested fix block | Fix now? |
+|---|---|---|---|---|---|---|---|---|
+| — | — | — | (owner findings here) | | | | | |
+| F-UI-1 | (e.g. P3) | (e.g. ClientQuickView visual) | (e.g. button overflow на 390px) | (e.g. shrink browser → open client → click name) | (no overflow) | (overflow visible) | (UI-FIX-1 small block) | (no/yes) |
+
+**Severity:**
+- P0: login/core data/security/money blocker
+- P1: beta-critical flow blocker
+- P2: notable issue, not beta-blocking
+- P3: polish/docs/minor
+- BLOCKED: missing browser/device/permission
+
+---
+
+## 19. Fixes applied
+
+**Нет в этом блоке** (BLOCKED status; owner manual session). После owner findings — separate small fix blocks per P0/P1 issue.
+
+---
+
+## 20. Deferred items
+
+Все carry-over из предыдущих блоков. Дополнительно после browser session — owner-driven findings.
+
+| Item | Status |
+|---|---|
+| F-PROD-1 property API silent normalize | P3 deferred (design choice) |
+| F-TASK-1 task status enum docs | P3 deferred (docs gap) |
+| F-AI-1 staging AI balance period stale | P3 diagnostic |
+| F-CSP-1 CSP wildcard | known → SECURITY-HARDENING-1B |
+| REAL-DEVICE-QA-1 (BL-128) | **STILL OPEN** physical session needed |
+| Telegram bot interactive | NOT TESTED — owner manual в Telegram app |
+
+---
+
+## 21. Main / beta readiness recommendation
+
+### Текущее состояние (после INTERACTIVE-STAGING-SMOKE-1)
+
+| Gate | Status |
+|---|---|
+| Backend tests local | ✅ 520/520 |
+| Staging HTTP/infrastructure | ✅ verified live (FINAL-BETA-SMOKE-1) |
+| Staging HTTP/API interactive (5 entities CRUD + CSV + admin + Telegram backend) | ✅ verified live (INTERACTIVE-STAGING-SMOKE-1) |
+| **Browser UI rendering** | ⬜ **BLOCKED until owner manual session** (этот блок) |
+| Telegram bot interactive в Telegram app | ⬜ NOT TESTED |
+| Mobile real-device | ⬜ OPEN (Block 2 P1) |
+
+### Recommendation
+
+**На уровне кода + API + infrastructure: ready для main-merge sync.** Все verified live.
+
+**Для production deploy trigger всё ещё нужны 3 manual gates:**
+1. ✅ TODO: Browser UI smoke (~30 мин manual session по этому checklist)
+2. ✅ TODO: Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app)
+3. ✅ TODO: REAL-DEVICE-QA-1 physical session (~2-4 hours per `real-device-qa-1-report.md` Section 10)
+4. Owner explicit approval
+
+**Bottom line:** не fake-уем результаты. Owner manual session ~30 минут по checklist в Section 4-17 закроет browser-rendering gate; затем Telegram + real-device → готовы к beta.
+
+---
+
+## Update log
+
+- **2026-06-04** — BROWSER-UI-SMOKE-1 prep doc создан (BLOCKED status). 22 UI scenarios разбиты на step items для owner manual session. **NOT executed automatically** (CLI environment).
+- **Owner action needed:** заполнить статусы 4.1-17.x columns + Findings table → прислать обратно для report update.
+
+---
+
+**Конец prep отчёта.** Real browser UI smoke остаётся за owner-ом.
