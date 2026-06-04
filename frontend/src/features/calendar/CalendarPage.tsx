@@ -8,7 +8,11 @@ import { GoogleSyncModal } from './components/GoogleSyncModal'
 import type { CalendarEvent } from './utils'
 import { addDays, startOfWeek, MONTH_NAMES } from './utils'
 import { localYMD } from '@/utils/date'
-import { EmptyState, EmptyIcons } from '@/components/EmptyState'
+import DealQuickView from '@/features/deals/components/DealQuickView'
+import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
+import TaskQuickView from '@/features/tasks/components/TaskQuickView'
+import type { Deal, DealShowing } from '@/types/deal'
+import type { Task } from '@/types/task'
 import {
   PageHead,
   GlassControlCluster,
@@ -20,6 +24,7 @@ import {
 } from '@/components/comisio'
 
 type ViewMode = 'month' | 'week'
+type ExtendedShowing = DealShowing & { deal: Deal }
 
 const VIEW_MODE_OPTIONS: ViewSwitchOption<ViewMode>[] = [
   { id: 'month', label: 'Месяц' },
@@ -50,10 +55,15 @@ export default function CalendarPage() {
   const [view, setView] = useState<ViewMode>('month')
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [events, setEvents] = useState<CalendarEvent[]>([])
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [deals, setDeals] = useState<Deal[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [createModal, setCreateModal] = useState<{ date: string; time?: string } | null>(null)
   const [showGoogleSync, setShowGoogleSync] = useState(false)
+  const [quickViewTask, setQuickViewTask] = useState<Task | null>(null)
+  const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
+  const [quickViewShowing, setQuickViewShowing] = useState<ExtendedShowing | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const year = currentDate.getFullYear()
@@ -77,13 +87,19 @@ export default function CalendarPage() {
 
       const calEvents: CalendarEvent[] = []
 
-      const [tasks, deals] = await Promise.allSettled([
+      const [tasksResult, dealsResult] = await Promise.allSettled([
         tasksApi.getAll(),
         dealsApi.getAll(),
       ])
 
-      if (tasks.status === 'fulfilled') {
-        for (const t of tasks.value) {
+      const loadedTasks = tasksResult.status === 'fulfilled' ? tasksResult.value : []
+      const loadedDeals = dealsResult.status === 'fulfilled' ? dealsResult.value.data : []
+
+      setTasks(loadedTasks)
+      setDeals(loadedDeals)
+
+      if (tasksResult.status === 'fulfilled') {
+        for (const t of loadedTasks) {
           if (!t.dueAt) continue
           const due = new Date(t.dueAt)
           const dateStr = localYMD(due)
@@ -102,8 +118,8 @@ export default function CalendarPage() {
         }
       }
 
-      if (deals.status === 'fulfilled') {
-        for (const d of deals.value.data) {
+      if (dealsResult.status === 'fulfilled') {
+        for (const d of loadedDeals) {
           if (d.expectedCloseDate && d.expectedCloseDate >= from && d.expectedCloseDate <= to) {
             calEvents.push({
               id: `deal-${d.id}`,
@@ -122,7 +138,8 @@ export default function CalendarPage() {
             const hasTime = s.scheduledAt.includes('T') && !s.scheduledAt.includes('T00:00:00')
             calEvents.push({
               id: `showing-${s.id}`,
-              entityId: d.id,
+              entityId: s.id,
+              dealId: d.id,
               title: `Показ${d.client?.fullName ? ` · ${d.client.fullName}` : ''}${d.property?.address ? ` · ${d.property.address}` : ''}`,
               date: dateStr,
               time: hasTime
@@ -171,6 +188,30 @@ export default function CalendarPage() {
     setCreateModal({ date })
   }
 
+  const handleEventClick = useCallback((event: CalendarEvent) => {
+    setQuickViewTask(null)
+    setQuickViewDeal(null)
+    setQuickViewShowing(null)
+
+    if (event.type === 'task') {
+      const task = tasks.find((item) => item.id === event.entityId)
+      if (task) setQuickViewTask(task)
+      return
+    }
+
+    if (event.type === 'deal') {
+      const deal = deals.find((item) => item.id === event.entityId)
+      if (deal) setQuickViewDeal(deal)
+      return
+    }
+
+    const deal = deals.find((item) => item.id === event.dealId)
+    const showing = deal?.showings.find((item) => item.id === event.entityId)
+    if (deal && showing) {
+      setQuickViewShowing({ ...showing, deal })
+    }
+  }, [deals, tasks])
+
   const titleText = view === 'month'
     ? `${MONTH_NAMES[month]} ${year}`
     : formatWeekRange(monday)
@@ -194,6 +235,29 @@ export default function CalendarPage() {
 
     return { todayCount, weekCount, doneShowings, cancelledOrRejected, totalShowings: showings.length }
   }, [events])
+
+  const periodEvents = useMemo(() => {
+    if (view === 'week') {
+      const from = localYMD(monday)
+      const to = localYMD(addDays(monday, 6))
+      return events.filter((event) => event.date >= from && event.date <= to)
+    }
+
+    const from = localYMD(new Date(year, month, 1))
+    const to = localYMD(new Date(year, month + 1, 0))
+    return events.filter((event) => event.date >= from && event.date <= to)
+  }, [events, monday, month, view, year])
+
+  const periodEmpty = !loading && !loadError && periodEvents.length === 0
+  const periodCreateDate = view === 'month'
+    ? localYMD(new Date(year, month, 1))
+    : localYMD(monday)
+  const periodEmptyTitle = view === 'month'
+    ? 'В этом месяце событий нет'
+    : 'На этой неделе событий нет'
+  const periodEmptyText = view === 'month'
+    ? 'Выберите день в сетке или создайте событие на начало месяца.'
+    : 'Выберите свободный слот в сетке или создайте событие на понедельник.'
 
   const aiText = stats.todayCount > 0
     ? `Сегодня запланировано ${stats.todayCount} событи${stats.todayCount === 1 ? 'е' : 'й'} — проверьте адреса и напоминания`
@@ -310,38 +374,39 @@ export default function CalendarPage() {
 
       {/* ── View ── */}
       <main className="cal-main">
-        {!loading && events.length === 0 ? (
-          <div className="cal-shell">
-            <div className="cal-inline-empty">
-              <EmptyState
-                icon={EmptyIcons.calendar}
-                title="Календарь пока пуст"
-                text="Когда появятся задачи, показы и события по сделкам, они будут отображаться здесь. Можно также создать событие вручную."
-                buttonText="+ Создать событие"
-                onButtonClick={() => setCreateModal({ date: localYMD(new Date()) })}
-                secondaryText="Перейти к задачам"
-                secondaryHref="/app/tasks"
-              />
+        <div className="cal-shell">
+          {periodEmpty ? (
+            <div className="cal-period-empty" role="status" aria-live="polite">
+              <div>
+                <div className="cal-period-empty-title">{periodEmptyTitle}</div>
+                <div className="cal-period-empty-text">{periodEmptyText}</div>
+              </div>
+              <button
+                type="button"
+                className="cal-period-empty-btn"
+                onClick={() => setCreateModal({ date: periodCreateDate })}
+              >
+                + Событие
+              </button>
             </div>
-          </div>
-        ) : (
-          <div className="cal-shell">
-            {view === 'month' ? (
-              <MonthView
-                year={year}
-                month={month}
-                events={events}
-                onDayClick={handleDayClick}
-              />
-            ) : (
-              <WeekView
-                monday={monday}
-                events={events}
-                onSlotClick={(date, time) => setCreateModal({ date, time })}
-              />
-            )}
-          </div>
-        )}
+          ) : null}
+          {view === 'month' ? (
+            <MonthView
+              year={year}
+              month={month}
+              events={events}
+              onDayClick={handleDayClick}
+              onEventClick={handleEventClick}
+            />
+          ) : (
+            <WeekView
+              monday={monday}
+              events={events}
+              onSlotClick={(date, time) => setCreateModal({ date, time })}
+              onEventClick={handleEventClick}
+            />
+          )}
+        </div>
       </main>
 
       {createModal ? (
@@ -357,6 +422,36 @@ export default function CalendarPage() {
       ) : null}
 
       {showGoogleSync ? <GoogleSyncModal onClose={() => setShowGoogleSync(false)} /> : null}
+
+      {quickViewTask ? (
+        <TaskQuickView
+          task={quickViewTask}
+          onClose={() => setQuickViewTask(null)}
+          onUpdated={(updated) => {
+            setTasks((prev) => prev.map((task) => task.id === updated.id ? updated : task))
+            setQuickViewTask(updated)
+            setReloadKey((k) => k + 1)
+          }}
+        />
+      ) : null}
+
+      {quickViewDeal ? (
+        <DealQuickView
+          deal={quickViewDeal}
+          onClose={() => setQuickViewDeal(null)}
+        />
+      ) : null}
+
+      {quickViewShowing ? (
+        <ShowingQuickView
+          showing={quickViewShowing}
+          onClose={() => setQuickViewShowing(null)}
+          onUpdated={() => {
+            setQuickViewShowing(null)
+            setReloadKey((k) => k + 1)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

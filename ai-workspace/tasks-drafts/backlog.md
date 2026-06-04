@@ -2764,6 +2764,24 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-167 — CALENDAR-INTERACTION-FIX-1: Calendar event clicks + future empty state
+
+**Тип:** frontend fix + source-scan regression
+**Приоритет:** P1
+**Статус:** ✅ done 2026-06-04
+**Источник:** owner manual browser UI smoke findings
+
+**Root cause #1:** `MonthView`/`WeekView` event chips only called `e.stopPropagation()` and never opened entity detail/quickview.
+**Root cause #2:** `CalendarPage` replaced the whole month/week grid with global `EmptyState` when `events.length === 0`, so a future empty period looked broken.
+
+**Fix:** frontend-only. Added `onEventClick` wiring through `CalendarPage` → `MonthView`/`WeekView`; event chips now open existing `TaskQuickView`, `ShowingQuickView`, or `DealQuickView`. Showing events now carry both `showing.id` (`entityId`) and parent `dealId`. Empty future month/week keeps the calendar grid and renders compact `.cal-period-empty` CTA inside `.cal-shell`. Month/week switching, routes, APIs, payloads, and event colors preserved. `scripts/pre-deploy.sh` now has a lightweight Calendar interaction invariant source-scan.
+
+**Validation:** frontend build ✅; backend 536/536 ✅; backend build ✅; gateway 31/31 ✅ via `npm --prefix eu-gateway test` (root `--workspace eu-gateway` is unavailable); predeploy ✅.
+
+**Files:** `frontend/src/features/calendar/{CalendarPage.tsx,utils.ts,calendar.css}`, `frontend/src/features/calendar/components/{MonthView.tsx,WeekView.tsx}`, `scripts/pre-deploy.sh`, docs sync.
+
+---
+
 ### BL-165 — PROPERTY-PHOTO-SAVE-500-FIX-1: Photo save 500 fix (body limit)
 
 **Тип:** runtime fix + regression test  

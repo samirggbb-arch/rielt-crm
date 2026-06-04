@@ -7,6 +7,7 @@ interface Props {
   monday: Date
   events: CalendarEvent[]
   onSlotClick: (date: string, time: string) => void
+  onEventClick: (event: CalendarEvent) => void
 }
 
 const HOURS = Array.from({ length: GRID_END - GRID_START }, (_, i) => GRID_START + i)
@@ -25,7 +26,7 @@ function eventClass(ev: CalendarEvent, prefix: 'cal-event' | 'cal-tevent') {
   return `${prefix} type-${ev.type}${status ? ` status-${status}` : ''}`
 }
 
-export function WeekView({ monday, events, onSlotClick }: Props) {
+export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
   const today = localYMD(new Date())
   const days = weekDays(monday)
   const nowPct = getCurrentTimePct()
@@ -85,7 +86,15 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
           return (
             <div key={ymd} className="cal-allday-cell">
               {evs.map((ev) => (
-                <div key={ev.id} className={eventClass(ev, 'cal-event')} title={ev.title}>
+                <div
+                  key={ev.id}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onEventClick(ev)
+                  }}
+                  className={eventClass(ev, 'cal-event')}
+                  title={ev.title}
+                >
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.title}</span>
                 </div>
               ))}
@@ -144,7 +153,10 @@ export function WeekView({ monday, events, onSlotClick }: Props) {
                   return (
                     <div
                       key={ev.id}
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onEventClick(ev)
+                      }}
                       className={eventClass(ev, 'cal-tevent')}
                       style={{ top: `${top}px`, height: `${height}px` }}
                       title={`${ev.time} ${ev.title}`}

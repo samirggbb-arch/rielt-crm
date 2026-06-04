@@ -2,9 +2,9 @@
 
 **Назначение:** real browser UI smoke на staging.evometr.ru для click-level / visual / responsive verification.
 
-**Снимок:** 2026-06-04. Создан как **prep document** для owner manual session (BLOCKED для автоматического execution из CLI).
+**Снимок:** 2026-06-04. Создан как **prep document** для owner manual session; обновляется по owner findings из real browser smoke.
 
-**Тип:** ⬜ **BLOCKED** — CLI среда не имеет real browser; owner выбрал Option A: «Честный BLOCKED report + сам сделаешь вживую». Document contains ready-to-execute checklist (все 22 tasks разбиты на step items) для owner manual session ~30 минут.
+**Тип:** 🟡 **PARTIAL** — CLI среда не имеет real browser; owner выполняет manual session. Первые findings уже зафиксированы и закрываются отдельными scoped fix-blocks.
 
 **Покрытие existing tests:** уже covered API-level и code-level — см. INTERACTIVE-STAGING-SMOKE-1 (HTTP/API verified live) + Block 2/3 contract tests. Этот блок отвечает на question: «работает ли UI вживую в браузере как ожидается, не появляются ли visual regressions / console errors / broken modals?»
 
@@ -31,9 +31,9 @@ Owner выполняет manual UI smoke в реальном браузере п
 
 ### Findings (текущий state)
 
-- **0 P0/P1/P2** из CLI-доступных layers (HTTP + API + code)
-- **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs)
-- **0 runtime fixes** в этом блоке
+- **3 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167).
+- **0 open P0/P1/P2** на момент последнего docs update; remaining browser scenarios still need owner completion.
+- **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs).
 
 ---
 
@@ -229,10 +229,13 @@ Owner выполняет manual UI smoke в реальном браузере п
 | 11.2 | Switch to week view (если available) | renders | _____ |
 | 11.3 | Calendar week scroll hint (mobile width) | visible (MOBILE-FIX-1C) | _____ |
 | 11.4 | Existing showings render как events | colors согласно type | _____ |
-| 11.5 | Click existing showing | **ShowingQuickView opens** | _____ |
+| 11.5 | Click existing showing | **ShowingQuickView opens** | owner found: did not open before BL-167; fixed locally, needs staging re-check |
 | 11.6 | QuickView: scheduled date, deal link, client | renders | _____ |
 | 11.7 | Click linked deal/client | navigates to entity edit/QuickView | _____ |
 | 11.8 | Change result (planned → completed) | persists | _____ |
+| 11.9 | Click existing task event | **TaskQuickView opens** | fixed in BL-167; needs staging re-check |
+| 11.10 | Click existing deal event | **DealQuickView opens** | fixed in BL-167; needs staging re-check |
+| 11.11 | Navigate 2+ months ahead where no events exist | Calendar month/week grid stays visible; compact empty message appears inside calendar shell | owner found broken/empty before BL-167; fixed locally, needs staging re-check |
 
 ---
 
@@ -242,9 +245,9 @@ Owner выполняет manual UI smoke в реальном браузере п
 |---|---|---|---|---|---|
 | ClientQuickView | Clients list/card click | name/phone/email/status/budget/notes/+deal button | ✅/❌ | ✅/❌ | _____ |
 | PropertyQuickView | Properties card/list click | address/price/area/bedrooms/photo/+deal button/related deals | ✅/❌ | ✅/❌ | _____ |
-| DealQuickView | Deals kanban/list click | title/client/stage/amount/commission/related | ✅/❌ | ✅/❌ | _____ |
-| TaskQuickView | Tasks list click | title/description/priority/due/complete button | ✅/❌ | ✅/❌ | _____ |
-| ShowingQuickView | Calendar event click | date/deal/client/result | ✅/❌ | ✅/❌ | _____ |
+| DealQuickView | Deals kanban/list click + Calendar deal event click | title/client/stage/amount/commission/related | ✅/❌ | ✅/❌ | Calendar path fixed in BL-167; staging re-check pending |
+| TaskQuickView | Tasks list click + Calendar task event click | title/description/priority/due/complete button | ✅/❌ | ✅/❌ | Calendar path fixed in BL-167; staging re-check pending |
+| ShowingQuickView | Calendar showing event click | date/deal/client/result | ✅/❌ | ✅/❌ | Calendar path fixed in BL-167; staging re-check pending |
 
 **All 5 expected working** per Block 2 docs (BL-087/088/089/090/existing). Owner verifies actual visual rendering.
 
@@ -352,7 +355,8 @@ Owner заполняет после real session:
 
 | ID | Severity | Area | Finding | Repro steps | Expected | Actual | Suggested fix block | Fix now? |
 |---|---|---|---|---|---|---|---|---|
-| — | — | — | (owner findings here) | | | | | |
+| F-UI-CAL-1 | P1 | Calendar | Клик по task/showing/deal event chip не открывал detail/QuickView | `/app/calendar` → клик по existing calendar event | Открывается TaskQuickView / ShowingQuickView / DealQuickView или detail page | Click swallowed: chip делал `stopPropagation`, но не открывал entity | CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending |
+| F-UI-CAL-2 | P2 | Calendar | Переход на будущий месяц без событий выглядел broken/empty | `/app/calendar` → next month несколько раз до периода без событий | Сетка выбранного месяца/недели остаётся visible + clean empty message | Вся calendar grid заменялась global EmptyState | CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending |
 | F-UI-1 | (e.g. P3) | (e.g. ClientQuickView visual) | (e.g. button overflow на 390px) | (e.g. shrink browser → open client → click name) | (no overflow) | (overflow visible) | (UI-FIX-1 small block) | (no/yes) |
 
 **Severity:**
@@ -366,7 +370,13 @@ Owner заполняет после real session:
 
 ## 19. Fixes applied
 
-**Нет в этом блоке** (BLOCKED status; owner manual session). После owner findings — separate small fix blocks per P0/P1 issue.
+Owner findings закрываются отдельными scoped fix blocks:
+
+| Fix block | Status | Summary |
+|---|---|---|
+| PROPERTY-PHOTO-UPLOAD-404-FIX-1 / BL-164 | ✅ fixed locally; staging re-check pending | PhotoUpload больше не вызывает non-existent `/api/properties/upload`; uses `FileReader.readAsDataURL` client-side. |
+| PROPERTY-PHOTO-SAVE-500-FIX-1 / BL-165 | ✅ fixed locally; staging re-check pending | Backend JSON limit поднят до `10mb`, чтобы property photo data URLs не падали на save. |
+| CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending | Calendar event chips open existing QuickViews; future empty periods keep grid + `.cal-period-empty`. |
 
 ---
 
@@ -394,7 +404,7 @@ Owner заполняет после real session:
 | Backend tests local | ✅ 520/520 |
 | Staging HTTP/infrastructure | ✅ verified live (FINAL-BETA-SMOKE-1) |
 | Staging HTTP/API interactive (5 entities CRUD + CSV + admin + Telegram backend) | ✅ verified live (INTERACTIVE-STAGING-SMOKE-1) |
-| **Browser UI rendering** | ⬜ **BLOCKED until owner manual session** (этот блок) |
+| **Browser UI rendering** | 🟡 **PARTIAL owner manual session** — 3 findings fixed locally; full checklist still not complete |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED |
 | Mobile real-device | ⬜ OPEN (Block 2 P1) |
 
@@ -403,7 +413,7 @@ Owner заполняет после real session:
 **На уровне кода + API + infrastructure: ready для main-merge sync.** Все verified live.
 
 **Для production deploy trigger всё ещё нужны 3 manual gates:**
-1. ✅ TODO: Browser UI smoke (~30 мин manual session по этому checklist)
+1. 🟡 TODO: Continue Browser UI smoke after staging deploy of BL-164/165/167 fixes
 2. ✅ TODO: Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app)
 3. ✅ TODO: REAL-DEVICE-QA-1 physical session (~2-4 hours per `real-device-qa-1-report.md` Section 10)
 4. Owner explicit approval
@@ -417,7 +427,8 @@ Owner заполняет после real session:
 - **2026-06-04** — BROWSER-UI-SMOKE-1 prep doc создан (BLOCKED status). 22 UI scenarios разбиты на step items для owner manual session. **NOT executed automatically** (CLI environment).
 - **2026-06-04 (later)** — Owner начал manual browser smoke; нашёл **1 P1 finding**: photo upload показывал "Request failed with status code 404" (Section 8.12 step). **FIXED through `PROPERTY-PHOTO-UPLOAD-404-FIX-1`** (separate fix block 2026-06-04): root cause — frontend вызывал non-existent `POST /api/properties/upload` route; minimal fix — `FileReader.readAsDataURL` client-side (matches avatar data URL at-rest pattern). 8 new contract tests prevent regression. Backend 520 → 528/528. **Staging verify pending next dev push.** Полный retrospective: `ai-workspace/history/completed-work.md` → «PROPERTY-PHOTO-UPLOAD-404-FIX-1 ✅ 2026-06-04».
 - **2026-06-04 (even later)** — Owner re-smoke после BL-164: upload 404 closed, но save property с выбранным photo показывал **"Внутренняя ошибка сервера"** + toast. **FIXED through `PROPERTY-PHOTO-SAVE-500-FIX-1`** (BL-165, separate fix block 2026-06-04): root cause — Express body limit `'2mb'` < 2.67MB single-photo data URL → PayloadTooLargeError → global error handler возвращал generic 500. **Minimal fix (1 line):** `app.ts` `'2mb'` → `'10mb'` + inline documenting comment. 8 additional regression tests + handbook Section 12 size math updated. Backend 528 → 536/536. **Combined со BL-164 photo flow полностью работает (upload не 404 + save не 500).** Staging verify pending next dev push. Retrospective: «PROPERTY-PHOTO-SAVE-500-FIX-1 ✅ 2026-06-04».
-- **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 фикс (photo upload) живёт на staging.
+- **2026-06-04 (calendar finding)** — Owner browser smoke нашёл Calendar interaction regression: task/showing/deal event clicks не открывали detail/QuickView, а переход на future empty month/week выглядел broken because grid disappeared. **FIXED through `CALENDAR-INTERACTION-FIX-1`** (BL-167, separate frontend-only fix block): MonthView/WeekView event chips теперь вызывают `onEventClick`; CalendarPage открывает `TaskQuickView` / `ShowingQuickView` / `DealQuickView`; future empty periods keep grid + compact `.cal-period-empty`. Routes/APIs/payloads/event colors/month-week switch preserved. Frontend build ✅, backend 536/536 ✅, backend build ✅, gateway 31/31 ✅, predeploy ✅. Staging re-check pending next dev push.
+- **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 photo flow and Section 11 Calendar fixes живут на staging.
 
 ---
 

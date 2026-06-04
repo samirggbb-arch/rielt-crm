@@ -75,6 +75,43 @@ if rg -n "from ['\"]@/features/.*/pages/" frontend/src --glob '*.tsx' | rg -v "^
   fail "Component import from feature pages detected outside router."
 fi
 
+info "Checking Calendar interaction invariant"
+node <<'NODE'
+const fs = require('fs')
+
+function read(path) {
+  return fs.readFileSync(path, 'utf8')
+}
+
+function assertIncludes(source, needle, message) {
+  if (!source.includes(needle)) {
+    console.error(`FAIL: ${message}`)
+    process.exit(1)
+  }
+}
+
+const page = read('frontend/src/features/calendar/CalendarPage.tsx')
+const month = read('frontend/src/features/calendar/components/MonthView.tsx')
+const week = read('frontend/src/features/calendar/components/WeekView.tsx')
+
+assertIncludes(page, "import TaskQuickView from '@/features/tasks/components/TaskQuickView'", 'CalendarPage must import TaskQuickView for task event clicks.')
+assertIncludes(page, "import DealQuickView from '@/features/deals/components/DealQuickView'", 'CalendarPage must import DealQuickView for deal event clicks.')
+assertIncludes(page, "import ShowingQuickView from '@/features/deals/components/ShowingQuickView'", 'CalendarPage must import ShowingQuickView for showing event clicks.')
+assertIncludes(page, 'const handleEventClick = useCallback((event: CalendarEvent)', 'CalendarPage must keep a typed event click handler.')
+assertIncludes(page, 'onEventClick={handleEventClick}', 'CalendarPage must pass onEventClick into calendar views.')
+assertIncludes(page, 'className="cal-period-empty"', 'CalendarPage must render a period-specific empty state without replacing the calendar grid.')
+assertIncludes(page, '<MonthView', 'CalendarPage must still render MonthView.')
+assertIncludes(page, '<WeekView', 'CalendarPage must still render WeekView.')
+
+assertIncludes(month, 'onEventClick: (event: CalendarEvent) => void', 'MonthView must accept an event click callback.')
+assertIncludes(month, 'onEventClick(ev)', 'MonthView event chips must call onEventClick.')
+assertIncludes(month, 'e.stopPropagation()', 'MonthView event chips must preserve day-cell create behavior.')
+
+assertIncludes(week, 'onEventClick: (event: CalendarEvent) => void', 'WeekView must accept an event click callback.')
+assertIncludes(week, 'onEventClick(ev)', 'WeekView event chips must call onEventClick.')
+assertIncludes(week, 'e.stopPropagation()', 'WeekView event chips must preserve slot create behavior.')
+NODE
+
 info "Checking legacy accent in app CSS"
 if rg -n "#2D5BFF" \
   frontend/src/components \

@@ -223,6 +223,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   border: 1px solid transparent;
+  cursor: pointer;
 }
 
 .cal-event .cal-event-time {
@@ -488,6 +489,49 @@
   color: var(--c-muted-2);
 }
 
+.cal-period-empty {
+  margin: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px dashed var(--c-line-2);
+  border-radius: 12px;
+  background: var(--c-glass-lo, rgba(0,0,0,0.025));
+  box-shadow: inset 0 1px 0 var(--c-glass-hi);
+}
+
+.cal-period-empty-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.cal-period-empty-text {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-muted-2);
+}
+
+.cal-period-empty-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 22%, transparent);
+  border-radius: 8px;
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cal-period-empty-btn:hover {
+  border-color: var(--c-accent);
+}
+
 /* Mobile */
 @media (max-width: 639px) {
   .cal-main { padding: 10px 12px 20px; }
@@ -499,9 +543,9 @@
   .cal-event { font-size: 9.5px; padding: 1px 4px; }
   .cal-event .cal-event-time { display: none; }
   .cal-month { min-height: 460px; }
+  .cal-period-empty { align-items: flex-start; flex-direction: column; }
   .cal-week-shell { height: auto; min-height: 480px; max-height: none; }
   .cal-week-head, .cal-allday, .cal-week-grid { grid-template-columns: 44px repeat(7, minmax(64px, 1fr)); }
   .cal-grid-scroll { overflow-x: auto; }
   .cal-week-hint { display: block; }
 }
-

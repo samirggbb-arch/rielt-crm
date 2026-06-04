@@ -8199,5 +8199,62 @@ Safe defaults уже покрывают эти origin даже если `FRONTEN
 - `ai-workspace/reports/backend-architecture-audit-1.md` (R2 closed footnote)
 
 
+## CALENDAR-INTERACTION-FIX-1 — Calendar click + future empty state ✅ 2026-06-04
 
+**Тип:** frontend-only runtime fix + lightweight source-scan regression
+**Приоритет:** P1 (owner browser UI smoke finding)
+**Связано:** BROWSER-UI-SMOKE-1, BL-167
+
+### Что найдено
+
+Owner manual browser UI smoke нашёл два календарных бага на staging:
+- клик по task/showing/deal event chip в Calendar не открывал QuickView/detail;
+- переход на будущий месяц без событий выглядел как сломанный/пустой календарь, потому что сетка пропадала.
+
+### Root cause
+
+**Click bug:** `MonthView` и `WeekView` делали только `e.stopPropagation()` на event chips, чтобы не срабатывало создание события по day/slot click, но не принимали и не вызывали `onEventClick`.
+
+**Future empty state:** `CalendarPage` использовал глобальное условие `!loading && events.length === 0` и заменял весь month/week view на `EmptyState`. Для будущих периодов без событий пользователь терял календарную сетку и контекст выбранного месяца/недели.
+
+### Что сделано
+
+- `CalendarPage` хранит загруженные `tasks`/`deals` и открывает существующие модалы:
+  - task event → `TaskQuickView`;
+  - showing event → `ShowingQuickView`;
+  - deal event → `DealQuickView`.
+- Showing events теперь несут `entityId = showing.id` и `dealId = deal.id`, чтобы QuickView открывал конкретный показ, а не только сделку.
+- `MonthView` и `WeekView` получили `onEventClick` и вызывают его для event chips, сохраняя `stopPropagation()` для day/slot create flow.
+- Пустой будущий месяц/неделя больше не скрывает календарную сетку: внутри `.cal-shell` рендерится compact `.cal-period-empty` с CTA «+ Событие».
+- Month/week switch, existing APIs/payloads, route paths, event colors/status colors сохранены.
+- В `scripts/pre-deploy.sh` добавлен lightweight source-scan invariant: CalendarPage должен импортировать 3 QuickView, передавать `onEventClick`, сохранять MonthView/WeekView, а MonthView/WeekView должны вызывать handler и сохранять `e.stopPropagation()`.
+
+### Контракт сохранения
+
+- Backend / Prisma / schema / dependencies — не тронуты.
+- Route paths — не менялись.
+- Calendar APIs and payloads — не менялись.
+- Event color classes and status mapping — сохранены.
+- CreateEventModal / GoogleSyncModal / month-week switching — сохранены.
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm run build --workspace frontend` | ✅ pass; `CalendarPage` chunk 19.43 kB, CSS 217.24 kB, main 198.35 kB |
+| `npm test --workspace backend` | ✅ 536/536 pass |
+| `npm run build --workspace backend` | ✅ clean |
+| `npm test --workspace eu-gateway` | ⚠️ root workspace command unavailable: `No workspaces found: --workspace=eu-gateway` |
+| `npm --prefix eu-gateway test` | ✅ 31/31 pass |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ pass; Calendar source-scan invariant passed |
+
+### Файлы
+
+- `frontend/src/features/calendar/CalendarPage.tsx`
+- `frontend/src/features/calendar/components/MonthView.tsx`
+- `frontend/src/features/calendar/components/WeekView.tsx`
+- `frontend/src/features/calendar/utils.ts`
+- `frontend/src/features/calendar/calendar.css`
+- `scripts/pre-deploy.sh`
+- docs: `current-status.md`, `completed-work.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`, `browser-ui-smoke-1-report.md`
 

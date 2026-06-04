@@ -6,7 +6,8 @@ export interface CalendarEvent {
   type: 'task' | 'deal' | 'showing'
   status?: string
   priority?: string
-  entityId: string   // для навигации на редактирование
+  entityId: string   // taskId / dealId / showingId для открытия quick-view
+  dealId?: string    // parent deal for showing quick-view
 }
 
 // ─── date helpers ────────────────────────────────────────────────────────────

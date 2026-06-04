@@ -7,6 +7,7 @@ interface Props {
   month: number
   events: CalendarEvent[]
   onDayClick: (date: string) => void
+  onEventClick: (event: CalendarEvent) => void
 }
 
 function eventClass(ev: CalendarEvent) {
@@ -14,7 +15,7 @@ function eventClass(ev: CalendarEvent) {
   return `cal-event type-${ev.type}${status ? ` status-${status}` : ''}`
 }
 
-export function MonthView({ year, month, events, onDayClick }: Props) {
+export function MonthView({ year, month, events, onDayClick, onEventClick }: Props) {
   const today = localYMD(new Date())
   const days = monthGrid(year, month)
   const weeks: Date[][] = []
@@ -60,7 +61,10 @@ export function MonthView({ year, month, events, onDayClick }: Props) {
                     {visible.map((ev) => (
                       <div
                         key={ev.id}
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onEventClick(ev)
+                        }}
                         className={eventClass(ev)}
                         title={ev.title}
                       >
