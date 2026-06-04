@@ -1,9 +1,20 @@
 # REAL-DEVICE-QA-1 — Отчёт
 
-**Дата:** 2026-06-03
+**Дата:** 2026-06-03 (создан); **2026-06-05 update:** owner-deferred for PROD-ROLLOUT-1 v2.
 **Branch:** dev
 **Baseline commit:** 4f7ee9c (LANDING-POLISH-1)
 **Тип отчёта:** ⚠️ **NOT TESTED on physical devices.** Только baseline валидация + code-level cross-check существующих гипотез + step-by-step чеклист для последующего ручного тестирования владельцем или тестировщиком с доступом к устройствам.
+
+---
+
+## ⚠️ STATUS UPDATE 2026-06-05 — Owner-deferred (PROD-ROLLOUT-READINESS-1 / BL-186)
+
+Owner вручную проверил продукт достаточно в браузере (BROWSER-UI-SMOKE-1 code-level closed по BL-164..BL-184; PROD-ROLLOUT-READINESS-1 audit ✅) и **решил отложить physical device QA session** для перехода к PROD-ROLLOUT-1 v2. **REAL-DEVICE-QA-1 (BL-128) НЕ marked completed** — это owner-decision deferral, not closure. Если mobile/device issues всплывут после rollout, они обрабатываются отдельными scoped fix-blocks. Step-by-step чеклист (см. Section 10) остаётся валидным для будущей сессии.
+
+**Status separation:**
+- Code-level baseline ✅ (validated в BL-186: backend 753/753, gateway 31/31, builds clean, predeploy ✅).
+- Physical device verification ⬜ **owner-deferred** (не выполнена; не closed).
+- Telegram bot interactive (`/start` + buttons + Mini App в Telegram app) ⬜ owner-deferred вместе с этим блоком.
 
 ---
 

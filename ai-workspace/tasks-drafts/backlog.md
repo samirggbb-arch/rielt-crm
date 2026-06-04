@@ -156,6 +156,7 @@
 | BL-169 | FRONTEND-ARCHITECTURE-GUARD-1: Block 2 frontend guard — обновлён `comisio-frontend-architecture.md` как living guard doc + добавлен `backend/test/frontend-architecture-guard.contract.test.ts` (source-scan: no native dialogs, ModalShell/ConfirmDialog, 5 QuickViews, token colors, lazyRoute, /app+/tg lazy routes, manualChunks, CSS namespaces, doc guard). 0 runtime/schema/dependency changes. | architecture+test | P1 | ✔️ done (2026-06-04) |
 | BL-170 | PROPERTY-CREATE-MODAL-RESPONSIVE-POLISH-1: «Добавить жильё» Comisio 2.0 polish — `CreatePropertyModal` JSX переведён с raw Tailwind (`h-12`/`text-base font-semibold`/`text-lg font-extrabold`/`border-slate-200`/`shellStyle maxWidth: 880`) на scoped `.pcm-*` namespace (~110 строк новых правил в `properties.css`) + footer на `.dm-btn .dm-btn-ghost`/`.dm-btn-primary` + `.dm-footer-right` (36px кнопки); ModalShell `size="xl" shellStyle=880` → `size="lg"` (720px token). Mobile collapse `.pcm-grid-2` → 1-col на ≤540px. Submit payload + PhotoUpload + BL-164/165 flow + propertiesApi/PropertyForm/PropertyEditPage не тронуты. NEW `backend/test/property-create-modal-ui.contract.test.ts` (18 source-scan tests) pin-ит invariants + oversized Tailwind regression guard. Validation: backend 555 → 573/573, gateway 31/31, builds clean, predeploy ✅. **Staging owner verification pending.** | qa+impl | P2/P3 | ✔️ done (2026-06-04) |
 | BL-171 | PROPERTY-QUICKVIEW-PHOTO-VIEWER-1: гламерея фотографий в PropertyQuickView — добавлены local `viewerOpen`/`viewerIndex` state + handlers (`openPhotoViewer` / `closePhotoViewer` / `showPrevPhoto` / `showNextPhoto` wrap-around) + `viewablePhotos` derive с `publicUrl ?? storagePath` fallback и filter. Hero становится `<button class="pqv-hero-button">` с onClick={() => openPhotoViewer(0)} когда есть фото; добавлен опциональный thumb rail `.pqv-thumb-rail` под hero (gated на N>1). Viewer modal — новый nested ModalShell `size="lg" nested` (z-index 240) с counter i+1/N, prev/next arrows, image `object-fit: contain` max-height 72vh, нижний thumbnail rail с `.is-active` highlight. Document-level keydown listener для ArrowLeft/ArrowRight (gated на viewerOpen, cleanup on unmount/close). ESC + backdrop close через ModalShell stack. CSS ~155 строк нового `.pqv-viewer-*` namespace в properties.css + mobile @540 block. CreateDealModal flow / related deals / openFull / PhotoUpload / propertiesApi / PropertyForm / PropertyEditPage / PropertyNewPage / CreatePropertyModal не тронуты. NEW `backend/test/property-quickview-photo-viewer.contract.test.ts` (23 source-scan tests). Validation: backend 573 → 596/596, gateway 31/31, frontend build clean (main 198.35 kB unchanged; CSS 218.34 → 222.42 kB +4.08 kB), predeploy ✅. **Staging owner verification pending.** | qa+impl | P2/P3 | ✔️ done (2026-06-04) |
+| BL-186 | PROD-ROLLOUT-READINESS-1: production rollout readiness audit/prep block (no deploy; no merge to main). **Inputs:** BROWSER-UI-SMOKE-1 code-level closed (BL-185); owner вручную проверил продукт достаточно и решил отложить REAL-DEVICE-QA-1 (BL-128); PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 остаётся deferred (hero + viewer работают, не блокер). **Audit findings:** git — `dev` @ e00a9c9 (BROWSER-UI-SMOKE-1-FINALIZE), синхронизирован с `origin/dev` (0/0), 164 commits впереди `main` @ 6987116, working tree clean (только pre-existing untracked `.DS_Store` + 2 `*.docx`); validation suite — backend **753/753**, gateway 31/31, frontend build clean (676ms; main `index` 202.59 kB; gzip 56.85 kB), backend build clean (tsc), `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅, `git diff --check` clean; Prisma — 1 migration в dev не в main (`20260531062404_add_task_client_id` — additive `ALTER TABLE "deal_tasks" ADD COLUMN "clientId" TEXT` + `CREATE INDEX` + `ADD FOREIGN KEY ... ON DELETE SET NULL`; nullable, backwards-compatible, safe для prod DB с running queries); schema delta 16 lines; no destructive migrations; no DROP COLUMN; no NOT NULL добавлений на existing tables; Telegram bot env gotchas зафиксированы в memory (`CRM_API_URL` обязан содержать `/api`, `CRM_APP_URL=https://comisio.ru`); production уже жив с 2026-05-29 (PROD-ROLLOUT-1 v1 / `main` @ 6987116). **No P0/P1 blockers found.** **Verdict: READY** for PROD-ROLLOUT-1 v2 (bringing BL-164..BL-185 fix train на comisio.ru) pending explicit owner approval. **Не трогаем:** code; Prisma; backend runtime; auth; AI ledger; Telegram bot runtime; EU gateway; dependencies; main branch; production deploy; backend refactor. **0 code changes — docs/audit only.** Docs touched: `current-status.md`, `history/completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `qa/real-device-qa-1-report.md` (owner-deferred banner), `tasks-drafts/backlog.md`, `tasks-drafts/next-execution-plan.md`, `tasks-drafts/product-roadmap.md`. | audit+docs | P1 | ✔️ done (2026-06-05) |
 | BL-185 | BROWSER-UI-SMOKE-1-FINALIZE: docs/QA finalization block (no feature code). После BL-184 закрыл AI-ICON-CONSISTENCY-1, зафиксирован финальный status BROWSER-UI-SMOKE-1 в проектных docs: **16 owner findings closed by scoped fix-blocks** (BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184; BL-178 supersedes BL-176+BL-177); **0 findings still open**; `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` explicitly **deferred** (hero BL-175 + viewer BL-171 работают, не блокер); BROWSER-UI-SMOKE-1 **code-level closed**; staging visual owner re-smoke ⬜ pending after dev deploy полного набора BL-170..BL-184; **REAL-DEVICE-QA-1 (BL-128) — NEXT REQUIRED QA STAGE** (physical iPhone Safari / Android Chrome / Telegram WebView, ~2-4 hours per `real-device-qa-1-report.md` Section 10); **PROD-ROLLOUT-1 ⬜ NOT STARTED** — requires owner approval после re-smoke + REAL-DEVICE-QA-1 closure. **0 code changes** — docs/QA/status only. Lightweight validation: backend 753/753 (BL-184 baseline preserved); `git diff --check` clean. Docs touched: `current-status.md`, `history/completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`. | qa+docs | P1 | ✔️ done (2026-06-05) |
 | BL-184 | AI-ICON-CONSISTENCY-1: AI иконка визуально inconsistent across user-facing surfaces. **Diagnosis:** InsightBanner (shared primitive, used by Calendar/Settings/Integrations/Clients/Tasks/Deals/Properties) renderил inline filled 5-point star SVG внутри `.dk-ai-mark` rotating circle. Dashboard `AiCommandStrip` (".ai-cs-dot" squircle) renderил lightning bolt polygon (stroke-based). AdminPage "AI Финансы" nav item renderил heart-rate / pulse polyline через generic `<Icon>` stroke wrapper — **полностью wrong icon**. Three surfaces, three different SVGs, no shared primitive. AiCoinExplain 🪙 — intentionally distinct (Coin currency ≠ AI agent — это разные концепты). Telegram Mini App labels ("AI временно отключён", "AI-штаб") — text only, brand `LOGO_SVG` это Comisio "C" boxes (product logo, not AI icon). **Fix (frontend-only, ~30 net lines):** (1) NEW `frontend/src/components/comisio/AiIcon.tsx` (~30 lines) — рендерит canonical filled 5-point star path (тот же что был в InsightBanner) с `viewBox="0 0 24 24" fill="currentColor"`; caller controls size + colour через className / parent CSS; поддерживает decorative (`aria-hidden`) и labelled (`role="img" + aria-label` через optional `title` prop) usage. (2) `components/comisio/index.ts` re-export AiIcon. (3) `InsightBanner.tsx` импортирует AiIcon, заменяет inline `<svg><path .../></svg>` на `<AiIcon />` — DOM produced остаётся identical (`<svg viewBox="0 0 24 24"><path d="..."/></svg>` внутри `.dk-ai-mark`), CSS `.dk-ai-mark svg { width: 13px; height: 13px; fill: currentColor }` still matches → **7 InsightBanner consumers visually unchanged**. (4) `DashboardPage.tsx` AICommandStrip — заменяет lightning bolt polygon SVG на `<AiIcon className="h-3.5 w-3.5" />`; `.ai-cs-dot` squircle container + `has-alerts` pulse animation preserved. (5) `AdminPage.tsx` ai-finance nav — заменяет `<Icon><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></Icon>` (pulse) на `<AiIcon className="h-4 w-4" />`; AdminNavItem container preserved. **Не трогаем:** AiCoinExplain (🪙 — Coin marker, не AI; pinned by test); Telegram Mini App labels (text-only); `.ai-mark` CSS class в dashboard.css (defined but unused — "while-I'm-here" не делаем); container chrome (`.dk-ai-mark`, `.ai-cs-dot`, AdminNavItem styling); business logic; routing; data fetching; AI ledger; AI pricing/policy copy; Telegram bot runtime. **Token discipline:** AiIcon uses only `fill="currentColor"`; no #2D5BFF / Tailwind blue introduced. NEW `backend/test/ai-icon-consistency.contract.test.ts` (15 source-scan tests): (A) AiIcon primitive exists + exports canonical star path + currentColor + viewBox + a11y modes; (A) barrel re-export; (B) InsightBanner imports AiIcon + renders `<AiIcon />` + no longer contains inline star path + `.dk-ai-mark`/`.dk-ai-text`/`.dk-ai-pills` markup preserved; (C) DashboardPage imports AiIcon + `.ai-cs-dot` renders `<AiIcon className="h-3.5 w-3.5" />` + lightning bolt polygon gone + `.ai-cs-dot has-alerts` toggle preserved + "AI · что важно" label preserved; (D) AdminPage imports AiIcon + ai-finance nav renders `<AiIcon className="h-4 w-4" />` + pulse polyline gone; (E) AiCoinExplain still has 🪙 + does NOT import AiIcon (regression guard against future confusion); (F) AiIcon source has no hardcoded blue (token discipline); (G) no native dialogs/console in touched files; (G) BL-183 .dash-grid-block + .dash-card-head classes preserved (carry-over); (G) BL-181 onCreateTask + BL-182 onCreateClient FAB props preserved (carry-over); (H) no backend file mentions AI-ICON-CONSISTENCY-1 (frontend-only). **0 backend / Prisma / API contract / payload / auth / AI ledger / Telegram bot runtime / EU gateway / dependency / data mutation изменений.** Validation: backend 738 → **753/753** (+15 новых), gateway 31/31, frontend build clean 650ms (main `index` 202.40 → 202.59 kB +0.19 kB primitive; DashboardPage 33.73 → 33.52 kB −0.21 kB; AdminPage 61.09 → 61.04 kB −0.05 kB → net ≈ 0), predeploy ✅. **Staging owner verification pending.** **BROWSER-UI-SMOKE-1 fully closed.** | qa+impl | P2/P3 | ✔️ done (2026-06-05) |
 | BL-183 | DASHBOARD-ACTION-OVERLAP-FIX-1: на Dashboard CTA action arrow ("Все →") в правом верхнем углу draggable-блока визуально перекрыт desktop drag-grip (`absolute top-2.5 right-2.5 z-20`, ~28×28). **Geometry:** grip's left edge ≈ 38px от внешнего края wrapper'a, action's right edge ≈ 22px (`.dash-liquid-card` padding-right) → overlap ≈ 16px на hover (`opacity-0 group-hover:opacity-100`). **Fix (CSS-only, scoped to `.dash-*` namespace):** (1) JSX — 2 marker classes (zero behavior change): `dash-grid-block` на outer draggable block wrapper (тот же element что owns `relative group ${BLOCK_SPANS[id]}` + DnD handlers), `dash-card-head` на CHead function's flex header `<div>`. (2) CSS — 1 scoped rule в dashboard.css: `@media (min-width: 1024px) { .dash-grid-block .dash-card-head { padding-right: 36px } }` (28px grip width + 8px breathing). Mobile (<1024px) не затронут — grip там `hidden lg:block` per MOBILE-FIX-1A M5. **Scope leak-proof:** AI Command Strip + KPI rows также используют CHead но без `.dash-grid-block` wrapper class — fix не протекает за пределы draggable grid. **DnD handlers (`onDragStart`/`onDragEnd`/`onDragOver`) + grip position (`absolute top-2.5 right-2.5 z-20`) + grip mobile-hide rule (`hidden lg:block`) + `opacity-0 group-hover:opacity-100` reveal + `.dash-mobile-hint` MOBILE-FIX-1A indicator — все byte-for-byte preserved.** NEW `backend/test/dashboard-action-overlap.contract.test.ts` (10 source-scan tests): scoped lg+ rule + selector pair + value (36px); CHead marker class; draggable wrapper marker class; grip hidden lg:block + absolute top-2.5 right-2.5 z-20 preserved; DnD handlers preserved; no native dialogs/console в DashboardPage; scoped rule не вводит #2D5BFF / Tailwind blue (token discipline); MOBILE-FIX-1A `.dash-mobile-hint` carry-over regression guard; FAB BL-181 `onCreateTask` + BL-182 `onCreateClient` props carry-over guards; no backend file mentions DASHBOARD-ACTION-OVERLAP-FIX-1 (frontend-only marker). **0 backend / Prisma / API contract / payload / auth / AI ledger / Telegram bot runtime / EU gateway / dependency / data mutation изменений.** Validation: backend 728 → **738/738** (+10 новых), gateway 31/31, frontend build clean (main `index` 202.40 kB unchanged; CSS-only fix lives in lazy DashboardPage chunk 33.73 kB), predeploy ✅. **Staging owner verification pending.** | qa+impl | P2 | ✔️ done (2026-06-05) |
@@ -2871,6 +2872,105 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 **Staging owner verification (pending):** deploy dev → reload Dashboard at desktop (≥1024px) → hover draggable block → grip visible top-right, "Все →" clearly to left of grip (no overlap, ≥8px breathing); click "Все →" → navigation works (no dead-clicks in former overlap zone); drag block by grip → DnD identical; <1024px → grip hidden, `.dash-mobile-hint` shown, no padding shift on CHead rows; KPI row + AI Command Strip — no unintended padding shift (rule scoped to `.dash-grid-block`).
 
 **Open browser smoke findings, НЕ закрыты этим fix:** AI-ICON-CONSISTENCY-1. BROWSER-UI-SMOKE-1 partial; REAL-DEVICE-QA-1 open. PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 deferred.
+
+---
+
+### BL-186 — PROD-ROLLOUT-READINESS-1: production rollout readiness audit (no deploy, no merge)
+
+**Тип:** audit/docs/status (no feature code; no merge to main; no deploy)
+**Приоритет:** P1 gate before PROD-ROLLOUT-1 v2
+**Статус:** ✅ done 2026-06-05 (audit completed; rollout itself remains pending owner approval)
+**Источник:** owner request after BL-185 закрыл BROWSER-UI-SMOKE-1 code-level + owner manually проверил продукт
+
+**Контекст:** Owner проверил продукт вручную в браузере после BL-184/BL-185 и решил перейти к PROD-ROLLOUT-1 v2 без physical device QA session — REAL-DEVICE-QA-1 (BL-128) **owner-deferred**, не closed. Нужен честный readiness audit с verdict READY/BLOCKED + rollout/rollback plan.
+
+**Audit results:**
+
+1. **Git state:**
+   - Branch: `dev` (correct).
+   - Tip: `e00a9c9 docs(qa): finalize BROWSER-UI-SMOKE-1 status` (BL-185).
+   - `dev` vs `origin/dev`: 0 ahead / 0 behind (synced).
+   - `dev` vs `main` (`6987116 docs: mark production rollout complete`): 164 commits ahead, 0 behind (clean fast-forward possible).
+   - Working tree: clean except pre-existing untracked `ai-workspace/.DS_Store` + 2 `*.docx` (not introduced by recent blocks).
+
+2. **Validation suite (all green):**
+   - `git diff --check` clean.
+   - `npm run build --workspace frontend` clean in 676ms (main `index` 202.59 kB; gzip 56.85 kB).
+   - `npm test --workspace backend`: **753/753 pass**, 0 fail, duration ~7s.
+   - `npm run build --workspace backend` clean (`tsc`).
+   - `npm --prefix eu-gateway test`: 31/31 pass.
+   - `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ passed.
+
+3. **Prisma drift dev vs main:**
+   - 1 new migration: `backend/prisma/migrations/20260531062404_add_task_client_id/migration.sql`.
+   - Contents: `ALTER TABLE "deal_tasks" ADD COLUMN "clientId" TEXT;` + `CREATE INDEX "deal_tasks_clientId_idx" ON "deal_tasks"("clientId");` + `ADD CONSTRAINT "deal_tasks_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "clients"("id") ON DELETE SET NULL ON UPDATE CASCADE;`.
+   - Safety: **additive, nullable, backwards-compatible**. No `DROP COLUMN`, no `NOT NULL` adds, no data backfill required. Existing rows get `NULL`. ON DELETE SET NULL → no cascade delete risk.
+   - `schema.prisma` delta: 16 lines (+10/-6) — adds `clientId String?` + relation на `Task` model.
+
+4. **Production state (per memory):**
+   - PROD-ROLLOUT-1 v1 completed **2026-05-29**; comisio.ru live.
+   - Primary frontend: https://comisio.ru; primary API: https://api.comisio.ru/api; Mini App: https://comisio.ru/tg/auth.
+   - main @ `6987116` (`docs: mark production rollout complete`).
+   - **Bot env gotchas (carry-over from PROD-ROLLOUT-1 v1):**
+     - `CRM_API_URL` **MUST** include `/api`: `https://api.comisio.ru/api` — без `/api` все bot→backend calls дают 404.
+     - `CRM_APP_URL=https://comisio.ru` (отдельная env var для Mini App link generation).
+   - This rollout is **PROD-ROLLOUT-1 v2** — bringing BL-164..BL-185 fix train (164 commits + 1 Prisma migration) to prod.
+
+5. **Known deferred (non-blocker):**
+   - `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` — hero (BL-175) + photo viewer (BL-171) работают; BL-178 закрыл thumbnail rail thin-strip; deferred carry-over покрывает потенциальную дальнейшую rail polish exploration. **Не блокер** для PROD-ROLLOUT-1 v2.
+   - `REAL-DEVICE-QA-1 (BL-128)` — owner-deferred. Не closed. Post-rollout mobile issues → отдельные fix-blocks.
+   - F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 P3 carry-overs — no change.
+
+6. **No P0/P1 blockers found:**
+   - 0 failing tests.
+   - 0 uncommitted runtime changes.
+   - 0 destructive Prisma migrations.
+   - 0 main drift conflicts (clean fast-forward path).
+   - 0 dangerous untracked files (only macOS `.DS_Store` + binary `*.docx` docs).
+
+**Verdict: READY** for PROD-ROLLOUT-1 v2 pending explicit owner approval.
+
+**Не трогаем (compliance с PROD-ROLLOUT-READINESS-1 constraints):** no merge dev → main; no push main; no production deploy; no Prisma schema change; no migrations added; no backend/frontend behavior change; no auth / AI ledger / Telegram bot runtime / EU gateway / dependencies; no property thumbnails; no backend refactor; no "while-I'm-here" refactors.
+
+**Rollout plan for PROD-ROLLOUT-1 v2 (next block, with owner approval):**
+
+Pre-merge checks (CLI, on dev):
+1. Re-run validation suite (this audit's baseline).
+2. Verify `dev` is at expected tip + `git diff --check` clean.
+3. Verify Prisma migration list matches dev expectations (only the additive `add_task_client_id` is new).
+4. Snapshot env vars list for prod (especially `CRM_API_URL`, `CRM_APP_URL`).
+
+Merge:
+1. `git fetch origin && git checkout main && git pull --ff-only origin main`.
+2. `git merge --ff-only dev` (fast-forward only — fail if not possible).
+3. Final pre-push sanity: `git log --oneline -3`, confirm tip matches dev tip.
+4. `git push origin main`.
+
+Production deploy + DB migration:
+1. Wait for CI/CD deploy (or run owner-controlled deploy command) to complete.
+2. On prod backend host: `npx prisma migrate deploy` (applies the additive `add_task_client_id` migration; safe even под live traffic because column is nullable).
+3. Verify `prisma migrate status` shows clean.
+
+Health checks (in order):
+1. `curl -fsS https://api.comisio.ru/api/health` → 200 JSON.
+2. `curl -fsSI https://comisio.ru/` → 200 (or 304) SPA HTML.
+3. `curl -fsSI https://comisio.ru/tg/auth` → 200 Mini App HTML.
+4. Browser smoke (owner, ~5 минут): login → Dashboard → AI Command Strip filled-star icon (BL-184) → одна draggable block hover (BL-183 grip clear of arrow) → FAB "Новая задача" opens modal (BL-181) → FAB "Новый клиент" opens modal (BL-182) → PropertyQuickView photo viewer (BL-171) → Telegram Mini App (BL-180 button OK).
+5. Check `https://api.comisio.ru/api/health` shows no error spike в последующие 5 минут.
+
+Telegram/Mini App smoke (owner, ~3 минут):
+1. Send `/start` к bot → ответ корректный.
+2. Send `/ai_balance` → coin policy строка показывается (FLOW-FIX-1D).
+3. Open Mini App из bot button → loads, `tg/auth` flow работает.
+
+Rollback plan (если что-то пошло не так):
+1. **Quick rollback (no DB):** `git checkout main && git reset --hard 6987116 && git push --force-with-lease origin main` (revert main to pre-rollout tip; redeploy will pick up). NB: **destructive force-push to main — only with owner explicit "rollback approved"**.
+2. **DB rollback (if migration applied и нужно revert):** the migration is additive (column nullable), so safe leave it deployed even при code rollback — old code просто игнорирует новую колонку. Если really нужно — manual `ALTER TABLE "deal_tasks" DROP CONSTRAINT "deal_tasks_clientId_fkey"; DROP INDEX "deal_tasks_clientId_idx"; ALTER TABLE "deal_tasks" DROP COLUMN "clientId";` (data loss минимальный — поле новое, не критично).
+3. Notify owner; gather logs / error traces; open new BL-187+ fix block for root cause.
+
+**0 code changes в этом блоке — audit/docs only.**
+
+**Files touched:** `ai-workspace/current-status.md`, `ai-workspace/history/completed-work.md`, `ai-workspace/qa/browser-ui-smoke-1-report.md`, `ai-workspace/qa/real-device-qa-1-report.md`, `ai-workspace/tasks-drafts/backlog.md`, `ai-workspace/tasks-drafts/next-execution-plan.md`, `ai-workspace/tasks-drafts/product-roadmap.md`.
 
 ---
 

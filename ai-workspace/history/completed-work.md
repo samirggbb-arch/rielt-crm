@@ -10246,3 +10246,74 @@ Cause: canonical AI mark жил только inside `InsightBanner.tsx` как i
 - `ai-workspace/tasks-drafts/backlog.md` (BL-185 BROWSER-UI-SMOKE-1-FINALIZE row + detail block)
 - `ai-workspace/tasks-drafts/next-execution-plan.md` (sequence tail flip to REAL-DEVICE-QA-1 as NEXT REQUIRED)
 - `ai-workspace/tasks-drafts/product-roadmap.md` (BROWSER-UI-SMOKE-1 closure milestone added)
+
+## PROD-ROLLOUT-READINESS-1 — Production rollout readiness audit ✅ 2026-06-05 (BL-186)
+
+**Тип:** audit/docs/status — no feature code, no merge to main, no deploy.
+**Приоритет:** P1 gate before PROD-ROLLOUT-1 v2.
+**Связано:** BROWSER-UI-SMOKE-1 (code-level closed via BL-185); BL-128 REAL-DEVICE-QA-1 (**owner-deferred 2026-06-05**); PROD-ROLLOUT-1 v2 (downstream, requires owner approval); PROD-ROLLOUT-1 v1 (completed 2026-05-29, comisio.ru live).
+
+### Контекст
+
+Owner вручную проверил продукт после BL-184/BL-185 и решил перейти к PROD-ROLLOUT-1 v2 без physical device QA session. Нужен честный readiness audit с verdict READY/BLOCKED + rollout/rollback plan.
+
+### Audit results
+
+**Git state:**
+- Branch: `dev` (tip `e00a9c9` = BL-185 finalize commit).
+- `dev` vs `origin/dev`: 0 ahead / 0 behind.
+- `dev` vs `main` (`6987116 docs: mark production rollout complete`): 164 commits ahead / 0 behind — clean fast-forward possible.
+- Working tree clean except pre-existing untracked `ai-workspace/.DS_Store` + 2 `*.docx` files (not introduced by recent blocks).
+
+**Validation suite (all green):**
+- `git diff --check` clean.
+- Frontend build: clean in 676ms (main `index` 202.59 kB; gzip 56.85 kB).
+- Backend tests: **753/753** pass.
+- Backend build: clean (`tsc`).
+- EU gateway tests: 31/31 pass.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`: passed.
+
+**Prisma drift dev vs main:**
+- 1 new migration: `20260531062404_add_task_client_id`.
+- Body: `ALTER TABLE "deal_tasks" ADD COLUMN "clientId" TEXT;` + index + FK ON DELETE SET NULL.
+- Safety: **additive, nullable, backwards-compatible**. No `DROP`, no `NOT NULL`, no backfill required. Safe under live traffic.
+- `schema.prisma` delta: 16 lines (+10/-6).
+
+**Production state (per memory `project_prod_rollout.md`):**
+- PROD-ROLLOUT-1 v1 completed 2026-05-29; comisio.ru live.
+- Frontend: https://comisio.ru; API: https://api.comisio.ru/api; Mini App: https://comisio.ru/tg/auth.
+- **Bot env gotchas (carry-over):** `CRM_API_URL` MUST include `/api` (без `/api` все bot→backend calls дают 404); `CRM_APP_URL=https://comisio.ru` (отдельная env var).
+
+**Deferred (non-blocker):**
+- `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` — hero + viewer работают; не блокер.
+- `REAL-DEVICE-QA-1 (BL-128)` — **owner-deferred 2026-06-05**, не closed. Post-rollout mobile issues → отдельные fix-blocks.
+- F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 P3 carry-overs — no change.
+
+**No P0/P1 blockers found.**
+
+### Verdict: READY for PROD-ROLLOUT-1 v2 (pending explicit owner approval)
+
+PROD-ROLLOUT-1 v2 brings BL-164..BL-185 fix train (164 commits + 1 additive Prisma migration) to comisio.ru. Full rollout/rollback plan documented in `tasks-drafts/backlog.md` BL-186 detail section.
+
+### Не трогаем
+
+- No merge `dev → main`; no push `main`; no production deploy.
+- No Prisma schema / migrations / backend runtime / auth / AI ledger / Telegram bot runtime / EU gateway / dependencies.
+- No property thumbnails; no backend refactor; no PROD-ROLLOUT-1 start; no "while-I'm-here" refactors.
+
+### Validation
+
+- Full suite green (см. выше).
+- `git diff --check` clean.
+
+### Файлы
+
+- `ai-workspace/current-status.md` (TL;DR lead bullet)
+- `ai-workspace/history/completed-work.md` (this entry)
+- `ai-workspace/qa/browser-ui-smoke-1-report.md` (Section 1 + Section 20 + Section 21 + Update log: REAL-DEVICE-QA-1 → owner-deferred, PROD-ROLLOUT-1 v2 → pending owner approval)
+- `ai-workspace/qa/real-device-qa-1-report.md` (owner-deferred status banner added above Section 1)
+- `ai-workspace/tasks-drafts/backlog.md` (BL-186 row + detail section)
+- `ai-workspace/tasks-drafts/next-execution-plan.md` (sequence tail updated to PROD-ROLLOUT-READINESS-1 READY → PROD-ROLLOUT-1 v2 pending owner approval)
+- `ai-workspace/tasks-drafts/product-roadmap.md` (BL-186 audit milestone)
+
+**0 code changes.**

@@ -21,8 +21,9 @@
 | Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
 | **Browser UI rendering / click-level** | ✅ **CODE-COMPLETE** — 16 findings closed by BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184 (BL-178 supersedes BL-176+BL-177; 1 PROPERTY-THUMBNAIL-RAIL deferred carry-over from a different lineage). Owner re-smoke staging verification pending | этот блок |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
-| REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ **NEXT REQUIRED QA STAGE** (Block 2 P1) | требует physical devices |
-| PROD-ROLLOUT-1 | ⬜ NOT STARTED — requires owner approval after REAL-DEVICE-QA-1 closure | downstream gate |
+| REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | 🟡 **OWNER-DEFERRED 2026-06-05** — owner вручную проверил продукт достаточно для перехода к rollout; physical device session не выполнена. Mobile/device issues после rollout — отдельные fix-blocks. **НЕ marked completed; owner-decision deferred.** | требует physical devices |
+| PROD-ROLLOUT-READINESS-1 (audit) | ✅ READY 2026-06-05 (BL-186 audit) — code/git/validation/docs alignment confirmed | этот блок не deploy; только prep |
+| PROD-ROLLOUT-1 v2 | ⬜ **NOT STARTED** — requires **explicit owner approval**. Rollout сводится к dev→main fast-forward (164 commits), push origin/main, prisma migrate deploy (1 additive migration `20260531062404_add_task_client_id`), prod health checks. | downstream gate |
 
 ### Что делать дальше
 
@@ -409,9 +410,10 @@ Owner findings закрываются отдельными scoped fix blocks:
 | F-AI-1 staging AI balance period stale | P3 diagnostic |
 | F-CSP-1 CSP wildcard | known → SECURITY-HARDENING-1B |
 | **PROPERTY-THUMBNAIL-RAIL-DEFERRED-1** | **Intentionally deferred** — отдельная visual exploration после BL-178 escape-hatch. Hero + photo viewer modal работают (BL-175 + BL-171), и BL-178 закрыл thumbnail rail thin-strip. Этот deferred carry-over покрывает потенциальную дальнейшую rail polish exploration; **НЕ блокирует BROWSER-UI-SMOKE-1 closure** и **не блокирует REAL-DEVICE-QA-1 / PROD-ROLLOUT-1**. Owner может re-open отдельным fix-block если staging re-smoke выявит regression. |
-| REAL-DEVICE-QA-1 (BL-128) | **NEXT REQUIRED QA STAGE** — physical session needed (iPhone Safari / Android Chrome / Telegram WebView). См. `real-device-qa-1-report.md`. |
-| Telegram bot interactive | NOT TESTED — owner manual в Telegram app (часть REAL-DEVICE-QA-1 scope) |
-| PROD-ROLLOUT-1 | **NOT STARTED** — requires owner approval **после** owner re-smoke staging closure + REAL-DEVICE-QA-1 closure |
+| REAL-DEVICE-QA-1 (BL-128) | 🟡 **OWNER-DEFERRED 2026-06-05** — owner вручную проверил продукт достаточно для PROD-ROLLOUT-1. Physical session не выполнена; mobile/device issues после rollout будут отдельными fix-blocks. **НЕ marked completed.** |
+| Telegram bot interactive | NOT TESTED — оригинально часть REAL-DEVICE-QA-1; owner-deferred вместе с ним |
+| PROD-ROLLOUT-READINESS-1 (BL-186) | ✅ audit READY 2026-06-05 — current gate before PROD-ROLLOUT-1 v2 |
+| PROD-ROLLOUT-1 v2 | **NOT STARTED** — requires explicit owner approval. Rollout = dev→main fast-forward + push + prisma migrate deploy + prod health checks |
 
 ---
 
@@ -434,17 +436,17 @@ Owner findings закрываются отдельными scoped fix blocks:
 | PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 | ⬜ **DEFERRED** (intentional carry-over; hero + viewer работают; не блокер) |
 | PROD-ROLLOUT-1 | ⬜ NOT STARTED — requires owner approval **after** REAL-DEVICE-QA-1 closure |
 
-### Recommendation
+### Recommendation (2026-06-05 update)
 
 **Код-уровень:** ready. Все 16 browser smoke findings закрыты scoped fix-blocks; baseline 753 tests + 31 gateway tests + clean builds + predeploy ✅.
 
-**Для PROD-ROLLOUT-1 trigger всё ещё нужны:**
-1. ⬜ Owner re-smoke staging после dev deploy полного набора BL-170..BL-184 (визуально verify что фиксы работают в реальном браузере; ~30 минут по checklist Section 4-17).
-2. ⬜ Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app) — часть REAL-DEVICE-QA-1.
-3. ⬜ REAL-DEVICE-QA-1 physical session (iPhone Safari / Android Chrome / Telegram WebView, ~2-4 hours per `real-device-qa-1-report.md` Section 10).
-4. ⬜ Owner explicit approval для PROD-ROLLOUT-1.
+**Owner decision 2026-06-05:** REAL-DEVICE-QA-1 (BL-128) **deferred**. Owner вручную проверил продукт достаточно для перехода к PROD-ROLLOUT-1 v2. Mobile/device issues после rollout — отдельные fix-blocks. Это **owner-decision deferral**, not closure — BL-128 НЕ marked completed.
 
-**Bottom line:** не fake-уем результаты. Код закрыт честно (source-scan contract tests pin invariants), но staging visual verification + real-device QA остаются за owner-ом перед production rollout.
+**Для PROD-ROLLOUT-1 v2 trigger остаётся только:**
+1. ✅ PROD-ROLLOUT-READINESS-1 audit pass — выполнено в BL-186 (этот блок).
+2. ⬜ Owner explicit approval для PROD-ROLLOUT-1 v2.
+
+**Bottom line:** не fake-уем результаты. Код закрыт честно (source-scan contract tests pin invariants). Owner sign-off перед rollout остаётся.
 
 ---
 
@@ -456,7 +458,8 @@ Owner findings закрываются отдельными scoped fix blocks:
 - **2026-06-04 (calendar finding)** — Owner browser smoke нашёл Calendar interaction regression: task/showing/deal event clicks не открывали detail/QuickView, а переход на future empty month/week выглядел broken because grid disappeared. **FIXED through `CALENDAR-INTERACTION-FIX-1`** (BL-167, separate frontend-only fix block): MonthView/WeekView event chips теперь вызывают `onEventClick`; CalendarPage открывает `TaskQuickView` / `ShowingQuickView` / `DealQuickView`; future empty periods keep grid + compact `.cal-period-empty`. Routes/APIs/payloads/event colors/month-week switch preserved. Frontend build ✅, backend 536/536 ✅, backend build ✅, gateway 31/31 ✅, predeploy ✅. Staging re-check pending next dev push.
 - **2026-06-04 (calendar event UX follow-up)** — Owner re-check уточнил UX issue: long month event chips («22:37 Созвониться…», «20:00 Показ · ...») выглядели слишком широкими/тяжёлыми и могли растягивать cells. **FIXED through `CALENDAR-EVENT-UX-FIX-1`** (BL-168): event chips стали semantic buttons; month day cells — `div role="button"` + keyboard Enter/Space; CSS получил shrinkable grid tracks `minmax(0,1fr)`, `.cal-event-title`, `min-width:0`, `max-width:100%`, compact fixed height + ellipsis. NEW `calendar-ui.contract.test.ts` pins click and compact CSS. Staging re-check pending next dev push.
 - **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 photo flow and Section 11 Calendar fixes (event clicks + compact chips + future empty grid) живут на staging.
-- **2026-06-05 — BROWSER-UI-SMOKE-1-FINALIZE.** Полный набор browser findings закрыт scoped fix-blocks (BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184). BL-184 AI-ICON-CONSISTENCY-1 закрыл последний open finding (AI icon visual inconsistency across surfaces) через NEW shared `@/components/comisio/AiIcon` primitive. **0 owner findings still open**; baseline backend 753/753, gateway 31/31, builds clean. `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` остаётся intentionally deferred (hero + viewer работают; не блокер). **NEXT REQUIRED QA STAGE: REAL-DEVICE-QA-1** (physical iPhone/Android/Telegram WebView). PROD-ROLLOUT-1 не стартует пока owner re-smoke staging + REAL-DEVICE-QA-1 не закрыты + owner approval.
+- **2026-06-05 — BROWSER-UI-SMOKE-1-FINALIZE.** Полный набор browser findings закрыт scoped fix-blocks (BL-164/165/167/168/170/171/172/173/175/178/179/180/181/182/183/184). BL-184 AI-ICON-CONSISTENCY-1 закрыл последний open finding через NEW shared `@/components/comisio/AiIcon` primitive. **0 owner findings still open**; baseline backend 753/753, gateway 31/31, builds clean. `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` остаётся intentionally deferred (hero + viewer работают; не блокер).
+- **2026-06-05 — PROD-ROLLOUT-READINESS-1 audit (BL-186).** Owner manually проверил продукт достаточно и **decided to defer REAL-DEVICE-QA-1 (BL-128)** в пользу перехода к PROD-ROLLOUT-1 v2. Audit verdict: **READY** (code-level). Git: `dev` синхронизирован с `origin/dev`, 164 commits впереди `main`, working tree clean. Validation: backend 753/753, gateway 31/31, frontend+backend builds clean, predeploy ✅, `git diff --check` clean. 1 Prisma migration в dev не в main (`20260531062404_add_task_client_id` — additive nullable `clientId` на `deal_tasks` + index + FK ON DELETE SET NULL). Telegram bot env gotchas зафиксированы в memory: `CRM_API_URL` обязан содержать `/api`. **PROD-ROLLOUT-1 v2 не стартует без явного owner approval.**
 
 ---
 
