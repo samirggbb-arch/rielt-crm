@@ -2577,8 +2577,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** backend audit + tests  
 **Приоритет:** P1  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R1
+**Статус:** ✅ done 2026-06-03  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R1  
+**Закрывает R1.** Добавлено 25 source-scan contract tests (backend 431 → 456/456). Защищены: 3 public + 8 authenticated routes boundaries; controller secret hygiene (никаких access/refresh tokens в API responses); OAuth flow (crypto.randomBytes state + lookup-before-exchange + one-time delete); webhook secret check; service ownership (sliding-window scan каждого Supabase chain user-scoped, с whitelisted indirect patterns); `ingestIncomingMessage` derives userId через `account.user_id` lookup (type-level защита); feed XML escapeXml на 5 entities + всех dynamic fields; logging hygiene (service 0 console.*, controller ≤1). **3 P3 findings documented (not fixed, out of scope):** F1 controller console.error → `AVITO-LOGGER-MIGRATE-1`; F2 plaintext tokens at-rest → `AVITO-TOKEN-ENCRYPT-AT-REST-1` часть SECURITY-HARDENING-1; F3 feed_token rotation → future. **0 P0/P1**, **0 runtime изменений**. Полный retrospective: `ai-workspace/history/completed-work.md` → «AVITO-INTEGRATION-QA-1 ✅ 2026-06-03».
 
 **Миссия:** Avito-сервис — 846 строк + 3 публичных route (feed XML, incoming-message, oauth/callback) **без unit-тестов**. Сначала audit (OAuth state verification, public-route auth mechanisms, publication lifecycle, error handling), затем тесты.
 

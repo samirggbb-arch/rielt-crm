@@ -6300,6 +6300,148 @@ rg -n "propertyId" backend/src
 
 ---
 
+## AVITO-INTEGRATION-QA-1 — Audit + contract tests for Avito layer ✅ 2026-06-03 (audit + test-only)
+
+**Тип:** audit + test-only block (0 runtime изменений)  
+**Приоритет:** P1 (Block 3, audit R1)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R1; BL-152
+
+### Цель
+
+Закрыть P1 risk R1 из audit-отчёта — `avito.service.ts` (846 строк, largest backend service) + 3 публичных route (feed XML / incoming-message / oauth callback) **без dedicated test file**. Сделать audit-снимок Avito integration boundaries и добавить source-scan contract tests для защиты sensitive паттернов (token secrecy / OAuth flow / webhook secret / userId-scoping / XML escaping).
+
+### Карта Avito endpoints (11 routes, фактическая)
+
+**PUBLIC (3, объявлены ДО `router.use(authMiddleware)`):**
+
+| # | Method | Path | Controller | Gate |
+|---|---|---|---|---|
+| 1 | GET | `/api/avito/feed/:token.xml` | `feedXml` | `feed_token` URL param → `getAccountByFeedToken` + `is_active=true` |
+| 2 | POST | `/api/avito/incoming-message` | `ingestIncomingMessage` | `x-avito-secret` header === env `AVITO_WEBHOOK_SECRET` |
+| 3 | GET | `/api/avito/oauth/callback` | `oauthCallback` | `state` lookup в `avito_oauth_states` + one-time delete |
+
+**AUTHENTICATED (8, после `router.use(authMiddleware)`):**
+
+| # | Method | Path | Owner-scope |
+|---|---|---|---|
+| 4 | GET | `/account` | `req.userId!` → graceful fallback |
+| 5 | DELETE | `/account` | same |
+| 6 | GET | `/oauth/connect` | generates state row |
+| 7 | POST | `/import-items` | upserts properties под `user_id` |
+| 8 | GET | `/properties/:propertyId/publication` | `.eq('user_id', userId).eq('property_id', propertyId)` |
+| 9 | POST | `/properties/:propertyId/publish` | property.user_id ownership |
+| 10 | POST | `/properties/:propertyId/sync-price` | publication.user_id |
+| 11 | GET | `/properties/:propertyId/stats` | publication.user_id |
+
+### Что сделано
+
+**NEW:** `backend/test/avito.contract.test.ts` (~410 строк, **25 tests**, source-scan based). Mirrors SETTINGS-CONTRACT-1 / DEPLOY-HARDENING-1 / telegram-intake pattern. Никакой DB / network / Avito API / Supabase mock.
+
+#### Тесты (7 групп, 25 проверок)
+
+**A. Route boundaries (3 tests):**
+1. Public routes — exact whitelist (3) объявлены ДО `router.use(authMiddleware)`
+2. Authenticated routes — все 8 handlers под глобальным authMiddleware
+3. НЕ используется `isAdminMiddleware`
+
+**B. Controller secret hygiene (3 tests):**
+4. `res.json(...)` НЕ возвращает `access_token`/`refresh_token`/`client_secret` field
+5. `getAccount` fallback shape: `hasToken: boolean` indicator, без самого token
+6. `ingestIncomingMessage` controller вызывает `avitoWebhookAuthorized()` ПЕРЕД любым `req.body` доступом + 401 на failed auth
+
+**C. OAuth flow (3 tests):**
+7. `getOAuthConnectUrl` — state через `crypto.randomBytes(≥16).toString('hex')` + persist `avito_oauth_states` с `user_id`
+8. `handleOAuthCallback` — state lookup ПЕРЕД token exchange + `AVITO_INVALID_STATE` throw
+9. `handleOAuthCallback` — state delete после lookup (one-time use)
+
+**D. Service ownership (5 tests):**
+10. User-owned service exports принимают `userId: string` первым параметром (7 funcs + 3 documented exceptions: `handleOAuthCallback`, `buildFeedXml`, `ingestIncomingMessage`)
+11. **Sliding-window scan** каждого `sb.from('<user-owned-table>')` chain user-scoped с whitelist 10 legitimate indirect patterns (OAuth state TTL cleanup, account-by-feed_token/avito_user_id, properties indirect via account, etc.)
+12. `importItems` `propertyPayload` включает `user_id: userId` — закрывает whitelist для `.from('properties').insert(propertyPayload)`
+13. `upsertPublication` payload включает `user_id: input.userId` — закрывает whitelist для `.from('avito_publications').upsert(payload)`
+14. `ingestIncomingMessage` derives userId через `account.user_id` (lookup by `input.avitoUserId`); `AvitoIncomingMessageInput` type НЕ содержит `userId` field (защита на уровне TypeScript)
+
+**E. Feed XML safety (4 tests):**
+15. `escapeXml` обрабатывает 5 entities (`&` → `&amp;`, `<`, `>`, `"`, `'`) + `&` экранируется ПЕРВЫМ
+16. `buildFeedXml` использует `escapeXml` на 4 dynamic fields (address/description/price/external_item_id) + Image url attributes
+17. `buildFeedXml` фильтрует publications by `is_active=true` (через `getAccountByFeedToken`) + `sync_status in (feed_ready, published, imported)`
+18. `getAccountByFeedToken` filter `feed_token` + `is_active=true` (deactivated accounts не раздают feed)
+
+**F. Webhook + validation + disconnect (3 tests):**
+19. `avitoWebhookAuthorized` strict compare `x-avito-secret` header с env `AVITO_WEBHOOK_SECRET` + returns false если env не задан
+20. `ingestIncomingMessage` controller валидирует обязательные fields `avitoUserId/chatId/messageId` ПЕРЕД service call
+21. `disconnectAccount` nulls `access_token` + `refresh_token` + `is_active=false` + filter `user_id`
+
+**G. Logging hygiene (4 tests):**
+22. `avito.service.ts` — **0 console.* calls** (strict)
+23. `avito.controller.ts` — **≤1 console.* call** (документированный F1: `console.error('[avito oauth callback]', err)`)
+24. Avito layer не имеет template literals с `${access_token|refresh_token|client_secret|AVITO_*_SECRET}`
+25. Avito layer не делает `console.*(process.env.AVITO_CLIENT_SECRET|WEBHOOK_SECRET|CLIENT_ID)`
+
+### Iterations (debugging)
+
+Первый запуск показал 2 failing tests — sliding-window scan для Supabase chains ложно срабатывал на legitimate patterns где `user_id` присваивается в pre-built payload **outside** the chain window (`.from('avito_publications').upsert(payload)` где `payload = { user_id: input.userId, ... }`). Решение: добавлен whitelist для `.upsert(payload)` / `.insert(propertyPayload)` patterns + **dedicated** тесты подтверждают что эти payloads содержат `user_id` field. Также добавлены whitelisted patterns для OAuth state TTL cleanup (global maintenance) и lookup by random state token (state == per-user ownership proxy). Также regex `[^)]*` не справлялся с nested parens в `escapeXml(String(property['description']))` — заменён на двухпроходный поиск (find escapeXml, проверить окно 120 chars).
+
+### Findings (P3, documented, NOT fixed — out of scope test-only блока)
+
+| ID | Severity | Finding | Rationale | Future hardening |
+|---|---|---|---|---|
+| F1 | P3 | `avito.controller.ts:81` имеет `console.error('[avito oauth callback]', err)` — единственный `console.*` в Avito layer; в нарушение AGENTS.md/`comisio-backend-architecture.md` Section 13 правила "используй `logger`, не `console.*`" | Намеренный debug-log для OAuth-ошибок; Error message обычно безопасен (но edge cases возможны) | `AVITO-LOGGER-MIGRATE-1` (заменить на `logger.error({ scope: 'avito-oauth', err })`); тест #23 допускает ≤1 console.* пока F1 не закрыт |
+| F2 | P3 (schema) | `avito_accounts` Supabase таблица хранит `access_token`/`refresh_token` plaintext (нет at-rest encryption) | External attack surface уже защищён (test #4 confirms tokens не выходят в API responses); schema-level fix требует encryption strategy + migration plan | `AVITO-TOKEN-ENCRYPT-AT-REST-1` — кандидат SECURITY-HARDENING-1 (BL-153) или отдельный batch с APIKEY-HASH-AT-REST-1 |
+| F3 | P3 (design) | `/api/avito/feed/:token.xml` публичный — если `feed_token` leak-нет, любой может scraping properties owner-а | Known design (Avito-сервис должен иметь доступ); global rate-limit 300/15min даёт первичную защиту; token rotation возможен как отдельный flow | `AVITO-FEED-TOKEN-ROTATION-1` future |
+
+**0 P0/P1 findings.** Никакого runtime fix в этом блоке.
+
+### Контракт сохранения
+
+- **0 runtime изменений** — `avito.routes.ts` / `avito.controller.ts` / `avito.service.ts` не тронуты (только проверяются source-scan)
+- 0 Prisma schema / migration / dependency изменений
+- 0 изменений в auth middleware / ownership / AI ledger / Telegram bot / EU gateway
+- API payloads без изменений
+- Frontend не тронут
+- CI workflows не тронуты
+- Только новый файл в `backend/test/`
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **456/456 pass** (было 431; +25 новых) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ clean, built in 619ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans summary
+
+- `rg console.* backend/src/{routes,controllers,services}/avito*` → service: **0 hits**; controller: 1 hit (F1, documented)
+- `rg "access_token|refresh_token|client_secret" backend/src/controllers/avito.controller.ts` → 0 leak-able usages (только в типах helpers, не в response shapes)
+- Все user-owned tables покрыты test #11 sliding-window scan; whitelisted patterns зафиксированы dedicated тестами
+
+### Что остаётся deferred
+
+- F1 → `AVITO-LOGGER-MIGRATE-1` (tiny runtime fix, можно сделать в SECURITY-HARDENING-1 batch)
+- F2 → `AVITO-TOKEN-ENCRYPT-AT-REST-1` (schema-level + encryption strategy)
+- F3 → `AVITO-FEED-TOKEN-ROTATION-1` (отдельный feature)
+- **TELEGRAM-BACKEND-QA-1** (BL-154, P2) — bot endpoints + webhook design review
+- **SECURITY-HARDENING-1** (BL-153, P2) — cookie/JWT/CSP + потенциально APIKEY-HASH-AT-REST-1 + AVITO-TOKEN-ENCRYPT-AT-REST-1 batch
+
+### Файлы
+
+- `backend/test/avito.contract.test.ts` (**NEW**, ~410 строк, 25 tests)
+- `ai-workspace/current-status.md` — TL;DR + test count 431 → 456
+- `ai-workspace/history/completed-work.md` — этот retrospective + Block 3 status
+- `ai-workspace/tasks-drafts/backlog.md` — BL-152 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — R1 closed footnote
+
+### Next recommended block
+
+**TELEGRAM-BACKEND-QA-1** (BL-154, P2) — следующий audit-first block по audit sequence. Покрытие тестами bot endpoints (pending-reminders/pending-post-showing/pending-follow-ups/ai-balance/schedule-showing/rent-action/rent-stage), webhook design review (R4 — webhook вне rate-limit намеренно, нужен формальный design check). Альтернатива: **SECURITY-HARDENING-1** (BL-153, P2) — cookie/JWT/CSP + потенциально batch с APIKEY-HASH-AT-REST-1 + AVITO-TOKEN-ENCRYPT-AT-REST-1 + AVITO-LOGGER-MIGRATE-1 (F1 fix).
+
+---
+
 ## SETTINGS-CONTRACT-1 — Contract tests for settings layer ✅ 2026-06-03 (test-only)
 
 **Тип:** test-only block (0 runtime изменений)  

@@ -537,15 +537,15 @@ Comisio — command center, а не набор страниц:
 ## Блок 3 — Backend foundation hardening (started 2026-06-03)
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).  
-**Прогресс:** 3/10 blocks закрыты (DEPLOY-HARDENING-1 ✅ R2 closed + BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules + SETTINGS-CONTRACT-1 ✅ R3 closed). Backend 431/431 pass.
+**Прогресс:** 4/10 blocks закрыты (DEPLOY-HARDENING-1 ✅ R2 / BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules / SETTINGS-CONTRACT-1 ✅ R3 / AVITO-INTEGRATION-QA-1 ✅ R1). Backend 456/456 pass.
 
 Артефакты:
 - **Audit snapshot:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence
 - **Living architecture rules:** [`ai-workspace/architecture/comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) — 18 секций включая 10-step checklist «How to add a backend feature»
 
-**Top P1 risks:** ~~R2 CORS staging mismatch~~ ✅ closed by DEPLOY-HARDENING-1 / ~~R3 Settings tests~~ ✅ closed by SETTINGS-CONTRACT-1 / R1 Avito tests / R4 Telegram webhook design.
+**Top P1 risks:** ~~R2 CORS staging mismatch~~ ✅ closed by DEPLOY-HARDENING-1 / ~~R3 Settings tests~~ ✅ closed by SETTINGS-CONTRACT-1 / ~~R1 Avito tests~~ ✅ closed by AVITO-INTEGRATION-QA-1 / R4 Telegram webhook design.
 
-**Recommended next blocks:** ~~DEPLOY-HARDENING-1~~ ✅ → ~~BACKEND-ARCHITECTURE-DOCS-1~~ ✅ → ~~SETTINGS-CONTRACT-1~~ ✅ → **AVITO-INTEGRATION-QA-1** (next P1) → SECURITY-HARDENING-1 → TELEGRAM-BACKEND-QA-1 → BACKEND-CONTRACT-HARDENING-1 → BACKEND-TEST-GAPS-1 → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DEVELOPER-HANDBOOK-1 → EMAIL-AUDIT-1 → BLOCK-3-BACKEND-SNAPSHOT.
+**Recommended next blocks:** ~~DEPLOY-HARDENING-1~~ ✅ → ~~BACKEND-ARCHITECTURE-DOCS-1~~ ✅ → ~~SETTINGS-CONTRACT-1~~ ✅ → ~~AVITO-INTEGRATION-QA-1~~ ✅ → **TELEGRAM-BACKEND-QA-1** (next P2) → SECURITY-HARDENING-1 → BACKEND-CONTRACT-HARDENING-1 → BACKEND-TEST-GAPS-1 → LEGACY-SUPABASE-CLEANUP-1 → BACKEND-DEVELOPER-HANDBOOK-1 → EMAIL-AUDIT-1 → BLOCK-3-BACKEND-SNAPSHOT.
 
 ---
 
