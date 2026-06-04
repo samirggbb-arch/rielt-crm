@@ -6300,6 +6300,155 @@ rg -n "propertyId" backend/src
 
 ---
 
+## TELEGRAM-BACKEND-QA-1 — Audit + contract tests for Telegram backend ✅ 2026-06-04 (audit + test-only)
+
+**Тип:** audit + test-only block (0 runtime изменений)  
+**Приоритет:** P2 (Block 3, audit R4)  
+**Связано:** BACKEND-ARCHITECTURE-AUDIT-1 R4; BL-154
+
+### Цель
+
+Закрыть P2 risk R4 из audit-отчёта — Telegram webhook design (намеренный rate-limit bypass) и cross-tenant bot endpoints без формальной test-защиты. Сделать audit-снимок Telegram backend boundaries (webhook auth с **другим** secret header чем bot routes, sendStatus-before-handler anti-block pattern, deprecated webhook command path ADR-009) и добавить source-scan contract tests для защиты sensitive паттернов (webhook auth / cross-tenant pending endpoints / AI balance shape / Mini App auth controller / bot-resolved userId / logging hygiene).
+
+### Карта Telegram backend endpoints (20 routes)
+
+**USER-AUTH (3, `authMiddleware`):**
+
+| Method | Path | Handler |
+|---|---|---|
+| GET | `/api/telegram/connection` | `status` |
+| POST | `/api/telegram/link-token` | `createToken` |
+| DELETE | `/api/telegram/connection` | `revoke` |
+
+**BOT-SECRET (16, `hasBotAccess()` header `x-telegram-bot-secret`):**
+
+`bot/status`, `bot/link`, `bot/leads`, `bot/today`, `bot/stats`, `bot/rent-deals`, `bot/showings`, `bot/rent-action`, `bot/rent-stage`, `bot/parse-lead`, `bot/parsed-leads`, **`bot/pending-reminders`**, **`bot/pending-post-showing`**, **`bot/pending-follow-ups`** (последние 3 cross-tenant by design), `bot/ai-balance`.
+
+**WEBHOOK (2, `telegramWebhookAuthorized()` header `x-telegram-bot-api-secret-token` — **другой header**):**
+
+| Method | Path | Handler | Note |
+|---|---|---|---|
+| POST | `/api/telegram/webhook` | `botWebhook` | `sendStatus(200)` ПЕРЕД async handler |
+| POST | `/api/telegram/webhook/test` | `botWebhookTest` | только `NODE_ENV !== 'production'` |
+
+**MINI APP AUTH** (отдельный — auth router): `POST /api/auth/telegram-miniapp` → `verifyTelegramInitData` + lookup `userSettings.telegramChatId`.
+
+**Rate-limit design (R4):** `app.ts:88-93` намеренно регистрирует `/api/telegram` ДО глобального `rateLimit()` (Telegram servers shared IPs; rate-limit заблокирует все incoming messages). Дизайн **intentional + documented**.
+
+### Что сделано
+
+**NEW:** `backend/test/telegram-backend.contract.test.ts` (~340 строк, **21 tests**, source-scan based). Mirrors AVITO/SETTINGS/DEPLOY-HARDENING pattern. Избегает дублирования с существующим `telegram-intake.contract.test.ts` (28+ tests на AI ledger + bot secret + linkToken) и `telegramInitData.test.ts` (4 HMAC tests).
+
+#### Тесты (7 групп, 21 проверка)
+
+**A. Webhook auth + design (5 tests):**
+1. `telegramWebhookAuthorized` reads env `TELEGRAM_BOT_SECRET` + header `x-telegram-bot-api-secret-token` (другой header чем bot routes)
+2. `botWebhook` calls webhook auth ПЕРЕД handler + 401 на fail
+3. `botWebhook` `res.sendStatus(200)` ПЕРЕД async `handleBotWebhook` (anti-block Telegram retry)
+4. `botWebhookTest` тоже требует webhook auth (не bypass)
+5. `handleBotWebhook` помечен `@deprecated` JSDoc (ADR-009 — polling bot.js заменил webhook commands)
+
+**B. Rate-limit bypass design (2 tests):**
+6. `app.ts` mounts `/api/telegram` ДО global `rateLimit(...)` — verifies mount order
+7. `app.ts` содержит explanatory comment (locks design intent — keywords "Telegram servers" / "silently drop" / "secret header")
+
+**C. Bot-secret pending endpoints (3 tests, cross-tenant):**
+8. Pending handlers все 3 вызывают `hasBotAccess` первым (cross-tenant data — regression откроет leak)
+9. Pending response shape whitelist (без `email`/`password`/`apiKey`/`access_token`/`refresh_token`)
+10. Pending service-функции filter `user.settings?.telegramChatId` — только подключённые users
+
+**D. AI balance (2 tests):**
+11. `botGetAiBalance` — bot secret + chatId required
+12. `getAiBalanceForChat` response — 7 expected fields, NO `apiKey`/`access_token`/`refresh_token`/`ANTHROPIC`/`AI_GATEWAY_SHARED_SECRET`/`password` (использует regex с shorthand support для `resetInDays`)
+
+**E. Mini App auth controller (3 tests, `telegramMiniAppAuth` в `auth.controller.ts`):**
+13. Валидирует `typeof initData === 'string'` (400 INIT_DATA_REQUIRED otherwise)
+14. Использует `verifyTelegramInitData` + whitelist `SAFE_INIT_DATA_ERRORS` (не leak unsafe internal codes)
+15. Lookup user через `userSettings.telegramChatId` (server-resolved); response — `userId/email/fullName`; 404 `TELEGRAM_NOT_LINKED` (не auto-signup)
+
+**F. Bot rent actions (2 tests):**
+16. `performRentAction/patchRentStage/scheduleShowing` все вызывают `findSettingsByChatId(chatId)` ПЕРЕД `dealsService.*` + используют `settings.userId`
+17. `BOT_RENT_ACTIONS` — closed enum 5 actions; controller validates через `.includes(...)`
+
+**G. Logging hygiene (4 tests):**
+18. `telegram.service.ts`: **0 console.* calls** (использует `logger`)
+19. `telegram.controller.ts`: **≤2 console.* calls** (documented F1 — verifies это именно те 2 patterns)
+20. Никаких template literals с `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_SECRET` interpolation
+21. Никакого `console.*(process.env.TELEGRAM_*)`
+
+### Iterations (debugging)
+
+Один failing test — `getAiBalanceForChat` response shape regex требовал `field:` (с colon), но `resetInDays` — shorthand `resetInDays` без colon. Fixed: regex теперь `\\b${field}\\b\\s*(?::|[,}\\n])` — принимает обе формы. Также `token` удалён из forbidden list (слишком ambiguous — может совпасть с `botToken()` helper в неожиданных контекстах).
+
+### Findings (P3, documented, NOT fixed — out of scope test-only блока)
+
+| ID | Sev | Finding | Rationale | Future hardening |
+|---|---|---|---|---|
+| F1 | P3 | `controller.ts:34` `console.error('Failed to fetch Telegram status', err)` + `controller.ts:49` `console.error('Failed to create Telegram link token', err)` — 2 legacy debug logs в нарушение Section 13 правила (use logger) | Debug-intent; Error message обычно безопасен но edge cases возможны | `TELEGRAM-LOGGER-MIGRATE-1` (заменить на `logger.error({scope:'telegram-conn', err})`); тест #19 допускает ≤2 console.* пока F1 не закрыт |
+| F2 | P3 (observed) | `botPendingReminders/PostShowing/FollowUps` cross-tenant by design — return showings/deals со всех users для bot to deliver; защищены только bot secret | Trusted-server design: bot is server-side process (polling), не browser; нет namespace leakage если bot не compromised; всё ownership уже via `settings.userId` уровень DB | Documented as observed; no fix needed unless bot compromise model меняется |
+| F3 | P3 (design trade-off) | Pending endpoints mark `reminderSent: true` / `followUpSentAt: now` ДО фактической Telegram delivery | Idempotency-first: prevents double-delivery если bot retries query; если bot crashes между API call и Telegram send, reminder lost (acceptable trade-off для current scale) | Future optional `TELEGRAM-REMINDER-RETRY-1` (failed-delivery queue с retry attempt counter) |
+
+**0 P0/P1 findings.** Никакого runtime fix в этом блоке.
+
+### Avoided duplication (existing coverage)
+
+- **`telegram-intake.contract.test.ts`** (28+ tests, уже existed): `hasBotAccess` env+header, every bot intake handler calls hasBotAccess first, `botUnauthorized` 401, user-auth routes mount authMiddleware, `/webhook/test` non-prod guard, `linkChatByToken` token validity (TOKEN_INVALID/EXPIRED + anti-replay + uppercase normalize), `createLeadFromTelegram` resolves user via settings (не chatId), AI intake `spendAiCredits` invariants (3-state coin policy: success charges, fallback no charge, race condition coinsSpent=0, balance check first), `bot.js` no hardcoded URLs / no secret logging
+- **`telegramInitData.test.ts`** (4 tests): HMAC SHA-256 accept/reject/tampered/expired
+- **`ai-intake.test.ts` / `ai-credits.service.test.ts` / `ai-ledger.contract.test.ts` / `claude.service.test.ts`** (combined **86 tests** на AI ledger including Telegram intake path)
+
+Этот новый файл фокусируется на webhook design / cross-tenant pending boundaries / Mini App auth controller / logging hygiene — **complementary к existing coverage, не дублирует.**
+
+### Контракт сохранения
+
+- **0 runtime изменений** — `telegram.routes.ts` / `telegram.controller.ts` / `telegram.service.ts` / `telegramInitData.ts` / `auth.controller.ts` не тронуты (только source-scan)
+- 0 telegram-bot/* (отдельный workspace) изменений
+- 0 Prisma schema / migration / dependency изменений
+- 0 изменений в auth middleware / ownership / AI ledger / EU gateway
+- API payloads без изменений
+- Frontend не тронут
+- CI workflows не тронуты
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **477/477 pass** (было 456; +21 новых) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ clean, built in 653ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans summary
+
+- `rg console.* backend/src/services/telegram.service.ts` → **0 hits** ✅
+- `rg console.* backend/src/controllers/telegram.controller.ts` → 2 hits (F1 documented) ✅
+- `rg "process.env.TELEGRAM_(BOT_TOKEN|BOT_SECRET)"` → 4 hits, все local secret-compare/access patterns (никаких logs)
+
+### Что остаётся deferred
+
+- F1 → `TELEGRAM-LOGGER-MIGRATE-1` (tiny runtime fix; можно batch вместе с `AVITO-LOGGER-MIGRATE-1` в SECURITY-HARDENING-1)
+- F2 → no fix (observed design)
+- F3 → optional `TELEGRAM-REMINDER-RETRY-1` (low priority)
+- **SECURITY-HARDENING-1** (BL-153, P2) — cookie/JWT/CSP audit + потенциально batch с F1 fixes (Telegram + Avito loggers) + `AVITO-TOKEN-ENCRYPT-AT-REST-1` + `APIKEY-HASH-AT-REST-1`
+- **BACKEND-CONTRACT-HARDENING-1** (R5, P2) — унификация 3 validation patterns
+- **REAL-DEVICE-QA-1** (BL-128) — frontend-side, independent of Block 3
+
+### Файлы
+
+- `backend/test/telegram-backend.contract.test.ts` (**NEW**, ~340 строк, 21 tests)
+- `ai-workspace/current-status.md` — TL;DR + test count 456 → 477
+- `ai-workspace/history/completed-work.md` — этот retrospective + Block 3 status
+- `ai-workspace/tasks-drafts/backlog.md` — BL-154 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 progress
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 progress
+- `ai-workspace/reports/backend-architecture-audit-1.md` — R4 closed footnote
+
+### Next recommended block
+
+**SECURITY-HARDENING-1** (BL-153, P2) — cookie/JWT/CSP audit + potentially batch с накопленными tiny F1 logger migrations (Telegram + Avito) + F2 `AVITO-TOKEN-ENCRYPT-AT-REST-1` (encryption-at-rest для access/refresh tokens) + `APIKEY-HASH-AT-REST-1` (Prisma fallback path для API keys из SETTINGS-CONTRACT-1). Альтернатива: **BACKEND-CONTRACT-HARDENING-1** (R5, P2) если owner предпочитает унификацию 3 validation patterns перед security batch.
+
+---
+
 ## AVITO-INTEGRATION-QA-1 — Audit + contract tests for Avito layer ✅ 2026-06-03 (audit + test-only)
 
 **Тип:** audit + test-only block (0 runtime изменений)  

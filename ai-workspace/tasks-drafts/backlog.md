@@ -2628,8 +2628,9 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 **Тип:** backend tests + design review  
 **Приоритет:** P2  
-**Статус:** 📋 planned  
-**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R4, R13
+**Статус:** ✅ done 2026-06-04  
+**Источник:** BACKEND-ARCHITECTURE-AUDIT-1 → R4, R13  
+**Закрывает R4.** Добавлено 21 source-scan contract tests (backend 456 → 477/477) для Telegram backend layer (20 endpoints: 3 user-auth + 16 bot-secret + 2 webhook). Защищены: webhook auth с другим header `x-telegram-bot-api-secret-token` + sendStatus(200)-before-async-handler pattern (anti-block Telegram retry) + handleBotWebhook @deprecated marker (ADR-009 — polling bot заменил commands); rate-limit bypass design lock (app.ts mount order + explanatory comment); cross-tenant pending endpoints (3) под bot secret + response shape whitelist + filter подключённых users; AI balance response shape без provider secrets; Mini App auth controller (initData type guard + SAFE_INIT_DATA_ERRORS whitelist + server-resolved userSettings.telegramChatId + safe response shape); bot rent actions используют settings.userId (не chatId) + closed BOT_RENT_ACTIONS enum; logging hygiene (service 0 console.*, controller ≤2 documented F1). **3 P3 findings documented (not fixed, out of scope):** F1 controller 2× console.error → `TELEGRAM-LOGGER-MIGRATE-1`; F2 pending endpoints cross-tenant by trusted-server design → no fix; F3 mark-before-delivery idempotency trade-off → optional `TELEGRAM-REMINDER-RETRY-1`. **0 P0/P1**, **0 runtime изменений**. Avoided duplication с `telegram-intake.contract.test.ts` (28+ existing tests на AI ledger + linkToken). Полный retrospective: `ai-workspace/history/completed-work.md` → «TELEGRAM-BACKEND-QA-1 ✅ 2026-06-04».
 
 **Миссия:** покрыть тестами bot endpoints, не покрытые intake-тестом; пересмотреть design webhook rate-limit (сейчас он намеренно отключён — нужен формальный design review).
 
