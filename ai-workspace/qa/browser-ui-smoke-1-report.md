@@ -19,7 +19,7 @@
 | Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN | этот блок |
 | Staging HTTP/infrastructure (5 endpoints, CORS, headers, auth gate) | ✅ verified live | FINAL-BETA-SMOKE-1 |
 | Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
-| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168/170/171/172/173/175/178/179 локально готовы (BL-178 supersedes BL-176+BL-177; BL-179 TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1), full checklist still pending | этот блок |
+| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168/170/171/172/173/175/178/179/180 локально готовы (BL-178 supersedes BL-176+BL-177; BL-179 TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1; BL-180 TELEGRAM-MINIAPP-UI-FIX-1), full checklist still pending | этот блок |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
 | REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ OPEN (Block 2 P1) | требует physical devices |
 
@@ -31,7 +31,7 @@ Owner выполняет manual UI smoke в реальном браузере п
 
 ### Findings (текущий state)
 
-- **11 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167), compact Calendar chips (BL-168), CreatePropertyModal Comisio 2.0 responsive polish (BL-170), PropertyQuickView photo viewer (BL-171), Tasks mobile checkbox/card squeeze (BL-172), Property filter correctness + QuickView photo visibility (BL-173), PropertyQuickView hero preview thin-strip fix (BL-175), PropertyQuickView thumbnail rail `<span>` wrapper escape hatch (BL-178 — supersedes BL-176 + BL-177), **Telegram synthetic email display in Mini App (BL-179 — 2026-06-04, hide `telegram-…@rieltcrm.local` raw renders via existing `formatEmail()` helper)**.
+- **12 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167), compact Calendar chips (BL-168), CreatePropertyModal Comisio 2.0 responsive polish (BL-170), PropertyQuickView photo viewer (BL-171), Tasks mobile checkbox/card squeeze (BL-172), Property filter correctness + QuickView photo visibility (BL-173), PropertyQuickView hero preview thin-strip fix (BL-175), PropertyQuickView thumbnail rail `<span>` wrapper escape hatch (BL-178 — supersedes BL-176 + BL-177), Telegram synthetic email display in Mini App (BL-179), **Telegram Mini App action button squeeze fix (BL-180 — 2026-06-04, `.tg-primary-btn` min-height/padding/gap/line-height defenses on narrow Telegram WebView)**.
 - **6 owner browser findings still open** (отдельные scoped fix-blocks): TASK-CREATE-MODAL-1, CLIENT-CREATE-MODAL-1, DASHBOARD-ACTION-OVERLAP-FIX-1, AI-ICON-CONSISTENCY-1, TELEGRAM-MINIAPP-UI-FIX-1, TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1. **BROWSER-UI-SMOKE-1 не закрыт** — owner re-smoke pending после dev deploy с BL-170+BL-171+BL-172+BL-173+BL-175+BL-177.
 - **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs).
 

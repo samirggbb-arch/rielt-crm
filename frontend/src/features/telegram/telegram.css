@@ -13,16 +13,29 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 .tg-primary-btn {
+  /* TELEGRAM-MINIAPP-UI-FIX-1: defensive tappable button.
+     - `min-height: 48px` (was `height: 48px`) — preserves WCAG-friendly tap
+       target but allows graceful growth when content + icon overflow narrow
+       Mini App widths (iPhone SE / 320–360 px).
+     - `padding: 6px 20px` (was `0 20px`) — vertical breathing for multi-line
+       edge cases on long Russian labels like "Открыть полную карточку в
+       Comisio".
+     - `gap: 8px` baked into base — consumers no longer need inline `gap-2`
+       (Tailwind class still wins via cascade if specified; harmless).
+     - `line-height: 1.25` + `text-align: center` for readable multi-line. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 48px;
+  min-height: 48px;
+  gap: 8px;
   border-radius: 12px;
   background: var(--accent);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
-  padding: 0 20px;
+  line-height: 1.25;
+  padding: 6px 20px;
+  text-align: center;
   box-shadow: 0 4px 14px -4px color-mix(in oklab, var(--accent) 55%, transparent);
   text-decoration: none;
   border: none;
@@ -42,8 +55,9 @@
 
 /* Compact variant used on dashboard "Retry" / inline actions. */
 .tg-primary-btn.tg-primary-btn-sm {
-  height: 40px;
-  padding: 0 20px;
+  /* TELEGRAM-MINIAPP-UI-FIX-1: same min-height/padding pattern at smaller scale. */
+  min-height: 40px;
+  padding: 4px 20px;
   font-size: 13px;
   border-radius: 12px;
 }

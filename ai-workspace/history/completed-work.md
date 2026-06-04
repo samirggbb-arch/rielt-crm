@@ -9640,3 +9640,121 @@ When `formatEmail()` returns `null` (synthetic email), the Row is silently hidde
 - `frontend/src/features/telegram/TgDealPage.tsx` (1 import + JSX block ~6 net lines)
 - `backend/test/telegram-synthetic-email-display.contract.test.ts` (new, 13 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## TELEGRAM-MINIAPP-UI-FIX-1 — Mini App action button squeeze fix ✅ 2026-06-04 (BL-180)
+
+**Тип:** frontend-only scoped CSS fix + source-scan contract test
+**Приоритет:** P2 mobile UI polish (Mini App layout hygiene on narrow widths)
+**Связано:** BROWSER-UI-SMOKE-1 (partial); TELEGRAM-MINIAPP-POLISH-1 (BL-133 — token-discipline carry-over); TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1 (BL-179 — preserved via regression guard)
+
+### Контекст
+
+Owner mobile smoke: Telegram Mini App action buttons appear visually squeezed on narrow Telegram WebView widths (iPhone SE-class 320–360 px). Long Russian labels like "Открыть полную карточку в Comisio" + icon crash against each other inside the fixed 48-px height of `.tg-primary-btn`.
+
+### Diagnosis
+
+`.tg-primary-btn` is shared across 4 Mini App surfaces:
+- TgDashboardPage:226 — `tg-primary-btn tg-primary-btn-sm` for "Повторить" (short, no squeeze risk).
+- TgDealPage:281 — `tg-primary-btn w-full gap-2` with **"Открыть полную карточку в Comisio" + external icon** (squeeze risk).
+- TgClientPage:53 — `tg-primary-btn w-full gap-2` with long text + icon (squeeze risk).
+- TgNotLinkedPage:53 — `tg-primary-btn w-full max-w-xs` "Открыть Интеграции" (medium length, OK).
+
+Original `.tg-primary-btn`:
+```css
+height: 48px;          /* ← fixed, cannot grow */
+padding: 0 20px;       /* ← zero vertical breathing */
+/* no gap, no line-height, no text-align */
+```
+
+On narrow viewports + long content → content overflows horizontally or crashes against itself; consumers without inline `gap-2` would have icon flush against text.
+
+### Что сделано (scoped CSS-only, .tg-* namespace)
+
+`frontend/src/features/telegram/telegram.css`:
+
+**1. `.tg-primary-btn` base (defensive sizing):**
+```diff
+- height: 48px;
++ min-height: 48px;
++ gap: 8px;
+- padding: 0 20px;
++ padding: 6px 20px;
++ line-height: 1.25;
++ text-align: center;
+```
+
+- `min-height: 48px` preserves WCAG 2.5.5 tap-target while allowing graceful growth.
+- `padding: 6px 20px` gives vertical breathing for multi-line edge cases.
+- `gap: 8px` bakes in icon+text spacing — consumers no longer need inline Tailwind `gap-2` (still wins via same-specificity cascade if specified; harmless overlap).
+- `line-height: 1.25` for readable multi-line wrap.
+- `text-align: center` for explicit center.
+
+**2. `.tg-primary-btn.tg-primary-btn-sm` compact variant — same pattern at 40-px scale:**
+```diff
+- height: 40px;
++ min-height: 40px;
+- padding: 0 20px;
++ padding: 4px 20px;
+```
+
+### Поведение байт-в-байт preserved
+
+- **JSX (TgDashboardPage, TgDealPage, TgClientPage, TgNotLinkedPage, TelegramLayout) NOT touched** — pure CSS-only.
+- Tap target ≥ 48 px (WCAG 2.5.5 maintained).
+- Accent token (`var(--accent)`) + box-shadow (accent-soft) preserved.
+- `.tg-primary-btn:active` / `.tg-primary-btn:hover` opacity transitions preserved.
+- `.tg-primary-btn:disabled` opacity preserved.
+- TelegramLayout safe-area / 100dvh / theme tokens (legacy `--accent`/`--text-*`/`--bg-*`) untouched.
+- **BL-179 formatEmail filter in TgDealPage preserved** (regression guard pinned in new tests).
+- Routing, business logic, auth, AI ledger, Telegram bot runtime, EU gateway — untouched.
+
+### Контракт сохранения
+
+- 0 backend / Prisma / migration / API contract / payload / auth / AI ledger / Telegram bot runtime / EU gateway / dependency изменений.
+- 0 data mutation.
+- 0 JSX touched.
+- No new patterns — scoped `.tg-*` namespace extension only.
+- All 4 Mini App surfaces continue to consume `.tg-primary-btn` unchanged.
+
+### Регрессионный pin
+
+NEW `backend/test/telegram-miniapp-ui.contract.test.ts` — 10 source-scan tests:
+
+1. `.tg-primary-btn` uses `min-height: 48px` + regression guard `!height: 48px` (uses negative-lookbehind `(?<!min-)` to avoid matching the `height: 48px` substring inside `min-height: 48px`).
+2. `.tg-primary-btn` has vertical padding > 0 + regression guard `!padding: 0 Npx`.
+3. `.tg-primary-btn` has `gap: 8px` default + `line-height: 1.25` + `text-align: center`.
+4. `.tg-primary-btn` preserves accent token + box-shadow + hover/active transitions.
+5. `.tg-primary-btn.tg-primary-btn-sm` uses `min-height: 40px` + same regression guard.
+6. All 4 Mini App surfaces still consume `.tg-primary-btn` (TgDashboardPage uses `-sm` variant).
+7. TelegramLayout safe-area / 100dvh / theme tokens preserved.
+8. **BL-179 regression guard** — TgDealPage still imports `formatEmail`, still calls `formatEmail(deal.client.email)`, does NOT render raw `<Row label="Email" value={deal.client.email}>`.
+9. `.tg-*` namespace contains no `#2D5BFF` / Tailwind blue (TELEGRAM-MINIAPP-POLISH-1 token discipline carry-over).
+10. No native dialogs / no `console.*` in any Mini App page.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 668ms; main `index` 198.35 kB / gzip 55.92 kB unchanged.
+- `npm test --workspace backend` ✅ — **698/698 pass** (688 baseline + 10 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть Telegram Mini App (через Telegram WebView или mobile-like viewport).
+3. Открыть dashboard — Retry button (`-sm` variant), ActionLink cards, stats grid, Comisio Coins card layout intact.
+4. Открыть deal detail — кнопка "Открыть полную карточку в Comisio" не squeezed; icon и text имеют breathing room.
+5. Text/icons не collide.
+6. Buttons remain tappable (≥ 48 px tap target).
+7. No horizontal overflow.
+8. Existing actions работают (Open full card → /app/deals/:id, Retry → load(), "Открыть Интеграции" → /app/integrations).
+9. **Cross-check BL-179:** Synthetic email filter intact — deal с Telegram-origin client не показывает `telegram-…@rieltcrm.local`.
+10. Telegram safe-area + dark/light theme behavior preserved.
+
+### Файлы
+
+- `frontend/src/features/telegram/telegram.css` (2 scoped diff blocks — `.tg-primary-btn` base + `.tg-primary-btn-sm` variant, ~8 net lines)
+- `backend/test/telegram-miniapp-ui.contract.test.ts` (new, 10 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
