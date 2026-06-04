@@ -415,7 +415,8 @@ Owner заполняет после real session:
 ## Update log
 
 - **2026-06-04** — BROWSER-UI-SMOKE-1 prep doc создан (BLOCKED status). 22 UI scenarios разбиты на step items для owner manual session. **NOT executed automatically** (CLI environment).
-- **Owner action needed:** заполнить статусы 4.1-17.x columns + Findings table → прислать обратно для report update.
+- **2026-06-04 (later)** — Owner начал manual browser smoke; нашёл **1 P1 finding**: photo upload показывал "Request failed with status code 404" (Section 8.12 step). **FIXED through `PROPERTY-PHOTO-UPLOAD-404-FIX-1`** (separate fix block 2026-06-04): root cause — frontend вызывал non-existent `POST /api/properties/upload` route; minimal fix — `FileReader.readAsDataURL` client-side (matches avatar data URL at-rest pattern). 8 new contract tests prevent regression. Backend 520 → 528/528. **Staging verify pending next dev push.** Полный retrospective: `ai-workspace/history/completed-work.md` → «PROPERTY-PHOTO-UPLOAD-404-FIX-1 ✅ 2026-06-04».
+- **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 фикс (photo upload) живёт на staging.
 
 ---
 

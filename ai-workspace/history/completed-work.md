@@ -6300,6 +6300,136 @@ rg -n "propertyId" backend/src
 
 ---
 
+## PROPERTY-PHOTO-UPLOAD-404-FIX-1 — Photo upload 404 fix ✅ 2026-06-04 (targeted P1 fix)
+
+**Тип:** runtime fix + regression test  
+**Приоритет:** P1 (real bug found by owner в browser smoke)  
+**Связано:** BROWSER-UI-SMOKE-1 (owner discovered finding); INTERACTIVE-STAGING-SMOKE-1 (verified avatar data URL pattern)
+
+### Цель
+
+Closed real owner-reported bug: photo upload в property edit/create показывал "Request failed with status code 404" на staging.
+
+### Root cause (A — frontend calls non-existent route)
+
+- **Frontend** `PhotoUpload.tsx:54` вызывал `POST /api/properties/upload`
+- **Backend** `properties.routes.ts` НИКОГДА не имел `/upload` route (`git log -S "properties/upload" backend/src` → 0 commits)
+- Route was never implemented — backend имеет no file storage backend (no Supabase Storage / S3 / multer dep)
+
+### Architecture insight (verified through INTERACTIVE-STAGING-SMOKE-1)
+
+- `PropertyPhoto.url` — plain `String` column в Prisma schema
+- Avatar upload **уже использует base64 data URL at-rest** (live verified: `user.avatarUrl: "data:image/jpeg;base64,..."`)
+- Established pattern: images stored as inline data URLs в String columns; frontend handles file→dataURL conversion via FileReader
+
+### Minimal fix: Option F — frontend data URL conversion
+
+**`frontend/src/features/properties/components/PhotoUpload.tsx`:**
+- Removed `import { api } from '@/api/axios'`
+- Added `readFileAsDataUrl(file): Promise<string>` helper using FileReader API
+- Replaced `api.post('/properties/upload', formData)` block (~10 lines) with FileReader Promise call (~5 lines)
+- storagePath, publicUrl, previewUrl все три получают тот же data URL string
+- **0 backend changes** (no new route, no multer/busboy/storage dep)
+- **0 Prisma schema changes**
+- Matches established avatar pattern
+
+### Existing validation preserved
+
+- 2MB size guard (`MAX_MB = 2`)
+- MIME whitelist (`image/jpeg`, `image/png`, `image/webp`)
+- 20 photo cap (`MAX_PHOTOS = 20`)
+- Drag-and-drop UX preserved
+- All error messages in Russian preserved
+- Preview rendering preserved (now via data URL directly)
+
+### Regression protection
+
+**NEW** `backend/test/properties-photo-upload.contract.test.ts` (~140 строк, **8 tests**):
+
+| # | Test | Purpose |
+|---|---|---|
+| 1 | `properties.routes.ts` НЕ содержит `/upload` route | защита от accidental re-add |
+| 2 | DELETE `/:id/photos/:photoId` route preserved | BACKEND-TEST-GAPS-1 не regressed |
+| 3 | PhotoUpload.tsx НЕ вызывает `api.post('/properties/upload')` | pin frontend fix |
+| 4 | PhotoUpload.tsx использует `FileReader.readAsDataURL` | pin replacement pattern |
+| 5 | PhotoUpload.tsx НЕ импортирует `api` из `@/api/axios` | no stale network call в upload path |
+| 6 | MIME validation preserved (jpeg/png/webp) | защита от validation regression |
+| 7 | Size guard preserved (MAX_MB 1-5 range) | защита от размер cap regression |
+| 8 | maxPhotos cap preserved (1-50 range) | защита от photo count cap regression |
+
+### Architecture handbook update
+
+**Section 12 "Integrations boundaries → Files / uploads"** расширен:
+- Documented **data-URL-at-rest pattern** как current architecture
+- Documented frontend FileReader conversion flow (нет separate upload endpoint)
+- Explicit rule: "не добавлять `POST /api/properties/upload` без full storage backend integration"
+- Documented `PROPERTY-PHOTO-STORAGE-BACKEND-1` как future block для migration на Supabase Storage / S3 / CDN URLs
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration / dependency changes
+- 0 backend route/controller/service changes
+- 0 auth / AI ledger / Telegram / EU gateway / CI changes
+- Photo **delete** path preserved (BACKEND-TEST-GAPS-1 still protects)
+- ConfirmDialog для delete photo preserved
+- Other property flows (create/edit modal, list, QuickView, deal-from-property) untouched
+
+### Validation
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **528/528 pass** (было 520; +8 new contract tests) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ built in 835ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Source scans after fix
+
+- `rg "/properties/upload" frontend backend` → 0 code references; **only historical comments** в test + PhotoUpload file header documenting fix
+- `rg console.* PhotoUpload.tsx` → **0 hits** ✅
+
+### Staging verification status
+
+**Local fix ready.** Staging deploy НЕ выполнен в этом блоке (per task spec "Do not deploy"). После следующего dev push → Coolify auto-deploy → staging.
+
+**Owner verification steps:**
+1. Open `https://staging.evometr.ru` → login admin
+2. Navigate `/app/properties/:id` → edit page → Photos tab
+3. Upload small PNG/JPEG file
+4. Verify: preview appears immediately (data URL), NO 404 error
+5. Save property
+6. Refresh page
+7. Verify: photo persists (data URL stored в `PropertyPhoto.url` String column)
+8. Delete uploaded test photo via existing ConfirmDialog flow
+
+### Что остаётся deferred
+
+- **PROPERTY-PHOTO-STORAGE-BACKEND-1** — миграция на Supabase Storage / S3 / CDN; решает (a) DB size при большом количестве photos, (b) CDN delivery performance, (c) image optimization (thumbnails/resize). Требует: storage bucket + signed upload flow + at-rest migration of existing data URLs → CDN URLs. **Out of scope текущего MVP.** Post-beta / scale block.
+- **Browser UI smoke (BROWSER-UI-SMOKE-1 prep doc)** — still BLOCKED (CLI среда). Owner manual session ~30 мин по checklist для остальных UI scenarios.
+- **REAL-DEVICE-QA-1 (BL-128)** — physical device session still OPEN.
+
+### Файлы
+
+- `frontend/src/features/properties/components/PhotoUpload.tsx` (FileReader replacement)
+- `backend/test/properties-photo-upload.contract.test.ts` (**NEW**, ~140 строк, 8 tests)
+- `ai-workspace/architecture/comisio-backend-architecture.md` (Section 12 extended)
+- `ai-workspace/current-status.md` — TL;DR + test count 520 → 528
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md`
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+- `ai-workspace/qa/browser-ui-smoke-1-report.md` — mark finding fixed
+
+### Next action
+
+1. Owner: dev push → Coolify auto-deploys staging → owner verifies upload on staging.evometr.ru (~5 минут)
+2. Owner: продолжать BROWSER-UI-SMOKE-1 checklist для остальных UI scenarios (~30 мин)
+3. Если ещё owner findings — создаём targeted fix blocks
+4. Затем REAL-DEVICE-QA-1 + dev→main decision
+
+---
+
 ## BROWSER-UI-SMOKE-1 — Real browser UI smoke prep doc ⬜ BLOCKED 2026-06-04
 
 **Тип:** QA / prep document (0 runtime изменений)  

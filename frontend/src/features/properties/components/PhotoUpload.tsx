@@ -1,10 +1,27 @@
 import { useCallback, useRef, useState } from 'react'
-import { api } from '@/api/axios'
 
 export interface UploadedPhoto {
   storagePath: string
   publicUrl: string | null
   previewUrl: string
+}
+
+// Property photos are stored at-rest as base64 data URLs in `PropertyPhoto.url`
+// (String column). This matches the existing avatar pattern (`User.avatarUrl`).
+// No external storage backend (Supabase Storage / S3) is wired yet — that is
+// future PROPERTY-PHOTO-STORAGE-BACKEND-1. For now the file is converted to a
+// data URL client-side via FileReader (no /api/properties/upload route exists).
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = reader.result
+      if (typeof result === 'string') resolve(result)
+      else reject(new Error('Не удалось прочитать файл'))
+    }
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл'))
+    reader.readAsDataURL(file)
+  })
 }
 
 interface Props {
@@ -48,17 +65,11 @@ export function PhotoUpload({ photos, onChange, maxPhotos = MAX_PHOTOS, maxSizeM
 
     try {
       for (const file of allowed) {
-        const formData = new FormData()
-        formData.append('file', file)
-
-        const res = await api.post<{ path: string; url: string }>('/properties/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-
+        const dataUrl = await readFileAsDataUrl(file)
         newPhotos.push({
-          storagePath: res.data.path,
-          publicUrl: res.data.url,
-          previewUrl: res.data.url || URL.createObjectURL(file),
+          storagePath: dataUrl,
+          publicUrl: dataUrl,
+          previewUrl: dataUrl,
         })
       }
       onChange([...photos, ...newPhotos])

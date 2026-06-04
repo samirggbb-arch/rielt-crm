@@ -2753,6 +2753,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-164 — PROPERTY-PHOTO-UPLOAD-404-FIX-1: Photo upload 404 fix
+
+**Тип:** runtime fix + regression test  
+**Приоритет:** P1 (real bug found by owner в browser UI smoke)  
+**Статус:** ✅ done 2026-06-04  
+**Источник:** BROWSER-UI-SMOKE-1 owner finding
+
+**Root cause (A):** Frontend `PhotoUpload.tsx:54` вызывал `POST /api/properties/upload`, но backend route **никогда не существовал** (`git log -S "properties/upload" backend/src` = 0 commits). Architecture insight: avatar upload уже использует data URL at-rest pattern (verified live в INTERACTIVE-STAGING-SMOKE-1: `user.avatarUrl: "data:image/jpeg;base64,..."`); `PropertyPhoto.url` — plain String column принимающий любые URLs включая data URLs. **Minimal fix (Option F):** заменили axios upload call на `FileReader.readAsDataURL(file)` Promise wrapper — client-side полностью, **0 backend changes**, matches established avatar pattern. Existing 2MB/MIME/20-photos guards preserved. **NEW** `backend/test/properties-photo-upload.contract.test.ts` (~140 строк, 8 tests) pin регрессию: no `/upload` route, no axios call, FileReader pattern, validation preserved, DELETE photo path preserved. **Architecture handbook Section 12** расширен: documented data-URL-at-rest pattern + `PROPERTY-PHOTO-STORAGE-BACKEND-1` future block (Supabase/S3 migration). Backend 520 → 528/528 pass. 0 Prisma/schema/dependency changes. **Staging verification status:** local fix ready; owner verifies после next dev push (Coolify auto-deploys dev→staging). Полный retrospective: `ai-workspace/history/completed-work.md` → «PROPERTY-PHOTO-UPLOAD-404-FIX-1 ✅ 2026-06-04».
+
+---
+
 ### BL-163 — BROWSER-UI-SMOKE-1: Real browser UI smoke (BLOCKED prep doc)
 
 **Тип:** QA / browser UI smoke prep doc  
