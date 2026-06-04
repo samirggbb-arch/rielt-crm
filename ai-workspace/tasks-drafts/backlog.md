@@ -2753,11 +2753,22 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-162 — INTERACTIVE-STAGING-SMOKE-1: HTTP/API interactive smoke
+
+**Тип:** QA / interactive staging smoke  
+**Приоритет:** P2  
+**Статус:** ✅ done 2026-06-04 (HTTP/API level — login + cookie + 13 reads + 5 entities CRUD + CSV + admin + Telegram backend + cleanup)  
+**Источник:** FINAL-BETA-SMOKE-1 (BL-161) upgrade after owner credentials
+
+**Что verified live:** auth flow, 5 entities CRUD, deals CSV (DEPLOY-HARDENING-1 + BACKEND-TEST-GAPS-1 invariants verified live), admin AI Finance (ADMIN-AI-FINANCE-QA-1 invariants live), Telegram backend (link-token + Mini App auth fake-initData 401 INVALID_TELEGRAM_INIT_DATA — SAFE_INIT_DATA_ERRORS whitelist verified live), AI balance shape. **0 P0/P1/P2 findings**, 4 P3 documented (F-PROD-1 silent normalize, F-TASK-1 status enum docs gap, F-AI-1 staging cron diagnostic, F-CSP-1 known PINNED). **0 runtime fixes**, 0 schema/dep, всё cleaned up, credentials never written в docs/коммиты. **Backend верифицирован LIVE ready к main-merge на code level.** Remaining: browser UI smoke + REAL-DEVICE-QA-1 + Telegram interactive + owner approval. Артефакт: `ai-workspace/qa/interactive-staging-smoke-1-report.md` (~580 строк, 19 sections). Полный retrospective: `ai-workspace/history/completed-work.md` → «INTERACTIVE-STAGING-SMOKE-1 ✅ 2026-06-04».
+
+---
+
 ### BL-161 — FINAL-BETA-SMOKE-1: Staging smoke перед beta/main решением
 
 **Тип:** QA / staging verification  
 **Приоритет:** P2  
-**Статус:** 🟡 partial done 2026-06-04 (HTTP infrastructure ✅; interactive ⬜ NOT TESTED — no credentials/devices)  
+**Статус:** 🟡 partial done 2026-06-04 (HTTP infrastructure ✅; interactive ⬜ NOT TESTED) → **upgraded by BL-162 INTERACTIVE-STAGING-SMOKE-1 ✅ 2026-06-04**  
 **Источник:** BLOCK-3-BACKEND-SNAPSHOT Section 9 main-merge readiness
 
 **Что выполнено:** local baseline (backend 520/520 + builds clean + gateway 31/31 + predeploy ✅), staging HTTP smoke 5/5 endpoints (`bash backend/scripts/smoke-check.sh BASE_URL=https://staging.evometr.ru`), CORS preflight verified (DEPLOY-HARDENING-1 working live), security headers verified (helmet CSP + HSTS + X-Frame + X-CTO), auth gate verified (401 на unauthenticated `/api/auth/me`, `/api/clients`, `/api/deals/export.csv`), production sanity (comisio.ru/api/health 200 OK + uptime 5.5+ days). **Что НЕ выполнено:** 13 interactive scenarios (auth flow / onboarding / CRUD flows / Telegram / AI / admin / CSV download / mobile real-device) — все honestly помечены ⬜ NOT TESTED по причине отсутствия credentials/devices. **0 P0/P1 findings**, **0 runtime fixes**, **0 test users created**. **Recommendation:** main-merge OK для sync-only; для production deploy trigger требуется interactive smoke session + REAL-DEVICE-QA-1 + owner approval. Артефакт: `ai-workspace/qa/final-beta-smoke-1-report.md` (~520 строк, 20 секций с honest NOT-TESTED matrix). **REAL-DEVICE-QA-1 (BL-128) остаётся OPEN** — не fabricated. Полный retrospective: `ai-workspace/history/completed-work.md` → «FINAL-BETA-SMOKE-1 🟡 2026-06-04».

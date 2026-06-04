@@ -6300,6 +6300,105 @@ rg -n "propertyId" backend/src
 
 ---
 
+## INTERACTIVE-STAGING-SMOKE-1 — HTTP/API interactive smoke ✅ 2026-06-04
+
+**Тип:** QA / interactive staging smoke (0 runtime изменений)  
+**Приоритет:** P2 (upgrade FINAL-BETA-SMOKE-1 partial)  
+**Связано:** FINAL-BETA-SMOKE-1 (предыдущий partial); BLOCK-3-BACKEND-SNAPSHOT Section 9 main-readiness
+
+### Цель
+
+Upgrade FINAL-BETA-SMOKE-1 partial (HTTP-only infrastructure verified) → HTTP/API-level interactive smoke с реальным staging admin credentials, предоставленными owner-ом в чат-сообщении.
+
+### Что verified live на `staging.evometr.ru`
+
+**Auth flow:** login (POST /api/auth/login → 200 + cookie + user payload); 13 read endpoints все 200 JSON; logout 200; post-logout 401.
+
+**5 entities CRUD:**
+- **Client:** create 201 (id `cmpz2azx80001joiw8r4kb34m`) → read 200 → update 200 (status Warm→Hot) → delete 200
+- **Property:** create 201 (id `cmpz2c6a20003joiwanf4aehg`) → delete 200
+- **Deal:** create 201 (rent, commissionAmount calculated 50% × 50000 = 25000) → PATCH /stage call 200 → POST /tasks 201 → POST /showings 201 → delete 200
+- **Task (standalone):** create 201 → PATCH status `done` 200 (note: `completed` invalid, only `open|in_progress|done|cancelled`) → delete 200
+- **Showing:** create 201 + PATCH result completed 200
+
+**Deals CSV export** (`GET /api/deals/export.csv`): 200 + `text/csv; charset=utf-8` + `attachment; filename="deals.csv"` + UTF-8 BOM `efbbbf` (Excel compatibility) + 9 Russian columns whitelist + Smoke Deal row visible + 0 forbidden fields. **DEPLOY-HARDENING-1 + BACKEND-TEST-GAPS-1 invariants verified LIVE.**
+
+**Admin AI Finance:** summary (totalRequests 8, successCount 3, grossMarginPercent 93.39%, coinSellPriceRub 1, fallbackCount 0, errorCount 0), usage paginated (5 items), CSV export 17-column whitelist + 0 secrets (password/access_token/refresh_token/secret/prompt/rawText grep 0 hits). **ADMIN-AI-FINANCE-QA-1 invariants verified LIVE.**
+
+**Telegram backend:** connection 200 (account linked 2026-05-22, bot `@rielt_crm_bot`, chatId 364405232); link-token POST 201 (`RIELT-846862`, 10-min expiry); Mini App auth fake initData → 401 `{"error":"INVALID_TELEGRAM_INIT_DATA"}` (**SAFE_INIT_DATA_ERRORS whitelist verified LIVE**); missing initData → 400 `{"error":"INIT_DATA_REQUIRED"}`. **TELEGRAM-BACKEND-QA-1 invariants verified LIVE.**
+
+**AI balance:** 7 expected fields (label/plan/monthlyLimit/Used/Remaining/purchasedBalance/totalAvailable/isAiBlocked); 0 forbidden secrets fields.
+
+**Cleanup:** DELETE × 4 → все 200; post-cleanup search `?search=Smoke` returns 0 hits across clients/deals/properties.
+
+**Credentials hygiene:** cookie + 30 temp response files removed после смены; **credentials никогда не записаны в docs/коммиты**.
+
+### Findings (0 P0/P1/P2; 4 P3)
+
+| ID | Sev | Finding |
+|---|---|---|
+| F-PROD-1 | P3 | Property API silent normalizes `listingCategory:"rent"`→`"residential"` + `bathrooms:1`→`null` для inputs не matching strict enum — design choice (silent-strip lesson from G-tests); НЕ bug |
+| F-TASK-1 | P3 | Task status enum docs gap: actual `open\|in_progress\|done\|cancelled`, frontend и developer handbook должны использовать correct values; validator работает корректно с 400 + Russian error |
+| F-AI-1 | P3 | AI balance `periodEnd: 2026-05-31` уже прошёл (today 2026-06-04); monthly grant cron staging diagnostic нужен |
+| F-CSP-1 | P3 | CSP wildcard `*.evometr.ru` — already known PINNED DEFERRED → SECURITY-HARDENING-1B |
+
+**0 P0/P1/P2.** Никаких runtime fixes.
+
+### Что НЕ verified (honest disclosure)
+
+- Browser UI rendering (CLI среда — не render-ит) — owner manual session ~15-30 мин
+- Telegram bot interactive в Telegram app (`/start`, button presses, Mini App rendering)
+- AI lead parse end-to-end (parse endpoint только в `/api/telegram/bot/parse-lead` — требует `x-telegram-bot-secret` header, CLI не имеет)
+- Mobile real-device — **REAL-DEVICE-QA-1 (BL-128) STILL OPEN**
+
+### Контракт сохранения
+
+- 0 runtime изменений
+- 0 schema / migration / dependency
+- 0 frontend / Telegram bot / EU gateway / CI
+- 0 production touches
+- Все 4 test-prefixed entities cleaned up + verified
+- Credentials wiped after smoke; никогда не в docs/коммиты
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **520/520** |
+| `npm run build --workspace backend` | ✅ clean |
+| `npm run build --workspace frontend` | ✅ no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ |
+| **Staging interactive HTTP/API** | ✅ **all green** (login + 13 reads + 5 entities CRUD + CSV + admin + Telegram backend + cleanup) |
+
+### Главный вывод
+
+**Backend код + API + admin + auth + CSV + Telegram backend полностью работают live на staging.** Все Block 3 contract invariants verified live (not just в tests).
+
+**Backend готов к main-merge на code level.** Remaining gates до production beta:
+1. Browser UI smoke (~15-30 мин manual)
+2. REAL-DEVICE-QA-1 physical session (~2-4 часа)
+3. Telegram bot interactive в Telegram app
+4. Owner explicit approval
+
+### Файлы
+
+- `ai-workspace/qa/interactive-staging-smoke-1-report.md` (**NEW**, ~580 строк, 19 sections)
+- `ai-workspace/current-status.md` — TL;DR
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-161 partial → ✅ HTTP/API upgrade
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+
+### Next action для owner
+
+1. Browser UI smoke в реальном браузере (~15-30 мин)
+2. Telegram bot interactive: `/start RIELT-846862` (если ещё actual) или create new link-token + test bot
+3. REAL-DEVICE-QA-1 physical session per `real-device-qa-1-report.md` Section 10
+4. После 3 sessions без P0/P1 → dev→main decision + controlled beta
+
+---
+
 ## FINAL-BETA-SMOKE-1 — Staging smoke (HTTP infrastructure ✅; interactive ⬜ NOT TESTED) 🟡 2026-06-04
 
 **Тип:** QA / staging verification (0 runtime изменений)  

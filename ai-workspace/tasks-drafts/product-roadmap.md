@@ -541,7 +541,10 @@ Comisio — command center, а не набор страниц:
 
 **Owner-facing summary:** [`ai-workspace/reports/block-3-backend-snapshot.md`](../reports/block-3-backend-snapshot.md) — 11 секций: execution tree (10 blocks), risk closure map (8 closed + 1 partial + 14 deferred), test protection growth (406→520), before/after reliability matrix (14 areas), main-merge readiness, Option A beta path (рекомендуется) vs Option B refactor path.
 
-**Final staging smoke:** `FINAL-BETA-SMOKE-1 🟡 partial done 2026-06-04` — HTTP/infrastructure уровень ✅ (staging 5/5 endpoints, CORS+headers verified live, auth gate works, predeploy ✅, 0 P0/P1 findings). Interactive product flow + Telegram + admin + real-device — ⬜ NOT TESTED (требуются owner credentials + физические устройства; **REAL-DEVICE-QA-1 BL-128 остаётся OPEN**). Артефакт: [`ai-workspace/qa/final-beta-smoke-1-report.md`](../qa/final-beta-smoke-1-report.md) — 20 секций с honest NOT-TESTED matrix + main-readiness recommendation. **Не fake testing.**
+**Final staging smoke (upgraded):**
+- `FINAL-BETA-SMOKE-1 🟡 partial 2026-06-04` — HTTP/infrastructure verified. Артефакт: [`ai-workspace/qa/final-beta-smoke-1-report.md`](../qa/final-beta-smoke-1-report.md).
+- **`INTERACTIVE-STAGING-SMOKE-1 ✅ done 2026-06-04`** (upgrade) — HTTP/API interactive smoke с реальным admin credentials: auth + 13 reads + 5 entities CRUD (Smoke Client/Property/Deal/Task/Showing with cleanup) + deals CSV (BOM + 9 columns + 0 secrets — BACKEND-TEST-GAPS-1 verified live) + admin AI Finance (17-column CSV + 0 secrets — ADMIN-AI-FINANCE-QA-1 verified live) + Telegram backend (link-token + Mini App auth fake initData → 401 INVALID_TELEGRAM_INIT_DATA — TELEGRAM-BACKEND-QA-1 SAFE_INIT_DATA_ERRORS verified live) + AI balance. **0 P0/P1/P2 findings**, 4 P3 documented, 0 runtime fixes, credentials wiped. **Backend верифицирован LIVE ready к main-merge на code level.** Артефакт: [`ai-workspace/qa/interactive-staging-smoke-1-report.md`](../qa/interactive-staging-smoke-1-report.md) — 19 секций, ~580 строк.
+- Remaining до production beta: browser UI smoke + Telegram interactive + **REAL-DEVICE-QA-1 (BL-128) STILL OPEN**.
 
 Артефакты:
 - **Audit snapshot:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence
