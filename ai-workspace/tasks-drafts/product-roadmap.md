@@ -537,7 +537,9 @@ Comisio — command center, а не набор страниц:
 ## Блок 3 — Backend foundation hardening (started 2026-06-03)
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only, 0 runtime изменений).  
-**Прогресс:** 8.5/10 blocks закрыты (DEPLOY-HARDENING-1 ✅ R2 / BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules / SETTINGS-CONTRACT-1 ✅ R3 / AVITO-INTEGRATION-QA-1 ✅ R1 / TELEGRAM-BACKEND-QA-1 ✅ R4 / SECURITY-HARDENING-**1A** ✅ logger + posture audit; 1B+ deferred / BACKEND-CONTRACT-HARDENING-1 ✅ R5 / BACKEND-TEST-GAPS-1 ✅ R6+R12 / BACKEND-DEVELOPER-HANDBOOK-1 ✅ R15+BL-157). Backend 520/520 pass.
+**Прогресс:** **10/10 blocks закрыто; Block 3 закрыт.** DEPLOY-HARDENING-1 ✅ R2 / BACKEND-ARCHITECTURE-DOCS-1 ✅ living rules / SETTINGS-CONTRACT-1 ✅ R3 / AVITO-INTEGRATION-QA-1 ✅ R1 / TELEGRAM-BACKEND-QA-1 ✅ R4 / SECURITY-HARDENING-**1A** ✅ logger + posture audit (1B+ deferred) / BACKEND-CONTRACT-HARDENING-1 ✅ R5 / BACKEND-TEST-GAPS-1 ✅ R6+R12 / BACKEND-DEVELOPER-HANDBOOK-1 ✅ R15+BL-157 / **BLOCK-3-BACKEND-SNAPSHOT ✅**. Backend 520/520 pass; gateway 31/31; +114 tests за Block 3.
+
+**Owner-facing summary:** [`ai-workspace/reports/block-3-backend-snapshot.md`](../reports/block-3-backend-snapshot.md) — 11 секций: execution tree (10 blocks), risk closure map (8 closed + 1 partial + 14 deferred), test protection growth (406→520), before/after reliability matrix (14 areas), main-merge readiness, Option A beta path (рекомендуется) vs Option B refactor path.
 
 Артефакты:
 - **Audit snapshot:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence

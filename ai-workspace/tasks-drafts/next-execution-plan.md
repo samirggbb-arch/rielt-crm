@@ -27,7 +27,13 @@
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).
 
-**Прогресс:** 8.5/10 blocks закрыто (DEPLOY-HARDENING-1 ✅ + BACKEND-ARCHITECTURE-DOCS-1 ✅ + SETTINGS-CONTRACT-1 ✅ + AVITO-INTEGRATION-QA-1 ✅ + TELEGRAM-BACKEND-QA-1 ✅ + SECURITY-HARDENING-**1A** ✅; 1B+ deferred + BACKEND-CONTRACT-HARDENING-1 ✅ R5 + BACKEND-TEST-GAPS-1 ✅ R6+R12 + BACKEND-DEVELOPER-HANDBOOK-1 ✅ R15/BL-157).
+**Прогресс:** 10/10 blocks закрыто (DEPLOY-HARDENING-1 ✅ + BACKEND-ARCHITECTURE-DOCS-1 ✅ + SETTINGS-CONTRACT-1 ✅ + AVITO-INTEGRATION-QA-1 ✅ + TELEGRAM-BACKEND-QA-1 ✅ + SECURITY-HARDENING-**1A** ✅; 1B+ deferred + BACKEND-CONTRACT-HARDENING-1 ✅ R5 + BACKEND-TEST-GAPS-1 ✅ R6+R12 + BACKEND-DEVELOPER-HANDBOOK-1 ✅ R15/BL-157 + **BLOCK-3-BACKEND-SNAPSHOT ✅**).
+
+**Block 3 закрыт.** Owner-facing summary: [`ai-workspace/reports/block-3-backend-snapshot.md`](../reports/block-3-backend-snapshot.md) — 11 секций (execution tree, risk closure map, test growth 406→520, before/after reliability, main-merge readiness, Option A beta path vs Option B refactor path).
+
+**Recommended next (owner choice):**
+- **Option A — beta readiness path:** FINAL-BETA-SMOKE-1 → REAL-DEVICE-QA-1 (Block 2 P1 OPEN) → fix findings → dev→main decision → controlled beta. **Рекомендуется.**
+- **Option B — backend refactor path:** TASKS-SERVICE-EXTRACT-1 → SETTINGS-NOTIFICATIONS-SCHEMA-1 → DEALS-SHOWING-SCHEMA-1 → SECURITY-HARDENING-1B (с approval) или APIKEY-HASH-AT-REST-1 (schema + approval).
 
 **Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).  
 **Backend architecture rules (living):** [`ai-workspace/architecture/comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) (18 sections).

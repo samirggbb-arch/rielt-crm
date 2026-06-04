@@ -6300,6 +6300,115 @@ rg -n "propertyId" backend/src
 
 ---
 
+## BLOCK-3-BACKEND-SNAPSHOT — Owner-facing Block 3 summary + main-merge readiness ✅ 2026-06-04 (docs-only)
+
+**Тип:** docs-only block (0 runtime изменений)  
+**Приоритет:** P2 (Block 3 closure)  
+**Связано:** все 10 Block 3 blocks
+
+### Цель
+
+Owner-facing summary всего Block 3 — backend foundation hardening. Аналог `BLOCK-2-VISUAL-STRUCTURE-SNAPSHOT` (2026-06-03) но для backend. Одним документом — что произошло за 2 дня + 10 blocks без перечитывания 10 retrospective-ов.
+
+### Что сделано
+
+**NEW** `ai-workspace/reports/block-3-backend-snapshot.md` (~700 строк, **11 секций**):
+
+1. Краткий вывод (10 blocks, +114 tests, 4/4 P1 closed, 2 surgical runtime fixes, 0 schema/dep changes)
+2. Safety / current baseline (verified metrics)
+3. **Actual Block 3 execution tree** — 10 blocks от audit до handbook с датами, типами, closed risks; honest discussion re-ordering vs original audit Section 13
+4. **Risk closure map** — 8 closed (R1/R2/R3/R4/R5/R6/R12/R15) + 1 partial (R9/R10/R14 батч через SECURITY-1A) + 14 open/deferred с явной причиной для каждого
+5. **Test protection growth** table (406 → 412 → 431 → 456 → 477 → 490 → 503 → 520; +114 tests per Block 3 stage)
+6. **Before / after backend reliability** table (14 areas: architecture / deploy / settings / avito / telegram / security / validation / analytics / CSV / photo delete / Prisma / AI ledger / onboarding / main-merge confidence)
+7. **What became easier for future features** с practical scenario «developer adds POST endpoint without validation → 6 contract tests catch it»
+8. Remaining deferred items table с recommended timing (must-before-beta / should-before-prod / post-beta scale / requires-approval / requires-physical-devices)
+9. **Main merge readiness** — gates checklist + рекомендация (на уровне кода близко к main-ready; нужны 2 gate-а: FINAL-BETA-SMOKE-1 + REAL-DEVICE-QA-1)
+10. **Recommended next order** — Option A (beta path) vs Option B (refactor path); рекомендация Option A
+11. Copy-paste handoff для следующего агента
+
+### Источник истины (verification)
+
+- **git log:** все 10 Block 3 commits присутствуют (863f620 audit → e3bc2c8 handbook)
+- **completed-work.md retrospectives:** 10 entries, дата + тип + closed risks для каждого
+- **backend-architecture-audit-1.md update log:** R2/R3/R1/R4/R5/R6+R12 closure footnotes с reference на test files
+- **`backend/test/`:** 7 новых contract test файлов (deploy-hardening, settings, avito, telegram-backend, security-hardening, backend-contract-hardening, backend-test-gaps) — проверены `ls`
+- **Test counts:** 406 → 520 verified из каждого block retrospective
+
+**Никаких invented completed work.** REAL-DEVICE-QA-1 explicitly НЕ помечен done (это Block 2 P1 OPEN; prep doc есть но physical session не выполнен).
+
+### Honest discussion: original audit sequence vs actual execution
+
+Original audit `backend-architecture-audit-1.md` Section 13 предлагал:
+1. DEPLOY-HARDENING-1 → 2. SETTINGS-CONTRACT-1 → 3. AVITO-INTEGRATION-QA-1 → 4. SECURITY-HARDENING-1 → 5. TELEGRAM-BACKEND-QA-1 → 6. BACKEND-TEST-GAPS-1 → 7. LEGACY-SUPABASE-CLEANUP-1 → 8. BACKEND-DOCS-1 → 9. EMAIL-AUDIT-1
+
+Actual:
+1. DEPLOY-HARDENING-1 → 2. **BACKEND-ARCHITECTURE-DOCS-1** (вставлен — living rules для следующих) → 3. SETTINGS-CONTRACT-1 → 4. AVITO-INTEGRATION-QA-1 → 5. **TELEGRAM-BACKEND-QA-1** (раньше security — webhook design lock) → 6. **SECURITY-HARDENING-1A** (split на 1A+1B) → 7. **BACKEND-CONTRACT-HARDENING-1** (добавлен — R5 closure) → 8. BACKEND-TEST-GAPS-1 → 9. **BACKEND-DEVELOPER-HANDBOOK-1** (натурально последним; ссылается на все contract tests) → **LEGACY-SUPABASE-CLEANUP-1 + EMAIL-AUDIT-1 не выполнены** (требуют owner confirmation / active audit)
+
+Все re-orderings задокументированы в completed-work.md retrospectives. SECURITY-HARDENING-1 split объяснён: 1A (logger migration + posture audit) done; 1B (CSP wildcard tightening) deferred потому что требует test matrix staging+prod+Mini App WebView перед broad change.
+
+### Main-merge readiness рекомендация
+
+| Gate | Status |
+|---|---|
+| Code level | ✅ close to main-ready |
+| Backend tests 520/520 | ✅ |
+| 4/4 P1 audit risks closed | ✅ |
+| 0 schema changes / 0 dep changes за Block 3 | ✅ |
+| Working tree clean | ❌ нужно проверять перед merge |
+| Final predeploy | ❌ нужно запустить перед merge |
+| Staging smoke | ❌ recommend после dev push |
+| REAL-DEVICE-QA-1 | ❌ NOT done (Block 2 P1 OPEN) |
+| Owner approval для production-sensitive merge | ❌ требуется |
+
+**Если merge = sync без production push:** OK after working-tree + predeploy + staging smoke.  
+**Если merge = production deploy trigger:** НЕ без REAL-DEVICE-QA-1 + owner approval.
+
+### Recommended next: Option A (beta readiness path)
+
+1. **FINAL-BETA-SMOKE-1** — working tree clean + full predeploy + staging smoke + drift check
+2. **REAL-DEVICE-QA-1 actual physical session** — tester executes prep doc Section 10 checklist (iPhone/Android/Telegram Mini App)
+3. Fix only findings (без scope creep)
+4. dev → main decision (owner approval)
+5. Controlled beta (limited group; monitor metrics)
+
+Альтернатива: **Option B (refactor path)** — TASKS-SERVICE-EXTRACT-1 → SETTINGS-NOTIFICATIONS-SCHEMA-1 → DEALS-SHOWING-SCHEMA-1 → SECURITY-HARDENING-1B или APIKEY-HASH-AT-REST-1 (с approval).
+
+Recommendation: **Option A** — Block 3 уже сделал backend foundation strong; public beta даст реальный feedback который informer-ит post-beta hardening priorities.
+
+### Контракт сохранения
+
+- 0 runtime / backend / frontend / Telegram bot / EU gateway / Prisma / schema / dependency изменений
+- Никаких новых файлов в `backend/` (только в `ai-workspace/reports/`)
+- Architecture docs не тронуты — snapshot ссылается, не дублирует
+- REAL-DEVICE-QA-1 (BL-128 Block 2 P1) explicit НЕ done — honest disclosure
+- Schema-security items (`APIKEY-HASH`, `AVITO-TOKEN-ENCRYPT`) НЕ done — explicit "requires owner approval"
+- `SECURITY-HARDENING-1B` НЕ done — explicit "requires test matrix"
+
+### Валидация
+
+| Команда | Результат |
+|---|---|
+| `git status --short` (только docs) | ✅ verified — 1 NEW snapshot + 4 modified planning docs, 0 runtime файлов |
+
+Build/тесты не запускались (docs-only block); baseline остаётся **520/520 backend + 31/31 gateway**.
+
+### Файлы
+
+- `ai-workspace/reports/block-3-backend-snapshot.md` (**NEW**, ~700 строк, 11 sections)
+- `ai-workspace/current-status.md` — TL;DR entry
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — Block 3 closed marker + Option A/B note
+- `ai-workspace/tasks-drafts/product-roadmap.md` — Block 3 closed marker
+
+### Next recommended action
+
+**Owner choice:**
+- **A.** Запланировать REAL-DEVICE-QA-1 session (нужен реальный iPhone + Android + Telegram account, ~2-4 hours) + FINAL-BETA-SMOKE-1 → beta
+- **B.** Если backend refactor priority: TASKS-SERVICE-EXTRACT-1 (no approval needed; closes F3 PINNED)
+- **C.** Если schema security priority: APIKEY-HASH-AT-REST-1 или AVITO-TOKEN-ENCRYPT-AT-REST-1 (требует owner approval)
+
+---
+
 ## BACKEND-DEVELOPER-HANDBOOK-1 — Practical backend developer handbook ✅ 2026-06-04 (docs-only)
 
 **Тип:** docs-only block (0 runtime изменений)  
