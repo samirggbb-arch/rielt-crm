@@ -983,14 +983,17 @@
 
 .pqv-hero {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  /* PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1: `display: block` — критично.
+     `.pqv-hero` применяется и к `<div>` (no-photo branch), и к `<button>`
+     (photo branch via `.pqv-hero-button`). Safari имеет long-standing quirk:
+     `<button>` element НЕ honors `display: flex/grid`, falls back на native
+     button-content algorithm, и `<img height: 100%>` коллапсирует к intrinsic
+     baseline → thin strip. PropertyCard `.pr-hero` (тоже `<button>`) использует
+     `display: block` и работает везде. Block parent + `display: block` на
+     `.pqv-hero-img` → image fills 100% × 100% = 180px square с object-fit cover. */
+  display: block;
   width: 100%;
   height: 180px;
-  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: defensive floor чтобы button-
-     обёртка из BL-171 (`.pqv-hero-button`) не схлопывала хост-высоту в Safari
-     при `<img height="100%">` и thin-strip rendering пропадал. */
   min-height: 180px;
   border-radius: 12px;
   overflow: hidden;
@@ -1024,9 +1027,14 @@
 }
 
 .pqv-hero-empty {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  /* PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1: parent `.pqv-hero` теперь
+     `display: block` (не flex), поэтому placeholder home icon центрируется
+     через `position: absolute; inset: 0; display: grid; place-items: center`
+     — тот же паттерн что в `.pr-hero-empty`. */
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   color: var(--c-muted);
   opacity: 0.65;
 }
@@ -1326,16 +1334,16 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 .pqv-hero-button {
+  /* Button reset only — visual layer (background, border, height, min-height,
+     border-radius) приходит от `.pqv-hero`. PROPERTY-QUICKVIEW-HERO-PREVIEW-
+     FIX-1: убран `min-height: inherit`, который силенciously neutralized
+     `.pqv-hero { min-height: 180px }` (cascade: this rule later → wins;
+     `inherit` от parent без явного min-height = 0). `display` НЕ override-им
+     — `.pqv-hero { display: block }` стоит. */
   appearance: none;
   border: 1px solid var(--c-line);
   padding: 0;
   cursor: zoom-in;
-  /* PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: do NOT override `display`
-     here — `.pqv-hero` уже задаёт `display: flex` + `align-items/justify-
-     content: center` для img child. Прошлый `display: block` ломал высоту
-     в Safari (UA button-baseline collapse) и фото показывалось thin strip.
-     Defensive min-height defenses на .pqv-hero/.pqv-hero-img ниже + здесь. */
-  min-height: inherit;
   text-align: left;
   font: inherit;
   color: inherit;

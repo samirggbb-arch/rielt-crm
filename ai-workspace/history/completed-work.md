@@ -8877,3 +8877,162 @@ if (!type && listingCategory) {
 - `backend/test/property-filter-and-photo-visibility.contract.test.ts` (new)
 - `backend/test/property-quickview-photo-viewer.contract.test.ts` (updated to accept new helper form)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1 — Hero preview thin-strip fix ✅ 2026-06-04 (follow-up to BL-173)
+
+**Тип:** frontend-only CSS-only fix + source-scan contract test
+**Приоритет:** P1 (real owner-confirmed bug; BL-173 fix was incomplete)
+**Связано:** PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1 (BL-173 — incomplete), PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 (BL-171 — preserved invariants)
+
+### Контекст
+
+Owner staging re-smoke после BL-173:
+- PropertyQuickView для property «Казань Мамадышский тракт 8» по-прежнему показывал **thin blue/purple horizontal strip** вместо реального фото.
+- **Click на strip открывает viewer корректно** → photos display correctly inside viewer.
+- Photo count, photo URLs, viewer logic — все работают.
+- **Bug чисто markup/CSS только в hero preview area.**
+
+### Root cause (двойной — BL-173 не закрыл ни один из двух)
+
+**Primary bug (existed since BL-171, BL-173 не понял):**
+
+`.pqv-hero` определена с `display: flex; align-items: center; justify-content: center`. Применяется к `<button>` element через composed class `.pqv-hero pqv-hero-button`. **Safari имеет long-standing quirk:** `<button>` element ignores `display: flex/grid` declarations и falls back на native button-content algorithm. Когда `<img class="pqv-hero-img" height: 100%>` лежит внутри `<button>` без functioning flex, image height resolves против indeterminate button content-area → коллапсирует к intrinsic image baseline (~5-15px). **Owner видит thin strip.** PropertyCard `.pr-hero` (тоже `<button>`) использует `display: block` без проблем — это proven cross-browser pattern.
+
+**Secondary bug (regression introduced by BL-173):**
+
+`.pqv-hero-button { min-height: inherit }` (added in BL-173 with intent «inherit min-height defense from parent») cascade-overrides `.pqv-hero { min-height: 180px }`:
+- Same specificity (0,1,0).
+- `.pqv-hero-button` declared LATER в CSS file (line 1338 vs `.pqv-hero` line 994).
+- Cascade rule: later wins per property.
+- `inherit` resolves к computed value of parent's `min-height`.
+- Parent (`.cm-shell-body` ModalShell body) has NO explicit `min-height` → computes к initial `0`.
+- **Result: defensive `min-height: 180px` floor silently neutralized.**
+
+BL-173 also added `min-height: 180px` to `.pqv-hero-img` thinking it would defend against parent collapse — but in Safari's `<button>` flex-quirk path, the image height resolves against a different logical box, so the image's own min-height didn't help.
+
+### Что сделано (CSS-only, ~10 lines, no JSX touch)
+
+`frontend/src/features/properties/properties.css`:
+
+**1. `.pqv-hero` — primary fix:**
+
+```diff
+.pqv-hero {
+  position: relative;
+- display: flex;
+- align-items: center;
+- justify-content: center;
++ display: block;
+  width: 100%;
+  height: 180px;
+  min-height: 180px;
+  ...
+}
+```
+
+Matches the proven `.pr-hero` pattern from PropertyCard (which works in Safari/Chrome/Firefox).
+
+**2. `.pqv-hero-empty` — placeholder centering for no-photo branch:**
+
+```diff
+.pqv-hero-empty {
+- display: inline-flex;
+- align-items: center;
+- justify-content: center;
++ position: absolute;
++ inset: 0;
++ display: grid;
++ place-items: center;
+  color: var(--c-muted);
+  opacity: 0.65;
+}
+```
+
+Without flex parent, the placeholder home icon needs explicit centering. `position: absolute; inset: 0; display: grid; place-items: center` mirrors PropertyCard `.pr-hero-empty`.
+
+**3. `.pqv-hero-button` — secondary fix (remove BL-173 misfire):**
+
+```diff
+.pqv-hero-button {
+  appearance: none;
+  border: 1px solid var(--c-line);
+  padding: 0;
+  cursor: zoom-in;
+- min-height: inherit;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+```
+
+Drop `min-height: inherit` — was silently neutralizing the BL-173 defensive floor. `.pqv-hero { min-height: 180px }` теперь honored.
+
+### Поведение байт-в-байт preserved
+
+- **JSX `PropertyQuickView.tsx` NOT touched.**
+- Photo viewer modal (BL-171): nested ModalShell + wrap-around prev/next + ArrowLeft/Right keyboard + counter `i+1/N` + thumb rail с `.is-active`.
+- `heroPhotoSrc = property.thumbnail ?? viewablePhotos[0] ?? null` fallback chain (BL-173).
+- Hero button gated на `viewableCount > 0 && heroPhotoSrc`.
+- Img alt включает `property.address`.
+- Photo count chip rendered в обеих branches (photo button + no-photo div).
+- Placeholder home icon рендерится в no-photo branch.
+- CreateDealModal flow (`defaultPropertyId={property.id}` + `setDealsReloadKey`).
+- Related deals section (`dealsApi.getAll()` + `d.propertyId === property.id` filter).
+- «Открыть карточку →» navigates `/app/properties/${id}`.
+- Footer buttons.
+- PropertyCard, PropertyForm, PropertyEditPage, PropertyNewPage, CreatePropertyModal, propertiesApi, PhotoUpload (BL-164/BL-165) — не тронуты.
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений.
+- 0 backend / API contract / payload shape / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 routes / validators / services touched.
+- 0 JSX изменений во всём frontend.
+
+### Регрессионный pin
+
+**NEW** `backend/test/property-quickview-hero-preview.contract.test.ts` — 16 source-scan tests:
+
+1. `.pqv-hero` использует `display: block` (NOT `flex`, NOT `grid`).
+2. `.pqv-hero` сохраняет `height: 180px` + `min-height: 180px` + `overflow: hidden` + `position: relative` + `border-radius: 12px`.
+3. `.pqv-hero-img` сохраняет `width: 100%` + `height: 100%` + `min-height: 180px` + `object-fit: cover` + `display: block`.
+4. `.pqv-hero-empty` центрируется через `position: absolute` + `inset: 0` + `display: grid` + `place-items: center`.
+5. `.pqv-hero-button` НЕ содержит `min-height: inherit` (BL-173 misfire regression guard).
+6. `.pqv-hero-button` НЕ override-ит `display` (block from `.pqv-hero` stands).
+7. `.pqv-hero-button` сохраняет button reset hygiene (`appearance: none` + `padding: 0` + `cursor: zoom-in`).
+8. Mobile @540 overrides preserved: `.pqv-hero { height: 150px; min-height: 150px }` + `.pqv-hero-img { min-height: 150px }`.
+9. JSX preservations: hero button gating, hero img src + alt с address, count chip в обеих branches, placeholder branch markup, viewer ModalShell + nested + ArrowLeft/Right + showPrev/showNext.
+10. Hero section не содержит `#2D5BFF` / Tailwind blue.
+11. No native dialogs / no `console.*`.
+
+**BL-173 contract tests (24 source-scan) all green** — все pinned invariants (`.pqv-hero { min-height: 180px }`, `.pqv-hero-img { min-height: 180px + object-fit: cover }`, mobile @540, regression guard `.pqv-hero-button { !display: block }`, JSX preservations) — pinned correctly и held.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 618ms; main `index` 198.35 kB / gzip 55.93 kB unchanged; CSS 223.13 → **223.06 kB** (−0.07 kB neutral — comments expanded чуть больше чем content shrunk).
+- `npm test --workspace backend` ✅ — **654/654 pass** (638 baseline + 16 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть `https://staging.evometr.ru/app/properties`.
+3. Открыть property «Казань Мамадышский тракт 8».
+4. **QuickView показывает РЕАЛЬНОЕ ВИДИМОЕ фото preview** (180 px desktop), не thin blue/purple strip.
+5. Photo count chip продолжает показывать 3.
+6. Click на preview открывает viewer.
+7. Viewer показывает large photo correctly.
+8. Prev/Next работают.
+9. ArrowLeft/ArrowRight keyboard работают.
+10. Property без фото показывает placeholder home icon **центрированный** (не top-left).
+11. Mobile <=540 px показывает 150 px preview с реальным фото, без overflow.
+
+### Файлы
+
+- `frontend/src/features/properties/properties.css` (3 scoped diff blocks ~10 net lines change)
+- `backend/test/property-quickview-hero-preview.contract.test.ts` (new, 16 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
