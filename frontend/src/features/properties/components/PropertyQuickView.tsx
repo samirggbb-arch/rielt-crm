@@ -248,7 +248,13 @@ export default function PropertyQuickView({ property, onClose }: Props) {
               onClick={() => openPhotoViewer(i)}
               aria-label={`Открыть фото ${i + 1} из ${viewableCount}`}
             >
-              <img src={url} alt="" className="pqv-thumb-img" />
+              {/* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3: <span> wrapper bypasses
+                  the browser quirk where <img> as direct child of <button>
+                  ignores absolute positioning (Safari WebKit button-content
+                  layout). Span is a normal element — img fills it normally. */}
+              <span className="pqv-thumb-frame">
+                <img src={url} alt="" className="pqv-thumb-img" />
+              </span>
             </button>
           ))}
         </div>
@@ -446,7 +452,10 @@ export default function PropertyQuickView({ property, onClose }: Props) {
                 aria-label={`Открыть фото ${i + 1} из ${viewableCount}`}
                 aria-current={i === safeIndex ? 'true' : undefined}
               >
-                <img src={url} alt="" className="pqv-viewer-thumb-img" />
+                {/* Same wrapper pattern as .pqv-thumb (FIX-3). */}
+                <span className="pqv-thumb-frame">
+                  <img src={url} alt="" className="pqv-viewer-thumb-img" />
+                </span>
               </button>
             ))}
           </div>

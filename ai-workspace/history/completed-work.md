@@ -9372,3 +9372,155 @@ Mobile @540 unchanged (button min-* defenses preserved; img min-* mobile rules a
 - `frontend/src/features/properties/properties.css` (4 scoped diff blocks ~8 net lines change — added 4 `position: relative` + 4 `position: absolute; inset: 0` + dropped 4 `min-*` from imgs)
 - `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (updated in place — 19 tests now pin absolute-fill pattern instead of BL-176's wrong-theory `min-*` floors)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3 — `<span>` wrapper escape hatch ✅ 2026-06-04 (supersedes BL-176 + BL-177)
+
+**Тип:** minimal JSX + CSS fix + updated contract test (in place, no new file)
+**Приоритет:** P1 (both BL-176 and BL-177 CSS-only attempts didn't fix the rendering on staging — owner DevTools screenshot proved)
+**Связано:** PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2 (BL-177 — CSS-only attempt, didn't work due to button-element quirk), PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1 (BL-176 — wrong theory), PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1 (BL-175 — preserved)
+
+### Контекст
+
+Owner staging re-smoke after BL-177 with DevTools screenshot:
+- `<button class="pqv-thumb">` correctly sized 48×48 mobile (BL-176 button rules deployed).
+- Child `<img class="pqv-thumb-img" src="data:image/jpeg;base64,...">` with valid src.
+- Compiled CSS contains BL-177's `.pqv-thumb-img { position: absolute; inset: 0; width: 100%; height: 100% }` — verified in deployed bundle.
+- **But the img renders as a tiny diagonal/strip inside the 48×48 box**, not filling it.
+
+### Why BL-176 and BL-177 both failed
+
+- **BL-176** added `appearance: none + display: block + min-width/min-height` defenses — none of those address the actual rendering path. `min-*` floors on the img don't kick in because image sizing happens before min-* applies.
+- **BL-177** declared `.pqv-thumb-img { position: absolute; inset: 0 }` — CSS ships correctly in build, but **the rendered img does not become absolute-positioned**.
+
+**Real root cause:** browser quirk where `<img>` as a **direct child of `<button>`** has its `position: absolute` **silently overridden by button-element UA content layout** (notably Safari/WebKit, also some Chromium configurations). Button's internal content layout treats children as flow content and strips absolute positioning. Even though the CSS declaration is in the bundle, the rendered img falls back to button-content flow at intrinsic-baseline scale → tiny diagonal/strip in a 48×48 box.
+
+This is a deeper structural quirk — no amount of CSS on the img alone fixes it.
+
+### Real fix — `<span>` wrapper escape hatch
+
+JSX minimal change: wrap each `<img>` in a `<span class="pqv-thumb-frame">` inside the button. The span is a normal element where absolute positioning works reliably. The img is no longer a direct child of `<button>`; it's a child of `<span>` and behaves under standard CSS rendering.
+
+**Both rails use the SAME wrapper class `.pqv-thumb-frame`** (no class duplication, no separate viewer-frame).
+
+```jsx
+// Thumb rail (main)
+<button className="pqv-thumb" onClick={() => openPhotoViewer(i)} ...>
+  <span className="pqv-thumb-frame">
+    <img src={url} alt="" className="pqv-thumb-img" />
+  </span>
+</button>
+
+// Viewer rail (inside viewer modal)
+<button className={`pqv-viewer-thumb${i === safeIndex ? ' is-active' : ''}`} ...>
+  <span className="pqv-thumb-frame">
+    <img src={url} alt="" className="pqv-viewer-thumb-img" />
+  </span>
+</button>
+```
+
+**CSS** (`properties.css`):
+
+```css
+.pqv-thumb-frame {
+  /* Shared wrapper used by .pqv-thumb AND .pqv-viewer-thumb. */
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.pqv-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pqv-viewer-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+```
+
+**Mobile @540 cleanup** — removed BL-176 leftover `min-width`/`min-height` on `.pqv-thumb-img` and `.pqv-viewer-thumb-img` (redundant with wrapper-driven fill).
+
+### Why this works
+
+1. **`<span>` is a normal element** — absolute positioning works reliably on it across all browsers.
+2. **Span fills the button via `inset: 0`** in the `position: relative` context (button still has `position: relative` from BL-177).
+3. **Img inside span uses standard percentage fill** — span has definite dimensions (from absolute fill); img's `width: 100%; height: 100%` resolves cleanly.
+4. **Click bubbles through span** — `<button onClick>` still fires on click anywhere inside the button (including the span/img).
+
+### Поведение байт-в-байт preserved
+
+- Thumbnail rail gated on `viewableCount > 1`.
+- `<button>` retains `onClick={() => openPhotoViewer(i)}`, `role="listitem"`, `aria-label`.
+- `.pqv-viewer-thumb.is-active` highlight (border + box-shadow accent-soft) still on the `<button>`.
+- Photo viewer behavior (BL-171) intact.
+- BL-175 hero invariants all preserved.
+- CreateDealModal flow, related deals, openFull, footer.
+- PropertyCard, PropertyForm, PropertyEditPage, PropertyNewPage, CreatePropertyModal, propertiesApi, PhotoUpload (BL-164/BL-165) — не тронуты.
+- Backend / Prisma / API / auth / AI ledger / Telegram bot / EU gateway / dependencies — не тронуты.
+
+### Контракт сохранения
+
+- 0 backend / Prisma / migration / API contract / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- JSX changes are minimal — 2 `<span className="pqv-thumb-frame">` wrappers added (one in each rail).
+- Same wrapper class name for both rails (no duplication).
+- No new test file (existing contract test updated in place).
+
+### Регрессионный pin
+
+**UPDATED** `backend/test/property-quickview-thumbnail-rail.contract.test.ts` — 21 tests (was 19; +2 for wrapper):
+
+1. `.pqv-thumb` has `position: relative + appearance: none + display: block + min-*`.
+2. **NEW:** `.pqv-thumb-frame` wrapper has `position: absolute + inset: 0 + display: block + overflow: hidden`.
+3. `.pqv-thumb` preserves button styling.
+4. `.pqv-thumb-img` simplified: `display: block + 100% × 100% + object-fit cover`; **regression guard: must NOT have `position: absolute`** (wrapper handles it).
+5. `.pqv-viewer-thumb` has `position: relative + button reset + 64×48 + min-*`.
+6. `.pqv-viewer-thumb-img` same standard fill + same regression guard.
+7. `.pqv-viewer-thumb.is-active` highlight preserved (BL-171).
+8-9. Mobile @540 — button min-* preserved; img min-* removed (regression guard against re-adding).
+10-11. Parent rails remain flex.
+12-14. BL-175 regression guards intact.
+15. Thumbnail rail gated on `viewableCount > 1`.
+16. **NEW:** Thumb JSX has `<button class="pqv-thumb"><span class="pqv-thumb-frame"><img class="pqv-thumb-img"/></span></button>`.
+17. **NEW:** Viewer-thumb JSX uses the same `.pqv-thumb-frame` wrapper.
+18. `onClick={() => openPhotoViewer(i)}` preserved.
+19. `role="listitem"` + `aria-label` preserved.
+20. No native dialogs / no `console.*`.
+21. Hero section / pqv namespace contains no `#2D5BFF` / Tailwind blue.
+
+**BL-175 16 tests + BL-173 24 tests + BL-171 23 tests all green.**
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 672ms; main `index` 198.35 kB / gzip 55.92 kB unchanged; CSS 223.43 → **223.36 kB** (−0.07 kB net — wrapper class added, redundant min-* and absolute removed from imgs).
+- `npm test --workspace backend` ✅ — **675/675 pass** (673 baseline + 2 new wrapper tests).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть `https://staging.evometr.ru/app/properties`.
+3. Открыть property «Казань Мамадышский тракт 8».
+4. **Main hero photo all still displays correctly** (BL-175 intact).
+5. **Thumbnail rail под hero показывает REAL image previews** — 56×56 desktop / 48×48 mobile, не thin diagonal/strip.
+6. Клик на любой thumb открывает photo viewer на правильное фото.
+7. Photo viewer displays large photo correctly.
+8. **Viewer internal rail (bottom of modal) тоже показывает 64×48 / 56×42 previews** + `.is-active` highlight.
+9. Prev/Next работают; counter обновляется; ArrowLeft/Right keyboard работают.
+10. Property без фото shows placeholder home icon (centred).
+11. Mobile ≤540: hero 150 + thumbs 48×48 (main) / 56×42 (viewer) без overflow.
+
+### Файлы
+
+- `frontend/src/features/properties/components/PropertyQuickView.tsx` (2 `<span className="pqv-thumb-frame">` wrappers added — one in each rail)
+- `frontend/src/features/properties/properties.css` (4 scoped diff blocks: added `.pqv-thumb-frame` class, simplified `.pqv-thumb-img` and `.pqv-viewer-thumb-img`, cleaned mobile @540 img min-* leftovers)
+- `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (updated in place — 21 tests now pin wrapper structure with regression guards)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

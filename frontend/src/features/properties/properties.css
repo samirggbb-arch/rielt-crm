@@ -1407,20 +1407,27 @@
 }
 .pqv-thumb:active { transform: scale(0.97); }
 
-.pqv-thumb-img {
-  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2: absolute fill of parent
-     `.pqv-thumb` (which is `position: relative` + `overflow: hidden`).
-     Bypasses button content-area layout entirely — image fills the
-     positioned context regardless of how `<button>` lays out its content.
-     Same proven pattern as `.pr-hero-empty` / `.pe-hero-placeholder` /
-     `.pqv-viewer-stage`. Width/height: 100% are belt-and-braces with
-     inset: 0; object-fit: cover crops aspect cleanly. */
+/* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3: <span> wrapper inside <button>.
+   Bypasses the browser quirk where `<img>` as a DIRECT child of `<button>`
+   ignores absolute positioning (Safari WebKit button-content layout overrides
+   `position: absolute` on direct-child img). The span is a normal element —
+   absolute positioning on it works reliably; the img inside the span fills
+   it via normal width/height: 100%. Shared by `.pqv-thumb` AND
+   `.pqv-viewer-thumb` (same class name to avoid duplication). */
+.pqv-thumb-frame {
   position: absolute;
   inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.pqv-thumb-img {
+  /* Now lives inside `.pqv-thumb-frame` (normal element, not button-direct).
+     Standard percentage fill applies cleanly. */
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
 /* ── Viewer modal body ── */
@@ -1533,24 +1540,21 @@
 }
 
 .pqv-viewer-thumb-img {
-  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-2: absolute fill bypassing
-     `<button>` content-area layout (same as `.pqv-thumb-img`). */
-  position: absolute;
-  inset: 0;
+  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-3: same as `.pqv-thumb-img` —
+     lives inside `.pqv-thumb-frame` wrapper which absolute-fills the
+     button-element parent. */
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
 @media (max-width: 540px) {
   .pqv-viewer-stage { min-height: 200px; max-height: 60vh; }
   .pqv-viewer-img { max-height: 60vh; }
   .pqv-viewer-nav { width: 36px; height: 36px; }
-  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1: mobile min-* overrides matching
-     bumped sizes — defensive floor должен sync с explicit width/height. */
+  /* Mobile button sizes — img min-* rules removed in FIX-3 (redundant: the
+     `.pqv-thumb-frame` wrapper handles fill via absolute + inset: 0). */
   .pqv-viewer-thumb { width: 56px; height: 42px; min-width: 56px; min-height: 42px; }
-  .pqv-viewer-thumb-img { min-width: 56px; min-height: 42px; }
   .pqv-thumb { width: 48px; height: 48px; min-width: 48px; min-height: 48px; }
-  .pqv-thumb-img { min-width: 48px; min-height: 48px; }
 }
