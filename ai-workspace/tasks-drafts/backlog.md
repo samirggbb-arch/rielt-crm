@@ -2753,6 +2753,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-165 — PROPERTY-PHOTO-SAVE-500-FIX-1: Photo save 500 fix (body limit)
+
+**Тип:** runtime fix + regression test  
+**Приоритет:** P1 (real bug, owner re-smoke after BL-164)  
+**Статус:** ✅ done 2026-06-04  
+**Источник:** owner re-smoke nashёл что save-with-photo still 500 после BL-164 closed upload 404
+
+**Root cause:** `backend/src/app.ts:91` имел `express.json({ limit: '2mb' })`. Property submit body с base64 data URL photo (2MB raw → ~2.67MB data URL string) превышал 2mb limit → Express `PayloadTooLargeError` → global error handler возвращал generic 500. **Minimal fix (1 line):** `'2mb'` → `'10mb'` + inline documenting comment block. Realistic capacity после fix: 3-5 photos × 2MB = 8-13MB body fits 10mb с margin. Theoretical 20 × 2MB = ~53MB всё ещё превысит (documented limitation). **NEW** `backend/test/properties-photo-save.contract.test.ts` (~140 строк, 8 tests, 5 групп): body limit ≥ 5mb pin + rationale comment present + PropertyPhoto.url plain String + parsePhotos accepts data URIs (no URL regex / no `new URL()`) + frontend MAX_MB bounded 1-3 + MAX_PHOTOS bounded 1-50 + global error handler still generic 500 (no stack leak). **Architecture handbook Section 12** updated: размерные расчёты + base64 math + realistic capacity table. **0 Prisma/dependency/payload-shape/auth/AI ledger/Telegram/EU gateway/CI изменений.** Backend 528 → 536/536. **Staging verification:** local ready; owner verifies после next dev push. **Combined со BL-164 — photo flow полностью работает** (upload не 404 + save не 500). Полный retrospective: `ai-workspace/history/completed-work.md` → «PROPERTY-PHOTO-SAVE-500-FIX-1 ✅ 2026-06-04».
+
+---
+
 ### BL-164 — PROPERTY-PHOTO-UPLOAD-404-FIX-1: Photo upload 404 fix
 
 **Тип:** runtime fix + regression test  

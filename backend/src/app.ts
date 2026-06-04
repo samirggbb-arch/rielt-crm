@@ -88,7 +88,16 @@ app.use(cors({
 app.use(cookieParser())
 
 // ── Body parser ───────────────────────────────────────────────────────────────
-app.use(express.json({ limit: '2mb' }))
+// 10mb accommodates property submit payloads containing base64 data-URL photos.
+// PhotoUpload.tsx (data-URL-at-rest pattern) sends ~1.33MB per 1MB raw file
+// (base64 +33%); typical property submit с 3-5 фото укладывается в 5-8MB.
+// PROPERTY-PHOTO-SAVE-500-FIX-1 (BL-165) raised this from 2mb after owner
+// browser smoke found save-with-photo → 500 "Внутренняя ошибка сервера"
+// (PayloadTooLargeError caught by global error handler). Frontend MAX_MB=2 +
+// MAX_PHOTOS=20 implies theoretical max ~53MB; relying on realistic usage
+// (typical 1-5 photos). Future PROPERTY-PHOTO-STORAGE-BACKEND-1 (Supabase
+// Storage / S3) removes this constraint by using CDN URLs instead of data URLs.
+app.use(express.json({ limit: '10mb' }))
 
 // ── Telegram routes — BEFORE rate limiter ─────────────────────────────────────
 // Webhook POSTs come from Telegram servers; rate-limiting their IP would silently

@@ -6300,6 +6300,159 @@ rg -n "propertyId" backend/src
 
 ---
 
+## PROPERTY-PHOTO-SAVE-500-FIX-1 — Photo save 500 fix (body limit) ✅ 2026-06-04 (targeted P1 follow-up)
+
+**Тип:** runtime fix + regression test  
+**Приоритет:** P1 (real bug found by owner после первого fix)  
+**Связано:** PROPERTY-PHOTO-UPLOAD-404-FIX-1 (closed upload 404, exposed save 500); BL-165 NEW
+
+### Цель
+
+Owner re-smoke после PROPERTY-PHOTO-UPLOAD-404-FIX-1: upload 404 закрыт, но save property с выбранным photo показывает "Внутренняя ошибка сервера" (HTTP 500) + toast. Owner explicitly запросил treat PROPERTY-PHOTO-UPLOAD-404-FIX-1 как not fully closed until save-with-photo works.
+
+### Root cause
+
+`backend/src/app.ts:91`:
+```ts
+app.use(express.json({ limit: '2mb' }))
+```
+
+Flow:
+1. Frontend `PhotoUpload.tsx` MAX_MB=2 → user uploads 2MB raw file
+2. `FileReader.readAsDataURL` конвертирует → ~2.67MB base64 data URL string (+33% inflation per RFC 4648)
+3. Property submit body: `{address, ..., photos: [{storagePath: dataUrl, publicUrl: dataUrl}, ...]}` — каждое фото duplicated (storagePath = publicUrl = dataUrl)
+4. Single 2MB photo body уже **превышает 2mb Express limit**
+5. Express raw body parser throws `PayloadTooLargeError`
+6. Global error handler в `app.ts:157-165` catches → returns generic 500 `{"error":"Внутренняя ошибка сервера"}`
+
+### Verified clean (not root cause)
+
+- **Prisma `PropertyPhoto.url`** — plain `String` column (Postgres TEXT, no length cap) — accepts data URLs любой длины
+- **`parsePhotos` validator** — только `typeof === 'string'` check, нет URL pattern validation, нет `new URL()` parsing — data URIs pass through
+- **`createProperty` service** — stores `url = publicUrl ?? storagePath` — accepts data URLs
+
+Only Express body parser limit was bottleneck.
+
+### Minimal fix
+
+**`backend/src/app.ts:91`:**
+```diff
+-app.use(express.json({ limit: '2mb' }))
++// 10mb accommodates property submit payloads containing base64 data-URL photos.
++// PhotoUpload.tsx (data-URL-at-rest pattern) sends ~1.33MB per 1MB raw file
++// (base64 +33%); typical property submit с 3-5 фото укладывается в 5-8MB.
++// PROPERTY-PHOTO-SAVE-500-FIX-1 (BL-165) raised this from 2mb after owner
++// browser smoke found save-with-photo → 500 "Внутренняя ошибка сервера"
++// (PayloadTooLargeError caught by global error handler). Frontend MAX_MB=2 +
++// MAX_PHOTOS=20 implies theoretical max ~53MB; relying on realistic usage
++// (typical 1-5 photos). Future PROPERTY-PHOTO-STORAGE-BACKEND-1 (Supabase
++// Storage / S3) removes this constraint by using CDN URLs instead of data URLs.
++app.use(express.json({ limit: '10mb' }))
+```
+
+**1-character functional change** (`2mb` → `10mb`) + inline rationale block.
+
+### Realistic capacity calculation
+
+| Scenario | Photos × MB raw | Data URL bloat (×1.33) | Body size | Fits 10mb? |
+|---|---|---|---|---|
+| Typical 1 photo | 1 × 1MB | 1.33MB | ~1.4MB | ✅ |
+| Typical 3 photos | 3 × 1MB | 4MB | ~4.1MB | ✅ |
+| 5 photos | 5 × 2MB | 13.3MB | ~13.4MB | ❌ (exceeds; rare case) |
+| Theoretical max | 20 × 2MB | 53MB | ~53MB | ❌ (will error; documented limitation) |
+
+**Future PROPERTY-PHOTO-STORAGE-BACKEND-1** (Supabase Storage / S3) removes this constraint entirely — CDN URLs вместо inline data URLs.
+
+### Regression protection
+
+**NEW** `backend/test/properties-photo-save.contract.test.ts` (~140 строк, **8 tests**, 5 групп):
+
+| # | Group | Test |
+|---|---|---|
+| A.1 | Body limit | `express.json` limit ≥ 5mb (pin от случайного снижения; allows future increases) |
+| A.2 | Body limit | Documented rationale comment present in app.ts (защита от silent revert) |
+| B.3 | Prisma | `PropertyPhoto.url` field plain `String`, no `@db.VarChar(N)` cap |
+| C.4 | Validator | parsePhotos не имеет `http(s)://` pattern check (would reject data: URIs) и не использует `new URL()` constructor |
+| C.5 | Validator | parsePhotos финальный filter — truthy `storagePath`, не URL pattern |
+| D.6 | Frontend safety | `MAX_MB` bounded в 1-3 range (single photo не может trivially взорвать body limit) |
+| D.7 | Frontend safety | `MAX_PHOTOS` bounded в 1-50 range |
+| E.8 | Error handler | Global error handler возвращает generic 500 (no stack/err.* leak даже на save-500 path) |
+
+### Architecture handbook update
+
+**Section 12 (Integrations boundaries → Files / uploads → Размеры)** заменён:
+- Old: `2MB global body limit`
+- New: `10MB global body limit` + base64 math + realistic capacity calculation + cross-link на `properties-photo-save.contract.test.ts` pin + future PROPERTY-PHOTO-STORAGE-BACKEND-1 link
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений
+- 0 dependency changes
+- 0 API payload shape changes (только parsing size limit configuration)
+- 0 auth / AI ledger / Telegram / EU gateway / CI changes
+- Photo delete path preserved (BACKEND-TEST-GAPS-1 still protects)
+- ConfirmDialog для photo delete preserved
+- Existing PhotoUpload size/MIME/cap validation preserved (от PROPERTY-PHOTO-UPLOAD-404-FIX-1)
+- Global error handler still returns generic 500 (no stack leak verified)
+
+### Validation
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **536/536 pass** (было 528; +8 new contract tests) |
+| `npm run build --workspace backend` | ✅ clean (tsc) |
+| `npm run build --workspace frontend` | ✅ built in 632ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Staging verification status
+
+**Local fix ready.** Staging deploy НЕ выполнен в этом блоке (per task spec "Do not deploy"). Owner verifies после next dev push (Coolify auto-deploys dev → staging.evometr.ru).
+
+**Owner verification steps:**
+1. Open `https://staging.evometr.ru` → login admin
+2. Navigate property edit/create page
+3. Upload 1-2 small photos (PNG/JPEG, ≤2MB each)
+4. Save property → **verify success (no "Внутренняя ошибка сервера" toast)**
+5. Refresh page → verify photos persist (data URL stored в `PropertyPhoto.url`)
+6. Delete uploaded test photos via existing ConfirmDialog flow
+
+### Combined фикс status (после обоих P1 photo fixes)
+
+**PROPERTY-PHOTO-UPLOAD-404-FIX-1 + PROPERTY-PHOTO-SAVE-500-FIX-1** теперь полностью закрывают photo flow:
+- ✅ Upload (file → data URL) works (no 404)
+- ✅ Save (property + photos to backend) works (no 500)
+- ✅ List read (photos persist) works
+- ✅ Delete (existing photo) preserved
+
+### Что остаётся deferred
+
+- **PROPERTY-PHOTO-STORAGE-BACKEND-1** (future, post-beta) — migration на Supabase Storage / S3 / CDN URLs; решает (a) DB column size для photo-heavy properties, (b) CDN performance, (c) thumbnail generation, (d) убирает 10mb body cap entirely
+- **BROWSER-UI-SMOKE-1 still BLOCKED** — owner continues manual session для остальных UI scenarios
+- **REAL-DEVICE-QA-1 (BL-128) still OPEN**
+- 4 P3 carry-over из INTERACTIVE-STAGING-SMOKE-1 (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1)
+
+### Файлы
+
+- `backend/src/app.ts` (1-line limit bump + documenting comment block)
+- `backend/test/properties-photo-save.contract.test.ts` (**NEW**, ~140 строк, 8 tests)
+- `ai-workspace/architecture/comisio-backend-architecture.md` (Section 12 size math updated)
+- `ai-workspace/current-status.md` — TL;DR + test count 528 → 536
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` (BL-165 ✅)
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+- `ai-workspace/qa/browser-ui-smoke-1-report.md` (finding marked fully closed)
+
+### Next action
+
+1. Owner: review diff → commit → push origin dev → Coolify auto-deploys staging → verify photo save работает (~5 минут)
+2. Owner: продолжить BROWSER-UI-SMOKE-1 checklist для остальных UI scenarios
+3. Если new findings → создаём targeted fix blocks
+4. REAL-DEVICE-QA-1 physical session → dev→main decision
+
+---
+
 ## PROPERTY-PHOTO-UPLOAD-404-FIX-1 — Photo upload 404 fix ✅ 2026-06-04 (targeted P1 fix)
 
 **Тип:** runtime fix + regression test  

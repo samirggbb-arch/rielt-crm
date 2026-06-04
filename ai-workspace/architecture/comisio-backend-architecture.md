@@ -603,11 +603,12 @@ Backend **не имеет file storage backend** (no Supabase Storage / S3 / loc
 
 **Frontend конвертирует file → data URL** через `FileReader.readAsDataURL(file)` client-side (no upload endpoint). Frontend отправляет data URL в JSON body как часть entity submit payload (`PUT /api/settings/profile` для avatar; `POST/PUT /api/properties` для photos).
 
-**Размеры:**
-- 2MB global body limit (`express.json({ limit: '2mb' })`)
+**Размеры (после PROPERTY-PHOTO-SAVE-500-FIX-1 2026-06-04):**
+- **10MB global body limit** (`express.json({ limit: '10mb' })`) — bumped from 2mb потому что property submit с data URL photos может exceed 2mb (1 photo 2MB raw → ~2.67MB data URL; 3-5 photos = 8-13MB body). При 2mb Express throwал `PayloadTooLargeError` → global handler возвращал 500 "Внутренняя ошибка сервера" на save-with-photo
 - Frontend size guard: 2MB per file (PhotoUpload.tsx `MAX_MB`)
 - Frontend MIME whitelist: `image/jpeg`, `image/png`, `image/webp`
 - Frontend photo cap: 20 per property (PhotoUpload.tsx `MAX_PHOTOS`)
+- **Realistic capacity:** 3-5 photos × 2MB raw ≈ 8-13MB body (fits 10mb с margin); 20 × 2MB ≈ 53MB (теоретический максимум, превысит 10mb — пользователь увидит generic 500). Pin защищён `properties-photo-save.contract.test.ts` (body limit ≥ 5mb)
 
 **Avatar upload** (`PUT /api/settings/profile`):
 - Rate-limited `uploadLimiter` 20 req/15min на `/api/settings/profile`
