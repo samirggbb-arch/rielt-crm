@@ -9524,3 +9524,119 @@ JSX minimal change: wrap each `<img>` in a `<span class="pqv-thumb-frame">` insi
 - `frontend/src/features/properties/properties.css` (4 scoped diff blocks: added `.pqv-thumb-frame` class, simplified `.pqv-thumb-img` and `.pqv-viewer-thumb-img`, cleaned mobile @540 img min-* leftovers)
 - `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (updated in place — 21 tests now pin wrapper structure with regression guards)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1 — Hide synthetic Telegram emails in Mini App ✅ 2026-06-04 (BL-179)
+
+**Тип:** frontend-only display fix + source-scan contract test
+**Приоритет:** P2/P3 product polish (UI hygiene — synthetic technical email leaked в user UI)
+**Связано:** BROWSER-UI-SMOKE-1 (partial)
+
+### Контекст
+
+Owner browser/manual UI smoke: Telegram-origin clients/deals expose synthetic technical emails like `telegram-123456789-1735300000@rieltcrm.local` directly to the user in the Telegram Mini App deal detail page. These are server-generated identifiers (in `backend/src/services/telegram.service.ts:162,780` and `avito.service.ts:769`), stored in Prisma `Client.email` to satisfy the schema's email-required behavior in legacy code paths. They are technical placeholders, not real user contact.
+
+### Diagnosis
+
+The project already has the canonical helper:
+
+```ts
+// frontend/src/utils/formatContact.ts
+export function formatEmail(email?: string | null) {
+  if (!email) return null
+  if (email.includes('@rieltcrm.local')) return null
+  if (email.includes('@comisio.local')) return null
+  if (email.includes('telegram-')) return null
+  return email
+}
+```
+
+6 of 7 client/deal email render surfaces already use this helper correctly:
+- `ClientForm.tsx:59`
+- `ClientsListPage.tsx:362`
+- `ClientQuickView.tsx:88`
+- `DealQuickView.tsx:145`
+- `DealEditPage.tsx:482`
+- `ClientEditPage.tsx:81` (via local `isTechnicalEmail = !formatEmail` wrapper)
+
+**Single outlier:** `frontend/src/features/telegram/TgDealPage.tsx:226` rendered `{deal.client.email && <Row label="Email" value={deal.client.email} />}` raw — synthetic email leaked into user UI.
+
+### Что сделано
+
+**Frontend `TgDealPage.tsx`** (2 small diffs, ~6 net lines):
+
+1. Import `formatEmail` from `@/utils/formatContact`.
+2. Wrap the email Row in an IIFE that filters via `formatEmail()`:
+
+```tsx
+{(() => {
+  const email = formatEmail(deal.client.email)
+  return email ? <Row label="Email" value={email} /> : null
+})()}
+```
+
+When `formatEmail()` returns `null` (synthetic email), the Row is silently hidden. In Mini App context the user is already in Telegram, so the Telegram source is implicit — no placeholder needed. This matches the established `formatEmail()` → null pattern already used elsewhere.
+
+### Scope intentionally minimal
+
+**Not refactored** — `frontend/src/components/SpotlightSearch.tsx:129` has a local duplicate `isTechnicalEmail` (`endsWith('@rieltcrm.local')` / `startsWith('telegram-')` / `includes('@comisio.local')`) — functionally equivalent to the shared helper for all real-world synthetic emails. SpotlightSearch uses it correctly to suppress display in search results; **it does NOT leak synthetic emails to the user**. Refactoring it to use the shared helper is a "while-I'm-here" change explicitly forbidden by the prompt; documented as carry-over.
+
+### Поведение байт-в-байт preserved
+
+- Real emails display unchanged in all surfaces.
+- All other Mini App sections (Telephone, Client name, Deal info card, Next task, Showings) intact.
+- `deal.client.email` field in API response not touched.
+- Backend `telegram.service.ts` synthetic email generator preserved (источник не меняется, фильтрация только на display layer).
+- ClientForm / ClientsListPage / ClientQuickView / DealQuickView / DealEditPage / ClientEditPage email handling unchanged.
+- BL-175 hero / BL-178 thumb wrapper invariants — unaffected.
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений.
+- 0 backend / API contract / payload shape / auth / AI ledger / Telegram bot runtime / EU gateway / dependency изменений.
+- 0 data mutation — synthetic emails remain in storage; only display layer filters.
+- 0 routes / validators / services touched.
+- No new patterns introduced — reused existing `formatEmail()` helper consistent with the rest of the codebase.
+
+### Регрессионный pin
+
+**NEW** `backend/test/telegram-synthetic-email-display.contract.test.ts` — 13 source-scan tests:
+
+1. `formatContact.ts` exports `formatEmail()` filtering `@rieltcrm.local`, `@comisio.local`, `telegram-` patterns.
+2. `TgDealPage.tsx` imports `formatEmail` from shared utils.
+3. **Real fix assertion:** `TgDealPage.tsx` calls `formatEmail(deal.client.email)` before rendering Row.
+4. **Regression guard:** `TgDealPage.tsx` does NOT render `<Row label="Email" value={deal.client.email}>` raw.
+5. `TgDealPage.tsx` contains no `@rieltcrm.local` literal (no hardcoded fallback).
+6-11. **Carry-over regression guards** — DealQuickView, DealEditPage, ClientQuickView, ClientsListPage, ClientForm, ClientEditPage all still import and use `formatEmail()`.
+12. `telegram.service.ts` synthetic email generator preserved (source untouched).
+13. `formatContact.ts` exports preserved (formatPhone, formatEmail, getTelegramId — single source of truth).
+14. No native dialogs / no `console.*` in TgDealPage.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 627ms; main `index` 198.35 kB / gzip 55.92 kB unchanged.
+- `npm test --workspace backend` ✅ — **688/688 pass** (675 baseline + 13 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть Telegram Mini App (либо direct mobile link к `/tg/deals/<id>`).
+3. Найти deal где client был создан через Telegram bot (имеет synthetic email).
+4. Email line ДОЛЖНА быть скрыта (нет `telegram-…@rieltcrm.local` raw).
+5. Открыть deal где client имеет real email — email line отображается normally.
+6. Phone / Client name / Deal info / Next task / Showings sections — все на месте.
+7. Cross-check: ClientQuickView, DealQuickView, ClientsListPage в main app продолжают correctly hide synthetic emails (regression check).
+
+### Documented carry-over (out of scope)
+
+- **SpotlightSearch local `isTechnicalEmail` duplicate** — functionally correct, used to suppress synthetic emails in search results. Refactor to shared helper is deferred ("while-I'm-here").
+- **PROPERTY-THUMBNAIL-RAIL-DEFERRED-1** — deeper visual issue from BL-178 carry-over, separate scope.
+
+### Файлы
+
+- `frontend/src/features/telegram/TgDealPage.tsx` (1 import + JSX block ~6 net lines)
+- `backend/test/telegram-synthetic-email-display.contract.test.ts` (new, 13 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

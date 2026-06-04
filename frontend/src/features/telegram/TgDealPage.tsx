@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
+import { formatEmail } from '@/utils/formatContact'
 import type { Deal, DealTask, DealShowing } from '@/types/deal'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -223,7 +224,15 @@ export default function TgDealPage() {
                 </a>
               </div>
             )}
-            {deal.client.email && <Row label="Email" value={deal.client.email} />}
+            {/* TELEGRAM-SYNTHETIC-EMAIL-DISPLAY-1: skip synthetic Telegram/Avito
+                emails (telegram-…@rieltcrm.local etc.). In Mini App context the
+                Telegram source is already implicit, so we silently hide the row
+                instead of showing a placeholder. Matches the formatEmail() →
+                null pattern already used by DealQuickView/ClientQuickView. */}
+            {(() => {
+              const email = formatEmail(deal.client.email)
+              return email ? <Row label="Email" value={email} /> : null
+            })()}
           </InfoCard>
         )}
 
