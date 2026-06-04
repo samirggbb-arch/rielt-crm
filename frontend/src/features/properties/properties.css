@@ -1373,9 +1373,17 @@
 }
 
 .pqv-thumb {
+  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1: same Safari `<button>` content-
+     area quirk как hero в BL-175 — `<img height: 100%>` коллапсируется когда
+     button content algorithm не пробрасывает explicit height. Fix: button reset
+     (appearance: none) + display: block + min-width/min-height defensive floor. */
+  appearance: none;
+  display: block;
   flex: 0 0 auto;
   width: 56px;
   height: 56px;
+  min-width: 56px;
+  min-height: 56px;
   padding: 0;
   border-radius: 8px;
   border: 1px solid var(--c-line);
@@ -1394,8 +1402,14 @@
 .pqv-thumb:active { transform: scale(0.97); }
 
 .pqv-thumb-img {
+  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1: min-width/min-height defensive
+     floor — если Safari button content-area не пробрасывает explicit height
+     parent button, `height: 100%` коллапсируется к 0; min-* tянет img к
+     56×56 минимуму, object-fit: cover croperies aspect. */
   width: 100%;
   height: 100%;
+  min-width: 56px;
+  min-height: 56px;
   object-fit: cover;
   display: block;
 }
@@ -1479,9 +1493,16 @@
 }
 
 .pqv-viewer-thumb {
+  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1: identical Safari `<button>`
+     content collapse как `.pqv-thumb`. Preventive same-pattern fix чтобы
+     viewer rail не страдал от того же quirk. */
+  appearance: none;
+  display: block;
   flex: 0 0 auto;
   width: 64px;
   height: 48px;
+  min-width: 64px;
+  min-height: 48px;
   padding: 0;
   border-radius: 8px;
   border: 1px solid var(--c-line);
@@ -1505,6 +1526,8 @@
 .pqv-viewer-thumb-img {
   width: 100%;
   height: 100%;
+  min-width: 64px;
+  min-height: 48px;
   object-fit: cover;
   display: block;
 }
@@ -1513,6 +1536,10 @@
   .pqv-viewer-stage { min-height: 200px; max-height: 60vh; }
   .pqv-viewer-img { max-height: 60vh; }
   .pqv-viewer-nav { width: 36px; height: 36px; }
-  .pqv-viewer-thumb { width: 56px; height: 42px; }
-  .pqv-thumb { width: 48px; height: 48px; }
+  /* PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1: mobile min-* overrides matching
+     bumped sizes — defensive floor должен sync с explicit width/height. */
+  .pqv-viewer-thumb { width: 56px; height: 42px; min-width: 56px; min-height: 42px; }
+  .pqv-viewer-thumb-img { min-width: 56px; min-height: 42px; }
+  .pqv-thumb { width: 48px; height: 48px; min-width: 48px; min-height: 48px; }
+  .pqv-thumb-img { min-width: 48px; min-height: 48px; }
 }

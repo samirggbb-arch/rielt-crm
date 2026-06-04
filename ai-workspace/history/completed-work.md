@@ -9036,3 +9036,190 @@ Drop `min-height: inherit` — was silently neutralizing the BL-173 defensive fl
 - `frontend/src/features/properties/properties.css` (3 scoped diff blocks ~10 net lines change)
 - `backend/test/property-quickview-hero-preview.contract.test.ts` (new, 16 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-QUICKVIEW-THUMBNAIL-RAIL-FIX-1 — Thumbnail rail thin-strip fix ✅ 2026-06-04 (follow-up to BL-175)
+
+**Тип:** frontend-only CSS-only fix + source-scan contract test
+**Приоритет:** P1 (real owner-confirmed bug; BL-175 closed only main hero, thumb rail still affected)
+**Связано:** PROPERTY-QUICKVIEW-HERO-PREVIEW-FIX-1 (BL-175 — same Safari `<button>` quirk family, scaled to thumb dimensions), PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 (BL-171 — thumb rail markup unchanged)
+
+### Контекст
+
+Owner staging re-smoke после BL-175:
+- Main hero preview зафиксирован, отображает реальное фото на 180 px.
+- **Remaining bug:** маленький thumbnail rail ПОД hero по-прежнему показывает thumbnails как тонкие horizontal strips вместо normal 56×56 image previews.
+- Click на photo viewer работает, photos display correctly inside viewer.
+- Photo data + URLs валидны.
+
+### Root cause
+
+**Идентичный Safari `<button>` content-area quirk как BL-175 hero, но scaled к thumb dimensions.**
+
+`.pqv-thumb` (`<button>` 56×56) с `<img class="pqv-thumb-img" width: 100%; height: 100%>` внутри. В Safari `<button>` content algorithm не пробрасывает explicit button height (56 px) в % basis для img height. `<img height: 100%>` resolves к % of indeterminate → коллапсируется к intrinsic image baseline (~3–6 px для wide aspect фото). Owner видит thumbnails как тонкие horizontal strips.
+
+Это **same bug class** как BL-175 hero — просто другая scale.
+
+**Preventive scope expansion:** `.pqv-viewer-thumb` (внутри photo viewer modal) имеет идентичный pattern (`<button>` 64×48 + `<img width: 100%; height: 100%>`). Хотя owner не упомянул его (был сосредоточен на main photo viewer), preventive same-pattern fix защищает от того же quirk в viewer rail.
+
+### Что сделано (CSS-only, mirrors BL-175 pattern на thumb scale, ~30 lines)
+
+`frontend/src/features/properties/properties.css`:
+
+**1. `.pqv-thumb` (under hero, owner-confirmed thin-strip):**
+
+```diff
+.pqv-thumb {
++ appearance: none;
++ display: block;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
++ min-width: 56px;
++ min-height: 56px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+```
+
+**2. `.pqv-thumb-img`:**
+
+```diff
+.pqv-thumb-img {
+  width: 100%;
+  height: 100%;
++ min-width: 56px;
++ min-height: 56px;
+  object-fit: cover;
+  display: block;
+}
+```
+
+**3. `.pqv-viewer-thumb` (preventive — same Safari quirk in viewer modal):**
+
+```diff
+.pqv-viewer-thumb {
++ appearance: none;
++ display: block;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 48px;
++ min-width: 64px;
++ min-height: 48px;
+  padding: 0;
+  ...
+}
+```
+
+**4. `.pqv-viewer-thumb-img`:**
+
+```diff
+.pqv-viewer-thumb-img {
+  width: 100%;
+  height: 100%;
++ min-width: 64px;
++ min-height: 48px;
+  object-fit: cover;
+  display: block;
+}
+```
+
+**5. Mobile `@media (max-width: 540px)` extended:**
+
+```diff
+@media (max-width: 540px) {
+  .pqv-viewer-stage { min-height: 200px; max-height: 60vh; }
+  .pqv-viewer-img { max-height: 60vh; }
+  .pqv-viewer-nav { width: 36px; height: 36px; }
+- .pqv-viewer-thumb { width: 56px; height: 42px; }
+- .pqv-thumb { width: 48px; height: 48px; }
++ .pqv-viewer-thumb { width: 56px; height: 42px; min-width: 56px; min-height: 42px; }
++ .pqv-viewer-thumb-img { min-width: 56px; min-height: 42px; }
++ .pqv-thumb { width: 48px; height: 48px; min-width: 48px; min-height: 48px; }
++ .pqv-thumb-img { min-width: 48px; min-height: 48px; }
+}
+```
+
+### Поведение байт-в-байт preserved
+
+- **JSX `PropertyQuickView.tsx` NOT touched.**
+- Thumbnail rail gated на `viewableCount > 1`.
+- Thumb `<button class="pqv-thumb">` с `<img class="pqv-thumb-img">`.
+- `onClick={() => openPhotoViewer(i)}` open viewer на правильный index.
+- `role="listitem"` (parent rail имеет `role="list"`) + `aria-label={`Открыть фото ${i+1} из ${viewableCount}`}` a11y.
+- `.pqv-viewer-thumb.is-active` highlight (border-color + accent-soft box-shadow) preserved (BL-171).
+- Photo viewer behavior (BL-171): nested ModalShell + wrap-around prev/next + ArrowLeft/Right keyboard + counter + main viewer photo.
+- **BL-175 hero invariants all preserved:** `.pqv-hero { display: block + min-height: 180px }`, `.pqv-hero-img { min-height: 180px + object-fit: cover + display: block }`, `.pqv-hero-button { !min-height: inherit }` (no regression).
+- CreateDealModal flow (`defaultPropertyId` + `setDealsReloadKey`).
+- Related deals section (`dealsApi.getAll` + `propertyId` filter).
+- «Открыть карточку →» navigates `/app/properties/${id}`.
+- Footer buttons.
+- PropertyCard, PropertyForm, PropertyEditPage, PropertyNewPage, CreatePropertyModal, propertiesApi, PhotoUpload (BL-164/BL-165) — не тронуты.
+- Backend / Prisma / API / auth / AI ledger / Telegram bot / EU gateway / dependencies — не тронуты.
+
+### Контракт сохранения
+
+- 0 Prisma schema / migration изменений.
+- 0 backend / API contract / payload shape / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 routes / validators / services touched.
+- 0 JSX изменений во всём frontend.
+
+### Регрессионный pin
+
+**NEW** `backend/test/property-quickview-thumbnail-rail.contract.test.ts` — 19 source-scan tests:
+
+1. `.pqv-thumb` имеет `appearance: none` + `display: block` + `min-width: 56px` + `min-height: 56px` defensive floor.
+2. `.pqv-thumb` сохраняет button styling (`padding: 0`, `border: 1px solid var(--c-line)`, `background: var(--c-glass)`, `overflow: hidden`, `cursor: pointer`, `flex: 0 0 auto`).
+3. `.pqv-thumb-img` 100% × 100% + `min-width: 56px` + `min-height: 56px` + `object-fit: cover` + `display: block`.
+4. `.pqv-viewer-thumb` same preventive button reset + `min-width: 64px` + `min-height: 48px`.
+5. `.pqv-viewer-thumb-img` defensive floor 64×48.
+6. `.pqv-viewer-thumb.is-active` highlight preserved (border-color + box-shadow accent-soft).
+7. Mobile @540 — `.pqv-thumb` 48×48 + min-* overrides + `.pqv-thumb-img` min-* 48.
+8. Mobile @540 — `.pqv-viewer-thumb` 56×42 + min-* overrides + `.pqv-viewer-thumb-img` min-* 56/42.
+9. `.pqv-thumb-rail` остаётся flex (parent `<div>`, safe — no Safari button quirk).
+10. `.pqv-viewer-rail` остаётся flex (parent `<div>`).
+11. **BL-175 regression guards:** `.pqv-hero { display: block }` preserved (NOT flex); `.pqv-hero { min-height: 180px }` preserved.
+12. **BL-175 regression guards:** `.pqv-hero-img { min-height: 180px + object-fit: cover + display: block }` preserved.
+13. **BL-175 regression guards:** `.pqv-hero-button { !min-height: inherit }` preserved.
+14. JSX: thumbnail rail gated на `viewableCount > 1`.
+15. JSX: `<button class="pqv-thumb">` + `<img src={url} class="pqv-thumb-img">`.
+16. JSX: `onClick={() => openPhotoViewer(i)}`.
+17. JSX: `role="listitem"` + `aria-label` с index/total.
+18. No native dialogs / no `console.*`.
+19. Thumbnail/viewer-thumb namespace не содержит `#2D5BFF` / Tailwind blue.
+
+**BL-175 16 contract tests все ещё green** — все hero invariants pinned correctly и held.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 628ms; main `index` 198.35 kB / gzip 55.92 kB unchanged; CSS 223.06 → **223.41 kB** (+0.35 kB ~25 lines mobile + 4 new property declarations + comments).
+- `npm test --workspace backend` ✅ — **673/673 pass** (654 baseline + 19 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть `https://staging.evometr.ru/app/properties`.
+3. Открыть property «Казань Мамадышский тракт 8».
+4. **Main hero photo по-прежнему displays correctly** (BL-175 не сломан, 180 px desktop / 150 px mobile).
+5. **Thumbnail rail под hero показывает NORMAL 56×56 image previews**, не thin strips.
+6. Active thumbnail state видим (если применимо — в этом view active state не tracked, только в viewer rail).
+7. Клик на любой thumb открывает photo viewer на правильное фото.
+8. Photo viewer открывается + показывает large photo correctly.
+9. **Viewer internal rail (внизу viewer modal) тоже показывает 64×48 previews** + `.is-active` highlight (border + box-shadow accent-soft) на current photo.
+10. Prev/Next работают; counter `i+1/N` обновляется; ArrowLeft/Right keyboard работают.
+11. Mobile <=540 px: hero 150 px + thumbs 48×48 (main) / 56×42 (viewer) без horizontal overflow.
+12. Property без фото показывает placeholder home icon (центрирован).
+
+### Файлы
+
+- `frontend/src/features/properties/properties.css` (4 scoped diff blocks ~30 net lines change)
+- `backend/test/property-quickview-thumbnail-rail.contract.test.ts` (new, 19 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
