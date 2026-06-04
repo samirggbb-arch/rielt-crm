@@ -9871,3 +9871,112 @@ NEW `backend/test/task-create-modal.contract.test.ts` — 15 source-scan tests:
 - `frontend/src/components/layout/DashboardLayout.tsx` (+6 imports, +3 state hooks, +2 async functions ~50 net lines, +`<CreateTaskPanel>` render + 1 callback wire on `<FloatingActionButton>`)
 - `backend/test/task-create-modal.contract.test.ts` (new, 15 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## CLIENT-CREATE-MODAL-1 — Modal-first client creation ✅ 2026-06-04 (BL-182)
+
+**Тип:** frontend-only minimal new component + page wiring + source-scan contract test
+**Приоритет:** P2/P3 modal-first consistency
+**Связано:** BROWSER-UI-SMOKE-1 (partial); TASK-CREATE-MODAL-1 (BL-181 — same modal-first family, different entity)
+
+### Контекст
+
+Owner browser UI smoke: tapping "Новый клиент" navigated to `/app/dashboard/clients/new` (a heavy `ClientNewPage` with verbose progress UX and sections) instead of opening a modal in-place. Affected three entry points: `ClientsListPage` primary button (`<Link>`), `ClientsListPage` EmptyState button (navigate), `FloatingActionButton` mobile FAB (navigate).
+
+### Diagnosis
+
+Unlike BL-181 (task), here there is **no existing `CreateClientModal`** — the entity didn't have a modal entry point yet. But the existing shared `ClientForm` (React Hook Form + Zod, ~115 lines) is already used by `ClientEditPage` and exposes the right contract: `onSubmit: (data: ClientFormData) => Promise<void>`, `serverError`, `isSubmitting`, `submitLabel`, `onCancel`. Wrapping it in `ModalShell` is the smallest possible new component.
+
+### Что сделано (frontend-only, reuses existing primitives)
+
+**1. NEW `frontend/src/features/clients/components/CreateClientModal.tsx`** (~80 lines):
+- Wraps existing `ClientForm` inside `ModalShell` (no validation duplication — ClientForm RHF+Zod schema reused as-is).
+- Uses `clientsApi.create` with **byte-for-byte same `ClientFormData` payload** as `ClientNewPage` (including `email.trim().toLowerCase()` normalization that matches ClientNewPage:109).
+- Saving-state guard blocks `onClose` while a request is in flight (no mid-request close).
+- Calls `onCreated(client)` on success.
+- ModalShell `size="md"`, `maxWidth: 520` consistent with other entity modals.
+
+**2. `ClientsListPage`** — page-level modal state (NOT host-level):
+- Added `import { CreateClientModal }` + `const [createOpen, setCreateOpen] = useState(false)`.
+- Primary `<Link to="/app/dashboard/clients/new" ...>` → `<button onClick={() => setCreateOpen(true)} ...>`.
+- EmptyState `onButtonClick` from `navigate('...')` → `setCreateOpen(true)`.
+- Renders `<CreateClientModal>` gated on `createOpen`; on `onCreated`: closes modal, sets `notice` to "Клиент создан", bumps existing `reloadKey` to trigger the **same refetch `useEffect`** the page already uses for filter/page changes. **No new refresh wiring.**
+
+**3. `FloatingActionButton`** — `onCreateClient?: () => void` prop added (mirror of established `onCreateDeal`/`onCreateTask` pattern):
+- Client action: `onCreateClient ? onCreateClient() : navigate('/app/dashboard/clients/new')`.
+- Deep-link fallback preserved per prompt's "modal-first OR safe fallback" allowance.
+
+**4. `DashboardLayout` intentionally NOT wired** — per prompt's explicit bundle hygiene caution ("Watch eager bundle growth; do not load heavy form logic into DashboardLayout unless necessary"). Result: **main bundle effectively unchanged (+0.06 kB only from the FAB prop type)**; the modal weight lives on the lazy ClientsListPage chunk (10.87 → 15.35 kB, +4.48 kB).
+
+**5. `/app/dashboard/clients/new` route + `ClientNewPage`** preserved as deep-link fallback. The heavy verbose UX (progress card, sections) still works for direct URL access.
+
+### Поведение байт-в-байт preserved
+
+- `ClientForm` existing RHF+Zod schema + props — unchanged (touching it would break `ClientEditPage`).
+- `ClientNewPage` — unchanged; direct route still works.
+- `ClientEditPage` — unchanged.
+- `clientsApi.create` payload shape — byte-for-byte same as `ClientNewPage:106-113` (including email lowercase normalization).
+- Refetch mechanism via `reloadKey` `useEffect` dependency — existing pattern reused.
+- DealQuickView / ClientQuickView / task flows that select existing clients — unaffected.
+- FAB deal action (`onCreateDeal` + fallback) — unchanged.
+- FAB task action (`onCreateTask` + fallback, BL-181) — unchanged.
+- BL-179 / BL-180 invariants — unaffected.
+
+### Контракт сохранения
+
+- 0 backend / Prisma / migration / API contract / payload / auth / AI ledger / Telegram bot runtime / EU gateway / dependency / data mutation изменений.
+- 0 new patterns (mirrors CreateDealModal/CreatePropertyModal style; mirrors `onCreate*` FAB pattern).
+- 0 new test infrastructure.
+- 0 routes added or removed.
+- 0 changes to existing reusable primitives (`ClientForm`, `ClientsApi`, `ModalShell`).
+
+### Регрессионный pin
+
+NEW `backend/test/client-create-modal.contract.test.ts` — 15 source-scan tests:
+
+1. `CreateClientModal` uses `ModalShell` + reuses `ClientForm`.
+2. Uses `clientsApi.create` + email normalization (matches ClientNewPage).
+3. `onClose`/`onCreated` contract + saving guard.
+4. **ClientForm shape preserved** — regression guard for `ClientEditPage`.
+5. `ClientsListPage` imports `CreateClientModal` + has `createOpen` state.
+6. **Primary "Новый клиент" button is `<button>` with `setCreateOpen(true)`**, NOT `<Link>` (regression guard against route hop).
+7. EmptyState `"+ Добавить клиента"` opens modal via `setCreateOpen(true)`.
+8. `<CreateClientModal>` rendered gated; on `onCreated`: close + `setNotice('Клиент создан')` + bump `reloadKey`.
+9. FAB accepts `onCreateClient?: () => void` (mirror of `onCreateDeal`/`onCreateTask`).
+10. FAB client action: `onCreateClient ? onCreateClient() : navigate('/app/dashboard/clients/new')` (deep-link fallback).
+11. **FAB task + deal action regression guards** preserved (BL-181 + earlier deal flow).
+12. Router `/app/dashboard/clients/new` route preserved (deep-link fallback).
+13. `ClientNewPage` not modified (verbose UX intact).
+14. No native dialogs / no `console.*` in touched files.
+15. Backend `clients.routes.ts` not modified (frontend-only invariant).
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 661ms; main `index` 202.34 → **202.40 kB** (+0.06 kB only from FAB prop type); ClientsListPage chunk 10.87 → **15.35 kB** (+4.48 kB — modal + ClientForm wiring on the lazy chunk, not main bundle). **Main bundle hygiene preserved** per prompt's explicit caution.
+- `npm test --workspace backend` ✅ — **728/728 pass** (713 baseline + 15 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Open `/app/clients` — primary "Новый клиент" button opens `<CreateClientModal>` in-place (no route navigation).
+3. Fill required fields → client is created.
+4. Modal closes; "Клиент создан" notice appears.
+5. Clients list refreshes via `reloadKey` (no manual reload needed).
+6. Cancel/close works.
+7. Mobile/narrow viewport modal is usable (ModalShell bottom-sheet behavior).
+8. If clients list is empty, EmptyState "+ Добавить клиента" button also opens the modal.
+9. Existing `/app/dashboard/clients/new` direct route still works as deep-link fallback (verbose `ClientNewPage` UX intact).
+10. `DealQuickView` / `ClientQuickView` / Calendar / task flows that select existing clients work without regression.
+11. FAB "Новый клиент" continues to navigate to `/app/dashboard/clients/new` (the fallback path — `DashboardLayout` intentionally not wired per bundle hygiene).
+12. BL-181 task FAB + BL-179 Mini App email filter + BL-180 button squeeze fix — all still work.
+
+### Файлы
+
+- `frontend/src/features/clients/components/CreateClientModal.tsx` (new, ~80 lines — ModalShell wrapper around existing ClientForm)
+- `frontend/src/features/clients/pages/ClientsListPage.tsx` (+1 import, +1 state hook, primary `<Link>`→`<button>`, EmptyState onButtonClick, +`<CreateClientModal>` render block ~16 net lines)
+- `frontend/src/components/FloatingActionButton.tsx` (+`onCreateClient?: () => void` prop + ternary in client action ~6 net lines)
+- `backend/test/client-create-modal.contract.test.ts` (new, 15 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

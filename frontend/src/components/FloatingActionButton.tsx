@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 export function FloatingActionButton({
   onCreateDeal,
   onCreateTask,
+  onCreateClient,
 }: {
   onCreateDeal?: () => void
   /* TASK-CREATE-MODAL-1: mirror of `onCreateDeal` — host (DashboardLayout)
@@ -11,6 +12,11 @@ export function FloatingActionButton({
      modal-first UX. Falls back to `/app/tasks` for deep-link safety when
      the callback is not provided. */
   onCreateTask?: () => void
+  /* CLIENT-CREATE-MODAL-1: same callback pattern for client creation. Owner
+     can wire this from a future host. Falls back to navigating to the
+     existing /app/dashboard/clients/new route (deep-link safety + per prompt
+     "modal-first OR safe fallback" allowance). */
+  onCreateClient?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
@@ -19,7 +25,7 @@ export function FloatingActionButton({
     {
       label: 'Новый клиент',
       color: 'bg-violet-500',
-      onClick: () => { navigate('/app/dashboard/clients/new'); setOpen(false) },
+      onClick: () => { setOpen(false); onCreateClient ? onCreateClient() : navigate('/app/dashboard/clients/new') },
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
           <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />

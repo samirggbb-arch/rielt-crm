@@ -4,6 +4,7 @@ import { clientsApi } from '@/api/clients'
 import { getApiErrorMessage } from '@/api/errors'
 import { EmptyState, EmptyIcons } from '@/components/EmptyState'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
+import { CreateClientModal } from '@/features/clients/components/CreateClientModal'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import {
   PageHead,
@@ -96,6 +97,10 @@ export default function ClientsListPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
+  /* CLIENT-CREATE-MODAL-1: page-level state for the modal-first create flow.
+     Lives on this page (not in DashboardLayout) to keep the eager main bundle
+     small — only the ClientsListPage chunk grows. */
+  const [createOpen, setCreateOpen] = useState(false)
 
   useEffect(() => {
     const state = location.state as ClientsLocationState | null
@@ -212,10 +217,14 @@ export default function ClientsListPage() {
                   placeholder="Поиск клиентов..."
                 />
               </div>
-              <Link to="/app/dashboard/clients/new" className="dk-primary-btn">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="dk-primary-btn"
+              >
                 <Icon className="h-3.5 w-3.5"><path d="M12 5v14M5 12h14" /></Icon>
                 Новый клиент
-              </Link>
+              </button>
             </GlassControlCluster>
           }
         />
@@ -350,7 +359,7 @@ export default function ClientsListPage() {
                 title="Клиентов пока нет"
                 text="Добавьте первого клиента вручную или подключите Telegram-бота — новые заявки будут появляться здесь автоматически."
                 buttonText="+ Добавить клиента"
-                onButtonClick={() => navigate('/app/dashboard/clients/new')}
+                onButtonClick={() => setCreateOpen(true)}
                 secondaryText="Подключить Telegram"
                 secondaryHref="/app/integrations"
               />
@@ -512,6 +521,21 @@ export default function ClientsListPage() {
           onClose={() => setQuickViewClient(null)}
         />
       ) : null}
+
+      {/* CLIENT-CREATE-MODAL-1: modal-first create flow. On success bump the
+          existing `reloadKey` to trigger the same `useEffect` refetch path the
+          page already uses for filter/page changes — no new refresh wiring. */}
+      {createOpen ? (
+        <CreateClientModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            setNotice('Клиент создан')
+            setReloadKey((k) => k + 1)
+          }}
+        />
+      ) : null}
+
       <ConfirmDialog
         open={pendingDeleteId !== null}
         title="Удалить клиента?"
