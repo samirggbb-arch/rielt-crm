@@ -8450,3 +8450,138 @@ Owner manual browser UI smoke на staging нашёл что «Добавить 
 - `frontend/src/features/properties/properties.css`
 - `backend/test/property-create-modal-ui.contract.test.ts`
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## PROPERTY-QUICKVIEW-PHOTO-VIEWER-1 — Гламерея фотографий в PropertyQuickView ✅ 2026-06-04
+
+**Тип:** frontend-only UI добавление (JSX + scoped CSS + source-scan contract test)
+**Приоритет:** P2/P3 media UX gap
+**Связано:** BROWSER-UI-SMOKE-1 (partial), PROPERTY-PHOTO-UPLOAD-404-FIX-1 (BL-164), PROPERTY-PHOTO-SAVE-500-FIX-1 (BL-165), PROPERTY-QUICKVIEW-1 (BL-?)
+
+### Контекст
+
+Owner browser smoke: после фикса upload/save (BL-164 + BL-165) фотографии теперь корректно сохраняются как data URLs, но в PropertyQuickView они видны только как:
+1. Одна hero-картинка (`property.thumbnail`) — non-interactive.
+2. Маленький overlay-чип с числом фото — non-interactive.
+3. Counter «Фото N» в meta-grid.
+
+Пользователь не мог кликнуть и пролистать загруженные фотографии в большом viewer-е.
+
+### Что сделано
+
+**State + handlers** (`frontend/src/features/properties/components/PropertyQuickView.tsx`):
+- Добавлены `viewerOpen: boolean` + `viewerIndex: number` (initial 0).
+- Derived `viewablePhotos = useMemo(() => photos.map(p => p.publicUrl ?? p.storagePath).filter((u): u is string => !!u))` — отбрасывает пустые URLs (защита от пустого `src`).
+- `safeIndex = ((viewerIndex % N) + N) % N` — math-safe clamp.
+- `activePhoto = viewablePhotos[safeIndex]` или `null`.
+- `openPhotoViewer(index)` — early-return при `viewableCount === 0`; clamp index в [0, N-1]; открывает viewer.
+- `closePhotoViewer()`.
+- `showPrevPhoto()` — wrap-around `(i - 1 + N) % N`.
+- `showNextPhoto()` — wrap-around `(i + 1) % N`.
+- `useEffect`-based keyboard nav: document-level `keydown` listener для `ArrowLeft` → `showPrevPhoto()`, `ArrowRight` → `showNextPhoto()`; gated на `viewerOpen`; cleanup при unmount + при закрытии viewer-а (no leak).
+
+**Hero JSX**:
+- Когда `viewableCount > 0` — hero рендерится как `<button class="pqv-hero pqv-hero-button">` с `onClick={() => openPhotoViewer(0)}` и `aria-label="Открыть фотографии объекта (N)"`. Внутри — `<img src={property.thumbnail ?? viewablePhotos[0]}>` + decorative count-chip.
+- Когда `viewableCount === 0` — оригинальный non-interactive `<div class="pqv-hero">` сохранён байт-в-байт (плейсхолдер дома SVG).
+
+**Optional thumbnail rail под hero**:
+- Gated на `viewableCount > 1`. Horizontal-scroll list 56×56 чипов с `aria-label`-ами. Каждый чип открывает viewer на свой индекс.
+
+**Viewer modal** (рендерится sibling-ом к existing `<CreateDealModal>`):
+- `<ModalShell open nested onClose={closePhotoViewer} size="lg" title="Фотографии объекта">`.
+- `nested` prop → z-index 240 (поверх PQV's 200) per architecture doc §10.
+- Subtitle: counter `i+1 / N` (или `1 / 1`).
+- Icon: фотоаппарат SVG в `.pqv-icon` token.
+- Body: `<div class="pqv-viewer-stage">` (max-height 72vh, dark glass background) → `<img src={activePhoto} alt={`${address} — фото ${i+1} из ${N}`} class="pqv-viewer-img">` (`object-fit: contain`, `max-height: 72vh`, `width: 100%`).
+- Prev/next: `<button class="pqv-viewer-nav pqv-viewer-prev/-next">` (40×40 на desktop, 36×36 на ≤540, `position: absolute`, `top: 50%`, `transform: translateY(-50%)`); gated на `viewableCount > 1`.
+- Thumbnail rail под image: `<div class="pqv-viewer-rail">` со списком `.pqv-viewer-thumb` (64×48 на desktop, 56×42 на ≤540) + `.is-active` highlight для текущего; gated на `viewableCount > 1`.
+- Footer: единственная кнопка `.dm-btn .dm-btn-ghost` «Закрыть».
+
+**CSS** (`frontend/src/features/properties/properties.css`, ~155 строк новых):
+- `.pqv-hero-button` — clickable hero с focus-ring tokens (`var(--c-accent)` + `var(--c-accent-soft)`); cursor: zoom-in.
+- `.pqv-thumb-rail` + `.pqv-thumb` + `.pqv-thumb-img` — preview rail под hero (горизонтальный scroll, focus-visible token states).
+- `.pqv-viewer-stage` — glass stage (dark-mode override через `[data-theme="dark"]`).
+- `.pqv-viewer-img` — `object-fit: contain`, `max-height: 72vh`.
+- `.pqv-viewer-nav` + `.pqv-viewer-prev/-next` — floating arrows с blur backdrop, hover→accent, active scale.
+- `.pqv-viewer-rail` + `.pqv-viewer-thumb` + `.is-active` + `.pqv-viewer-thumb-img` — viewer thumbnail strip.
+- `@media (max-width: 540px)` — mobile: stage 60vh, nav 36×36, thumbs 56×42, hero thumbs 48×48.
+
+### Поведение байт-в-байт preserved
+
+- `PropertyQuickView` props (`property`, `onClose`).
+- `CreateDealModal` flow (`defaultPropertyId={property.id}` + `setDealsReloadKey` after onCreated).
+- Related deals: `dealsApi.getAll()` + client-side `d.propertyId === property.id` filter (PROPERTY-RELATED-DEALS-1 pattern preserved).
+- «Открыть карточку →» navigates `(/app/properties/${id})`.
+- Footer кнопки: Закрыть, «Создать сделку», «Открыть карточку».
+- All existing `.pqv-*` / `.dv-*` / `.dm-*` markup (meta-grid, detail-list, description, related-deals rows).
+- `RELATED_LIMIT = 5` + «+ ещё N» overflow.
+- `CATEGORY_CONFIG` / `STAGE_COLORS` / `STAGE_LABELS_COMPACT` semantics.
+- ESC + backdrop close via ModalShell module-level stack (topmost-only).
+
+### Контракт сохранения
+
+- 0 backend / Prisma / API payload / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 изменений в `PhotoUpload` (BL-164/BL-165 data URL flow preserved).
+- 0 изменений в `CreatePropertyModal` / `PropertyEditPage` / `PropertyNewPage` / `PropertyForm`.
+- 0 изменений в `propertiesApi`.
+- 0 изменений в `dealsApi` / related-deals filter.
+- ESC topmost-only, body scroll lock refcounted, nested z-index 240.
+
+### Регрессионный pin
+
+NEW `backend/test/property-quickview-photo-viewer.contract.test.ts` — 23 source-scan tests:
+1. Viewer state declared (`viewerOpen` + `viewerIndex`).
+2. `viewablePhotos` shape: `publicUrl ?? storagePath` fallback + `.filter`.
+3. `openPhotoViewer` early-return при `viewableCount === 0`.
+4. Prev/next wrap-around formulas pinned.
+5. ArrowLeft/ArrowRight handlers + cleanup pinned.
+6. Viewer modal uses `ModalShell` (no raw `cm-overlay`).
+7. Viewer `ModalShell` passes `nested` prop.
+8. Counter `i+1 / N` rendered.
+9. Prev/next gated на `viewableCount > 1`.
+10. Image `src={activePhoto}` + alt includes `property.address`.
+11. Hero wrapped в `<button class="pqv-hero pqv-hero-button">` with `onClick={() => openPhotoViewer(0)}`.
+12. Thumb rail gated на `viewableCount > 1`.
+13. Preserved: CreateDealModal flow (defaultPropertyId + onCreated reload).
+14. Preserved: related deals section (dealsApi.getAll + propertyId filter).
+15. Preserved: openFull navigates to `/app/properties/:id`.
+16. No native dialogs.
+17. No `console.*`.
+18. `.pqv-viewer-stage / -img / -nav / -prev / -next` declared.
+19. `.pqv-viewer-img` uses `object-fit: contain` + `max-height: 72vh`.
+20. Responsive @ ≤540 media for `.pqv-viewer-stage`.
+21. No `#2D5BFF` / Tailwind blue в `.pqv-viewer-*` block.
+22. PhotoUpload `readAsDataURL` preserved.
+23. PhotoUpload ALLOWED_TYPES + size guard preserved.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 692ms; main `index` 198.35 kB / gzip 55.92 kB (unchanged); CSS 218.34 → **222.42 kB** (+4.08 kB новые `.pqv-viewer-*` rules).
+- `npm test --workspace backend` ✅ — **596/596 pass** (573 baseline + 23 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть staging.
+3. Открыть property (Sale / Rent / Commercial) с >= 2 фото — PropertyQuickView показывает hero (clickable, cursor zoom-in) + thumb rail под hero.
+4. Клик на hero / на любой thumb → открывается viewer modal (nested, поверх PQV) с большим фото, counter `1 / N`, prev/next arrows.
+5. Клик на next → counter `2 / N`, фото меняется. На последнем фото next → wrap to `1 / N`.
+6. Клик prev на первом фото → wrap to `N / N`.
+7. ArrowRight / ArrowLeft на клавиатуре навигируют так же.
+8. ESC → закрывает viewer (PropertyQuickView остаётся открыт).
+9. Backdrop click на viewer → закрывает viewer.
+10. Mobile bottom-sheet (≤540 px) — stage 60vh, nav 36×36, thumbs 56×42, нет horizontal overflow.
+11. Property без фото → hero non-clickable (плейсхолдер дома), viewer не открывается.
+12. CreateDealModal из footer всё ещё работает (BL-?).
+13. Related deals section не сломался.
+14. «Открыть карточку →» переход без регрессии.
+
+### Файлы
+
+- `frontend/src/features/properties/components/PropertyQuickView.tsx`
+- `frontend/src/features/properties/properties.css`
+- `backend/test/property-quickview-photo-viewer.contract.test.ts`
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

@@ -1302,3 +1302,191 @@
 
 /* PhotoUpload wrapper — same rhythm as other pcm-sections */
 .pcm-photos { display: block; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PROPERTY QUICK VIEW — PHOTO VIEWER (.pqv-hero-button / .pqv-thumb-rail /
+   .pqv-viewer-*) — PROPERTY-QUICKVIEW-PHOTO-VIEWER-1
+   Adds clickable hero, optional preview rail under hero, and a nested
+   ModalShell photo viewer with prev/next arrows + thumbnail strip. Only
+   visual rules — interaction lives in PropertyQuickView.tsx. PhotoUpload
+   (BL-164/BL-165 data URL flow) is NOT touched.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.pqv-hero-button {
+  appearance: none;
+  border: 1px solid var(--c-line);
+  padding: 0;
+  cursor: zoom-in;
+  display: block;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pqv-hero-button:hover {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.pqv-hero-button:focus-visible {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.pqv-thumb-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-top: 8px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
+.pqv-thumb {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.pqv-thumb:hover { border-color: var(--c-accent); }
+.pqv-thumb:focus-visible {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+.pqv-thumb:active { transform: scale(0.97); }
+
+.pqv-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ── Viewer modal body ── */
+
+.pqv-viewer-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  background: var(--c-glass-lo, rgba(0, 0, 0, 0.04));
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 240px;
+  max-height: 72vh;
+}
+
+[data-theme="dark"] .pqv-viewer-stage {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.pqv-viewer-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 72vh;
+  object-fit: contain;
+  background: transparent;
+}
+
+.pqv-viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-glass-hi, rgba(255, 255, 255, 0.85));
+  color: var(--c-ink);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.pqv-viewer-nav:hover {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.pqv-viewer-nav:focus-visible {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+
+.pqv-viewer-nav:active { transform: translateY(-50%) scale(0.96); }
+
+.pqv-viewer-prev { left: 10px; }
+.pqv-viewer-next { right: 10px; }
+
+[data-theme="dark"] .pqv-viewer-nav {
+  background: rgba(20, 24, 40, 0.78);
+}
+
+.pqv-viewer-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-top: 10px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
+.pqv-viewer-thumb {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--c-line);
+  background: var(--c-glass);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.pqv-viewer-thumb:hover { border-color: var(--c-accent); }
+.pqv-viewer-thumb:focus-visible {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+.pqv-viewer-thumb.is-active {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 2px var(--c-accent-soft);
+}
+
+.pqv-viewer-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 540px) {
+  .pqv-viewer-stage { min-height: 200px; max-height: 60vh; }
+  .pqv-viewer-img { max-height: 60vh; }
+  .pqv-viewer-nav { width: 36px; height: 36px; }
+  .pqv-viewer-thumb { width: 56px; height: 42px; }
+  .pqv-thumb { width: 48px; height: 48px; }
+}
