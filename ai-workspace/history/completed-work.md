@@ -10317,3 +10317,146 @@ PROD-ROLLOUT-1 v2 brings BL-164..BL-185 fix train (164 commits + 1 additive Pris
 - `ai-workspace/tasks-drafts/product-roadmap.md` (BL-186 audit milestone)
 
 **0 code changes.**
+
+## PROD-ROLLOUT-1 v2 — Git side completed; deploy + migration + smoke остаются за owner 🟡 PARTIAL 2026-06-05 (BL-187)
+
+**Тип:** production rollout — release execution (no code changes; merge + push only on agent side).
+**Приоритет:** P0 release.
+**Связано:** PROD-ROLLOUT-READINESS-1 (BL-186, audit READY); BROWSER-UI-SMOKE-1 (BL-185 code-level closed); REAL-DEVICE-QA-1 (BL-128, owner-deferred); PROD-ROLLOUT-1 v1 (completed 2026-05-29).
+
+### Контекст
+
+Owner explicitly approved proceeding с PROD-ROLLOUT-1 v2 после BL-186 audit verdict READY. Этот блок brings BL-164..BL-186 fix train (165 commits + 1 additive Prisma migration) на comisio.ru.
+
+### Шаги выполнены (agent side)
+
+**Preflight ✅:**
+- Branch: `dev`. Status: clean (только pre-existing untracked `.DS_Store` + 2 `*.docx`).
+- `git fetch origin` ✅.
+- `dev` vs `origin/dev`: 0/0 (synced).
+- `dev` vs `main`: 0 behind / 165 ahead — clean fast-forward possible.
+- `main` vs `origin/main`: 0/0.
+- Dev tip: `ea851f2 docs(qa): PROD-ROLLOUT-READINESS-1 audit`.
+- Main pre-merge tip: `6987116 docs: mark production rollout complete` (PROD-ROLLOUT-1 v1).
+
+**Final validation ✅ (all green):**
+- `git diff --check`: clean.
+- `npm run build --workspace frontend`: clean in 658ms (main `index` 202.59 kB).
+- `npm test --workspace backend`: **753/753 pass**, 0 fail.
+- `npm run build --workspace backend`: clean (`tsc`).
+- `npm --prefix eu-gateway test`: 31/31 pass.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local`: passed.
+
+**Merge dev → main ✅ (fast-forward):**
+```
+git checkout main                 → Switched to branch 'main'
+git pull --ff-only origin main    → Already up to date
+git merge --ff-only dev           → Fast-forward complete
+```
+Main tip after merge: `ea851f2` — **equals dev tip ✅**.
+
+**Push origin/main ✅:**
+```
+git push origin main              → 6987116..ea851f2  main -> main
+```
+`main` ↔ `origin/main`: 0/0 (synced).
+
+**Public health checks via curl ✅ (responses received; deploy not yet verified live):**
+- `https://api.comisio.ru/api/health` → HTTP 200, `{"status":"ok","timestamp":"2026-06-04T22:01:22.893Z","uptime":536560s ≈ 6.2 days}`. **Uptime указывает что API server ещё не перезагружен новым деплоем** — Coolify ещё не подхватил `main` push.
+- `https://comisio.ru/` → HTTP 200 (SPA, content-type text/html).
+- `https://comisio.ru/tg/auth` → HTTP 200 (Mini App entry).
+- `https://www.comisio.ru/` → HTTP 200.
+
+### Шаги, остающиеся за owner
+
+1. **Wait for Coolify** to deploy `main @ ea851f2` to comisio.ru / api.comisio.ru. Indicator: API health `uptime` resets to small number.
+
+2. **Run Prisma migration** on prod backend host (после deploy):
+   ```
+   npx prisma migrate deploy
+   npx prisma migrate status
+   ```
+   Migration `20260531062404_add_task_client_id` — additive nullable column на `deal_tasks` (clientId TEXT + index + FK ON DELETE SET NULL). Safe под live traffic.
+
+3. **Re-run health checks** (uptime должен быть < 1 hour для нового build):
+   ```
+   curl -fsS https://api.comisio.ru/api/health
+   curl -fsSI https://comisio.ru/
+   curl -fsSI https://comisio.ru/tg/auth
+   ```
+
+4. **Browser smoke** (~5 min, на desktop ≥1024px + mobile responsive):
+   - Login → Dashboard loads → AI Command Strip filled-star icon (BL-184).
+   - Hover draggable Dashboard block → grip top-right, "Все →" arrow clear (BL-183).
+   - FAB → "Новая задача" opens modal (BL-181).
+   - FAB → "Новый клиент" opens modal (BL-182).
+   - PropertyQuickView → photo viewer opens, keyboard nav works (BL-171).
+   - Calendar event click → QuickView opens (BL-167); future empty month → grid + empty hint (BL-168).
+   - No console errors, no layout shift.
+
+5. **Telegram / Mini App smoke** (~3 min):
+   - `/start` → bot responds.
+   - `/ai_balance` → coin policy line visible (FLOW-FIX-1D).
+   - Open Mini App from bot button → loads, `tg/auth` works, action buttons not squeezed (BL-180), synthetic `@rieltcrm.local` emails hidden (BL-179).
+
+6. **Monitor logs** для 5xx spike в первые 5-10 минут после Coolify deploy completion.
+
+### Rollback plan (если P0/P1 regression обнаружен в первые 30 минут)
+
+**Quick code rollback (destructive force-push, requires owner explicit "rollback approved"):**
+```
+git checkout main
+git reset --hard 6987116                  # pre-rollout v2 tip
+git push --force-with-lease origin main
+```
+Coolify подхватит откат на redeploy.
+
+**DB rollback:** migration additive (column nullable) — **safe leave deployed** даже при code rollback (старый код игнорирует новую колонку). Manual revert не требуется.
+
+**Post-rollback:** open new BL-188+ fix-block для root cause; не re-attempt rollout до фикса + re-validation.
+
+### Не трогаем (compliance с PROD-ROLLOUT-1 v2 constraints)
+
+- ✅ No destructive Prisma commands (no `migrate reset`, no `db push`).
+- ✅ No force-push main; fast-forward only.
+- ✅ No history rewrite.
+- ✅ No code changes during rollout.
+- ✅ No `.DS_Store`/`.docx`/`.env`/logs/dist/node_modules committed.
+- ✅ No auth / AI ledger / Telegram bot runtime / EU gateway / dependencies touched.
+- ✅ No backend refactor start.
+
+### Файлы
+
+**Не code changes — release execution + docs only:**
+- `ai-workspace/current-status.md` (PROD-ROLLOUT-1 v2 PARTIAL lead bullet)
+- `ai-workspace/history/completed-work.md` (this entry)
+- `ai-workspace/tasks-drafts/backlog.md` (BL-187 row + detail block)
+- `ai-workspace/tasks-drafts/next-execution-plan.md` (sequence tail flip to PROD-ROLLOUT-1 v2 PARTIAL)
+- `ai-workspace/tasks-drafts/product-roadmap.md` (BL-187 milestone)
+- **Git operations:** `dev` (no changes), `main` fast-forwarded from `6987116` to `ea851f2`, pushed to `origin/main`.
+
+### Remaining risks (post-merge)
+
+- **Medium** — Coolify deploy timing unknown; uptime indicator on next health check will show when new build is live. Owner should monitor.
+- **Low** — Prisma migration `add_task_client_id` is additive nullable; safe under live traffic. No backfill needed.
+- **Low** — REAL-DEVICE-QA-1 owner-deferred; mobile/device issues post-rollout would land as separate BL-188+ fix-blocks.
+- **Low** — PROPERTY-THUMBNAIL-RAIL-DEFERRED-1 stays deferred; hero + viewer работают (не блокер).
+- **Low** — Telegram bot env gotchas (carry-over from v1): `CRM_API_URL` must include `/api`, `CRM_APP_URL=https://comisio.ru`. Already set since v1 — no change needed unless Coolify env was reset.
+
+### Owner-side completion 2026-06-05
+
+Owner closed remaining steps after agent merge/push:
+
+- **Coolify deploy ✅ completed.** API `https://api.comisio.ru/api/health` uptime reset → new build (`main @ ea851f2`) serving live.
+- **Production Prisma migration ✅ completed.** Executed on prod backend host from `/app/backend` via local binary `./node_modules/.bin/prisma`. **No destructive commands** (no `migrate reset`, no `db push`).
+  - `prisma migrate status` (before): "Database schema is up to date".
+  - `prisma migrate deploy`: "No pending migrations to apply".
+  - `prisma migrate status` (after): "Database schema is up to date".
+  - `DATABASE_URL` env confirmed present.
+  - Interpretation: `20260531062404_add_task_client_id` either auto-applied during Coolify build pipeline or had been applied earlier; either way schema на prod matches dev expectation. No data loss, no manual intervention required.
+- **Production smoke ✅ passed.** Login + Dashboard + AI Command Strip filled-star (BL-184) + Dashboard block hover (BL-183 grip clear of arrow) + FAB "Новая задача" modal (BL-181) + FAB "Новый клиент" modal (BL-182) + PropertyQuickView photo viewer (BL-171) + Calendar QuickView/empty grid (BL-167/BL-168) + Telegram `/start` + Mini App opens (BL-180 buttons OK, BL-179 synthetic emails hidden). No 500/log spike.
+- **Rollback не понадобился.** Code rollback path остаётся документированным как safety net.
+
+### Final status
+
+**PROD-ROLLOUT-1 v2 ✅ COMPLETED 2026-06-05.** BL-164..BL-186 fix train + 1 additive Prisma migration живут на comisio.ru. `main` @ `ea851f2` (`docs(qa): PROD-ROLLOUT-READINESS-1 audit`). `REAL-DEVICE-QA-1` (BL-128) остаётся owner-deferred (не closed). `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` deferred (не блокер).
