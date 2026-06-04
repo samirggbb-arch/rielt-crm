@@ -9758,3 +9758,116 @@ NEW `backend/test/telegram-miniapp-ui.contract.test.ts` — 10 source-scan tests
 - `frontend/src/features/telegram/telegram.css` (2 scoped diff blocks — `.tg-primary-btn` base + `.tg-primary-btn-sm` variant, ~8 net lines)
 - `backend/test/telegram-miniapp-ui.contract.test.ts` (new, 10 source-scan tests)
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## TASK-CREATE-MODAL-1 — Modal-first task creation from mobile FAB ✅ 2026-06-04 (BL-181)
+
+**Тип:** frontend-only minimal wiring + source-scan contract test
+**Приоритет:** P2/P3 modal-first consistency (frequent action surface)
+**Связано:** BROWSER-UI-SMOKE-1 (partial); CONFIRM-DIALOG-ADOPTION-1 (modal-first carry-over)
+
+### Контекст
+
+Owner browser/mobile smoke: tapping "Новая задача" from the mobile `FloatingActionButton` (FAB) navigates to `/app/tasks` (route hop) instead of opening the existing ModalShell-based modal in-place. This breaks the modal-first CRM UX for a frequent action — on mobile, owner taps FAB → "Новая задача" → gets thrown to the Tasks page → has to find and tap the page-level button to finally open the modal.
+
+### Diagnosis
+
+| Entry point | Behavior |
+|---|---|
+| TasksPage primary "Новая задача" button | Already opens `<CreateTaskPanel>` (ModalShell-based) via `setCreateOpen(true)` ✅ |
+| DealQuickView / ClientQuickView "Создать задачу" | Already use deal-scoped `<CreateTaskModal>` ✅ |
+| Calendar `<CreateEventModal>` | Modal ✅ |
+| **`FloatingActionButton` "Новая задача"** | `onClick: () => navigate('/app/tasks')` — **the bug** ❌ |
+
+The FAB already has `onCreateDeal?: () => void` callback wired by `DashboardLayout` to open `<CreateDealModal>` in-place. The task action just lacked the equivalent callback.
+
+### Что сделано (frontend-only, ~50 net lines, mirrors `onCreateDeal` pattern exactly)
+
+**1. `FloatingActionButton.tsx`** — add `onCreateTask?: () => void` prop; task action becomes:
+```diff
+- onClick: () => { navigate('/app/tasks'); setOpen(false) },
++ onClick: () => { setOpen(false); onCreateTask ? onCreateTask() : navigate('/app/tasks') },
+```
+Exact mirror of the deal action shape. `/app/tasks` fallback preserved for deep-link safety.
+
+**2. `DashboardLayout.tsx`** — host wiring:
+- Imports: `CreateTaskPanel`, `clientsApi`, `showToast`, `getApiErrorMessage`, `Client` type, `TaskPriority` type.
+- State: `createTaskOpen`, `taskModalClients: Client[]`, `taskModalSaving`.
+- `openCreateTaskModal()` — sets open=true and lazy-fetches clients on first open (cached via `taskModalClients.length === 0` check). Uses existing `clientsApi.getAll({ limit: 100, sortBy: 'fullName', sortOrder: 'asc' })` pattern (same shape as TasksPage).
+- `createTaskFromHostModal()` — async, calls `tasksApi.create` with the **byte-for-byte same payload shape as TasksPage** (`title/description/priority/dueAt/clientId || null`), dispatches `tasks-changed` window event (TasksPage already listens → automatic refresh), refreshes badges, on error shows toast via existing `showToast` helper.
+- Wires `onCreateTask={() => void openCreateTaskModal()}` to `<FloatingActionButton>`.
+- Renders `<CreateTaskPanel>` gated on `createTaskOpen`.
+
+### Why this is structurally clean
+
+- **Reuses everything**: existing `CreateTaskPanel` (already ModalShell-based, no new component), existing `tasksApi.create` (no payload change), existing `showToast`, existing `tasks-changed` window event, existing `clientsApi.getAll` pattern.
+- **Mirrors existing pattern** (`onCreateDeal`) exactly — no new architectural shape.
+- **Both modals coexist**: TasksPage retains its own modal state; host modal is independent. They don't fight.
+- **Deep-link safety**: `/app/tasks` route + page-level button unchanged.
+
+### Поведение байт-в-байт preserved
+
+- TasksPage primary "Новая задача" button + `setCreateOpen` flow + `<CreateTaskPanel>` render — unchanged.
+- DealQuickView / ClientQuickView deal-scoped `<CreateTaskModal>` — unchanged.
+- Calendar `<CreateEventModal>` — unchanged.
+- `tasksApi.create` payload shape — byte-for-byte same as TasksPage (no API contract change).
+- `tasks-changed` window event mechanism — reused (TasksPage already listens via `useEffect` event listener).
+- FAB deal action (`onCreateDeal` callback + fallback) — unchanged.
+- `/app/tasks` route deep-link safety — preserved.
+- Backend / Prisma / API contract / auth / AI ledger / Telegram bot runtime / EU gateway / dependencies — untouched.
+
+### Контракт сохранения
+
+- 0 backend / Prisma / migration / API contract / payload / auth / AI ledger / Telegram bot runtime / EU gateway / dependency / data mutation изменений.
+- 0 new components (reuses `CreateTaskPanel`).
+- 0 new patterns (mirrors `onCreateDeal` exactly).
+- 0 routes added or removed.
+
+### Регрессионный pin
+
+NEW `backend/test/task-create-modal.contract.test.ts` — 15 source-scan tests:
+
+1. `CreateTaskPanel` already uses `ModalShell` + has `title="Новая задача"`.
+2. `FloatingActionButton` accepts `onCreateTask?: () => void` prop (mirror of `onCreateDeal`).
+3. FAB task action uses ternary `onCreateTask ? onCreateTask() : navigate('/app/tasks')`.
+4. **Regression guard:** FAB deal action `onCreateDeal ? onCreateDeal() : navigate('/app/deals/new')` preserved.
+5. `DashboardLayout` imports `CreateTaskPanel` + `clientsApi` + `showToast`.
+6. Host state mirrors `createDealOpen` pattern (`createTaskOpen` + `taskModalClients` + `taskModalSaving`).
+7. `openCreateTaskModal` lazy-fetches clients only when cache empty.
+8. `createTaskFromHostModal` uses byte-for-byte same `tasksApi.create` payload as TasksPage.
+9. `tasks-changed` event dispatched after successful create.
+10. `<FloatingActionButton>` receives both `onCreateDeal` and `onCreateTask` callbacks.
+11. `<CreateTaskPanel>` rendered gated on `createTaskOpen`.
+12. **Regression guard:** TasksPage primary button still uses `setCreateOpen(true)` + renders `<CreateTaskPanel>`.
+13. TasksPage `tasks-changed` listener preserved (the event host modal dispatches).
+14. No native dialogs / no `console.*` in touched files.
+15. Backend `tasks.routes.ts` / `tasks.controller.ts` NOT modified (frontend-only invariant).
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 629ms; main `index` 198.35 → **202.34 kB** (+4 kB — `CreateTaskPanel` + `clientsApi` + helpers wired into eager DashboardLayout bundle); gzip 55.92 → 56.78 kB.
+- `npm test --workspace backend` ✅ — **713/713 pass** (698 baseline + 15 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Open `/app/tasks` на desktop — primary "Новая задача" button открывает modal как раньше.
+3. Open the app on mobile/narrow viewport — FAB (+) → "Новая задача" → **modal opens in-place** (no route navigation).
+4. Fill minimum required fields (title) → submit.
+5. Task is created successfully.
+6. Modal closes on submit.
+7. Task list refreshes via `tasks-changed` event.
+8. Cancel/close works.
+9. Mobile/narrow viewport modal is usable.
+10. Existing `/app/tasks` direct route deep-link still works (fallback if callback missing in some host).
+11. No regressions in Dashboard / Calendar / DealQuickView / ClientQuickView task displays or task creation paths.
+
+### Файлы
+
+- `frontend/src/components/FloatingActionButton.tsx` (added `onCreateTask` prop + ternary in task action)
+- `frontend/src/components/layout/DashboardLayout.tsx` (+6 imports, +3 state hooks, +2 async functions ~50 net lines, +`<CreateTaskPanel>` render + 1 callback wire on `<FloatingActionButton>`)
+- `backend/test/task-create-modal.contract.test.ts` (new, 15 source-scan tests)
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

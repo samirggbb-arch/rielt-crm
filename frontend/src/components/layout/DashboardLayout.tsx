@@ -10,6 +10,12 @@ import { SpotlightSearch } from '@/components/SpotlightSearch'
 import { BottomNav } from '@/components/BottomNav'
 import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
+import { CreateTaskPanel } from '@/features/tasks/components/CreateTaskPanel'
+import { clientsApi } from '@/api/clients'
+import { getApiErrorMessage } from '@/api/errors'
+import { showToast } from '@/store/toastStore'
+import type { Client } from '@/types/client'
+import type { TaskPriority } from '@/types/task'
 import { useAuthStore } from '@/store/authStore'
 import FounderVisualSandbox from '@/components/internal/FounderVisualSandbox'
 import { AppFooter } from '@/components/layout/AppFooter'
@@ -211,6 +217,13 @@ export default function DashboardLayout() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [spotlightOpen, setSpotlightOpen] = useState(false)
   const [createDealOpen, setCreateDealOpen] = useState(false)
+  /* TASK-CREATE-MODAL-1: host state for the FAB-triggered task modal. Mirrors
+     `createDealOpen`. Reuses existing `CreateTaskPanel` (ModalShell-based) —
+     no new component. Clients are lazy-fetched on first open so we don't pay
+     the API cost for every layout render. */
+  const [createTaskOpen, setCreateTaskOpen] = useState(false)
+  const [taskModalClients, setTaskModalClients] = useState<Client[]>([])
+  const [taskModalSaving, setTaskModalSaving] = useState(false)
   const [moreSheetOpen, setMoreSheetOpen] = useState(false)
   const [headerTime, setHeaderTime] = useState(() => formatHeaderDateTime())
   const moreMenuRef = useRef<HTMLDivElement>(null)
@@ -330,6 +343,52 @@ export default function DashboardLayout() {
     }
     logout()
     navigate('/auth/login')
+  }
+
+  /* TASK-CREATE-MODAL-1: open the host-level CreateTaskPanel modal triggered
+     by the FloatingActionButton on mobile. Lazy-fetches clients on first open
+     so we don't run the request for every layout mount. */
+  async function openCreateTaskModal() {
+    setCreateTaskOpen(true)
+    if (taskModalClients.length === 0) {
+      try {
+        const res = await clientsApi.getAll({ limit: 100, sortBy: 'fullName', sortOrder: 'asc' })
+        setTaskModalClients(res.data.data)
+      } catch {
+        /* empty clients list — user can still create task without linking a client */
+      }
+    }
+  }
+
+  /* TASK-CREATE-MODAL-1: same `tasksApi.create` payload shape as TasksPage —
+     no API contract change. Dispatches `tasks-changed` so any mounted TasksPage
+     refreshes its list (existing event already wired in TasksPage). */
+  async function createTaskFromHostModal(data: {
+    title: string
+    description: string
+    priority: TaskPriority
+    dueDate: string
+    dueTime: string
+    clientId: string
+  }) {
+    setTaskModalSaving(true)
+    try {
+      const dueAt = data.dueDate ? `${data.dueDate}T${data.dueTime || '00:00'}:00` : null
+      await tasksApi.create({
+        title: data.title,
+        description: data.description,
+        priority: data.priority,
+        dueAt,
+        clientId: data.clientId || null,
+      })
+      window.dispatchEvent(new Event('tasks-changed'))
+      void refreshBadges()
+      setCreateTaskOpen(false)
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Не удалось создать задачу'), 'error')
+    } finally {
+      setTaskModalSaving(false)
+    }
   }
 
   const badgeOverrides = {
@@ -774,13 +833,28 @@ export default function DashboardLayout() {
         <BottomNav onMoreClick={() => setMoreSheetOpen(true)} />
 
         {/* Floating action button — mobile/tablet only */}
-        <FloatingActionButton onCreateDeal={() => setCreateDealOpen(true)} />
+        <FloatingActionButton
+          onCreateDeal={() => setCreateDealOpen(true)}
+          onCreateTask={() => void openCreateTaskModal()}
+        />
       </main>
 
       {createDealOpen && (
         <CreateDealModal
           onClose={() => setCreateDealOpen(false)}
           onCreated={() => setCreateDealOpen(false)}
+        />
+      )}
+
+      {/* TASK-CREATE-MODAL-1: host-level CreateTaskPanel triggered from
+          FloatingActionButton. TasksPage retains its own modal — they
+          coexist (host modal is independent of page-level state). */}
+      {createTaskOpen && (
+        <CreateTaskPanel
+          clients={taskModalClients}
+          saving={taskModalSaving}
+          onCreate={(data) => void createTaskFromHostModal(data)}
+          onClose={() => setCreateTaskOpen(false)}
         />
       )}
 

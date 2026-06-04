@@ -1,7 +1,17 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-export function FloatingActionButton({ onCreateDeal }: { onCreateDeal?: () => void }) {
+export function FloatingActionButton({
+  onCreateDeal,
+  onCreateTask,
+}: {
+  onCreateDeal?: () => void
+  /* TASK-CREATE-MODAL-1: mirror of `onCreateDeal` — host (DashboardLayout)
+     opens the existing `CreateTaskPanel` modal in-place, preserving the
+     modal-first UX. Falls back to `/app/tasks` for deep-link safety when
+     the callback is not provided. */
+  onCreateTask?: () => void
+}) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
 
@@ -29,7 +39,7 @@ export function FloatingActionButton({ onCreateDeal }: { onCreateDeal?: () => vo
     {
       label: 'Новая задача',
       color: 'bg-amber-500',
-      onClick: () => { navigate('/app/tasks'); setOpen(false) },
+      onClick: () => { setOpen(false); onCreateTask ? onCreateTask() : navigate('/app/tasks') },
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
           <path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" />
