@@ -595,10 +595,36 @@ R3 (audit) — **settings.service.ts без dedicated test file**. Закрыв�
 
 ### Files / uploads
 
-- Avatar upload (`PUT /api/settings/profile`) — rate-limited 20/15min
-- Property photos — `propertyId` ownership check; storage strategy через `properties.service.ts`
-- 2MB body limit (global)
-- **Future:** R8 → AVATAR-UPLOAD-HARDENING-1 (MIME/size verification)
+**Data-URL-at-rest pattern (current architecture, документировано после PROPERTY-PHOTO-UPLOAD-404-FIX-1 2026-06-04):**
+
+Backend **не имеет file storage backend** (no Supabase Storage / S3 / local fs / multer). Images stored as **base64 data URLs в String columns**:
+- `User.avatarUrl` — String; данные `"data:image/jpeg;base64,..."`
+- `PropertyPhoto.url` — String; same pattern; mapped в response shape как `{storagePath: url, publicUrl: url}`
+
+**Frontend конвертирует file → data URL** через `FileReader.readAsDataURL(file)` client-side (no upload endpoint). Frontend отправляет data URL в JSON body как часть entity submit payload (`PUT /api/settings/profile` для avatar; `POST/PUT /api/properties` для photos).
+
+**Размеры:**
+- 2MB global body limit (`express.json({ limit: '2mb' })`)
+- Frontend size guard: 2MB per file (PhotoUpload.tsx `MAX_MB`)
+- Frontend MIME whitelist: `image/jpeg`, `image/png`, `image/webp`
+- Frontend photo cap: 20 per property (PhotoUpload.tsx `MAX_PHOTOS`)
+
+**Avatar upload** (`PUT /api/settings/profile`):
+- Rate-limited `uploadLimiter` 20 req/15min на `/api/settings/profile`
+- Body: JSON `{avatarUrl: "data:image/..."}`
+
+**Property photo upload** (NOT a separate endpoint):
+- Frontend `PhotoUpload.tsx` uses FileReader; передаёт data URL через property submit
+- `POST /api/properties` body: `{address, ..., photos: [{storagePath, publicUrl}]}`
+- Backend `createProperty` / `updateProperty` сохраняет `PropertyPhoto.url = publicUrl ?? storagePath`
+- **Photo delete** (`DELETE /api/properties/:id/photos/:photoId`) — отдельный route, protected by BACKEND-TEST-GAPS-1
+
+**Rule:** не добавлять `POST /api/properties/upload` без full storage backend integration (PROPERTY-PHOTO-STORAGE-BACKEND-1). Pin защищён `properties-photo-upload.contract.test.ts`.
+
+### Future hardening
+
+- **PROPERTY-PHOTO-STORAGE-BACKEND-1** — миграция на Supabase Storage / S3 (CDN URLs вместо inline data URLs); решает problem of `users` + `property_photos` table size при большом количестве photos. Требует: storage bucket + auth flow + upload endpoint + at-rest migration of existing data URLs. **Не в scope текущего MVP.**
+- **R8 → AVATAR-UPLOAD-HARDENING-1** (MIME/size verification на backend; frontend guards already exist)
 
 ---
 
