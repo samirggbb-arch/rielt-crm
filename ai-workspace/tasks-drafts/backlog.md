@@ -2753,6 +2753,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-161 — FINAL-BETA-SMOKE-1: Staging smoke перед beta/main решением
+
+**Тип:** QA / staging verification  
+**Приоритет:** P2  
+**Статус:** 🟡 partial done 2026-06-04 (HTTP infrastructure ✅; interactive ⬜ NOT TESTED — no credentials/devices)  
+**Источник:** BLOCK-3-BACKEND-SNAPSHOT Section 9 main-merge readiness
+
+**Что выполнено:** local baseline (backend 520/520 + builds clean + gateway 31/31 + predeploy ✅), staging HTTP smoke 5/5 endpoints (`bash backend/scripts/smoke-check.sh BASE_URL=https://staging.evometr.ru`), CORS preflight verified (DEPLOY-HARDENING-1 working live), security headers verified (helmet CSP + HSTS + X-Frame + X-CTO), auth gate verified (401 на unauthenticated `/api/auth/me`, `/api/clients`, `/api/deals/export.csv`), production sanity (comisio.ru/api/health 200 OK + uptime 5.5+ days). **Что НЕ выполнено:** 13 interactive scenarios (auth flow / onboarding / CRUD flows / Telegram / AI / admin / CSV download / mobile real-device) — все honestly помечены ⬜ NOT TESTED по причине отсутствия credentials/devices. **0 P0/P1 findings**, **0 runtime fixes**, **0 test users created**. **Recommendation:** main-merge OK для sync-only; для production deploy trigger требуется interactive smoke session + REAL-DEVICE-QA-1 + owner approval. Артефакт: `ai-workspace/qa/final-beta-smoke-1-report.md` (~520 строк, 20 секций с honest NOT-TESTED matrix). **REAL-DEVICE-QA-1 (BL-128) остаётся OPEN** — не fabricated. Полный retrospective: `ai-workspace/history/completed-work.md` → «FINAL-BETA-SMOKE-1 🟡 2026-06-04».
+
+---
+
 ### BL-158 — EMAIL-AUDIT-1: Аудит nodemailer + SMTP usage
 
 **Тип:** backend audit (+ tests if used)  

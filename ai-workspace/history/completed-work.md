@@ -6300,6 +6300,113 @@ rg -n "propertyId" backend/src
 
 ---
 
+## FINAL-BETA-SMOKE-1 — Staging smoke (HTTP infrastructure ✅; interactive ⬜ NOT TESTED) 🟡 2026-06-04
+
+**Тип:** QA / staging verification (0 runtime изменений)  
+**Приоритет:** P2 (main-merge gate)  
+**Связано:** BLOCK-3-BACKEND-SNAPSHOT (Section 9 main-merge readiness)
+
+### Цель
+
+Final product smoke на staging перед beta/main решением. Аналог honesty pattern REAL-DEVICE-QA-1 — что МОЖНО verify в этой сессии (HTTP/infrastructure level), и что НЕ МОЖНО (interactive product flow + Telegram + admin + real-device — требуют credentials/devices, которых нет).
+
+### Что было выполнено (✅)
+
+**Local baseline validation:**
+- `npm test --workspace backend` → **520/520 pass**
+- `npm run build --workspace backend` → clean (tsc)
+- `npm run build --workspace frontend` → built in 620ms, **no Vite warning**
+- `cd eu-gateway && npm test` → **31/31 pass**
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` → "Pre-deploy checks passed."
+
+**Staging HTTP smoke (через curl, без auth):**
+- `bash backend/scripts/smoke-check.sh` с `BASE_URL=https://staging.evometr.ru` → **5/5 endpoints passed** (`/api/health` 200 JSON + uptime 878s; `/app/dashboard`, `/app/integrations`, `/tg/auth`, `/` все 200 HTML)
+- Extended HTTP probes: `/auth/login` 200 HTML; `/api/auth/me`, `/api/clients`, `/api/deals/export.csv` все 401 `{"error":"Unauthorized"}` — **auth gate works**
+- CORS preflight verified: `access-control-allow-origin: https://staging.evometr.ru` (**DEPLOY-HARDENING-1 working live**)
+- Security headers verified: helmet CSP + HSTS 1-year + subdomains + X-Content-Type-Options + X-Frame-Options SAMEORIGIN
+- Production sanity: `https://comisio.ru/api/health` 200 OK + uptime 5.5+ days
+
+### Что НЕ было выполнено (⬜ honest disclosure)
+
+13 interactive scenarios честно помечены ⬜ NOT TESTED:
+- Login/logout/forgot-password interactive
+- Onboarding / empty states
+- Client/property/deal/task/showing CRUD flows
+- Telegram bot + Mini App real WebView (нет Telegram account + нет device)
+- AI Coins / lead parsing (requires auth + consumes credits)
+- Admin sanity (нет admin credentials)
+- CSV download with real data
+- Mobile real-device QA (REAL-DEVICE-QA-1 Block 2 P1 OPEN)
+
+**Никаких test users не создавалось.** Никаких реальных данных не trogалось.
+
+### Findings
+
+| ID | Severity | Status |
+|---|---|---|
+| F-INFRA-1 | P3 | CSP wildcard `*.evometr.ru` — known PINNED DEFERRED → SECURITY-HARDENING-1B |
+| F-CRED-1 | n/a (BLOCKED) | No staging test credentials — owner action needed |
+| F-DEV-1 | n/a (BLOCKED) | No physical devices — REAL-DEVICE-QA-1 (BL-128) OPEN |
+
+**0 P0/P1 findings.** Никаких runtime fixes требовалось.
+
+### Recommendation
+
+**Если main-merge = sync без production push** (main = mirror stable dev для historical/CI; deploy через owner-controlled separate flow):
+- ✅ **OK сейчас** после: clean working tree + final predeploy без `ALLOW_DIRTY` + staging smoke success (verified выше)
+
+**Если main-merge = production deploy trigger** (Coolify auto-deploys main → production):
+- ❌ **НЕ без:**
+  1. Interactive product flow smoke на staging с реальным test account (~15-30 мин)
+  2. REAL-DEVICE-QA-1 physical session (~2-4 часа, iPhone+Android+Telegram WebView; checklist готов в `real-device-qa-1-report.md` Section 10)
+  3. Admin sanity если admin features beta-critical
+  4. Owner explicit approval
+
+### Контракт сохранения
+
+- 0 runtime изменений (никакого backend/frontend/Telegram bot/EU gateway/Prisma/schema/scripts/CI/dependencies изменений)
+- 0 test users created on staging
+- 0 реальных данных тронуто
+- Никаких production deploy
+- Никаких main branch changes
+
+### Validation
+
+| Команда | Результат |
+|---|---|
+| `npm test --workspace backend` | ✅ **520/520 pass** |
+| `npm run build --workspace backend` | ✅ clean |
+| `npm run build --workspace frontend` | ✅ built in 620ms, no Vite warning |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+| `bash backend/scripts/smoke-check.sh` (BASE_URL=staging) | ✅ **5/5 passed** |
+| CORS preflight from `staging.evometr.ru` origin | ✅ explicitly allowed |
+| Security headers (CSP/HSTS/X-Frame/X-CTO) | ✅ all present |
+
+### Что остаётся OPEN (не fabricated done)
+
+- **REAL-DEVICE-QA-1 (BL-128)** — Block 2 P1, physical session не выполнен
+- **Interactive product flow smoke** — требует owner organize session с test credentials
+- **Admin interactive sanity** — требует admin staging credentials
+
+### Файлы
+
+- `ai-workspace/qa/final-beta-smoke-1-report.md` (**NEW**, ~520 строк, 20 секций: краткий вывод / baseline / access status / health checks с tables / 13 interactive scenarios всех помечены NOT TESTED с explicit reasons + cross-link на code-level coverage / honest findings / fixes (none) / deferred items / main-merge recommendation)
+- `ai-workspace/current-status.md` — TL;DR entry
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — FINAL-BETA-SMOKE-1 partial done
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — main-readiness gate status
+- `ai-workspace/tasks-drafts/product-roadmap.md` — beta path status
+
+### Next action для owner
+
+**Чтобы продвинуться к beta:**
+1. Organize interactive smoke session — provide staging test credentials (test realtor + admin); tester (или owner) проходит ~15-30 минут основных flows
+2. Organize REAL-DEVICE-QA-1 session — assign tester с физическими iPhone + Android + Telegram account; tester executes `real-device-qa-1-report.md` Section 10 checklist; ~2-4 часа
+3. После 2 sessions без P0/P1: dev → main decision (owner approval) → controlled beta
+
+---
+
 ## BLOCK-3-BACKEND-SNAPSHOT — Owner-facing Block 3 summary + main-merge readiness ✅ 2026-06-04 (docs-only)
 
 **Тип:** docs-only block (0 runtime изменений)  

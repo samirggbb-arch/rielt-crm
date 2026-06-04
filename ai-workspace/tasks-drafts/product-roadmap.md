@@ -541,6 +541,8 @@ Comisio — command center, а не набор страниц:
 
 **Owner-facing summary:** [`ai-workspace/reports/block-3-backend-snapshot.md`](../reports/block-3-backend-snapshot.md) — 11 секций: execution tree (10 blocks), risk closure map (8 closed + 1 partial + 14 deferred), test protection growth (406→520), before/after reliability matrix (14 areas), main-merge readiness, Option A beta path (рекомендуется) vs Option B refactor path.
 
+**Final staging smoke:** `FINAL-BETA-SMOKE-1 🟡 partial done 2026-06-04` — HTTP/infrastructure уровень ✅ (staging 5/5 endpoints, CORS+headers verified live, auth gate works, predeploy ✅, 0 P0/P1 findings). Interactive product flow + Telegram + admin + real-device — ⬜ NOT TESTED (требуются owner credentials + физические устройства; **REAL-DEVICE-QA-1 BL-128 остаётся OPEN**). Артефакт: [`ai-workspace/qa/final-beta-smoke-1-report.md`](../qa/final-beta-smoke-1-report.md) — 20 секций с honest NOT-TESTED matrix + main-readiness recommendation. **Не fake testing.**
+
 Артефакты:
 - **Audit snapshot:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) — backend map + risk register (18 risks: 5 P1 + 9 P2 + 4 P3) + recommended sequence
 - **Living architecture rules:** [`ai-workspace/architecture/comisio-backend-architecture.md`](../architecture/comisio-backend-architecture.md) — 18 секций включая 10-step checklist «How to add a backend feature»

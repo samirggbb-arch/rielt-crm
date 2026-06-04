@@ -32,7 +32,9 @@
 **Block 3 закрыт.** Owner-facing summary: [`ai-workspace/reports/block-3-backend-snapshot.md`](../reports/block-3-backend-snapshot.md) — 11 секций (execution tree, risk closure map, test growth 406→520, before/after reliability, main-merge readiness, Option A beta path vs Option B refactor path).
 
 **Recommended next (owner choice):**
-- **Option A — beta readiness path:** FINAL-BETA-SMOKE-1 → REAL-DEVICE-QA-1 (Block 2 P1 OPEN) → fix findings → dev→main decision → controlled beta. **Рекомендуется.**
+- **Option A — beta readiness path:**
+  - **FINAL-BETA-SMOKE-1 🟡 partial done 2026-06-04** — HTTP/infrastructure level verified (staging 5/5 endpoints, CORS aligned, security headers present, auth gate works, predeploy ✅); interactive product flow ⬜ NOT TESTED (no staging credentials); REAL-DEVICE-QA-1 ⬜ OPEN (no physical devices). 0 P0/P1 findings. Report: `ai-workspace/qa/final-beta-smoke-1-report.md`.
+  - **Owner next actions:** (1) organize interactive smoke session с staging test account (~15-30 мин), (2) organize REAL-DEVICE-QA-1 physical session per `real-device-qa-1-report.md` Section 10 (~2-4 часа), (3) после findings без P0/P1 → dev→main decision → controlled beta.
 - **Option B — backend refactor path:** TASKS-SERVICE-EXTRACT-1 → SETTINGS-NOTIFICATIONS-SCHEMA-1 → DEALS-SHOWING-SCHEMA-1 → SECURITY-HARDENING-1B (с approval) или APIKEY-HASH-AT-REST-1 (schema + approval).
 
 **Полный audit + risk register + recommended sequence:** [`ai-workspace/reports/backend-architecture-audit-1.md`](../reports/backend-architecture-audit-1.md) (14 sections).  
