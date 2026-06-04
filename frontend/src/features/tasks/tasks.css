@@ -134,14 +134,20 @@
   margin-top: 2px;
   display: grid;
   place-items: center;
+  /* Square invariant — defensive guards так что flex never распрямляет
+     checkbox в вертикальный прямоугольник. (TASKS-MOBILE-CHECKBOX-FIX-1) */
   width: 24px;
   height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  flex-grow: 0;
   border-radius: 7px;
   border: 1.5px solid var(--c-line-strong);
   background: var(--c-glass);
   color: transparent;
   cursor: pointer;
-  flex-shrink: 0;
   transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
 
@@ -271,8 +277,16 @@
 .tk-act-btn {
   display: grid;
   place-items: center;
+  /* Square invariant — same guards as .tk-check для предотвращения flex-edge
+     случаев когда action buttons распрямляются в прямоугольники.
+     (TASKS-MOBILE-CHECKBOX-FIX-1) */
   width: 26px;
   height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  flex-grow: 0;
   border-radius: 7px;
   border: 1px solid var(--c-line-2);
   background: transparent;
@@ -311,10 +325,42 @@
 @media (max-width: 639px) {
   .tk-main { padding: 12px 16px 20px; }
   .tk-row { padding: 11px 12px; gap: 10px; }
+  .tk-row.tk-row-overdue { padding-left: 15px; } /* room for 3px rose stripe */
   .tk-title { font-size: 13px; }
   .tk-actions { gap: 4px; }
   /* MOBILE-FIX-1A (M1): touch targets bumped from 24×24 to 36×36 to align with
      WCAG 2.5.5 minimum. SVG icon size unchanged (13×13) — just more tappable area. */
-  .tk-act-btn { width: 36px; height: 36px; border-radius: 8px; }
+  .tk-act-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 8px;
+  }
+  /* TASKS-MOBILE-CHECKBOX-FIX-1: bump checkbox 24×24 → 32×32 + SVG 14 → 16, чтобы
+     визуально не «терялся» рядом с 36×36 action buttons и не воспринимался как
+     сжатый прямоугольник. Square invariant защищён base-rule. */
+  .tk-check {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    border-radius: 8px;
+    margin-top: 0;
+  }
+  .tk-check svg { width: 16px; height: 16px; }
+}
+
+/* Narrow phone (iPhone SE / 360-430px) — TASKS-MOBILE-CHECKBOX-FIX-1.
+   Tighten rhythm чтобы освободить горизонтальное пространство под
+   title + badges + actions без horizontal overflow. */
+@media (max-width: 430px) {
+  .tk-main { padding: 10px 12px 18px; }
+  .tk-row { padding: 10px 10px; gap: 8px; }
+  .tk-row.tk-row-overdue { padding-left: 13px; }
+  .tk-meta { gap: 4px; margin-top: 6px; }
+  .tk-actions { gap: 2px; }
+  .tk-context { gap: 4px; margin-top: 6px; }
+  .tk-badge { height: 20px; padding: 0 7px; font-size: 10.5px; }
 }
 

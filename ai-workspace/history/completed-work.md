@@ -8585,3 +8585,123 @@ NEW `backend/test/property-quickview-photo-viewer.contract.test.ts` — 23 sourc
 - `frontend/src/features/properties/properties.css`
 - `backend/test/property-quickview-photo-viewer.contract.test.ts`
 - docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
+
+## TASKS-MOBILE-CHECKBOX-FIX-1 — Mobile task checkbox/card squeeze fix ✅ 2026-06-04
+
+**Тип:** frontend-only CSS-only fix + source-scan contract test
+**Приоритет:** P2/P3 mobile UI polish
+**Связано:** BROWSER-UI-SMOKE-1 (partial), MOBILE-FIX-1A (M1 touch targets), CONFIRM-DIALOG-ADOPTION-1 (preserve), TaskQuickView
+
+### Контекст
+
+Owner mobile/browser smoke:
+- На phone task checkbox/cards визуально воспринимались сжатыми в вертикальные прямоугольники.
+- Overdue task cards выглядели cramped (3px rose stripe слишком близко к checkbox).
+- Mobile task list не соответствовал Comisio 2.0 polish level.
+
+### Root cause
+
+1. **MOBILE-FIX-1A bumped только `.tk-act-btn` 24→36 на mobile, но `.tk-check` остался 24×24.** На 390 px row с 2-line title + 2-line description + 3 wrapping badges + 2 context links (row ~120-160 px высотой) checkbox казался крошечной точкой рядом с массивным 36×36 action-кластером — perceived squeeze / disproportion.
+2. **Не было defensive square invariants на `.tk-check` / `.tk-act-btn`.** `flex-shrink: 0` + explicit width/height технически достаточны, но не защищают от потенциальных flex-edge cases (intrinsic min-content drift, grid child stretch).
+3. **Не было `@media (max-width: 430px)` rhythm.** На iPhone SE-class (390 px) padding 12×12 + actions 76 + check 24 + gaps 20 оставляли ~258 px на title+badges → badges wrap-ились ещё больше, усиливая imbalance.
+4. **Overdue cards:** 3px rose `::before` stripe + 12px left padding → только 9px gap от stripe до checkbox на mobile, визуально cramped.
+
+### Что сделано (CSS-only)
+
+`frontend/src/features/tasks/tasks.css`:
+
+1. **Square invariant guards (base rule, applies everywhere):**
+   - `.tk-check`: `min-width: 24px`, `min-height: 24px`, `aspect-ratio: 1 / 1`, `flex-shrink: 0`, `flex-grow: 0` добавлены.
+   - `.tk-act-btn`: `min-width: 26px`, `min-height: 26px`, `aspect-ratio: 1 / 1`, `flex-shrink: 0`, `flex-grow: 0` добавлены.
+
+2. **Mobile @media (max-width: 639px) extended:**
+   - `.tk-check`: 24×24 → 32×32 + radius 7→8 + `min-width`/`min-height` 32 + `margin-top: 0` + SVG 14→16. Choice 32 (не 36) — checkbox остаётся one step меньше `.tk-act-btn` 36×36 для visual hierarchy (primary action = row click, checkbox = secondary status toggle).
+   - `.tk-act-btn`: `min-width: 36px` + `min-height: 36px` добавлены (защита от регрессии MOBILE-FIX-1A).
+   - `.tk-row.tk-row-overdue`: `padding-left: 15px` (room для 3px rose stripe — gap 12 px от stripe до checkbox).
+
+3. **NEW @media (max-width: 430px) narrow-phone block:**
+   - `.tk-main` padding 14→10.
+   - `.tk-row` padding 11→10 + gap 10→8.
+   - `.tk-row.tk-row-overdue` padding-left 13.
+   - `.tk-meta` gap 5→4 + margin-top 8→6.
+   - `.tk-actions` gap 4→2.
+   - `.tk-context` gap 6→4 + margin-top 8→6.
+   - `.tk-badge` 22→20 height + 11→10.5 px font + 9→7 padding-x.
+
+### Поведение байт-в-байт preserved
+
+- TasksPage.tsx NOT touched.
+- Card click → `onOpen?.(task)` → `setQuickViewTask` → TaskQuickView opens.
+- `.tk-check` click `stopPropagation()` + `onStatus(task.id, isDone ? 'open' : 'done')`.
+- `.tk-act-btn` (edit) click `stopPropagation()` + `onOpen?.(task)`.
+- `.tk-act-btn.danger` (delete) click `stopPropagation()` + `onDelete(task.id)` → opens ConfirmDialog.
+- ConfirmDialog с `tone="danger"` для destructive delete (CONFIRM-DIALOG-ADOPTION-1) сохранён байт-в-байт.
+- `tasksApi.create/updateStatus/delete` calls не тронуты.
+- STATUS_LABELS/PRIORITY_LABELS/TaskStatus/TaskPriority enums не тронуты.
+- CreateTaskPanel / TaskQuickView / FilterTabs / KpiStrip / InsightBanner / PageHead / GlassControlCluster — без изменений.
+- Client-side filters (`isOverdue`/`isSameDay`/`matchesSearch`) — байт-в-байт.
+- `tasks-changed` window event flow preserved.
+- Task groups (overdue/today/soon/later/no-due) — без изменений.
+
+### Контракт сохранения
+
+- 0 backend / Prisma / API payload / auth / AI ledger / Telegram bot / EU gateway / dependency изменений.
+- 0 изменений в `TasksPage.tsx`, `TaskQuickView.tsx`, `CreateTaskPanel.tsx`, `constants.ts`.
+- 0 изменений в `tasksApi` / `clientsApi`.
+- 0 изменений в task status semantics / TaskPriority / TaskStatus.
+- 0 изменений в ConfirmDialog behavior.
+
+### Регрессионный pin
+
+NEW `backend/test/tasks-mobile-ui.contract.test.ts` — 18 source-scan tests:
+
+1. `.tk-check` square invariant (width/height/min-width/min-height/aspect-ratio/flex-shrink:0).
+2. `.tk-act-btn` square invariant.
+3. `.tk-body` `min-width: 0` + `flex: 1`.
+4. `.tk-title` `-webkit-line-clamp: 2` + `min-width: 0` + `word-break: break-word`.
+5. Mobile `.tk-check` 32×32 + SVG 16×16.
+6. Mobile `.tk-act-btn` 36×36 + min-width/min-height 36 (MOBILE-FIX-1A не регрессирован).
+7. Mobile overdue stripe headroom (`padding-left: 15px`).
+8. `@media (max-width: 430px)` block присутствует.
+9. Narrow phone `.tk-row` padding 10×10 + gap 8.
+10. Narrow phone `.tk-actions` gap ≤ 4.
+11. TaskRow article `onClick={() => onOpen?.(task)}` preserved.
+12. `.tk-check` `stopPropagation` + `onStatus` toggle preserved.
+13. `.tk-act-btn` edit + delete `stopPropagation` (>=3 stopPropagation calls).
+14. Delete button → `onDelete(task.id)` flow.
+15. ConfirmDialog `tone="danger"` + `onConfirm={confirmDeleteTask}` + gated на `pendingDeleteId !== null`.
+16. TaskQuickView wiring (`task={quickViewTask}`, `onOpen={setQuickViewTask}`).
+17. No native dialogs.
+18. No `console.*`.
+19. No `#2D5BFF` / Tailwind blue в `.tk-*` namespace.
+
+### Валидация
+
+- `npm run build --workspace frontend` ✅ — 621ms; main `index` 198.35 kB / gzip 55.92 kB (unchanged); CSS 222.42 → **223.02 kB** (+0.59 kB ~37 lines).
+- `npm test --workspace backend` ✅ — **614/614 pass** (596 baseline + 18 новых).
+- `npm run build --workspace backend` ✅ — tsc clean.
+- `npm --prefix eu-gateway test` ✅ — 31/31.
+- `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅ — Pre-deploy checks passed.
+- `git diff --check` ✅ — clean.
+
+### Owner staging verification steps (pending)
+
+1. Push dev и дождаться staging deploy.
+2. Открыть staging на mobile или responsive width 390 / 430 px.
+3. Открыть `/app/tasks`.
+4. Checkbox 32×32 + actions 36×36 — визуально сбалансированы, никакая кнопка не выглядит как вертикальный прямоугольник.
+5. Overdue cards не cramped (3px rose stripe + 15px padding-left освобождает место для checkbox).
+6. Title / status / date / context badges остаются читаемыми и не overflow горизонтально.
+7. Tap checkbox: статус toggle открыт↔закрыт (без открытия TaskQuickView).
+8. Tap row body: TaskQuickView открывается.
+9. Tap edit pencil: TaskQuickView открывается.
+10. Tap delete trash: ConfirmDialog «Удалить задачу?» открывается; «Удалить» → задача удалена; «Отмена» → закрывает диалог.
+11. Нет horizontal overflow на 390 / 430.
+12. Desktop ≥ 1024 px: layout идентичен предыдущему (24×24 checkbox, 26×26 action buttons).
+13. Overdue / Today / Soon group headers продолжают рендериться корректно.
+
+### Файлы
+
+- `frontend/src/features/tasks/tasks.css`
+- `backend/test/tasks-mobile-ui.contract.test.ts`
+- docs: `current-status.md`, `completed-work.md`, `qa/browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`
