@@ -8258,3 +8258,68 @@ Owner manual browser UI smoke нашёл два календарных бага 
 - `scripts/pre-deploy.sh`
 - docs: `current-status.md`, `completed-work.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`, `browser-ui-smoke-1-report.md`
 
+## CALENDAR-EVENT-UX-FIX-1 — Compact event chips + robust opening ✅ 2026-06-04
+
+**Тип:** frontend-only UX fix + source-scan regression  
+**Приоритет:** P1 follow-up к owner browser re-check  
+**Связано:** BROWSER-UI-SMOKE-1, CALENDAR-INTERACTION-FIX-1, BL-168
+
+### Что найдено
+
+Owner re-check подтвердил, что календарь всё ещё требует UX-дожима:
+- task/showing/deal event chips должны открываться по клику без двусмысленного поведения;
+- длинные month chips вроде «22:37 Созвониться с арендатором из Telegram» и «20:00 Показ · ...» визуально растягивали/утяжеляли grid cells.
+
+### Root cause
+
+**Click robustness:** данные и `handleEventClick` уже были проведены в CALENDAR-INTERACTION-FIX-1, но month day cell оставался `<button>`, а event chips были clickable `<div>` внутри него. Это weak interactive markup и потенциальный источник browser-level click/focus ambiguity.
+
+**Chip stretch:** `.cal-event` имел overflow/ellipsis, но grid tracks были `repeat(7, 1fr)` вместо `minmax(0, 1fr)`, chip title был inline-style span без `min-width: 0`, а chip не имел полного набора shrink constraints (`max-width`, fixed compact height, box sizing).
+
+### Что сделано
+
+- Month event chips и week event chips стали `<button type="button">` с `aria-label`.
+- Month day cells стали `div role="button" tabIndex={0}` с Enter/Space keyboard handling; empty-day click/create behavior preserved.
+- `CalendarPage` получил defensive fallbacks без console/native dialogs:
+  - missing task → `navigate('/app/tasks')`;
+  - missing deal → `navigate('/app/deals/:id')`;
+  - missing showing with parent dealId → `navigate('/app/deals/:dealId')`.
+- Removed calendar runtime `console.error` from load failure path; existing UI error text remains.
+- CSS compacting:
+  - month/week grid tracks use `minmax(0, 1fr)`;
+  - `.cal-day`, `.cal-day-events`, `.cal-day-col`, `.cal-allday-cell` get shrink/overflow guards;
+  - `.cal-event` gets `max-width: 100%`, `width: 100%`, `height: 20px`, `min-width: 0`, compact line-height, button reset;
+  - new `.cal-event-title` handles ellipsis with `min-width: 0`;
+  - `.cal-tevent` / `.cal-tevent-title` get matching shrink/ellipsis guards.
+- Existing event colors, month/week switch, empty future grid behavior, APIs, payloads, route paths, QuickView components preserved.
+
+### Regression protection
+
+NEW `backend/test/calendar-ui.contract.test.ts` source-scan test pins:
+- CalendarPage imports/uses `TaskQuickView`, `ShowingQuickView`, `DealQuickView`;
+- `handleEventClick` paths and route fallbacks remain;
+- MonthView/WeekView event chips are buttons and call `onEventClick(ev)` after `e.stopPropagation()`;
+- MonthView day cells are `role="button"`, not nested button containers;
+- calendar CSS contains compact ellipsis and shrink rules;
+- calendar files do not use native `alert/confirm/prompt` or `console.log/warn/error`.
+
+### Контракт сохранения
+
+- Backend runtime / Prisma / schema / migrations / dependencies — не тронуты.
+- Telegram bot runtime / EU gateway / AI ledger / auth/security — не тронуты.
+- Calendar route paths, API calls, payloads, colors, CreateEventModal, GoogleSyncModal — preserved.
+- BROWSER-UI-SMOKE-1 не marked done; staging owner verification pending after dev deploy.
+- REAL-DEVICE-QA-1 remains open.
+
+### Валидация
+
+См. final validation текущего task run. Expected baseline: frontend build, backend 537/537 after +1 test file, backend build, gateway 31/31, predeploy, `git diff --check`.
+
+### Файлы
+
+- `frontend/src/features/calendar/CalendarPage.tsx`
+- `frontend/src/features/calendar/components/MonthView.tsx`
+- `frontend/src/features/calendar/components/WeekView.tsx`
+- `frontend/src/features/calendar/calendar.css`
+- `backend/test/calendar-ui.contract.test.ts`
+- docs: `current-status.md`, `completed-work.md`, `browser-ui-smoke-1-report.md`, `backlog.md`, `next-execution-plan.md`, `product-roadmap.md`

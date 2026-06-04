@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
 import { MonthView } from './components/MonthView'
@@ -52,6 +53,7 @@ function formatWeekRange(monday: Date): string {
 }
 
 export default function CalendarPage() {
+  const navigate = useNavigate()
   const [view, setView] = useState<ViewMode>('month')
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [events, setEvents] = useState<CalendarEvent[]>([])
@@ -153,8 +155,7 @@ export default function CalendarPage() {
       }
 
       setEvents(calEvents.filter((event) => event.title && event.title.trim().length > 2))
-    } catch (err) {
-      console.error('Failed to load calendar events', err)
+    } catch {
       setEvents([])
       setLoadError('Не удалось загрузить календарь')
     } finally {
@@ -196,12 +197,14 @@ export default function CalendarPage() {
     if (event.type === 'task') {
       const task = tasks.find((item) => item.id === event.entityId)
       if (task) setQuickViewTask(task)
+      else navigate('/app/tasks')
       return
     }
 
     if (event.type === 'deal') {
       const deal = deals.find((item) => item.id === event.entityId)
       if (deal) setQuickViewDeal(deal)
+      else navigate(`/app/deals/${event.entityId}`)
       return
     }
 
@@ -209,8 +212,10 @@ export default function CalendarPage() {
     const showing = deal?.showings.find((item) => item.id === event.entityId)
     if (deal && showing) {
       setQuickViewShowing({ ...showing, deal })
+    } else if (event.dealId) {
+      navigate(`/app/deals/${event.dealId}`)
     }
-  }, [deals, tasks])
+  }, [deals, navigate, tasks])
 
   const titleText = view === 'month'
     ? `${MONTH_NAMES[month]} ${year}`

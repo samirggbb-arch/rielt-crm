@@ -19,7 +19,7 @@
 | Local baseline (backend tests, builds, gateway, predeploy) | ✅ ALL GREEN | этот блок |
 | Staging HTTP/infrastructure (5 endpoints, CORS, headers, auth gate) | ✅ verified live | FINAL-BETA-SMOKE-1 |
 | Staging HTTP/API interactive (login, CRUD 5 entities, CSV, admin, Telegram backend) | ✅ verified live | INTERACTIVE-STAGING-SMOKE-1 |
-| **Browser UI rendering / click-level** | ⬜ **BLOCKED** (нет браузера в CLI) | этот блок |
+| **Browser UI rendering / click-level** | 🟡 **PARTIAL owner manual session** — fixes BL-164/165/167/168 локально готовы, full checklist still pending | этот блок |
 | Telegram bot interactive в Telegram app | ⬜ NOT TESTED | требует Telegram app + device |
 | REAL-DEVICE-QA-1 (physical iPhone/Android/Telegram WebView) | ⬜ OPEN (Block 2 P1) | требует physical devices |
 
@@ -31,7 +31,7 @@ Owner выполняет manual UI smoke в реальном браузере п
 
 ### Findings (текущий state)
 
-- **3 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167).
+- **4 owner browser findings closed by scoped fixes:** property photo upload 404 (BL-164), property save-with-photo 500 (BL-165), Calendar event click + future empty state (BL-167), compact Calendar chips (BL-168).
 - **0 open P0/P1/P2** на момент последнего docs update; remaining browser scenarios still need owner completion.
 - **6 P3 documented** через предыдущие блоки (F-PROD-1 / F-TASK-1 / F-AI-1 / F-CSP-1 + 2 carry-over из Block 2 docs).
 
@@ -236,6 +236,7 @@ Owner выполняет manual UI smoke в реальном браузере п
 | 11.9 | Click existing task event | **TaskQuickView opens** | fixed in BL-167; needs staging re-check |
 | 11.10 | Click existing deal event | **DealQuickView opens** | fixed in BL-167; needs staging re-check |
 | 11.11 | Navigate 2+ months ahead where no events exist | Calendar month/week grid stays visible; compact empty message appears inside calendar shell | owner found broken/empty before BL-167; fixed locally, needs staging re-check |
+| 11.12 | Inspect long event chips in month view | Chips stay compact, single-line, truncated with ellipsis; cells do not visually stretch | owner found stretch/heavy chips after BL-167; fixed in BL-168, staging re-check pending |
 
 ---
 
@@ -357,6 +358,7 @@ Owner заполняет после real session:
 |---|---|---|---|---|---|---|---|---|
 | F-UI-CAL-1 | P1 | Calendar | Клик по task/showing/deal event chip не открывал detail/QuickView | `/app/calendar` → клик по existing calendar event | Открывается TaskQuickView / ShowingQuickView / DealQuickView или detail page | Click swallowed: chip делал `stopPropagation`, но не открывал entity | CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending |
 | F-UI-CAL-2 | P2 | Calendar | Переход на будущий месяц без событий выглядел broken/empty | `/app/calendar` → next month несколько раз до периода без событий | Сетка выбранного месяца/недели остаётся visible + clean empty message | Вся calendar grid заменялась global EmptyState | CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending |
+| F-UI-CAL-3 | P2 | Calendar | Длинные task/showing chips визуально растягивали month cells | `/app/calendar` → месяц с длинными задачами/показами | Chips компактные, single-line, ellipsis, grid width stable | Long text looked too wide/heavy inside month cells | CALENDAR-EVENT-UX-FIX-1 / BL-168 | ✅ fixed locally; staging re-check pending |
 | F-UI-1 | (e.g. P3) | (e.g. ClientQuickView visual) | (e.g. button overflow на 390px) | (e.g. shrink browser → open client → click name) | (no overflow) | (overflow visible) | (UI-FIX-1 small block) | (no/yes) |
 
 **Severity:**
@@ -377,6 +379,7 @@ Owner findings закрываются отдельными scoped fix blocks:
 | PROPERTY-PHOTO-UPLOAD-404-FIX-1 / BL-164 | ✅ fixed locally; staging re-check pending | PhotoUpload больше не вызывает non-existent `/api/properties/upload`; uses `FileReader.readAsDataURL` client-side. |
 | PROPERTY-PHOTO-SAVE-500-FIX-1 / BL-165 | ✅ fixed locally; staging re-check pending | Backend JSON limit поднят до `10mb`, чтобы property photo data URLs не падали на save. |
 | CALENDAR-INTERACTION-FIX-1 / BL-167 | ✅ fixed locally; staging re-check pending | Calendar event chips open existing QuickViews; future empty periods keep grid + `.cal-period-empty`. |
+| CALENDAR-EVENT-UX-FIX-1 / BL-168 | ✅ fixed locally; staging re-check pending | Calendar chips are semantic buttons and long labels are compact/truncated; month grid width stays stable. |
 
 ---
 
@@ -413,7 +416,7 @@ Owner findings закрываются отдельными scoped fix blocks:
 **На уровне кода + API + infrastructure: ready для main-merge sync.** Все verified live.
 
 **Для production deploy trigger всё ещё нужны 3 manual gates:**
-1. 🟡 TODO: Continue Browser UI smoke after staging deploy of BL-164/165/167 fixes
+1. 🟡 TODO: Continue Browser UI smoke after staging deploy of BL-164/165/167/168 fixes
 2. ✅ TODO: Telegram bot interactive (`/start` + button presses + Mini App rendering в Telegram app)
 3. ✅ TODO: REAL-DEVICE-QA-1 physical session (~2-4 hours per `real-device-qa-1-report.md` Section 10)
 4. Owner explicit approval
@@ -428,7 +431,8 @@ Owner findings закрываются отдельными scoped fix blocks:
 - **2026-06-04 (later)** — Owner начал manual browser smoke; нашёл **1 P1 finding**: photo upload показывал "Request failed with status code 404" (Section 8.12 step). **FIXED through `PROPERTY-PHOTO-UPLOAD-404-FIX-1`** (separate fix block 2026-06-04): root cause — frontend вызывал non-existent `POST /api/properties/upload` route; minimal fix — `FileReader.readAsDataURL` client-side (matches avatar data URL at-rest pattern). 8 new contract tests prevent regression. Backend 520 → 528/528. **Staging verify pending next dev push.** Полный retrospective: `ai-workspace/history/completed-work.md` → «PROPERTY-PHOTO-UPLOAD-404-FIX-1 ✅ 2026-06-04».
 - **2026-06-04 (even later)** — Owner re-smoke после BL-164: upload 404 closed, но save property с выбранным photo показывал **"Внутренняя ошибка сервера"** + toast. **FIXED through `PROPERTY-PHOTO-SAVE-500-FIX-1`** (BL-165, separate fix block 2026-06-04): root cause — Express body limit `'2mb'` < 2.67MB single-photo data URL → PayloadTooLargeError → global error handler возвращал generic 500. **Minimal fix (1 line):** `app.ts` `'2mb'` → `'10mb'` + inline documenting comment. 8 additional regression tests + handbook Section 12 size math updated. Backend 528 → 536/536. **Combined со BL-164 photo flow полностью работает (upload не 404 + save не 500).** Staging verify pending next dev push. Retrospective: «PROPERTY-PHOTO-SAVE-500-FIX-1 ✅ 2026-06-04».
 - **2026-06-04 (calendar finding)** — Owner browser smoke нашёл Calendar interaction regression: task/showing/deal event clicks не открывали detail/QuickView, а переход на future empty month/week выглядел broken because grid disappeared. **FIXED through `CALENDAR-INTERACTION-FIX-1`** (BL-167, separate frontend-only fix block): MonthView/WeekView event chips теперь вызывают `onEventClick`; CalendarPage открывает `TaskQuickView` / `ShowingQuickView` / `DealQuickView`; future empty periods keep grid + compact `.cal-period-empty`. Routes/APIs/payloads/event colors/month-week switch preserved. Frontend build ✅, backend 536/536 ✅, backend build ✅, gateway 31/31 ✅, predeploy ✅. Staging re-check pending next dev push.
-- **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 photo flow and Section 11 Calendar fixes живут на staging.
+- **2026-06-04 (calendar event UX follow-up)** — Owner re-check уточнил UX issue: long month event chips («22:37 Созвониться…», «20:00 Показ · ...») выглядели слишком широкими/тяжёлыми и могли растягивать cells. **FIXED through `CALENDAR-EVENT-UX-FIX-1`** (BL-168): event chips стали semantic buttons; month day cells — `div role="button"` + keyboard Enter/Space; CSS получил shrinkable grid tracks `minmax(0,1fr)`, `.cal-event-title`, `min-width:0`, `max-width:100%`, compact fixed height + ellipsis. NEW `calendar-ui.contract.test.ts` pins click and compact CSS. Staging re-check pending next dev push.
+- **Owner action needed:** продолжить заполнять статусы 4.1-17.x columns + Findings table → прислать обратно. После next dev push verify Section 8.12 photo flow and Section 11 Calendar fixes (event clicks + compact chips + future empty grid) живут на staging.
 
 ---
 

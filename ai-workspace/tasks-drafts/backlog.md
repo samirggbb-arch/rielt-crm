@@ -2782,6 +2782,23 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-168 — CALENDAR-EVENT-UX-FIX-1: Compact Calendar event chips + robust click controls
+
+**Тип:** frontend UX fix + source-scan regression  
+**Приоритет:** P1  
+**Статус:** ✅ done 2026-06-04  
+**Источник:** owner re-check after CALENDAR-INTERACTION-FIX-1
+
+**Root cause:** event opening data path existed, but month day cells were `<button>` elements containing clickable event `<div>`s, creating weak interactive semantics. Long chip text also had incomplete shrink guards: grid tracks used `1fr`, child title spans lacked `min-width: 0`, and event chips lacked full `max-width` / fixed compact height constraints.
+
+**Fix:** frontend-only. Month/week event chips are semantic buttons with `aria-label`; month day cells are `div role="button" tabIndex={0}` with Enter/Space handling so empty-day create still works. CalendarPage adds defensive route fallbacks for missing in-memory entities and removes calendar console logging. CSS keeps chips compact/truncated via `minmax(0, 1fr)`, `.cal-event-title`, `min-width: 0`, `max-width: 100%`, compact fixed height, and ellipsis. Empty future grid behavior from BL-167 preserved. Event colors/month-week switching/routes/APIs/payloads preserved.
+
+**Regression:** NEW `backend/test/calendar-ui.contract.test.ts` source-scan pins click path, semantic buttons, compact CSS, shrinkable grid tracks, and no native dialogs/console in calendar files.
+
+**Staging:** owner verification pending after dev deploy; BROWSER-UI-SMOKE-1 remains partial, REAL-DEVICE-QA-1 open.
+
+---
+
 ### BL-165 — PROPERTY-PHOTO-SAVE-500-FIX-1: Photo save 500 fix (body limit)
 
 **Тип:** runtime fix + regression test  

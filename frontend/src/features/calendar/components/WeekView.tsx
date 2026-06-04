@@ -23,7 +23,7 @@ function getCurrentTimePct() {
 
 function eventClass(ev: CalendarEvent, prefix: 'cal-event' | 'cal-tevent') {
   const status = (ev.status || '').toLowerCase()
-  return `${prefix} type-${ev.type}${status ? ` status-${status}` : ''}`
+  return `${prefix} cal-event-chip type-${ev.type}${status ? ` status-${status}` : ''}`
 }
 
 export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
@@ -86,7 +86,8 @@ export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
           return (
             <div key={ymd} className="cal-allday-cell">
               {evs.map((ev) => (
-                <div
+                <button
+                  type="button"
                   key={ev.id}
                   onClick={(e) => {
                     e.stopPropagation()
@@ -94,9 +95,10 @@ export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
                   }}
                   className={eventClass(ev, 'cal-event')}
                   title={ev.title}
+                  aria-label={ev.title}
                 >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.title}</span>
-                </div>
+                  <span className="cal-event-title">{ev.title}</span>
+                </button>
               ))}
             </div>
           )
@@ -151,7 +153,8 @@ export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
                   const top = timeToTop(ev.time!)
                   const height = Math.max(HOUR_PX * 0.75, 28)
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={ev.id}
                       onClick={(e) => {
                         e.stopPropagation()
@@ -160,10 +163,11 @@ export function WeekView({ monday, events, onSlotClick, onEventClick }: Props) {
                       className={eventClass(ev, 'cal-tevent')}
                       style={{ top: `${top}px`, height: `${height}px` }}
                       title={`${ev.time} ${ev.title}`}
+                      aria-label={`${ev.time} ${ev.title}`}
                     >
                       <span className="cal-tevent-time">{ev.time}</span>
                       <span className="cal-tevent-title">{ev.title}</span>
-                    </div>
+                    </button>
                   )
                 })}
               </div>
