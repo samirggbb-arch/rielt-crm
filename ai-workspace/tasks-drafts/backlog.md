@@ -2753,6 +2753,17 @@ v0.1 реализован: `frontend/src/components/internal/FounderVisualSandbo
 
 ---
 
+### BL-166 — FRONTEND-DEPENDENCY-AUDIT-FIX-1: Close GHSA-2j2x-hqr9-3h42 (react-router)
+
+**Тип:** dependency patch (security)  
+**Приоритет:** Quality gate blocker  
+**Статус:** ✅ done 2026-06-04  
+**Источник:** owner reported Quality pipeline failure from `npm audit --omit=dev`
+
+**Root cause:** `react-router-dom@6.30.3` (transitively `react-router@6.30.3`) had moderate vulnerability **GHSA-2j2x-hqr9-3h42** (open redirect via path starting `//` — protocol-relative URL reinterpretation). Vulnerable range `6.7.0 - 6.30.3`. **Resolution:** updated only `react-router-dom` от `^6.30.3` до `^6.30.4` (latest v6 release; single patch increment; v7 explicitly **NOT** upgraded per owner approval requirement). Used `npm install react-router-dom@6.30.4 --workspace frontend --save` (NOT `npm audit fix` — avoided blind transitive bumps). **Diff surgical:** 2 files (frontend/package.json + package-lock.json), 3 packages (react-router-dom 6.30.3→6.30.4, react-router 6.30.3→6.30.4, transitive @remix-run/router 1.23.2→1.23.3). **0 unrelated churn.** **Post-fix `npm audit --omit=dev` → 0 vulnerabilities**. Route paths preserved (все `/`, `/auth/*`, `/tg/*`, `/admin`, `/app/*` unchanged); PERF-1 lazy + PERF-2 manualChunks intact (`react-vendor` chunk 247.76→247.72 kB, marginally smaller). 0 backend/Prisma/API payload/auth/AI ledger/Telegram/EU gateway/CI changes. Validation: audit ✅, frontend build ✅ no Vite warning, backend 536/536 ✅, gateway 31/31 ✅, predeploy ✅. Полный retrospective: `ai-workspace/history/completed-work.md` → «FRONTEND-DEPENDENCY-AUDIT-FIX-1 ✅ 2026-06-04».
+
+---
+
 ### BL-165 — PROPERTY-PHOTO-SAVE-500-FIX-1: Photo save 500 fix (body limit)
 
 **Тип:** runtime fix + regression test  

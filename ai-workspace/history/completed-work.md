@@ -6300,6 +6300,118 @@ rg -n "propertyId" backend/src
 
 ---
 
+## FRONTEND-DEPENDENCY-AUDIT-FIX-1 — Close GHSA-2j2x-hqr9-3h42 ✅ 2026-06-04 (targeted security fix)
+
+**Тип:** dependency patch (security)  
+**Приоритет:** Quality gate blocker  
+**Связано:** BL-166 NEW
+
+### Цель
+
+Closed Quality pipeline failure from `npm audit --omit=dev`:
+- **GHSA-2j2x-hqr9-3h42** (moderate severity)
+- Package: `react-router` + `react-router-dom`
+- Description: same-origin redirect with path starting `//` causes open redirect via protocol-relative URL reinterpretation
+- Vulnerable range: `6.7.0 - 6.30.3`
+
+### Resolution
+
+**Target version: `react-router-dom@6.30.4`** — latest v6 release; **single patch increment** from current 6.30.3. **v7 explicitly NOT upgraded** per owner approval requirement (breaking changes; would require route component refactor).
+
+**Method:** `npm install react-router-dom@6.30.4 --workspace frontend --save` — NOT `npm audit fix` (would risk blind transitive bumps).
+
+### Diff summary (surgical — only 2 files, 3 packages)
+
+**`frontend/package.json`:**
+```diff
+-    "react-router-dom": "^6.30.3",
++    "react-router-dom": "^6.30.4",
+```
+
+**`package-lock.json`** (auto-updated by npm install; 14 ins / 14 del):
+- `react-router-dom`: `6.30.3` → `6.30.4`
+- `react-router`: `6.30.3` → `6.30.4` (transitive, locked exact match)
+- `@remix-run/router`: `1.23.2` → `1.23.3` (transitive dep of react-router)
+
+**No other packages touched.**
+
+### Post-fix audit
+
+```
+npm audit --omit=dev
+found 0 vulnerabilities
+```
+
+✅ Quality gate unblocked.
+
+### Route paths preserved
+
+Все routes в `frontend/src/router/index.tsx` unchanged:
+- `/`, `/auth/login`, `/auth/signup`, `/auth/forgot-password`, `/auth/reset-password`
+- `/tg/*` (Mini App: auth/not-linked/dashboard/deals/:id/clients/:id)
+- `/admin`
+- `/app/*` (dashboard/deals/properties/tasks/calendar/integrations/settings + entity edit/new pages)
+
+### PERF-1 lazy routing + PERF-2 manualChunks intact
+
+- All `/app/*` and `/tg/*` routes still wrapped в `lazyRoute()` Suspense — PERF-1 preserved
+- `frontend/vite.config.ts:manualChunks` всё ещё matches `/node_modules/react-router-dom/` и `/node_modules/react-router/` paths → react-router bundled в `react-vendor` chunk
+- Bundle size: `react-vendor` 247.76 → **247.72 kB** (−0.04 kB; marginally smaller)
+- No Vite warning
+
+### Контракт сохранения
+
+- 0 backend / Prisma / migration / dependency changes (frontend-only patch)
+- 0 API payload changes
+- 0 auth / AI ledger / Telegram / EU gateway / CI changes
+- 0 route paths changes
+- 0 component code changes (no router API breaking changes in 6.30.4)
+- Preserved PERF-1 lazy routing + PERF-2 manualChunks
+- Preserved axios baseURL `/api` config (DEPLOY-HARDENING-1 intact)
+
+### Validation
+
+| Команда | Результат |
+|---|---|
+| `npm audit --omit=dev` | ✅ **found 0 vulnerabilities** (was 2 moderate) |
+| `npm run build --workspace frontend` | ✅ built in 616ms, no Vite warning |
+| `npm test --workspace backend` | ✅ **536/536 pass** (unchanged) |
+| `npm run build --workspace backend` | ✅ clean |
+| `cd eu-gateway && npm test` | ✅ **31/31 pass** (unchanged) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | ✅ "Pre-deploy checks passed." |
+
+### Note re dev-only vulnerabilities
+
+`npm audit` (без `--omit=dev`) may still report moderate severity vulnerabilities **in devDependencies** (build tools / type definitions). These are **NOT shipped в production bundle** and не blocking the Quality gate.
+
+Quality pipeline scope = production-deps-only audit (`--omit=dev`). After this fix:
+- `--omit=dev` → 0 vulnerabilities ✅
+- Full `npm audit` (dev included) → may still show dev-only items (out of scope этого блока)
+
+### Файлы
+
+- `frontend/package.json` (1 line bump)
+- `package-lock.json` (auto-updated; 14 ins/14 del, react-router family only)
+- `ai-workspace/current-status.md` — TL;DR
+- `ai-workspace/history/completed-work.md` — этот retrospective
+- `ai-workspace/tasks-drafts/backlog.md` — BL-166 ✅
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+
+### Next action
+
+1. Owner: review diff (2 files, 3 packages) → commit → push origin dev
+2. CI Quality gate должен теперь pass на этом branch
+3. Continue с BROWSER-UI-SMOKE-1 manual checklist + REAL-DEVICE-QA-1
+
+### Что остаётся deferred (not in scope этого блока)
+
+- React Router v7 upgrade (breaking API; needs owner approval + route refactor planning)
+- Other dependencies (если есть) — separate audit blocks по необходимости
+- Dev-only audit findings (build tools) — не блокируют Quality gate
+
+---
+
 ## PROPERTY-PHOTO-SAVE-500-FIX-1 — Photo save 500 fix (body limit) ✅ 2026-06-04 (targeted P1 follow-up)
 
 **Тип:** runtime fix + regression test  
