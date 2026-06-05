@@ -7,6 +7,7 @@ import {
   validateUpdateTaskBody,
 } from '../validators/tasks.validator'
 import { logger } from '../utils/logger'
+import { respondError, respondValidationError } from '../utils/respond-error'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tasks HTTP controller.
@@ -14,8 +15,11 @@ import { logger } from '../utils/logger'
 // Service logic moved to services/tasks.service.ts in
 // TASKS-SERVICE-EXTRACT-1 / BL-189. Request validation moved to
 // validators/tasks.validator.ts in TASKS-VALIDATOR-EXTRACT-1 / BL-190.
-// This file now only translates HTTP ↔ service: validate body, call
-// service, map semantic errors to status codes, return response.
+// Error responses go through the shared `respondError` /
+// `respondValidationError` helpers introduced in
+// CONTROLLER-ERROR-ENVELOPE-1 / BL-191. Wire format is identical to
+// what this file emitted before BL-191 — the helpers only deduplicate
+// the call sites.
 //
 // Validation envelope on TaskValidationError (BL-190) — byte-for-byte
 // the same as the previous schemas.validate() middleware:
@@ -36,7 +40,7 @@ export async function list(req: AuthRequest, res: Response) {
     res.json(tasks)
   } catch (err) {
     logger.error('Failed to fetch tasks', { error: err instanceof Error ? err.message : err })
-    res.status(500).json({ error: 'Failed to fetch tasks' })
+    respondError(res, 500, 'Failed to fetch tasks')
   }
 }
 
@@ -47,19 +51,19 @@ export async function create(req: AuthRequest, res: Response) {
     res.status(201).json(task)
   } catch (err) {
     if (err instanceof TaskValidationError) {
-      return res.status(400).json({ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: err.details })
+      return respondValidationError(res, err.details)
     }
     if (err instanceof Error && err.message === 'TITLE_REQUIRED') {
-      return res.status(400).json({ error: 'Title required' })
+      return respondError(res, 400, 'Title required')
     }
     if (err instanceof Error && err.message === 'DEAL_NOT_OWNED') {
-      return res.status(404).json({ error: 'Deal not found' })
+      return respondError(res, 404, 'Deal not found')
     }
     if (err instanceof Error && err.message === 'CLIENT_NOT_OWNED') {
-      return res.status(404).json({ error: 'Client not found' })
+      return respondError(res, 404, 'Client not found')
     }
     logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
-    res.status(500).json({ error: 'Failed to create task' })
+    respondError(res, 500, 'Failed to create task')
   }
 }
 
@@ -71,13 +75,13 @@ export async function update(req: AuthRequest, res: Response) {
     res.json(task)
   } catch (err) {
     if (err instanceof TaskValidationError) {
-      return res.status(400).json({ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: err.details })
+      return respondValidationError(res, err.details)
     }
     if (err instanceof Error && err.message === 'TASK_NOT_FOUND') {
-      return res.status(404).json({ error: 'Task not found' })
+      return respondError(res, 404, 'Task not found')
     }
     logger.error('Failed to update task', { error: err instanceof Error ? err.message : err })
-    res.status(500).json({ error: 'Failed to update task' })
+    respondError(res, 500, 'Failed to update task')
   }
 }
 
@@ -88,9 +92,9 @@ export async function remove(req: AuthRequest, res: Response) {
     res.json({ success: true })
   } catch (err) {
     if (err instanceof Error && err.message === 'TASK_NOT_FOUND') {
-      return res.status(404).json({ error: 'Task not found' })
+      return respondError(res, 404, 'Task not found')
     }
     logger.error('Failed to delete task', { error: err instanceof Error ? err.message : err })
-    res.status(500).json({ error: 'Failed to delete task' })
+    respondError(res, 500, 'Failed to delete task')
   }
 }

@@ -10740,3 +10740,94 @@ BL-190 keeps that envelope byte-for-byte. The validator throws `TaskValidationEr
 ### Next
 
 **CONTROLLER-ERROR-ENVELOPE-1 (BL-191)** — small helper `respondError(res, status, code, message)` adopted in 3-4 cleanest controllers (clients/deals/properties/tasks) to standardize `{ error, code? }` envelopes without emitting any new codes or message texts. No global error middleware yet.
+
+## CONTROLLER-ERROR-ENVELOPE-1 — Shared error response helper (tasks-only adoption) ✅ 2026-06-05 (BL-191)
+
+**Тип:** small foundation block (backend refactor 4/10) — introduces shared helper, adopts in narrowest safe scope.
+**Приоритет:** P1 — wire-format byte-for-byte preserved, no global middleware introduced.
+**Связано:** BL-189 / BL-190 (tasks made safe to adopt first); BACKEND-REFACTOR-PLAN-1 (10-block sequence); next: GLOBAL-ERROR-MIDDLEWARE-1 (BL-192).
+
+### Контекст
+
+Pre-edit audit показал 4+ envelope patterns across 7 controllers:
+
+| Controller | Shapes today | Notes |
+|---|---|---|
+| **tasks** | bare `{ error }` × 6 + validation `{ error, code, details }` × 2 | adoption target |
+| auth | `{ error, code }` (codes: SERVER_ERROR / EMAIL_TAKEN / INVALID_CREDENTIALS / …) + 2 bare anomalies | do-not-touch (auth) |
+| clients/deals/properties | `{ error: validationMessage(code) }` (400) + bare `{ error }` (404/500) | uses inline `validationMessage()`; defer to BL-191B |
+| telegram | bare `{ error: '<msg>' }` + `messageForError(err)` | do-not-touch (bot runtime) |
+| avito | mixed JSON `{ error }` 400/404/409/500/503 + text `.send('Feed not found')` 404 | do-not-touch (integration runtime + mixed content type) |
+
+Adoption scope chosen: **tasks.controller.ts only** (prompt's recommended target — smallest safe step).
+
+### Files changed
+
+**Source (2):**
+- `backend/src/utils/respond-error.ts` — **new (~70 LOC)**. Exports:
+  - `respondError(res, status, message, opts?: { code?: string })` — default emits `{ error: message }`; with `opts.code` emits `{ error: message, code }`. Returns `Response` so callers can `return respondError(...)` for early-exit.
+  - `respondValidationError(res, details: string[])` — emits `400 { error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details }`. Locks both literals in one place.
+- `backend/src/controllers/tasks.controller.ts` — **+2 imports / −0 net behavior**. All 7 hand-written `res.status(NNN).json({ error: … })` calls replaced with `respondError(res, NNN, '<message>')` and the two validation paths with `respondValidationError(res, err.details)`. Success responses untouched.
+
+**Tests (3):**
+- `backend/test/controller-error-envelope.contract.test.ts` — **new (15 tests)**. Pins helper signature + 400-validation literal + default-branch shape; tasks.controller adoption (no hand-written `res.status(...).json({error|code, ...})` remain); per-handler 500 messages; TITLE_REQUIRED / DEAL_NOT_OWNED / CLIENT_NOT_OWNED / TASK_NOT_FOUND status mappings via helper; success response preservation; **no NEW global middleware** (app.ts still has exactly one 4-arg `app.use((err,req,res,next))`); BL-189 thin-controller carry-over; BL-190 validator import carry-over; auth.controller direct-prisma allowlist unchanged; remaining-scope guard ("other 6 controllers must not import helper yet").
+- `backend/test/tasks.service.test.ts` — **0 net** (single envelope regex updated from literal `res.status(400).json({error,code,details})` to `return respondValidationError(res, err.details)`).
+- `backend/test/tasks.ownership.test.ts` — **0 net** (4 status-code mapping regexes updated from `res.status(NNN)` to `respondError(res, NNN, ...)`).
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-191 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 13 (Error handling rules) — adds note + remaining-scope table.
+
+### API / behavior preservation
+
+| Response | Before | After |
+|---|---|---|
+| 500 (list / create / update / delete) | `res.status(500).json({ error: 'Failed to … task(s)' })` | `respondError(res, 500, 'Failed to … task(s)')` — **same JSON** |
+| 400 TITLE_REQUIRED | `res.status(400).json({ error: 'Title required' })` | `respondError(res, 400, 'Title required')` — **same JSON** |
+| 404 DEAL_NOT_OWNED / CLIENT_NOT_OWNED / TASK_NOT_FOUND | `res.status(404).json({ error: '<Entity> not found' })` | `respondError(res, 404, '<Entity> not found')` — **same JSON** |
+| 400 validation (TaskValidationError) | `res.status(400).json({ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: err.details })` | `respondValidationError(res, err.details)` — **byte-for-byte same JSON** |
+| Success (201 / 200 / `{ success: true }`) | untouched | **untouched** |
+
+### Не трогаем (compliance with BL-191 constraints)
+
+- ✅ No API routes / payload shapes / response shapes changed.
+- ✅ No existing error messages / fields modified.
+- ✅ No new required error fields (helper's optional `code` only attached when caller asks).
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ **No global error middleware introduced** — existing single catch-all at app.ts:171 preserved; contract test asserts exactly 1 four-arg middleware.
+- ✅ Controller try/catch structure unchanged.
+- ✅ tasks.service / tasks.validator untouched.
+- ✅ Other 6 controllers untouched.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **916/916 pass** (901 → 916, +15) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 657ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Two envelope literals (`'Ошибка валидации'` + `'VALIDATION_ERROR'`) now live in exactly one file (`utils/respond-error.ts`). Drift requires editing that file — visible in PRs, source-scan-pinned.
+- `tasks.controller.ts` is now the canonical example of "thin HTTP controller using shared helper" — future controller migrations have a worked reference.
+- Future blocks BL-191B (clients/deals/properties — pending; needs `validationMessage()` reconciliation), BL-192 (global error middleware), BL-193 (error-catch-cleanup) can build on this foundation.
+
+### Remaining risks
+
+- **Low.** Wire format byte-for-byte preserved; helper produces identical JSON in every adoption point. Source-scan guards plus updated BL-189/BL-190 carry-overs ensure no regression.
+- The other 6 controllers (clients/deals/properties/auth/telegram/avito) are intentionally untouched. Documented as follow-up.
+
+### Next
+
+**GLOBAL-ERROR-MIDDLEWARE-1 (BL-192)** — add new dedicated error middleware (separate from the existing generic catch-all) that recognises semantic errors thrown by services and emits the right envelope. Adopt defensively (controller try/catch stays initially); cleanup in BL-193.

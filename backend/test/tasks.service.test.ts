@@ -386,14 +386,17 @@ test('controller: 4 handlers delegate to tasksService (create/update consume val
   )
 })
 
-test('controller: TaskValidationError → 400 envelope { error, code: VALIDATION_ERROR, details } (BL-190 byte-for-byte preserve)', () => {
-  // Two handlers (create, update) emit the envelope. Pin both.
-  const envelopeRe = /err\s+instanceof\s+TaskValidationError[\s\S]{0,200}res\.status\(400\)\.json\(\s*\{\s*error:\s*['"]Ошибка валидации['"]\s*,\s*code:\s*['"]VALIDATION_ERROR['"]\s*,\s*details:\s*err\.details\s*\}\s*\)/g
+test('controller: TaskValidationError → respondValidationError(res, err.details) in create + update (BL-190 envelope + BL-191 helper)', () => {
+  // After BL-191 the literal 400 envelope lives in
+  // backend/src/utils/respond-error.ts and is reached via the shared
+  // helper. Two handlers (create, update) catch TaskValidationError
+  // and call the helper. Pin both call-sites.
+  const envelopeRe = /err\s+instanceof\s+TaskValidationError[\s\S]{0,200}return\s+respondValidationError\(\s*res\s*,\s*err\.details\s*\)/g
   const matches = CONTROLLER_SRC.match(envelopeRe) ?? []
   assert.equal(
     matches.length,
     2,
-    `Expected the TaskValidationError → 400 envelope to be emitted in 2 handlers (create + update). Found ${matches.length} occurrences.`,
+    `Expected respondValidationError(res, err.details) to be called in 2 handlers (create + update). Found ${matches.length} occurrences.`,
   )
 })
 

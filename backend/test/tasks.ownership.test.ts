@@ -155,30 +155,32 @@ test('tasks.service.ts createTask verifies clientId ownership via assertClientOw
   )
 })
 
-test('tasks.controller.ts maps DEAL_NOT_OWNED + CLIENT_NOT_OWNED + TASK_NOT_FOUND → HTTP 404', () => {
-  // HTTP status code mapping stays in the controller (HTTP concern) even
-  // after extraction. The service throws semantic Error('NAME'); the
-  // controller translates to the right status code.
+test('tasks.controller.ts maps DEAL_NOT_OWNED + CLIENT_NOT_OWNED + TASK_NOT_FOUND → HTTP 404 (BL-191: via respondError helper)', () => {
+  // HTTP status code mapping stays in the controller (HTTP concern). The
+  // service throws semantic Error('NAME'); the controller translates to
+  // the right status code. After BL-191 status-code mapping goes through
+  // the shared `respondError(res, 404, ...)` helper — the 404 literal
+  // moved one indirection deep but the wire format is unchanged.
   const src = readSource('src/controllers/tasks.controller.ts')
   assert.ok(
-    /err\.message === ['"]DEAL_NOT_OWNED['"][\s\S]{0,200}res\.status\(404\)/.test(src),
-    'DEAL_NOT_OWNED must map to 404',
+    /err\.message === ['"]DEAL_NOT_OWNED['"][\s\S]{0,200}respondError\(\s*res\s*,\s*404\s*,/.test(src),
+    'DEAL_NOT_OWNED must map to respondError(res, 404, ...)',
   )
   assert.ok(
-    /err\.message === ['"]CLIENT_NOT_OWNED['"][\s\S]{0,200}res\.status\(404\)/.test(src),
-    'CLIENT_NOT_OWNED must map to 404 (1G.4 fix mapping)',
+    /err\.message === ['"]CLIENT_NOT_OWNED['"][\s\S]{0,200}respondError\(\s*res\s*,\s*404\s*,/.test(src),
+    'CLIENT_NOT_OWNED must map to respondError(res, 404, ...) (1G.4 fix mapping)',
   )
   assert.ok(
-    /err\.message === ['"]TASK_NOT_FOUND['"][\s\S]{0,200}res\.status\(404\)/.test(src),
-    'TASK_NOT_FOUND must map to 404 (BL-189 new error path)',
+    /err\.message === ['"]TASK_NOT_FOUND['"][\s\S]{0,200}respondError\(\s*res\s*,\s*404\s*,/.test(src),
+    'TASK_NOT_FOUND must map to respondError(res, 404, ...) (BL-189 path)',
   )
 })
 
-test('tasks.controller.ts maps TITLE_REQUIRED → HTTP 400', () => {
+test('tasks.controller.ts maps TITLE_REQUIRED → HTTP 400 (BL-191: via respondError helper)', () => {
   const src = readSource('src/controllers/tasks.controller.ts')
   assert.ok(
-    /err\.message === ['"]TITLE_REQUIRED['"][\s\S]{0,200}res\.status\(400\)/.test(src),
-    'TITLE_REQUIRED must map to 400 (BL-189 — preserves original inline 400 behavior)',
+    /err\.message === ['"]TITLE_REQUIRED['"][\s\S]{0,200}respondError\(\s*res\s*,\s*400\s*,/.test(src),
+    'TITLE_REQUIRED must map to respondError(res, 400, ...) (BL-189 mapping preserved; helper-adopted in BL-191)',
   )
 })
 

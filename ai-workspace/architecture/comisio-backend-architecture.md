@@ -665,6 +665,44 @@ Backend **не имеет file storage backend** (no Supabase Storage / S3 / loc
 6. **CORS error** — `cors` middleware throws → ловится глобальным error handler → 500. Это OK для CORS.
 7. **Unhandled error** (500) — глобальный error handler в `app.ts:157-165` logs через `winston` + returns `'Внутренняя ошибка сервера'`. **Никогда не leak stack trace** клиенту.
 
+### Shared response helper (CONTROLLER-ERROR-ENVELOPE-1 / BL-191, 2026-06-05)
+
+Чтобы будущие endpoint-ы не drift-or-bikeshed envelope shapes, заведён **shared helper** `backend/src/utils/respond-error.ts`:
+
+```ts
+// Bare { error: message }
+respondError(res, status, message)
+// Auth-style { error: message, code }
+respondError(res, status, message, { code })
+// Tasks-style 400 { error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details }
+respondValidationError(res, details)
+```
+
+Helper **по умолчанию** emits bare `{ error: message }` (most-common shape today) — caller opts into `code` через `{ code }`. Это keeps wire format identical для всех existing routes и не forces новые поля.
+
+**Adoption scope BL-191:** only `tasks.controller.ts`. Все 7 hand-written error responses → helper; wire format byte-for-byte preserved (caught by `backend/test/controller-error-envelope.contract.test.ts` 15 source-scan tests).
+
+**Remaining adoption scope (future blocks):**
+
+| Controller | Why not yet | Block |
+|---|---|---|
+| `clients.controller.ts` / `deals.controller.ts` / `properties.controller.ts` | используют inline `validationMessage()` helper для русских validation translations — нужен tighter migration plan для preservation of message texts | CONTROLLER-ERROR-ENVELOPE-1B |
+| `auth.controller.ts` | do-not-touch constraint (auth surface frozen) | requires owner approval |
+| `telegram.controller.ts` | bot runtime do-not-touch constraint; many bot routes с custom `messageForError(err)` | requires bot-team review |
+| `avito.controller.ts` | mixed JSON + text/plain responses (XML feed); integration runtime do-not-touch | requires Avito-team review |
+
+**Что НЕ делает BL-191:**
+
+- Не вводит global error middleware (это BL-192). Существующий single catch-all `app.use((err, req, res, next))` at `app.ts:171` остаётся единственным — pinned by `controller-error-envelope.contract.test.ts` test "app.ts still has exactly ONE four-arg error middleware".
+- Не меняет controller try/catch structure.
+- Не добавляет required fields в existing envelopes.
+
+### Future blocks
+
+- **GLOBAL-ERROR-MIDDLEWARE-1 (BL-192)** — add dedicated semantic-error middleware (catches `Error('TASK_NOT_FOUND')` etc., emits via `respondError`), runs alongside existing catch-all (defensive). Owner approval before adoption-wide migration.
+- **ERROR-CATCH-CLEANUP-1 (BL-193)** — once BL-192 lands, remove duplicate per-handler try/catch from 3-4 cleanest controllers, leave the global handler to do the routing.
+- **CONTROLLER-ERROR-ENVELOPE-1B** — adopt `respondError` in clients / deals / properties controllers, replacing inline `validationMessage()` indirection while preserving every Russian translation byte-for-byte.
+
 ### Logging
 
 - Используй `import { logger } from '../utils/logger'`, не `console.log`
