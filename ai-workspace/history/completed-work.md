@@ -11374,3 +11374,96 @@ The prompt offered "one cohesive file or split into avito-oauth.behavior + avito
 ### Next
 
 **AVITO-INGEST-TEST-GAPS-1** — last queued tests-only Avito block per BL-196 plan. After it lands, AVITO-XML-EXTRACT-1 becomes the first extraction block (owner approval required before any `src/` file is touched).
+
+## AVITO-INGEST-TEST-GAPS-1 — Avito incoming-message ingest tests-first safety ✅ 2026-06-06 (BL-200)
+
+**Тип:** Avito tests-only safety block (0 source runtime changes). Last queued tests-only Avito block per BL-196 plan — Avito tests-only safety net is now COMPLETE.
+**Приоритет:** P1 — pre-extraction coverage for the webhook-driven ingest path.
+**Связано:** BL-196 AVITO-SERVICE-SPLIT-PLAN-1 (planning report) → BL-197 AVITO-TEST-GAPS-1 (xml/feed/controller/import/stats) → BL-199 AVITO-TOKEN-TEST-GAPS-1 (OAuth/token/refresh) → **BL-200 (this entry, ingest path)** → AVITO-XML-EXTRACT-1 (first extraction — owner approval required).
+
+### Format choice
+
+The prompt offered "one cohesive file or split — choose the cleaner option". Picked **one cohesive file** `backend/test/avito-messages.behavior.test.ts` because (a) every section shares the same source-scan target (`avito.service.ts` + `avito.controller.ts` + `avito.routes.ts`); (b) §3-§9 sections build on the same private helper extraction (`findOrCreateClientForIncomingMessage`) so split would force re-extraction in two files; (c) BL-197/BL-199 already established the single-file convention for this surface.
+
+### Files changed
+
+**Tests (1 new):**
+- `backend/test/avito-messages.behavior.test.ts` — ~720 LOC, 11 sections, **+74 tests**.
+
+**Source:** 0 files.
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet + snapshot date.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-200 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 12 Avito coverage table updated with BL-200.
+
+### Section breakdown (74 tests)
+
+| § | Section | Tests | Highlights |
+|---|---|---|---|
+| 1 | Input type contract | 3 | `AvitoIncomingMessageInput` module-scoped (NOT exported — pinned) + 3 required fields + 8 optional fields |
+| 2 | Controller → service mapping | 8 | service-call routing + required-field parse order + 8 optional via `asText(...) || null` + 201-wrap shape + mirror `asText` + mirror `avitoWebhookAuthorized` (header + fail-closed) + public-route-before-authMiddleware |
+| 3 | Account lookup | 6 | `avito_accounts` + `eq('avito_user_id', input.avitoUserId)` + `eq('is_active', true)` + `maybeSingle()` + `AVITO_ACCOUNT_NOT_CONFIGURED` throw + raw Supabase error bubbles + controller cross-pin `→ 404 'Avito account not found'` (unique vs 409) |
+| 4 | Property/publication fallback | 7 | `propertyId = input.propertyId ?? null` init + `publicationId: string \| null = null` init + guard `!propertyId && propertyExternalId` + `avito_publications` table + scoped by `(account_id, external_item_id)` (tenant isolation) + narrow `.select('id, property_id')` + `?? null` mirroring + mirror confirms direct propertyId wins |
+| 5 | findOrCreateClientForIncomingMessage | 6 | private async (not exported) + signature pin + phone-gate `if (input.customerPhone)` + `(user_id, phone)` lookup + match returns row as-is + no-match delegates to `clientsService.createClient` + mirror exercises short-circuit + 3 fallback paths |
+| 6 | Client create defaults byte-for-byte | 7 | fullName `'Клиент с Авито'` + phone `'+7 (000) 000-00-00'` + **synthetic email `avito-${customerId\|\|chatId}@rieltcrm.local`** (BL-179 family) + status `'Warm'` + budget `null` + Russian notes template `.trim()` + helper return `{ id, full_name: client.fullName }` |
+| 7 | Conversation upsert | 7 | `avito_conversations` + `onConflict: 'avito_chat_id'` + 13 fields enumerated + **CRITICAL security pin**: `user_id: account.user_id` (negative pin `(?<![a-z_])user_id: input` excludes `avito_user_id`) + `avito_user_id: input.customerId ?? null` (customer id, NOT account owner) + `last_message_at: sentAt` + **`unread_count: 1` hard-set on every upsert (NOT increment — pinned quirk)** + `.select('*').single()` + `AVITO_CONVERSATION_UPSERT_FAILED` throw |
+| 8 | Message upsert / idempotency contract | 9 | `avito_messages` + **`onConflict: 'external_message_id'`** dedup contract + 7 fields enumerated + `direction: 'incoming'` hard-pinned + `user_id: account.user_id` + `conversation_id: conversation.id` + `external_message_id: input.messageId` (1:1, no transform) + `body: input.text ?? null` (NOT `\|\|`) + `raw_payload: input` (full input verbatim) + messageError bubbles + mirror duplicate-webhook collapses to single row |
+| 9 | sentAt normalisation | 3 | `sentAt = toIsoOrNow(input.sentAt)` + reused for BOTH `last_message_at` AND `sent_at` (same instant) + helper contract null/invalid → now, valid ISO → echoed |
+| 10 | Return shape | 2 | `{ conversationId, clientId, propertyId }` exact + 3-key cap (no debug/raw_payload leakage) |
+| 11 | Source-stability carry-overs | 7 | `services/avito/` does NOT exist + no token-encryption helpers (6 banned names) + no queue imports (8 banned libs) + no new Prisma migration touches ingest tables + BL-197 webhook-auth-before-body-read carry + BL-197 500 text byte-for-byte + BL-199 token-isolation carry (no `refreshAccessToken`/`avitoFetch`/`fetchAvitoToken`/`AVITO_OAUTH_URL` in ingest body) + no `setTimeout`/`setInterval`/`setImmediate`/`process.nextTick` |
+
+### Notable invariants pinned
+
+1. **userId derivation security invariant** — every Supabase write in the ingest path uses `account.user_id` (server-resolved via `avito_user_id` lookup), NEVER `input.*` fields. Payload-derived userId would let any webhook caller write to any tenant. The negative pin uses `(?<![a-z_])user_id:\s*input\.` so it does not false-positive on the legitimate `avito_user_id: input.customerId` field (which legitimately tracks the customer-side identifier).
+2. **Idempotency contract: `onConflict: 'external_message_id'`** — Avito may re-send the same webhook; upsert MUST dedup on `external_message_id` so retries do not insert duplicate message rows. A mirror test simulates duplicate-delivery via a Map and confirms collapse.
+3. **`unread_count: 1` hard-set quirk** — every upsert OVERWRITES unread_count back to 1 rather than incrementing it. Today no consumer treats it as a true counter; pinned as documented carry-over so a future extraction does not silently swap in `unread_count: existing + 1`.
+4. **Single sentAt instant** — `toIsoOrNow(input.sentAt)` is computed once and reused for both the conversation's `last_message_at` and the message's `sent_at`. Never re-compute `Date.now()` mid-flight.
+5. **Synthetic email is part of the BL-179 family** — `avito-${customerId || chatId}@rieltcrm.local` matches the frontend `formatEmail` filter that hides this email family from client cards. Drift here would resurface synthetic emails in the UI.
+6. **Public route position** — `POST /api/avito/incoming-message` is declared BEFORE `router.use(authMiddleware)` so it stays public. The webhook secret is the only auth on this surface.
+7. **`AVITO_ACCOUNT_NOT_CONFIGURED → 404`** is the only ingest mapping that uses 404 instead of 409 (vs every other Avito handler) — pinned by both BL-197 controller test and BL-200 source-scan from both sides.
+8. **Ingest body does not touch OAuth** — zero references to `refreshAccessToken` / `avitoFetch` / `fetchAvitoToken` / `AVITO_OAUTH_URL` inside `ingestIncomingMessage`. Ingest is fully webhook-driven; it does not call Avito back. Drift here would couple ingest to token lifecycle.
+
+### Не трогаем (compliance with BL-200 constraints)
+
+- ✅ 0 source runtime changes (no `src/` files touched).
+- ✅ avito.service.ts not split; `services/avito/` directory still does not exist.
+- ✅ No message ingest behaviour change.
+- ✅ No controller behaviour change.
+- ✅ No OAuth/token code changed.
+- ✅ No token storage / encryption changes (queued AVITO-TOKEN-ENCRYPT-AT-REST-1).
+- ✅ No refresh-token strategy change.
+- ✅ No OAuth scope change.
+- ✅ No feed XML output change.
+- ✅ No Prisma schema / migrations / dependencies added.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime / property thumbnails touched.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1251/1251 pass** (1177 → 1251, +74) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 654ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito coverage now totals **282 tests** across 8 files: 25 (BL-orig contract) + 16 (BL-197 xml) + 21 (BL-197 feed) + 31 (BL-197 controller) + 31 (BL-197 import) + 27 (BL-197 stats) + 57 (BL-199 token/OAuth) + **74 (BL-200 messages/ingest)**.
+- **Avito tests-only safety net is now COMPLETE.** Every surface flagged in BL-196 is behaviour-pinned. Extraction blocks can begin once owner approves the first one (AVITO-XML-EXTRACT-1).
+- Source-stability negative pins (no `services/avito/` dir, no token-encryption helpers, no queue clients, no new migrations on ingest tables) further lock the BL-196 plan — a future block trying to silently extract or to add queues/encryption now fails 5+ tests across two files.
+
+### Remaining risks
+
+- **Low.** No source change; baseline preserved.
+- The `unread_count: 1` overwrite quirk is now explicitly pinned. If product later wants a real unread counter, that becomes its own dedicated block (`AVITO-CONVERSATION-UNREAD-COUNTER-1`), not a silent extraction-time change.
+
+### Next
+
+**AVITO-XML-EXTRACT-1** — first extraction block per BL-196 plan. Owner approval required before any `src/` file is touched. Tests-only safety net for Avito is now in place across all 8 behaviour areas (xml/feed/controller/import/stats/token/OAuth/messages).
