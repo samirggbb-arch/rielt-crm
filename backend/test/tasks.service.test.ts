@@ -327,26 +327,73 @@ test('controller: imports tasks service via namespace', () => {
   )
 })
 
-test('controller: 4 handlers delegate to tasksService', () => {
+test('controller: imports validator helpers from validators/tasks.validator (BL-190)', () => {
+  assert.ok(
+    /import\s*\{[\s\S]*?TaskValidationError[\s\S]*?\}\s*from\s*['"]\.\.\/validators\/tasks\.validator['"]/.test(CONTROLLER_SRC),
+    'tasks.controller must import TaskValidationError from ../validators/tasks.validator',
+  )
+  assert.ok(
+    /import\s*\{[\s\S]*?validateCreateTaskBody[\s\S]*?\}\s*from\s*['"]\.\.\/validators\/tasks\.validator['"]/.test(CONTROLLER_SRC),
+    'tasks.controller must import validateCreateTaskBody from ../validators/tasks.validator',
+  )
+  assert.ok(
+    /import\s*\{[\s\S]*?validateUpdateTaskBody[\s\S]*?\}\s*from\s*['"]\.\.\/validators\/tasks\.validator['"]/.test(CONTROLLER_SRC),
+    'tasks.controller must import validateUpdateTaskBody from ../validators/tasks.validator',
+  )
+})
+
+test('controller: does NOT inline-parse with *Schema.safeParse (BL-190 — must go through validator helper)', () => {
+  assert.ok(
+    !/CreateTaskSchema\.safeParse|UpdateTaskSchema\.safeParse/.test(CONTROLLER_SRC),
+    'tasks.controller must not call CreateTaskSchema.safeParse / UpdateTaskSchema.safeParse directly — go through validateCreateTaskBody / validateUpdateTaskBody',
+  )
+  assert.ok(
+    !/CreateTaskSchema|UpdateTaskSchema/.test(CONTROLLER_SRC),
+    'tasks.controller must not reference *TaskSchema directly (validator owns the schema reference)',
+  )
+})
+
+test('controller: 4 handlers delegate to tasksService (create/update consume validated body)', () => {
   // list → listTasks(req.userId!)
   assert.ok(
     /tasksService\.listTasks\(\s*req\.userId!\s*\)/.test(CONTROLLER_SRC),
     'list handler must call tasksService.listTasks(req.userId!)',
   )
-  // create → createTask(req.userId!, req.body)
+  // create → createTask(req.userId!, body) — `body` is the validator's
+  // return value, NOT req.body. Pin both: validator is called, and its
+  // return is passed to the service.
   assert.ok(
-    /tasksService\.createTask\(\s*req\.userId!\s*,\s*req\.body\s*\)/.test(CONTROLLER_SRC),
-    'create handler must call tasksService.createTask(req.userId!, req.body)',
+    /const body\s*=\s*validateCreateTaskBody\(\s*req\.body\s*\)/.test(CONTROLLER_SRC),
+    'create handler must validate via validateCreateTaskBody(req.body)',
   )
-  // update → updateTask(req.userId!, id, req.body)
   assert.ok(
-    /tasksService\.updateTask\(\s*req\.userId!\s*,\s*id\s*,\s*req\.body\s*\)/.test(CONTROLLER_SRC),
-    'update handler must call tasksService.updateTask(req.userId!, id, req.body)',
+    /tasksService\.createTask\(\s*req\.userId!\s*,\s*body\s*\)/.test(CONTROLLER_SRC),
+    'create handler must pass the validated `body` (not req.body) to tasksService.createTask',
+  )
+  // update → validator + updateTask(req.userId!, id, body)
+  assert.ok(
+    /const body\s*=\s*validateUpdateTaskBody\(\s*req\.body\s*\)/.test(CONTROLLER_SRC),
+    'update handler must validate via validateUpdateTaskBody(req.body)',
+  )
+  assert.ok(
+    /tasksService\.updateTask\(\s*req\.userId!\s*,\s*id\s*,\s*body\s*\)/.test(CONTROLLER_SRC),
+    'update handler must pass the validated `body` (not req.body) to tasksService.updateTask',
   )
   // remove → deleteTask(req.userId!, id)
   assert.ok(
     /tasksService\.deleteTask\(\s*req\.userId!\s*,\s*id\s*\)/.test(CONTROLLER_SRC),
     'remove handler must call tasksService.deleteTask(req.userId!, id)',
+  )
+})
+
+test('controller: TaskValidationError → 400 envelope { error, code: VALIDATION_ERROR, details } (BL-190 byte-for-byte preserve)', () => {
+  // Two handlers (create, update) emit the envelope. Pin both.
+  const envelopeRe = /err\s+instanceof\s+TaskValidationError[\s\S]{0,200}res\.status\(400\)\.json\(\s*\{\s*error:\s*['"]Ошибка валидации['"]\s*,\s*code:\s*['"]VALIDATION_ERROR['"]\s*,\s*details:\s*err\.details\s*\}\s*\)/g
+  const matches = CONTROLLER_SRC.match(envelopeRe) ?? []
+  assert.equal(
+    matches.length,
+    2,
+    `Expected the TaskValidationError → 400 envelope to be emitted in 2 handlers (create + update). Found ${matches.length} occurrences.`,
   )
 })
 

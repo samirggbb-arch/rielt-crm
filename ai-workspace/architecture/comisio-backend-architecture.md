@@ -256,18 +256,22 @@ export async function listClients({ userId, page, limit, ... }: ListParams) {
 
 | # | Паттерн | Где живёт | Как выглядит | Используется |
 |---|---|---|---|---|
-| A | **Route-level `validate()` middleware** | `validators/schemas.ts` + route file | `router.post('/', validate(CreateTaskSchema), controller.create)` | auth, tasks |
-| B | **Controller-level `validateXxxBody()` call** | `validators/<entity>.validator.ts` + controller | `const body = validateCreateClientBody(req.body)` (throws `'FIELD_INVALID'`) | clients, deals, properties |
+| A | **Route-level `validate()` middleware** | `validators/schemas.ts` + route file | `router.post('/', validate(SomeSchema), controller.create)` | auth |
+| B | **Controller-level `validateXxxBody()` call** (throws `'FIELD_INVALID'`) | `validators/<entity>.validator.ts` + controller | `const body = validateCreateClientBody(req.body)` | clients, deals, properties |
 | C | **Controller-level `schema.safeParse()` helper** | `validators/admin.validator.ts` + admin controller | `const parsed = SomeSchema.safeParse(req.body); if (!parsed.success) { ... }` | admin |
+| D | **Controller-level Zod-wrapper validator + custom `*ValidationError`** (BL-190 hybrid) | `validators/<entity>.validator.ts` re-uses `schemas.ts` + controller | `const body = validateCreateTaskBody(req.body)` (throws `TaskValidationError` carrying `details: string[]`); controller emits `{ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details }` HTTP 400 | tasks |
 
 Все три рабочие, все три covered тестами. Inconsistency распознана в [`backend-architecture-audit-1.md` Section 11 R5](../reports/backend-architecture-audit-1.md).
 
 ### Preferred rule для новых endpoints
 
-1. **Если уже есть `validate(Schema)` для этой entity** (auth/tasks pattern) — продолжай этот паттерн: добавь schema в `schemas.ts`, добавь `validate(...)` в route.
+1. **Если уже есть `validate(Schema)` для этой entity** (auth) — продолжай этот паттерн: добавь schema в `schemas.ts`, добавь `validate(...)` в route.
 2. **Если есть `validateXxxBody()`** для entity (clients/deals/properties) — продолжай: добавь validator-функцию в существующий `<entity>.validator.ts`, вызывай в controller.
-3. **Для нового entity** (нет существующего паттерна) — предпочитай **route-level `validate()` middleware** (паттерн A): меньше boilerplate в controller, типизация через Zod inference, единый error code `VALIDATION_ERROR`.
-4. **Никогда не возвращай 500** из validation error. Только 400 с понятным русским `error.message`.
+3. **Если есть `validateXxxBody()` Zod-wrapper + `<Entity>ValidationError`** (tasks, BL-190 hybrid) — продолжай этот паттерн для Zod-backed entities: validator re-uses shared `schemas.ts` schemas, throws `<Entity>ValidationError extends Error` carrying `details: string[]`, controller catches и emits `{ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details }` HTTP 400.
+4. **Для нового entity** (нет существующего паттерна) — предпочитай **controller-level Zod-wrapper validator** (паттерн D, как tasks после BL-190): единый wire-format envelope `code: 'VALIDATION_ERROR'`, schemas остаются shared в `schemas.ts`, контроллер catches custom error class. Меньше route-level magic чем middleware, проще тестировать validator напрямую.
+5. **Никогда не возвращай 500** из validation error. Только 400 с понятным русским `error.message`.
+
+> **TASKS-VALIDATOR-EXTRACT-1 / BL-190 (2026-06-05).** Tasks мигрированы с паттерна A (route-level `validate(Schema)` middleware) на новый **паттерн D** (Zod-wrapper validator file): `backend/src/validators/tasks.validator.ts` re-uses `CreateTaskSchema` / `UpdateTaskSchema` из `schemas.ts`, exports `TaskValidationError` + `validateCreateTaskBody` + `validateUpdateTaskBody`. Контроллер вызывает helpers и emits **байт-в-байт identical** envelope `{ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details }` (тот же, что middleware emit-ил раньше). Wire-format не изменился — frontend и monitoring rules без изменений. Routes simplified — больше нет `validate()` middleware. `tasks.service` defensive `TITLE_REQUIRED` check сохранён как belt-and-braces для direct service callers. См. `backend/test/tasks.validator.test.ts` (22 tests pinning success normalization + failure path + `TaskValidationError` shape + source-scan на schema reuse / exports / discipline).
 
 ### Что НЕ делать
 

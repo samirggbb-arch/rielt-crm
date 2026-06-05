@@ -40,15 +40,30 @@ test('tasks.routes.ts mounts authMiddleware at the router level', () => {
   )
 })
 
-test('tasks.routes.ts mounts Zod validation on create + update', () => {
-  const src = readSource('src/routes/tasks.routes.ts')
+test('tasks.routes.ts no longer mounts validate() middleware (TASKS-VALIDATOR-EXTRACT-1 / BL-190)', () => {
+  // Validation moved to controller via validators/tasks.validator.ts.
+  // The routes file should no longer import or use validate() / Create*
+  // / Update* schemas — those are reached transitively through the
+  // controller now. We strip comments before scanning so a literal
+  // word inside an explanatory comment does not trip the guard.
+  const raw = readSource('src/routes/tasks.routes.ts')
+  const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
   assert.ok(
-    /router\.post\(\s*['"]\/['"]\s*,\s*validate\(CreateTaskSchema\)/.test(src),
-    'POST / must validate with CreateTaskSchema',
+    !/\bvalidate\(/.test(code),
+    'tasks.routes.ts (after stripping comments) should no longer call validate(...) at the route level',
   )
   assert.ok(
-    /router\.patch\(\s*['"]\/:id['"]\s*,\s*validate\(UpdateTaskSchema\)/.test(src),
-    'PATCH /:id must validate with UpdateTaskSchema',
+    !/CreateTaskSchema|UpdateTaskSchema/.test(code),
+    'tasks.routes.ts (after stripping comments) should no longer reference CreateTaskSchema / UpdateTaskSchema',
+  )
+  // POST/PATCH still hit the controller — pin the new clean signatures.
+  assert.ok(
+    /router\.post\(\s*['"]\/['"]\s*,\s*tasksController\.create\s*\)/.test(code),
+    'POST / must point directly at tasksController.create',
+  )
+  assert.ok(
+    /router\.patch\(\s*['"]\/:id['"]\s*,\s*tasksController\.update\s*\)/.test(code),
+    'PATCH /:id must point directly at tasksController.update',
   )
 })
 

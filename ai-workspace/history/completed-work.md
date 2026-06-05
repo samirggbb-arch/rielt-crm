@@ -10641,3 +10641,102 @@ The original spec mentioned `completeTask(userId, taskId)` as a service method, 
 ### Next
 
 **TASKS-VALIDATOR-EXTRACT-1 (BL-190)** — move inline tasks validation to `backend/src/validators/tasks.validator.ts` mirroring `clients.validator.ts` / `deals.validator.ts` pattern. The defensive inline `TITLE_REQUIRED` check in service stays as belt-and-braces; validator adds first-line route-level structured validation.
+
+## TASKS-VALIDATOR-EXTRACT-1 — Move tasks validation into a dedicated validator file ✅ 2026-06-05 (BL-190)
+
+**Тип:** small validator-pattern alignment block (backend refactor 3/10).
+**Приоритет:** P1 — architecture cleanup, API behavior byte-for-byte preserved.
+**Связано:** BL-189 TASKS-SERVICE-EXTRACT-1 (controller now thin); BACKEND-REFACTOR-PLAN-1 (10-block sequence). Next: CONTROLLER-ERROR-ENVELOPE-1 (BL-191).
+
+### Контекст
+
+После BL-189 tasks controller был thin (delegated to service), но validation всё ещё жила в route-level `validate(CreateTaskSchema)` / `validate(UpdateTaskSchema)` middleware. Clients/deals/properties уже have dedicated `<entity>.validator.ts` files. BL-190 brings tasks в line.
+
+### Pre-edit validation-path table (delivered before edits)
+
+| Path | Before | After |
+|---|---|---|
+| POST /api/tasks body | route-level `validate(CreateTaskSchema)` middleware | controller calls `validateCreateTaskBody(req.body)` |
+| PATCH /api/tasks/:id body | route-level `validate(UpdateTaskSchema)` middleware | controller calls `validateUpdateTaskBody(req.body)` |
+| Service-level defensive `TITLE_REQUIRED` (BL-189) | inline `if (!title…) throw` in `tasks.service.createTask` | **kept unchanged** as belt-and-braces |
+
+### Wire-format error envelope preservation
+
+The previous `schemas.validate()` middleware emitted:
+
+```
+HTTP 400
+{ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: <Zod issue messages> }
+```
+
+BL-190 keeps that envelope byte-for-byte. The validator throws `TaskValidationError extends Error` with `details: string[]` carrying Zod issue messages; the controller catches `instanceof TaskValidationError` and emits the same envelope. Clients-pattern (`throw Error('FIELD_INVALID')` + Russian `validationMessage()`) was **not** adopted because it would have changed the wire format — the prompt explicitly forbade that.
+
+### Files changed
+
+**Source:**
+- `backend/src/validators/tasks.validator.ts` — **new (~70 LOC)**. Re-uses `CreateTaskSchema` / `UpdateTaskSchema` from `schemas.ts` (no schema duplication). Exports `TaskValidationError`, `validateCreateTaskBody`, `validateUpdateTaskBody`, `CreateTaskBody` / `UpdateTaskBody` types.
+- `backend/src/routes/tasks.routes.ts` — **simplified**. Drops `validate()` middleware + the now-unused `validate / CreateTaskSchema / UpdateTaskSchema` import. POST/PATCH now point directly at `tasksController.create` / `tasksController.update`. authMiddleware unchanged.
+- `backend/src/controllers/tasks.controller.ts` — **+10 net LOC**. Adds import of `TaskValidationError` + helpers, calls `const body = validateCreateTaskBody(req.body)` / `validateUpdateTaskBody(req.body)` at top of `create` / `update` handlers, passes validated `body` to service. Catches `instanceof TaskValidationError` and emits identical 400 envelope. All other handler/error mappings unchanged.
+
+**Tests:**
+- `backend/test/tasks.validator.test.ts` — **new (22 tests)**: success path on `validateCreateTaskBody` (6) + failure (5) + success on `validateUpdateTaskBody` (4) + failure (3) + `TaskValidationError` shape (1) + source-scan pins (3 — re-uses schemas, exports, discipline).
+- `backend/test/tasks.service.test.ts` — **updated (34 → 37, +3)**: added controller `import from validators/tasks.validator` pin, added `no Schema.safeParse / no Schema reference` regression guard, added `TaskValidationError → 400 envelope emitted in 2 handlers` pin.
+- `backend/test/tasks.ownership.test.ts` — **route test rewritten in place** (count unchanged at 17): now asserts `validate(...)` calls AND `CreateTaskSchema / UpdateTaskSchema` references are removed from `routes/tasks.routes.ts` after stripping comments; pins new clean `router.post / router.patch` signatures.
+- `backend/test/tasks.controller.test.ts` — **untouched** (29 tests; mapTask + schema validation tests still pass because schemas.ts is unchanged).
+
+**Docs:**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-190 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 6 update on tasks pattern.
+
+### API / behavior preservation
+
+| Surface | Before | After |
+|---|---|---|
+| Routes (URLs / methods / authMiddleware) | unchanged | **unchanged** |
+| Request payload shape | Zod-normalized after middleware | **identical** Zod normalization (same schemas, same shape) |
+| Response shape on success | service result via mapTask | **identical** |
+| Response shape on validation failure | `{ error: 'Ошибка валидации', code: 'VALIDATION_ERROR', details: [...] }` HTTP 400 | **byte-for-byte identical** |
+| Accepted/rejected input set | per CreateTaskSchema/UpdateTaskSchema | **identical** (schemas re-used, not redefined) |
+| Validation error messages | Zod issue messages array | **identical** (same Zod issue messages passed through as `details`) |
+| Other status codes (404, 500) | as in BL-189 | **identical** |
+
+### Не трогаем (compliance with BL-190 constraints)
+
+- ✅ No API URLs / methods / payload shapes / response shapes / error messages or codes changed.
+- ✅ No accepted/rejected input set changes (schemas re-used as-is).
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ No global error middleware introduced (separate BL-191/192/193).
+- ✅ tasks.service business logic untouched (defensive `TITLE_REQUIRED` check kept as belt-and-braces).
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **901/901 pass** (876 → 901, +25) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 627ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Tasks now has a dedicated `validators/tasks.validator.ts` matching the clients/deals/properties slot in the architecture, but with a Zod-native style (re-use schemas + `TaskValidationError` carrying `details`) — this is documented as a fourth coexisting validation pattern in `comisio-backend-architecture.md` Section 6.
+- Route-level `validate()` middleware is no longer the only path for Zod-backed validation; controllers can call `validateCreateXBody` / `validateUpdateXBody` directly while keeping the wire format. Auth still uses route-level `validate()` — left untouched per constraints.
+- Source-scan guards now pin: (a) validator re-uses shared schemas (no duplicate); (b) controller imports helpers + does not call `Schema.safeParse` directly; (c) routes file is clean.
+
+### Remaining risks
+
+- **Low.** Schema unchanged; envelope unchanged; payload normalization unchanged; service unchanged.
+- The Zod `.trim()` happens via `CreateTaskSchema` `.string().min(1).max(500).trim()`. Before BL-190 the middleware mutated `req.body` — now the controller passes the validator's return value to the service explicitly. Outcome identical for all tested cases.
+
+### Next
+
+**CONTROLLER-ERROR-ENVELOPE-1 (BL-191)** — small helper `respondError(res, status, code, message)` adopted in 3-4 cleanest controllers (clients/deals/properties/tasks) to standardize `{ error, code? }` envelopes without emitting any new codes or message texts. No global error middleware yet.
