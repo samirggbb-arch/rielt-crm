@@ -651,6 +651,36 @@ Backend **не имеет file storage backend** (no Supabase Storage / S3 / loc
 - **PROPERTY-PHOTO-STORAGE-BACKEND-1** — миграция на Supabase Storage / S3 (CDN URLs вместо inline data URLs); решает problem of `users` + `property_photos` table size при большом количестве photos. Требует: storage bucket + auth flow + upload endpoint + at-rest migration of existing data URLs. **Не в scope текущего MVP.**
 - **R8 → AVATAR-UPLOAD-HARDENING-1** (MIME/size verification на backend; frontend guards already exist)
 
+### Avito service split — pre-split test coverage (AVITO-TEST-GAPS-1 / BL-197 ✅ 2026-06-05)
+
+`avito.service.ts` (846 LOC God-object) is queued for a 9-block split per BL-196 plan. Before any extraction lands, BL-197 added behaviour pins for the lower-risk surfaces. **No source changes** — the file is locked at its current shape by source-stability negative pins.
+
+| Test file | Coverage |
+|---|---|
+| `backend/test/avito-xml.behavior.test.ts` (16 tests) | `escapeXml` mirror byte-for-byte + 5-entity coverage + idempotency-NOT-pinned (documented quirk) + 4 source-stability negative pins (no split started; no `services/avito/` dir; no token encryption; no Redis/Arq client) |
+| `backend/test/avito-feed.behavior.test.ts` (21 tests) | per-Ad render mirror (11 cases) + feed root wrapper mirror + 7 source-scan pins (XML declaration / root attrs / 9 child element names / Category map / sync_status whitelist / ordering / NOT_FOUND throw / 7 escapeXml-around-interpolation pins) |
+| `backend/test/avito-controller.behavior.test.ts` (31 tests) | getAccount defensive 5-key empty-state + oauthCallback 4 redirect-URL fragments + feedXml mixed content-type quirk + 8 per-handler 500 byte-for-byte pins + 8 semantic-error → status mappings + ingest 401/400/201 + getStats days narrowing + disconnect success + negative pin on respondError adoption |
+| `backend/test/avito-import.behavior.test.ts` (31 tests) | mirror `propertyTypeFromAvito` / `listingCategoryFromAvito` / `collectImageUrls` / `normalizeAvitoItem` + decision tables + fallback chains + hardcoded fields (bathrooms:null, status:"active") + source-scan keyword lists |
+| `backend/test/avito-stats.behavior.test.ts` (27 tests) | mirror 4 pure helpers (text/numberOrZero/toIsoOrNow/toArray) + Avito API endpoint URL template + POST body + 3-step stat selection + StatsSummary 7 keys + upsert table + onConflict + post-stats update + ownership scoping |
+
+**Documented quirks pinned as carry-overs** (NOT bugs — intentional designs locked):
+
+| # | Quirk | Pinned in |
+|---|---|---|
+| Q1 | `escapeXml` is NOT idempotent (running twice double-escapes the amp) | avito-xml.behavior |
+| Q2 | `feedXml` 404 emits `text/plain "Feed not found"` (mixed content type — BL-196 Q5) | avito-controller.behavior |
+| Q3 | `getAccount` never emits 4xx/5xx — defensive empty-state (BL-196 Q4; mirrors analytics BL-194) | avito-controller.behavior |
+| Q4 | `ingestIncomingMessage` uniquely maps `AVITO_ACCOUNT_NOT_CONFIGURED` to 404 (other handlers → 409) | avito-controller.behavior |
+| Q5 | `toArray` preserves nested arrays because `typeof [] === "object"` | avito-stats.behavior |
+| Q6 | `avito.controller` deliberately does NOT adopt the BL-191 `respondError` helper | avito-controller.behavior |
+
+**Future Avito split blocks** (per BL-196 plan, queued in order):
+- AVITO-TOKEN-TEST-GAPS-1 + AVITO-INGEST-TEST-GAPS-1 — owner-choice order.
+- AVITO-XML-EXTRACT-1 → AVITO-FEED-EXTRACT-1 → AVITO-IMPORT-EXTRACT-1 → AVITO-PUBLICATIONS-EXTRACT-1 → AVITO-STATS-EXTRACT-1 → AVITO-MESSAGES-EXTRACT-1.
+- AVITO-OAUTH-EXTRACT-1 + AVITO-TOKEN-EXTRACT-1 — **security-sensitive, owner approval required**.
+- AVITO-BARREL-CLEANUP-1 — finalise.
+- **AVITO-TOKEN-ENCRYPT-AT-REST-1** — security migration, deferred (Section 17 do-not-touch).
+
 ---
 
 ## 13. Error handling rules

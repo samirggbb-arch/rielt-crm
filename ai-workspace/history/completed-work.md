@@ -11196,3 +11196,94 @@ If a frontend dashboard tile reads `point.deals` it sees `undefined` in the empt
 ### Next
 
 **AVITO-SERVICE-SPLIT-PLAN-1 (BL-196)** — planning block only. Audit avito.service.ts (846 LOC) and produce a proposed split (tokens / OAuth / feed-xml / stats / ingest) without code changes. Owner approval required before any extraction lands.
+
+## AVITO-TEST-GAPS-1 — Tests-first safety net before Avito split ✅ 2026-06-05 (BL-197)
+
+**Тип:** Avito tests-only safety block (0 source runtime changes).
+**Приоритет:** P1 — pre-split coverage per BL-196 plan.
+**Связано:** BL-196 AVITO-SERVICE-SPLIT-PLAN-1 (planning report); BACKEND-REFACTOR-PLAN-1 (sequence); next: AVITO-TOKEN-TEST-GAPS-1 (separate block per BL-196 Q1) OR AVITO-INGEST-TEST-GAPS-1.
+
+### Owner decisions from BL-196 honoured
+
+| Owner decision (BL-196) | Implementation in BL-197 |
+|---|---|
+| Q1 Tests in separate blocks, not one giant test block | BL-197 covers the lower-risk areas (XML, feed, controller, import, stats) only. Token/OAuth tests stay queued as AVITO-TOKEN-TEST-GAPS-1; ingest stays queued as AVITO-INGEST-TEST-GAPS-1. |
+| Q2 Two-step compatibility-barrel migration later | Source-stability pin asserts no `services/avito/` directory exists yet; `avito.service.ts` retains its 800+ LOC body. |
+| Q3 OAuth/token extraction deferred until after feed/import/publications/stats | Tests cover XML / feed / controller / import / stats first — exact order owner approved. |
+| Q4 Pin getAccount defensive empty-state as intentional | New test: `getAccount defensive empty-state: never emits 4xx/5xx` + 5-key shape literal pin. |
+| Q5 Pin feedXml 404 text/plain mixed-content quirk as intentional | New test: `feedXml 404 emits text/plain "Feed not found" (intentional mixed-content quirk — pinned per BL-196 Q5)` + negative pin (no JSON). |
+| Q6 Pin per-handler 500 texts byte-for-byte | 8 individual `for` loop pins on `Failed to ...` strings. |
+| Q7 OAuth state TTL deferred | Not touched. |
+| Q8 AVITO-TOKEN-ENCRYPT-AT-REST-1 deferred as planning-only | Source-stability negative pin (`encryptToken|decryptToken|tokenCipher|AVITO_TOKEN_ENCRYPT`) ensures no silent kick-off. |
+
+### Files changed
+
+**Tests (5 new):**
+- `backend/test/avito-xml.behavior.test.ts` — **16 tests**: escapeXml mirror byte-for-byte + 5-entity coverage + mixed-content + edge cases + idempotency-NOT-pinned (documented quirk) + 4 source-stability negative pins (split not started, no avito/ dir, no token encryption, no queue client).
+- `backend/test/avito-feed.behavior.test.ts` — **21 tests**: per-Ad render mirror (11 cases covering all conditional children + Category map + escapeXml usage + missing-property short-circuit) + feed-root wrapper mirror + 7 source-scan pins (XML declaration / root attrs / 9 child element names / Category ternary / sync_status whitelist / ordering / NOT_FOUND throw / 7 escapeXml-around-interpolation pins).
+- `backend/test/avito-controller.behavior.test.ts` — **31 tests**: getAccount defensive empty-state shape + never-emits-4xx/5xx + oauthCallback 4 redirect-URL fragments + logger.error prefix + feedXml mixed content-type + 8 per-handler 500 byte-for-byte pins + 8 semantic-error → status mappings (incl. AVITO_ACCOUNT_NOT_CONFIGURED branching to 409 vs 404 — discrepancy pinned) + ingestIncomingMessage 401/400/201 + getStats query-param narrowing + disconnect success + **negative pin on respondError adoption**.
+- `backend/test/avito-import.behavior.test.ts` — **31 tests**: 4 mirror helpers (text/numberOrZero/toArray/propertyTypeFromAvito/listingCategoryFromAvito/collectImageUrls/normalizeAvitoItem) + decision tables + collectImageUrls multi-source dedup + normalizeAvitoItem fallback chains (externalItemId/address/description/area/bedrooms) + hardcoded fields (bathrooms:null, status:"active") + source-scan keyword + literal pins.
+- `backend/test/avito-stats.behavior.test.ts` — **27 tests**: 4 pure helper mirrors with edge cases (incl. **toArray preserves nested arrays** — documented JS quirk) + Avito API endpoint URL + POST body shape + 3-step stat selection chain + StatsSummary type + summary const literal 7 keys + upsert table/onConflict/raw_payload + post-stats publication update + AVITO_PUBLICATION_NOT_FOUND thrown twice + stat_date YYYY-MM-DD + ownership scoping.
+
+**Source: 0 files changed.**
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-197 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 12 (Integrations boundaries) note about pre-split test coverage.
+
+### Documented quirks pinned as carry-overs
+
+Not bugs — intentional designs locked by test so future agents see the constraint explicitly:
+
+1. **escapeXml is NOT idempotent** — running it twice double-escapes the amp from the first pass. Caller (`buildFeedXml`) only ever escapes once.
+2. **feedXml 404 emits `text/plain "Feed not found"`** — mixed content type vs the JSON used by every other handler. Pinned per BL-196 Q5.
+3. **getAccount never emits 4xx/5xx** — defensive empty-state per BL-196 Q4 (mirrors analytics BL-194 design).
+4. **ingestIncomingMessage uniquely uses 404 for AVITO_ACCOUNT_NOT_CONFIGURED** while every other handler with the same code uses 409. Pinned explicitly.
+5. **toArray preserves nested arrays** because `typeof [] === "object"` passes the `typeof === "object" && !== null` filter. Pinned as documented JS reality, not a bug.
+6. **avito.controller does NOT adopt respondError** (BL-191 helper) — adoption deferred per BL-196 Q1; negative pin ensures no silent broadening.
+
+### Не трогаем (compliance with BL-197 constraints)
+
+- ✅ No source runtime behaviour changed (0 `src/` files touched).
+- ✅ avito.service.ts not split (size pinned > 10 KB).
+- ✅ No `services/avito/` directory created (negative source-scan pin).
+- ✅ No OAuth/token code changed.
+- ✅ No token storage / encryption changes.
+- ✅ No feed XML output changed.
+- ✅ No message ingest behaviour changed.
+- ✅ No controller behaviour changed.
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1120/1120 pass** (994 → 1120, +126) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 623ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito coverage jumps from 25 source-scan tests (pre-BL-197) to 25 + **126 = 151 tests**. Every lower-risk surface identified in BL-196 is now behaviour-pinned **before** any extraction lands.
+- Token / OAuth / message-ingest paths intentionally remain at source-scan-only coverage. Splitting them requires AVITO-TOKEN-TEST-GAPS-1 + AVITO-INGEST-TEST-GAPS-1 first (per BL-196 Q1).
+- The 6 documented quirks are now grep-able from `grep -n "documented quirk\|pinned as documented\|intentional\|carry-over" backend/test/avito-*.behavior.test.ts` — a future agent reading the diff sees the constraint immediately.
+- Source-stability pins lock the BL-196 plan: if a future block tries to silently start the split before owner approval, two tests fail.
+
+### Remaining risks
+
+- **Low.** No source change; baseline preserved. Future Avito extraction blocks have a measurable contract to extract against.
+- OAuth/token paths still have only source-scan coverage. AVITO-TOKEN-TEST-GAPS-1 must land before AVITO-OAUTH-EXTRACT-1 / AVITO-TOKEN-EXTRACT-1.
+
+### Next
+
+**AVITO-TOKEN-TEST-GAPS-1** OR **AVITO-INGEST-TEST-GAPS-1** — owner choice. Both are tests-only safety blocks queued by BL-196 Q1.
