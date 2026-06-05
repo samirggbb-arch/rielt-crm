@@ -11287,3 +11287,90 @@ Not bugs — intentional designs locked by test so future agents see the constra
 ### Next
 
 **AVITO-TOKEN-TEST-GAPS-1** OR **AVITO-INGEST-TEST-GAPS-1** — owner choice. Both are tests-only safety blocks queued by BL-196 Q1.
+
+## AVITO-TOKEN-TEST-GAPS-1 — Avito OAuth/token/refresh tests-first safety ✅ 2026-06-06 (BL-199)
+
+**Тип:** Avito tests-only safety block (0 source runtime changes).
+**Приоритет:** P1 — pre-extraction coverage for security-sensitive paths per BL-196 plan.
+**Связано:** BL-196 AVITO-SERVICE-SPLIT-PLAN-1 (planning report); BL-197 AVITO-TEST-GAPS-1 (lower-risk areas); BACKEND-REFACTOR-PLAN-1 (sequence). **Next:** AVITO-INGEST-TEST-GAPS-1 (last queued tests-only Avito block) then AVITO-XML-EXTRACT-1 (first extraction — owner approval required).
+
+### Format choice
+
+The prompt offered "one cohesive file or split into avito-oauth.behavior + avito-token.behavior — choose the cleaner option". Picked **one cohesive file** `backend/test/avito-token.behavior.test.ts` because (a) every section shares the same source-scan target (`avito.service.ts`), (b) sections 4-7 directly reference helpers tested earlier in the file (the `fetchAvitoToken` shape pins feed `refreshAccessToken` + `handleOAuthCallback` arg checks), (c) split would create two files that import the same `AVITO_SERVICE_SRC` and re-declare the same mirror helpers.
+
+### Files changed
+
+**Tests (1 new):**
+- `backend/test/avito-token.behavior.test.ts` — ~600 LOC, 9 sections, **+57 tests**.
+
+**Source:** 0 files.
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-199 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 12 Avito coverage table updated with BL-199 + Section 18 deferred-items pointer to AVITO-TOKEN-ENCRYPT-AT-REST-1.
+
+### Section breakdown (57 tests)
+
+| § | Section | Tests | Highlights |
+|---|---|---|---|
+| 1 | Endpoint constants | 2 | `AVITO_API` + `AVITO_OAUTH_URL` literals |
+| 2 | Env-var accessors | 8 | mirror getClientId/Secret/RedirectUri + error codes + trailing-slash strip + 127.0.0.1:5001 fallback |
+| 3 | fetchAvitoToken | 5 | POST URL + Content-Type form-encoded + URLSearchParams body + error fallback chain + response field map with 86400 default |
+| 4 | refreshAccessToken | 6 | `AVITO_REFRESH_TOKEN_MISSING` short-circuit + 4-key fetch call + expiresAt math + UPDATE shape with `new \|\| old` refresh-token rotation + .eq(id) + in-place mutation of 3 account fields |
+| 5 | avitoFetch retry-once | 8 | `_retry = true` default + token short-circuit + URL/Bearer/JSON headers + caller spread + 401 → refresh + recurse(false) + **negative pin: `_retry` exactly 2 references** + error fallback + payload passthrough + pure-decision mirror (5 corners) |
+| 6 | getOAuthConnectUrl | 7 | randomBytes(24) + INSERT before URL + 15-min state TTL + 5 URLSearchParams keys + scope literal verbatim + return shape + **negative pin: no token/secret in body** |
+| 7 | handleOAuthCallback | 7 | AVITO_INVALID_STATE throw + state lookup + one-time DELETE + **positional sequence test** (lookup → check → delete → exchange → profile → upsert) + authorization_code call + profile fetch + 7-field upsert + onConflict + return-shape negative pin |
+| 8 | Token-leak prevention | 4 | scan all `throw`/`logger.*`/`res.redirect` calls for `${...access_token...}` patterns + handleOAuthCallback return block scanned |
+| 9 | Security deferrals | 5 | AVITO-TOKEN-ENCRYPT-AT-REST-1 stays planning-only (8 banned helper names) + exactly 1 crypto import (Node std lib) + no Redis/Arq queue + no Prisma migration adds token-encryption columns (7 banned column names) + services/avito/ still absent + avito.service.ts still owns 5 core exports |
+
+### Notable invariants pinned
+
+1. **Retry-once contract** — `_retry` flag referenced in exactly 2 places in `avitoFetch` source. A future agent who tries to switch to attempt-counting (`_retry: number`) fails this test before any wire change.
+2. **Refresh-token rotation `new || old`** — when Avito returns an empty refresh_token, the UPDATE re-uses the old one rather than blanking it. This is the only mechanism that prevents the next refresh attempt from immediately throwing `AVITO_REFRESH_TOKEN_MISSING`.
+3. **In-place account mutation** — `refreshAccessToken` mutates the `account` reference so `avitoFetch`'s subsequent retry-once recursion sees fresh tokens. Without this, retry uses stale tokens and loops up to the 401-only-when-`_retry`-true guard.
+4. **OAuth state one-time use** — `handleOAuthCallback` deletes the state row **after** successful lookup but **before** token exchange. The positional sequence test walks 6 markers in source order to lock this.
+5. **OAuth scope literal verbatim** — the 6-scope string `autoload:read autoload:write items:info messenger:read messenger:write stats:read user:read` is owner-forbidden to change without a separate block.
+6. **Negative pin on token-encryption helpers** — 8 banned helper names + 7 banned column names pinned across `avito.service.ts` and every Prisma migration. AVITO-TOKEN-ENCRYPT-AT-REST-1 cannot be silently kick-started.
+
+### Не трогаем (compliance with BL-199 constraints)
+
+- ✅ 0 source runtime changes (no `src/` files touched).
+- ✅ avito.service.ts not split; `services/avito/` directory still does not exist.
+- ✅ No OAuth/token code changed.
+- ✅ No token storage / encryption changes (queued AVITO-TOKEN-ENCRYPT-AT-REST-1).
+- ✅ No refresh-token strategy change.
+- ✅ No OAuth scope change.
+- ✅ No controller behaviour change.
+- ✅ No Prisma schema / migrations / dependencies added.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime / property thumbnails touched.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1177/1177 pass** (1120 → 1177, +57) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 648ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito coverage now totals **208 tests** across 7 files: 25 (BL-orig contract) + 16 (BL-197 xml) + 21 (BL-197 feed) + 31 (BL-197 controller) + 31 (BL-197 import) + 27 (BL-197 stats) + **57 (BL-199 token/OAuth)**.
+- Every security-sensitive surface flagged in BL-196 is now behaviour-pinned. OAuth + token + refresh paths can be extracted without contract risk.
+- Source-stability negative pins (no token encryption helpers / no token-encryption columns in any migration / no Redis-Arq queue / no services/avito directory / no split started) lock the BL-196 plan further: a future block trying to silently start token encryption or the split now fails 5+ tests.
+
+### Remaining risks
+
+- **Low.** No source change; baseline preserved.
+- Ingest path (`ingestIncomingMessage`) still has only source-scan coverage from `avito.contract.test.ts`. AVITO-INGEST-TEST-GAPS-1 must land before AVITO-MESSAGES-EXTRACT-1.
+
+### Next
+
+**AVITO-INGEST-TEST-GAPS-1** — last queued tests-only Avito block per BL-196 plan. After it lands, AVITO-XML-EXTRACT-1 becomes the first extraction block (owner approval required before any `src/` file is touched).
