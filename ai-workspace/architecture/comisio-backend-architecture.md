@@ -1053,6 +1053,8 @@ PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local
 | I14 | One-off scripts без provenance | `backend/scripts/{fix-deal-types,grant-ai-credits,reset-password}.ts` — admin-only, нет writeup кто/когда/зачем | **BACKEND-DOCS-1** (developer handbook) | BL-157 |
 | I15 | AI Finance CSV `createdAt` locale-dependent | `String(date)` вместо ISO 8601 | **ADMIN-AI-FINANCE-CSV-ISO-1** (P3) | BL-147 |
 | I16 | AI Finance CSV silent `take: 10_000` truncate | No UI warning при exceedance | **ADMIN-AI-FINANCE-CSV-LIMIT-1** (P3) | BL-148 |
+| I17 | `emptyAnalytics()` revenueChart entry has 2 keys `{date, revenue}` but `buildAnalytics()` entry has 3 keys `{date, revenue, deals}` — frontend tile reading `point.deals` sees `undefined` в empty state | **Pinned by BL-194** в `test/analytics.behavior.test.ts` ("DOCUMENTED inconsistency" test) — divergence visible; not fixed because resolving it touches an analytics formula (constraint forbids without owner approval + frontend behaviour audit) | **EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1** | future (P3) |
+| I18 | Analytics controller never errors to client — catch path returns `emptyAnalytics()` HTTP 200 instead of 5xx | **Pinned by BL-194** ("never returns a 4xx/5xx" test) — intentional defensive design; surfacing transient outages would need a coordinated frontend toast/empty-state messaging change | — | documented |
 
 ### Recommended Block 3 hardening sequence (after this docs block)
 

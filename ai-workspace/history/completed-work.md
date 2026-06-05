@@ -11027,3 +11027,91 @@ Each of the four catch tails now calls the helper instead of repeating the 2-lin
 ### Next
 
 **ANALYTICS-SERVICE-AUDIT-1 (BL-194)** — audit `analytics.service.ts` for ownership filters + add behaviour tests for date-range + empty state. No refactor — tests-only safety pass before any future analytics extraction.
+
+## ANALYTICS-SERVICE-AUDIT-1 — Behaviour + ownership audit; tests-only ✅ 2026-06-05 (BL-194)
+
+**Тип:** tests-only audit block (backend refactor 7/10) — 0 runtime source changes.
+**Приоритет:** P1 — lock current analytics behaviour before any future analytics refactor or AI analytics feature.
+**Связано:** BL-188 BACKEND-TEST-GAPS-2 (built the original analytics.behavior.test.ts mirror baseline); BACKEND-REFACTOR-PLAN-1 (10-block sequence); next: SCHEDULER-UNIT-TESTABILITY-1 (BL-195).
+
+### Pre-edit audit table
+
+| Section | Coverage delta after BL-194 |
+|---|---|
+| `emptyAnalytics()` shape | already pinned (BL-188); top-level "exactly 3 keys" guard added |
+| `buildAnalytics` revenue / commission / conversion / coldDeals / activeDeals / dealsInThinking / funnel-by-status | already pinned (BL-188) |
+| `avgDeal` semantics | **NEW pin**: current-month ratio + zero-division guard |
+| `avgDays` semantics | **NEW pin**: closed-without-closedAt excluded |
+| `dealStage` fallback (pipeline_stage ?? status) | **NEW pin** |
+| `revenueChart` bucketing | **NEW pins**: 6 entries, current-month last, closedAt-based bucketing, excludes closed-without-closedAt, excludes non-closed, end-of-month inclusive |
+| Top-level shape `{ kpi, revenueChart, funnel }` | **NEW pin**: exactly 3 keys (guards against silent "recentActivity"-like additions) |
+| revenueChart entry shape divergence | **NEW pin**: empty=2 keys / build=3 keys — documented inconsistency |
+| `getAnalytics(userId)` signature | **NEW pin**: single userId only, no date-range overload |
+| Ownership Supabase + Prisma | **NEW pins**: ≥3 `.eq('user_id', userId)`; Prisma `where: { userId }`; no `findMany({})` / no `findMany({ where: {} })` |
+| Supabase schema-cache fallback | **NEW pin**: `isMissingSchemaFeature` helper + retry select without `pipeline_stage` |
+| Monday-start week math | **NEW pin**: `getDay() || 7` + `setDate(-day + 1)` |
+| viewingsWeek Prisma fallback = 0 | **NEW pin** |
+| Controller delegation + defensive empty-state | **NEW pins**: no prisma import/call; `await getAnalytics(req.userId!)`; `res.json(emptyAnalytics())` on error; zero 4xx/5xx |
+| Routes wiring | **NEW pins**: authMiddleware; GET / only; exactly 1 verb |
+| Recent activity / status-stage distribution endpoints | **N/A** — analytics endpoint does NOT return them (prompt mentioned but absent from service). Top-level shape pin guards against silent addition. |
+
+### Files changed
+
+**Tests (1):**
+- `backend/test/analytics.behavior.test.ts` — **extended (17 → 42, +25)**. Sections 5-11 appended on top of the BL-188 mirror baseline. No existing tests modified.
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-194 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 10 analytics audit note + EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 follow-up pointer.
+
+### Documented inconsistency (NOT a bug fix in BL-194)
+
+`emptyAnalytics()` revenueChart entries omit the `deals` count field that `buildAnalytics()` includes:
+
+| Source | Entry shape |
+|---|---|
+| `emptyAnalytics()` | `{ date, revenue }` (2 keys) |
+| `buildAnalytics()` | `{ date, revenue, deals }` (3 keys) |
+
+If a frontend dashboard tile reads `point.deals` it sees `undefined` in the empty state. BL-194 **pins this divergence** so any future refactor must update both branches together OR remove the pin with a documented reason. Fix candidate documented as **EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1** — requires frontend behaviour audit + owner approval (per "do not change analytics formulas unless a real bug is discovered and explicitly documented before editing").
+
+### API / behaviour preservation
+
+- ✅ No API routes / payload shapes / response shapes changed.
+- ✅ No analytics formula changed.
+- ✅ No controller try/catch behaviour changed.
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ No Avito / Admin / Settings large services touched.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **980/980 pass** (955 → 980, +25) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 767ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Analytics has the strongest test coverage in the backend now: 42 source-scan + behaviour tests across formulas, ownership, fallback paths, controller, and routes.
+- Future AI-analytics insights work has explicit guard rails: a "new top-level section" would surface immediately; a silent ownership filter removal would fail two tests (Supabase + Prisma); a silent shape change to the revenueChart entry would fail four tests.
+- `comisio-backend-architecture.md` Section 10 records BL-194 ✅ done and the EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 follow-up pointer.
+
+### Remaining risks
+
+- **Low.** No runtime source change; baseline preserved; tests cover every soft spot identified in the audit.
+- The empty-state revenueChart shape divergence is a real footgun but explicitly pinned. Fix requires a separate block + frontend audit.
+
+### Next
+
+**SCHEDULER-UNIT-TESTABILITY-1 (BL-195)** — extract cron handler bodies in `backend/src/scheduler.ts` into pure exported functions for behaviour testing. Cron schedule literals must not change. Tests-only block on the surface, but a tiny refactor on the scheduler file itself (extraction of inline handlers to named exports the cron callbacks invoke). Owner approval anchor in advance — touching scheduler.ts is the threshold-crossing edit.
