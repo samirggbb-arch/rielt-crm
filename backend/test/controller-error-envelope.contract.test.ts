@@ -119,17 +119,24 @@ test('tasks.controller no longer hand-writes res.status(...).json({ error: ... }
   )
 })
 
-test('tasks.controller: list/create/update/remove call respondError(res, 500, "Failed to <verb> task(s)")', () => {
-  // Pin each 500 message verbatim (no drift; matches per-handler text
-  // shipped pre-BL-191).
-  const expected = [
-    /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to fetch tasks['"]\s*\)/,
-    /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to create task['"]\s*\)/,
-    /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to update task['"]\s*\)/,
-    /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to delete task['"]\s*\)/,
-  ]
-  for (const re of expected) {
-    assert.ok(re.test(TASKS_CTRL_SRC), `expected helper call: ${re}`)
+test('tasks.controller: list/create/update/remove emit the per-handler 500 messages verbatim (BL-191 + BL-193 helper-wrapped)', () => {
+  // Pin each 500 message verbatim. Accept EITHER the direct
+  // `respondError(res, 500, '<msg>')` call (BL-191 form) OR the
+  // helper-wrapped `handleUnexpectedTaskError(res, '<msg>', err)`
+  // form introduced in BL-193. Both produce the same 500 envelope
+  // and the same logger.error payload.
+  for (const message of [
+    'Failed to fetch tasks',
+    'Failed to create task',
+    'Failed to update task',
+    'Failed to delete task',
+  ]) {
+    const direct = new RegExp(`respondError\\(\\s*res\\s*,\\s*500\\s*,\\s*['"]${message}['"]\\s*\\)`)
+    const helperWrapped = new RegExp(`handleUnexpectedTaskError\\(\\s*res\\s*,\\s*['"]${message}['"]\\s*,\\s*err\\s*\\)`)
+    assert.ok(
+      direct.test(TASKS_CTRL_SRC) || helperWrapped.test(TASKS_CTRL_SRC),
+      `expected per-handler 500 message "${message}" to be emitted either directly via respondError(res, 500, ...) or wrapped via handleUnexpectedTaskError(res, ..., err)`,
+    )
   }
 })
 

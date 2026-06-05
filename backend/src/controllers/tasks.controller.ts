@@ -17,9 +17,19 @@ import { respondError, respondValidationError } from '../utils/respond-error'
 // validators/tasks.validator.ts in TASKS-VALIDATOR-EXTRACT-1 / BL-190.
 // Error responses go through the shared `respondError` /
 // `respondValidationError` helpers introduced in
-// CONTROLLER-ERROR-ENVELOPE-1 / BL-191. Wire format is identical to
-// what this file emitted before BL-191 — the helpers only deduplicate
-// the call sites.
+// CONTROLLER-ERROR-ENVELOPE-1 / BL-191. The duplicated unexpected-error
+// tail (logger.error + respondError(500, …)) was factored into the
+// local helper `handleUnexpectedTaskError` in
+// ERROR-CATCH-CLEANUP-1 / BL-193 — wire format byte-for-byte preserved.
+//
+// Why a local helper and NOT next(err) → errorMiddleware:
+//   The global errorMiddleware emits a single generic 500 envelope
+//   (`{ error: 'Внутренняя ошибка сервера' }`). Routing tasks 500s
+//   through it would change the public message text from the
+//   per-handler `'Failed to fetch tasks'` etc. that the frontend may
+//   read. BL-193 explicitly forbids that, so semantic mapping AND
+//   500 envelopes stay in this controller. Only the duplicated lines
+//   collapse into the helper.
 //
 // Validation envelope on TaskValidationError (BL-190) — byte-for-byte
 // the same as the previous schemas.validate() middleware:
@@ -31,16 +41,30 @@ import { respondError, respondValidationError } from '../utils/respond-error'
 //   DEAL_NOT_OWNED   → 404 { error: 'Deal not found' }
 //   CLIENT_NOT_OWNED → 404 { error: 'Client not found' }
 //   TASK_NOT_FOUND   → 404 { error: 'Task not found' }
-//   anything else    → 500 { error: <handler-specific message> }
+//   anything else    → 500 { error: <handler-specific message> } via
+//                      handleUnexpectedTaskError(res, message, err).
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Centralised unexpected-error handler for this controller. Logs via
+ * winston with the exact payload shape used pre-BL-193, then emits the
+ * exact 500 envelope used pre-BL-193 via the shared respondError helper.
+ * Caller passes the per-handler 500 message text so the public response
+ * stays byte-for-byte the same as before this cleanup.
+ *
+ * This does NOT delegate to next(err) — see header comment for why.
+ */
+function handleUnexpectedTaskError(res: Response, message: string, err: unknown): void {
+  logger.error(message, { error: err instanceof Error ? err.message : err })
+  respondError(res, 500, message)
+}
 
 export async function list(req: AuthRequest, res: Response) {
   try {
     const tasks = await tasksService.listTasks(req.userId!)
     res.json(tasks)
   } catch (err) {
-    logger.error('Failed to fetch tasks', { error: err instanceof Error ? err.message : err })
-    respondError(res, 500, 'Failed to fetch tasks')
+    handleUnexpectedTaskError(res, 'Failed to fetch tasks', err)
   }
 }
 
@@ -62,8 +86,7 @@ export async function create(req: AuthRequest, res: Response) {
     if (err instanceof Error && err.message === 'CLIENT_NOT_OWNED') {
       return respondError(res, 404, 'Client not found')
     }
-    logger.error('Failed to create task', { error: err instanceof Error ? err.message : err })
-    respondError(res, 500, 'Failed to create task')
+    handleUnexpectedTaskError(res, 'Failed to create task', err)
   }
 }
 
@@ -80,8 +103,7 @@ export async function update(req: AuthRequest, res: Response) {
     if (err instanceof Error && err.message === 'TASK_NOT_FOUND') {
       return respondError(res, 404, 'Task not found')
     }
-    logger.error('Failed to update task', { error: err instanceof Error ? err.message : err })
-    respondError(res, 500, 'Failed to update task')
+    handleUnexpectedTaskError(res, 'Failed to update task', err)
   }
 }
 
@@ -94,7 +116,6 @@ export async function remove(req: AuthRequest, res: Response) {
     if (err instanceof Error && err.message === 'TASK_NOT_FOUND') {
       return respondError(res, 404, 'Task not found')
     }
-    logger.error('Failed to delete task', { error: err instanceof Error ? err.message : err })
-    respondError(res, 500, 'Failed to delete task')
+    handleUnexpectedTaskError(res, 'Failed to delete task', err)
   }
 }

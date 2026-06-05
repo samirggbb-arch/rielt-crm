@@ -193,9 +193,17 @@ test('BL-191 carry-over: tasks.controller still uses respondError + respondValid
     /import\s*\{[\s\S]*?respondValidationError[\s\S]*?\}\s*from\s*['"]\.\.\/utils\/respond-error['"]/.test(TASKS_CTRL_SRC),
     'tasks.controller must continue to import respondValidationError (BL-191)',
   )
+  // BL-191 pinned a direct `respondError(res, 500, 'Failed to fetch tasks')`
+  // call. BL-193 introduced a local helper `handleUnexpectedTaskError`
+  // that wraps the same logger + respondError pair, so the literal call
+  // now lives inside the helper body and the list handler calls the
+  // helper instead. Accept either form — both produce byte-for-byte
+  // identical 500 envelopes.
+  const direct = /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to fetch tasks['"]\s*\)/
+  const helperWrapped = /handleUnexpectedTaskError\(\s*res\s*,\s*['"]Failed to fetch tasks['"]\s*,\s*err\s*\)/
   assert.ok(
-    /respondError\(\s*res\s*,\s*500\s*,\s*['"]Failed to fetch tasks['"]\s*\)/.test(TASKS_CTRL_SRC),
-    'tasks.controller list handler must still call respondError(res, 500, "Failed to fetch tasks") (BL-191)',
+    direct.test(TASKS_CTRL_SRC) || helperWrapped.test(TASKS_CTRL_SRC),
+    'tasks.controller list handler must still emit the "Failed to fetch tasks" 500 (BL-191 envelope; BL-193 helper-wrapped form accepted)',
   )
 })
 

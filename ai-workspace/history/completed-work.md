@@ -10924,3 +10924,106 @@ Pre-edit app.ts:171-179 contained an inline 4-arg `app.use((err: Error, req, res
 ### Next
 
 **ERROR-CATCH-CLEANUP-1 (BL-193)** — selectively remove duplicate per-handler try/catch in 3-4 cleanest controllers after this defensive middleware has been exercised in prod. Controllers will use `next(err)` only when they want the global middleware to take over; semantic-error mappings (TASK_NOT_FOUND etc.) stay where they are.
+
+## ERROR-CATCH-CLEANUP-1 — Local helper for tasks.controller catch-tail duplication ✅ 2026-06-05 (BL-193)
+
+**Тип:** small, controlled cleanup block (backend refactor 6/10) — scope: `tasks.controller.ts` only.
+**Приоритет:** P1 — wire format byte-for-byte preserved, semantic mapping untouched.
+**Связано:** BL-191 (`respondError` helper); BL-192 (`errorMiddleware`); BACKEND-REFACTOR-PLAN-1 (10-block sequence); next: ANALYTICS-SERVICE-AUDIT-1 (BL-194).
+
+### Strategy: Option B (helper, no `next(err)`)
+
+The prompt offered two strategies:
+
+- **Option A** — replace unexpected catch tails with `next(err)`, letting `errorMiddleware` (BL-192) emit the generic 500. **Rejected** — would change per-handler texts (`'Failed to fetch tasks'` etc.) into the generic `'Внутренняя ошибка сервера'`. The prompt explicitly forbids that.
+- **Option B (chosen)** — keep current behaviour, deduplicate via a tiny local helper. Wire format byte-for-byte preserved.
+
+### Pre-edit classification
+
+| Handler | Catch branches | Can use `next(err)`? | Behaviour to preserve |
+|---|---|---|---|
+| `list` | unexpected → 500 `'Failed to fetch tasks'` | ❌ | per-handler 500 message |
+| `create` | TaskValidationError, TITLE_REQUIRED, DEAL_NOT_OWNED, CLIENT_NOT_OWNED, unexpected → 500 `'Failed to create task'` | semantic stays; unexpected ❌ | every semantic envelope + per-handler 500 |
+| `update` | TaskValidationError, TASK_NOT_FOUND, unexpected → 500 `'Failed to update task'` | semantic stays; unexpected ❌ | same |
+| `remove` | TASK_NOT_FOUND, unexpected → 500 `'Failed to delete task'` | semantic stays; unexpected ❌ | same |
+
+### Implementation
+
+New local helper added to `tasks.controller.ts`:
+
+```ts
+function handleUnexpectedTaskError(res: Response, message: string, err: unknown): void {
+  logger.error(message, { error: err instanceof Error ? err.message : err })
+  respondError(res, 500, message)
+}
+```
+
+Each of the four catch tails now calls the helper instead of repeating the 2-line `logger.error / respondError(500, …)` boilerplate. Caller passes the exact per-handler message text so the public 500 envelope and the winston payload are unchanged.
+
+### Files changed
+
+**Source (1):**
+- `backend/src/controllers/tasks.controller.ts` — adds `handleUnexpectedTaskError` (10 LOC); replaces 4 duplicated catch tails; net ~−4 LOC + 10 LOC helper + ~20 LOC of new doc comments explaining why `next(err)` was NOT used. Semantic branches untouched.
+
+**Tests (3):**
+- `backend/test/error-catch-cleanup.contract.test.ts` — **new (21 tests)**: helper shape (4) + each catch tail uses helper with exact text (4) + zero direct `respondError(res, 500, "Failed to …")` remain (1) + every semantic envelope unchanged (3) + no `next(err)` in controller *code* after stripping comments (1) + errorMiddleware unchanged (2) + scope guard `10 other controllers untouched` (1) + BL-189/190/191/192 carry-overs (5).
+- `backend/test/controller-error-envelope.contract.test.ts` — **0 net**: "per-handler 500 messages emit verbatim" pin upgraded — accepts BOTH direct `respondError(res, 500, '<msg>')` AND helper-wrapped `handleUnexpectedTaskError(res, '<msg>', err)` forms.
+- `backend/test/global-error-middleware.contract.test.ts` — **0 net**: same upgrade applied to the BL-192 "BL-191 carry-over list 500" pin.
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-193 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 13 + BL-193 forward pointers updated.
+
+### Behaviour preservation
+
+| Surface | Before | After |
+|---|---|---|
+| 500 envelope per handler | `{ error: 'Failed to … task(s)' }` | **byte-for-byte identical** (helper passes same message to respondError) |
+| logger.error payload | `{ error: err instanceof Error ? err.message : err }` | **identical** (helper preserves the exact shape) |
+| Semantic 400 / 404 / validation envelopes | as in BL-191 | **identical** |
+| Success responses (201/200/`{success:true}`) | untouched | **untouched** |
+| Controller try/catch structure | each handler wraps work in try/catch | **unchanged** (pinned in test) |
+| errorMiddleware (BL-192) | `respondError(res, 500, 'Внутренняя ошибка сервера')` + `headersSent → next(err)` | **untouched** (pinned in test) |
+| Other controllers | as before BL-193 | **untouched** (pinned by scope guard) |
+
+### Не трогаем (compliance with BL-193 constraints)
+
+- ✅ No API routes / payload shapes / response shapes changed.
+- ✅ No existing expected error envelopes changed (semantic 400/404/validation byte-for-byte preserved).
+- ✅ Per-handler 500 message texts byte-for-byte preserved.
+- ✅ No `next(err)` introduced in tasks.controller (pinned after stripping comments).
+- ✅ errorMiddleware unchanged.
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ Other 10 controllers untouched (pinned by scope guard).
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **955/955 pass** (934 → 955, +21) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 641ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- `tasks.controller.ts` is now slightly leaner — the unexpected-error tail lives in exactly one place (`handleUnexpectedTaskError`). Adding a metrics hook / Sentry tag / extra log field later is a one-line edit instead of four.
+- The Option A vs Option B choice is documented in code (file header) and in tests (`tasks.controller does NOT call next(err) anywhere`). A future agent considering migration to Option A will see the explicit reason and need to coordinate a wire-format change first.
+- BL-192's defensive middleware is still the catch-all for unhandled errors that escape try/catch (e.g. middleware-level surprises). BL-193 did not change that.
+
+### Remaining risks
+
+- **Low.** Wire format byte-for-byte preserved; logger payload byte-for-byte preserved; semantic branches untouched; scope strictly tasks.controller. Source-scan guards prevent silent drift.
+
+### Next
+
+**ANALYTICS-SERVICE-AUDIT-1 (BL-194)** — audit `analytics.service.ts` for ownership filters + add behaviour tests for date-range + empty state. No refactor — tests-only safety pass before any future analytics extraction.
