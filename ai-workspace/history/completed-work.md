@@ -10831,3 +10831,96 @@ Adoption scope chosen: **tasks.controller.ts only** (prompt's recommended target
 ### Next
 
 **GLOBAL-ERROR-MIDDLEWARE-1 (BL-192)** — add new dedicated error middleware (separate from the existing generic catch-all) that recognises semantic errors thrown by services and emits the right envelope. Adopt defensively (controller try/catch stays initially); cleanup in BL-193.
+
+## GLOBAL-ERROR-MIDDLEWARE-1 — Formalise inline app.ts catch-all as named middleware ✅ 2026-06-05 (BL-192)
+
+**Тип:** defensive backend error-handling foundation block (backend refactor 5/10).
+**Приоритет:** P1 — wire format byte-for-byte preserved, no semantic mapping introduced, no controller try/catch removed.
+**Связано:** BL-191 CONTROLLER-ERROR-ENVELOPE-1 (`respondError` helper reused); BACKEND-REFACTOR-PLAN-1 (10-block sequence); next: ERROR-CATCH-CLEANUP-1 (BL-193).
+
+### Контекст
+
+Pre-edit app.ts:171-179 contained an inline 4-arg `app.use((err: Error, req, res, _next) => …)` catch-all. After BL-191 ввёл shared `respondError`, было natural to factor the catch-all into a testable, importable named middleware. The block stays **defensive only** — no per-route semantic mapping, no controller try/catch touched. BL-193 will revisit per-handler try/catch removal once the new middleware has been exercised in prod.
+
+### Current app.ts catch-all → middleware migration table
+
+| Aspect | Before (app.ts:171) | After (error.middleware.ts) | Wire change? |
+|---|---|---|---|
+| Signature | inline arrow `(err, req, res, _next) => …` | named function export `errorMiddleware(err, req, res, next)` | none |
+| Logging | `logger.error({ message, stack, url, method })` | identical | none |
+| Response | `res.status(500).json({ error: 'Внутренняя ошибка сервера' })` | `respondError(res, 500, 'Внутренняя ошибка сервера')` | none — helper default emits bare `{ error }` |
+| Stack trace | logged, not in response | identical | none |
+| `headersSent` guard | absent | `if (res.headersSent) return next(err)` | defensive only — no client-visible change in happy path |
+| Position in chain | last `app.use` after static + SPA fallback | mounted last via `app.use(errorMiddleware)` after SPA fallback | none — pinned by index-position test |
+| `code` / `details` fields | none | none | none |
+
+### Files changed
+
+**Source (2):**
+- `backend/src/middleware/error.middleware.ts` — **new (~50 LOC)**. Exports `errorMiddleware(err, req, res, next)`. Imports `logger` + `respondError`. Reproduces the inline catch-all's behaviour exactly, plus the defensive `headersSent` guard.
+- `backend/src/app.ts` — **−9 / +6 LOC**. Adds `import { errorMiddleware } from './middleware/error.middleware'`; replaces the inline 9-line catch-all with `app.use(errorMiddleware)`; drops the now-unused `type Request, type Response, type NextFunction` from the express import.
+
+**Tests (4):**
+- `backend/test/global-error-middleware.contract.test.ts` — **new (18 tests)**: middleware file exists / named 4-arg export / respondError + logger imports / logger.error call shape / headersSent → next(err) / respondError(500, "Внутренняя ошибка сервера") / no `{ code }` on 500 / stack-not-in-response / discipline (no prisma/console/dialogs) / app.ts imports errorMiddleware / mounts it exactly once / no inline 4-arg remaining / mount-after-SPA-fallback position / unused express types dropped / BL-191 carry-over / BL-189 auth allowlist carry-over / no controller try/catch removed (scans all 11 controller files).
+- `backend/test/controller-error-envelope.contract.test.ts` — **0 net** (BL-191 "exactly ONE 4-arg" pin upgraded to count BOTH inline AND `app.use(errorMiddleware)` forms; total must equal 1).
+- `backend/test/backend-contract-hardening.contract.test.ts` — **0 net** ("global error handler не leak err.stack" anchor relocated from app.ts to `error.middleware.ts`; response-call regex extended to match `respondError` + `respondValidationError`).
+- `backend/test/properties-photo-save.contract.test.ts` — **0 net** (same anchor relocation; same regex extension).
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-192 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 13 (Error handling rules) — global error middleware section added; future-block forward pointers extended.
+
+### Behaviour preservation
+
+| Surface | Before | After |
+|---|---|---|
+| 500 response envelope | `{ error: 'Внутренняя ошибка сервера' }` | **byte-for-byte identical** (helper default emits exactly that) |
+| logger.error payload | `{ message, stack, url, method }` | **identical** |
+| Stack exposure | logged only | **identical** |
+| Mount position | last `app.use` after static + SPA fallback | **identical** (pinned by index-position test) |
+| Per-controller error envelopes | unchanged (tasks via BL-191 helper; others bare) | **identical** |
+| Controller try/catch | every controller still wraps async work in try/catch | **identical** (pinned: 11 controller files scanned, every one has ≥1 try + ≥1 catch) |
+| Rate limiters / CORS / helmet | unchanged | **untouched** |
+| 404 / static / SPA fallback | unchanged | **untouched** |
+
+### Не трогаем (compliance with BL-192 constraints)
+
+- ✅ No API routes / payload shapes / success responses / error envelopes changed.
+- ✅ No controller error messages modified.
+- ✅ No controller try/catch removed.
+- ✅ No new required fields on existing handled errors (middleware emits bare `{ error }` exactly as before).
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **934/934 pass** (916 → 934, +18) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 643ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Global error handling now lives in a named, importable, testable file (`backend/src/middleware/error.middleware.ts`) instead of inline in `app.ts`. Test framework can pin behaviour without anchoring on app.ts line numbers.
+- The middleware is the only global error mount in `app.ts` — pinned exactly once by the BL-191 + BL-192 compatible test.
+- Defensive `headersSent` guard added — invisible to clients in the happy path; prevents "Cannot set headers after they are sent" crashes on the edge case where a controller writes headers and then asynchronously throws.
+- `comisio-backend-architecture.md` Section 13 documents the new layout and the BL-193 forward pointer.
+
+### Remaining risks
+
+- **Low.** Wire format byte-for-byte preserved; logger payload byte-for-byte preserved; controllers untouched; mount position pinned. The only client-visible change would surface if a controller already crashed mid-response — and there `next(err)` is strictly safer than the previous behaviour (which would have thrown again).
+- The middleware does NOT perform semantic mapping (e.g. `TASK_NOT_FOUND → 404`). That stays in the controller try/catch. BL-193 will reconsider once this foundation has been exercised in prod.
+
+### Next
+
+**ERROR-CATCH-CLEANUP-1 (BL-193)** — selectively remove duplicate per-handler try/catch in 3-4 cleanest controllers after this defensive middleware has been exercised in prod. Controllers will use `next(err)` only when they want the global middleware to take over; semantic-error mappings (TASK_NOT_FOUND etc.) stay where they are.

@@ -663,7 +663,7 @@ Backend **не имеет file storage backend** (no Supabase Storage / S3 / loc
 4. **Admin error** (403) — `isAdminMiddleware` отвечает 403 'Forbidden'.
 5. **Rate-limit error** (429) — express-rate-limit отвечает русским сообщением.
 6. **CORS error** — `cors` middleware throws → ловится глобальным error handler → 500. Это OK для CORS.
-7. **Unhandled error** (500) — глобальный error handler в `app.ts:157-165` logs через `winston` + returns `'Внутренняя ошибка сервера'`. **Никогда не leak stack trace** клиенту.
+7. **Unhandled error** (500) — глобальный error middleware **`backend/src/middleware/error.middleware.ts`** (formalised в GLOBAL-ERROR-MIDDLEWARE-1 / BL-192; раньше был inline catch-all на `app.ts:171`). Mounted последним в `app.ts` (after static + SPA fallback) через `app.use(errorMiddleware)`. Logs через `winston` (`logger.error({ message, stack, url, method })`) + returns `'Внутренняя ошибка сервера'` через `respondError(res, 500, …)`. **Никогда не leak stack trace** клиенту — pinned by source-scan тестами в `global-error-middleware.contract.test.ts`, `backend-contract-hardening.contract.test.ts` и `properties-photo-save.contract.test.ts`. Defensive `if (res.headersSent) return next(err)` guard защищает от "Cannot set headers after they are sent" crashes.
 
 ### Shared response helper (CONTROLLER-ERROR-ENVELOPE-1 / BL-191, 2026-06-05)
 
@@ -699,8 +699,8 @@ Helper **по умолчанию** emits bare `{ error: message }` (most-common 
 
 ### Future blocks
 
-- **GLOBAL-ERROR-MIDDLEWARE-1 (BL-192)** — add dedicated semantic-error middleware (catches `Error('TASK_NOT_FOUND')` etc., emits via `respondError`), runs alongside existing catch-all (defensive). Owner approval before adoption-wide migration.
-- **ERROR-CATCH-CLEANUP-1 (BL-193)** — once BL-192 lands, remove duplicate per-handler try/catch from 3-4 cleanest controllers, leave the global handler to do the routing.
+- **GLOBAL-ERROR-MIDDLEWARE-1 (BL-192) ✅ done 2026-06-05** — formalised inline `app.ts` catch-all as named middleware `backend/src/middleware/error.middleware.ts`. Wire format byte-for-byte preserved (`500 { error: 'Внутренняя ошибка сервера' }`); defensive `headersSent → next(err)` guard added; no semantic mapping introduced (TASK_NOT_FOUND etc. still mapped in controllers). 18 source-scan tests pin all invariants. Backend 916 → 934.
+- **ERROR-CATCH-CLEANUP-1 (BL-193)** — once BL-192 has been exercised in prod, selectively remove duplicate per-handler try/catch in 3-4 cleanest controllers, leave the named middleware to do the 500 routing while semantic-error mappings stay where they are. Defer to owner approval.
 - **CONTROLLER-ERROR-ENVELOPE-1B** — adopt `respondError` in clients / deals / properties controllers, replacing inline `validationMessage()` indirection while preserving every Russian translation byte-for-byte.
 
 ### Logging

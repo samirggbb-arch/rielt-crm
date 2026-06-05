@@ -1,4 +1,4 @@
-import express, { type Request, type Response, type NextFunction } from 'express'
+import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
@@ -7,6 +7,7 @@ import dotenv from 'dotenv'
 import { validateProductionEnv } from './config/env'
 import { logger } from './utils/logger'
 import { resolveFrontendDistPath } from './utils/frontend-dist'
+import { errorMiddleware } from './middleware/error.middleware'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
 import analyticsRoutes from './routes/analytics.routes'
@@ -168,15 +169,12 @@ if (frontend.found) {
 }
 
 // ── Global error handler ──────────────────────────────────────────────────────
-app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
-  logger.error({
-    message: err.message,
-    stack: err.stack,
-    url: req.url,
-    method: req.method,
-  })
-  res.status(500).json({ error: 'Внутренняя ошибка сервера' })
-})
+// Formalised as a named middleware in
+// `backend/src/middleware/error.middleware.ts` (GLOBAL-ERROR-MIDDLEWARE-1 /
+// BL-192). Wire format byte-for-byte preserved:
+//   500 { error: 'Внутренняя ошибка сервера' }
+// Must be mounted LAST so it sees errors from every route + middleware.
+app.use(errorMiddleware)
 
 const server = app.listen(Number(PORT), HOST, () => {
   logger.info(`RieltCRM API running on http://${HOST}:${PORT}`)

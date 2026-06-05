@@ -169,27 +169,33 @@ test('frontend PhotoUpload.tsx: MAX_PHOTOS bounded чтобы 20 photos × MAX_M
 
 // ── E. Global error handler still generic (no stack leak на этом save path) ─
 
-test('app.ts global error handler возвращает generic 500 (не leak err.stack даже на large payload errors)', () => {
-  // Even если в будущем body limit снова превышен — global error handler
+test('global error handler возвращает generic 500 (не leak err.stack даже на large payload errors)', () => {
+  // Even если в будущем body limit снова превышен — global error middleware
   // должен return generic "Внутренняя ошибка сервера" без stack/err.message
   // в client response. Pin что fix не leak stack accidentally.
-  const anchor = APP_SRC.indexOf('app.use((err: Error')
-  assert.ok(anchor > 0, 'Global error handler должен существовать в app.ts')
-  const handler = APP_SRC.slice(anchor, anchor + 800)
+  //
+  // GLOBAL-ERROR-MIDDLEWARE-1 / BL-192 moved the inline catch-all from
+  // app.ts into the named middleware
+  // `backend/src/middleware/error.middleware.ts`. The semantic invariant
+  // is unchanged — read the new file.
+  const handler = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'middleware', 'error.middleware.ts'),
+    'utf8',
+  )
   assert.ok(
     /['"]Внутренняя ошибка сервера['"]/.test(handler),
-    'Global error handler должен возвращать generic "Внутренняя ошибка сервера"',
+    'Global error middleware должен возвращать generic "Внутренняя ошибка сервера"',
   )
-  const responseCalls = [...handler.matchAll(/res\.(?:status\(\s*\d+\s*\)\.)?(?:json|send)\(([^)]*)\)/g)]
+  const responseCalls = [...handler.matchAll(/(?:res\.(?:status\(\s*\d+\s*\)\.)?(?:json|send)|respondError|respondValidationError)\(([^)]*)\)/g)]
   for (const call of responseCalls) {
     const body = call[1]
     assert.ok(
       !/\bstack\b/.test(body),
-      `Global error handler не должен возвращать stack: ${body.slice(0, 200)}`,
+      `Global error middleware не должен возвращать stack: ${body.slice(0, 200)}`,
     )
     assert.ok(
       !/err\.(message|name|stack)/.test(body),
-      `Global error handler не должен возвращать err.*: ${body.slice(0, 200)}`,
+      `Global error middleware не должен возвращать err.*: ${body.slice(0, 200)}`,
     )
   }
 })

@@ -210,33 +210,32 @@ test('controllers НЕ trust req.body.userId / req.body.user_id / req.body.owner
   )
 })
 
-test('app.ts global error handler: НЕ возвращает err.stack в client response (стек только в logger)', () => {
-  const src = readBackend('src/app.ts')
-  // Find the global error handler by anchor `app.use((err: Error` then take a
-  // generous window (handler body has nested objects, regex with brace matching
-  // is brittle). 800 chars covers logger.error + response body easily.
-  const anchor = src.indexOf('app.use((err: Error')
-  assert.ok(anchor > 0, 'Global error handler (app.use((err: Error, ...))) должен существовать в app.ts')
-  const handler = src.slice(anchor, anchor + 800)
-  // logger.error может включать err.stack (это server-side log, OK)
-  assert.ok(/logger\.error\(/.test(handler), 'Global error handler должен logger.error для server-side audit')
-  // Но res.json / res.send / res.status.json НЕ должен содержать stack или err.*
-  const responseCalls = [...handler.matchAll(/res\.(?:status\(\s*\d+\s*\)\.)?(?:json|send)\(([^)]*)\)/g)]
+test('global error handler: НЕ возвращает err.stack в client response (стек только в logger)', () => {
+  // GLOBAL-ERROR-MIDDLEWARE-1 / BL-192 moved the inline `app.use((err: Error, ...))`
+  // catch-all from app.ts into the named middleware
+  // `backend/src/middleware/error.middleware.ts`. The semantic invariant
+  // ("must not leak stack into response") is unchanged — just scan the new
+  // file instead of app.ts.
+  const handler = readBackend('src/middleware/error.middleware.ts')
+  // logger.error may include err.stack (server-side log, OK)
+  assert.ok(/logger\.error\(/.test(handler), 'errorMiddleware должен logger.error для server-side audit')
+  // res.json / res.send / res.status.json / respondError(…) НЕ должен содержать stack или err.*
+  const responseCalls = [...handler.matchAll(/(?:res\.(?:status\(\s*\d+\s*\)\.)?(?:json|send)|respondError|respondValidationError)\(([^)]*)\)/g)]
   for (const call of responseCalls) {
     const body = call[1]
     assert.ok(
       !/\bstack\b/.test(body),
-      `Global error handler response не должен содержать stack: ${body.slice(0, 200)}`,
+      `Global error response не должен содержать stack: ${body.slice(0, 200)}`,
     )
     assert.ok(
       !/err\.(message|name|stack)/.test(body),
-      `Global error handler response не должен содержать err.* (используй generic message): ${body.slice(0, 200)}`,
+      `Global error response не должен содержать err.* (используй generic message): ${body.slice(0, 200)}`,
     )
   }
   // Положительная: должен returns generic 500 message
   assert.ok(
     /['"]Внутренняя ошибка сервера['"]/.test(handler),
-    'Global error handler должен возвращать generic "Внутренняя ошибка сервера" client-у',
+    'Global error middleware должен возвращать generic "Внутренняя ошибка сервера" client-у',
   )
 })
 

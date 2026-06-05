@@ -177,15 +177,22 @@ test('tasks.controller success responses (201 + 200 + { success: true }) preserv
 
 // ── 3. No NEW global error middleware introduced ─────────────────────────
 
-test('app.ts still has exactly ONE four-arg error middleware (BL-191 does NOT add a new one)', () => {
-  // The existing catch-all at app.ts:171 stays; BL-191 introduces NO
-  // additional `app.use((err, req, res, next) => …)`. Future BL-192 /
-  // BL-193 will revisit this.
-  const matches = APP_SRC.match(/app\.use\(\s*\(\s*err\s*:\s*\w[\w\s|<>]*,\s*req\s*:\s*\w[\w\s|<>]*,\s*res\s*:\s*\w[\w\s|<>]*,\s*_?next\s*:/g) ?? []
+test('app.ts mounts exactly ONE global error handler (BL-191 + BL-192 compatible)', () => {
+  // BL-191 baseline: the inline 4-arg `app.use((err, req, res, next) => …)`
+  // catch-all was unchanged and counted as the single global handler.
+  // BL-192 formalised that catch-all as the named middleware
+  // `errorMiddleware` imported from `./middleware/error.middleware` and
+  // mounts it via the call form `app.use(errorMiddleware)`.
+  //
+  // This pin accepts EITHER form, and asserts exactly one total mount —
+  // so app.ts cannot silently grow a second handler in some later block.
+  const inline = APP_SRC.match(/app\.use\(\s*\(\s*err\s*:\s*\w[\w\s|<>]*,\s*req\s*:\s*\w[\w\s|<>]*,\s*res\s*:\s*\w[\w\s|<>]*,\s*_?next\s*:/g) ?? []
+  const named = APP_SRC.match(/app\.use\(\s*errorMiddleware\s*\)/g) ?? []
+  const total = inline.length + named.length
   assert.equal(
-    matches.length,
+    total,
     1,
-    `app.ts must contain exactly one four-arg error middleware. Found ${matches.length}. BL-191 must NOT introduce a new global error handler.`,
+    `app.ts must mount exactly one global error handler (either inline 4-arg or app.use(errorMiddleware)). Found inline=${inline.length}, named=${named.length}.`,
   )
 })
 
