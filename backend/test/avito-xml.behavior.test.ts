@@ -145,17 +145,20 @@ test('escapeXml is exported from avito-xml.utils.ts (callers can import it)', ()
   )
 })
 
-test('avito/index.ts barrel re-exports escapeXml (and only what BL-201 moves)', () => {
+test('avito/index.ts barrel re-exports escapeXml (BL-201 surface) and buildFeedXml (BL-202)', () => {
   assert.ok(
     /export\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito-xml\.utils['"]/.test(AVITO_BARREL_SRC),
-    'avito barrel must re-export escapeXml from ./avito-xml.utils',
+    'avito barrel must keep re-export of escapeXml from ./avito-xml.utils',
   )
-  // No other extraction has started — barrel must not yet re-export feed
-  // / import / stats / messages / OAuth / token surfaces.
-  for (const banned of ['buildFeedXml', 'importItems', 'getStats', 'ingestIncomingMessage', 'getOAuthConnectUrl', 'handleOAuthCallback', 'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch', './avito-feed', './avito-import', './avito-stats', './avito-messages', './avito-oauth', './avito-token']) {
+  assert.ok(
+    /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito-feed\.service['"]/.test(AVITO_BARREL_SRC),
+    'avito barrel must re-export buildFeedXml from ./avito-feed.service (BL-202)',
+  )
+  // BL-203+ surfaces must not yet appear in the barrel.
+  for (const banned of ['importItems', 'syncPropertyStats', 'syncPropertyPrice', 'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication', 'getOAuthConnectUrl', 'handleOAuthCallback', 'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch', './avito-import', './avito-stats', './avito-messages', './avito-oauth', './avito-token', './avito-publications']) {
     assert.ok(
       !new RegExp(banned.replace(/[.\\/]/g, '\\$&')).test(AVITO_BARREL_SRC),
-      `avito barrel must not yet reference ${banned} — only the XML helper has been extracted in BL-201`,
+      `avito barrel must not yet reference ${banned} — only XML + feed extracted in BL-201/BL-202`,
     )
   }
 })
@@ -170,15 +173,21 @@ test('avito.service.ts no longer defines escapeXml locally (BL-201 moved it)', (
   )
 })
 
-test('avito.service.ts imports escapeXml from the new module (./avito/avito-xml.utils or ./avito barrel)', () => {
-  // Positive pin: the service still has access to escapeXml via import.
-  // Accept either the direct utils path or the barrel — both are valid
-  // BL-201 outcomes per the prompt.
-  const direct = /import\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito\/avito-xml\.utils['"]/
-  const barrel = /import\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito['"]/
+test('escapeXml caller path: after BL-202 the only direct consumer is avito-feed.service.ts (avito.service.ts no longer needs it)', () => {
+  // BL-202 moved buildFeedXml out, so avito.service.ts no longer
+  // interpolates escapeXml. The new consumer is avito-feed.service.ts.
+  const feedSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-feed.service.ts'),
+    'utf8',
+  )
   assert.ok(
-    direct.test(AVITO_SERVICE_SRC) || barrel.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import escapeXml from ./avito/avito-xml.utils or the ./avito barrel',
+    /import\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito-xml\.utils['"]/.test(feedSrc),
+    'avito-feed.service.ts must import escapeXml from the BL-201 utils module',
+  )
+  // avito.service.ts no longer uses escapeXml directly.
+  assert.ok(
+    !/\bescapeXml\(/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer call escapeXml directly after BL-202 (buildFeedXml moved)',
   )
 })
 
@@ -195,34 +204,36 @@ test('source-stability: avito.service.ts is still the dominant source file (only
   assert.ok(stats.size > 10_000, `avito.service.ts must remain the original 800+ LOC body until the next split block, got ${stats.size} bytes`)
 })
 
-test('source-stability: services/avito/ directory contains ONLY the BL-201 files (no other extractions started)', () => {
-  // BL-201 created the directory intentionally with exactly two files:
-  // avito-xml.utils.ts (the moved helper) + index.ts (the barrel). Any
-  // other file appearing here would mean a subsequent extraction block
-  // started silently — that requires owner approval.
+test('source-stability: services/avito/ directory contains ONLY BL-201/BL-202 files (no other extractions started)', () => {
+  // After BL-202 the directory holds three files:
+  //   - avito-xml.utils.ts (BL-201, escapeXml)
+  //   - avito-feed.service.ts (BL-202, buildFeedXml + getAccountByFeedToken)
+  //   - index.ts (barrel)
+  // Any other file would mean a subsequent extraction block (import /
+  // stats / messages / OAuth / token / publications) started silently —
+  // that requires owner approval.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-201')
-  const allowed = new Set(['avito-xml.utils.ts', 'index.ts'])
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-201/BL-202')
+  const allowed = new Set(['avito-xml.utils.ts', 'avito-feed.service.ts', 'index.ts'])
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
       allowed.has(entry),
-      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-201; found unexpected entry "${entry}" — extraction beyond XML helper requires owner approval`,
+      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-202; found unexpected entry "${entry}" — extraction beyond XML + feed requires owner approval`,
     )
   }
-  // Both expected files must be present.
-  for (const required of ['avito-xml.utils.ts', 'index.ts']) {
-    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-201`)
+  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'index.ts']) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-202`)
   }
 })
 
-test('source-stability: avito.service.ts still owns the larger Avito surfaces (only XML helper moved)', () => {
-  // Pin that every public + critical-private function is still defined
-  // in avito.service.ts. A future agent who tries to start an extraction
-  // for feed / import / stats / messages / OAuth / token without an
-  // approved block fails here.
+test('source-stability: avito.service.ts still owns the larger Avito surfaces (only XML + feed moved)', () => {
+  // After BL-202, buildFeedXml is re-exported (not locally defined).
+  // Every other public + critical-private function must still be
+  // defined in avito.service.ts. A future agent who tries to start an
+  // extraction for import / stats / messages / OAuth / token /
+  // publications without an approved block fails here.
   const stillInService = [
-    'buildFeedXml',
     'getOAuthConnectUrl',
     'handleOAuthCallback',
     'fetchAvitoToken',
@@ -241,7 +252,7 @@ test('source-stability: avito.service.ts still owns the larger Avito surfaces (o
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${fn}\\b`)
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must still define ${fn} — BL-201 must not extend beyond escapeXml`,
+      `avito.service.ts must still define ${fn} — BL-202 must not extend beyond buildFeedXml`,
     )
   }
 })

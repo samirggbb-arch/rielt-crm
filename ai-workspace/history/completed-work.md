@@ -11567,3 +11567,93 @@ Backend: **1251 → 1256/1256 (+5)**. Net delta is +6 NEW pins (4 in xml.behavio
 ### Next
 
 **AVITO-FEED-EXTRACT-1** — move `buildFeedXml` (~85 LOC) and the small `text` helper it needs into `services/avito/avito-feed.service.ts`. Requires owner approval before any code change. This is the first block to touch live Avito feed output, even though byte-for-byte output preservation is the goal — the 21-test `avito-feed.behavior` net will catch any drift.
+
+## AVITO-FEED-EXTRACT-1 — feed XML generation extracted ✅ 2026-06-06 (BL-202)
+
+**Тип:** second real Avito source extraction. First block to touch the live Avito feed XML surface (output byte-for-byte preserved; 21-test `avito-feed.behavior` net guarded the move).
+**Приоритет:** P1 — second of 9 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test Avito safety net) → BL-201 (escapeXml extraction, set the pattern) → **BL-202 (this entry — feed extraction)** → AVITO-IMPORT-EXTRACT-1 (next).
+
+### Extraction table
+
+| Function/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `buildFeedXml(feedToken: string)` | `avito.service.ts:508-581` (export async) | `services/avito/avito-feed.service.ts` (export async); re-exported via `avito.service.ts` AND `services/avito/index.ts` barrel | `avito.controller.ts:185` (no controller edit) | XML declaration; root `<Ads formatVersion="3" target="Avito.ru">`; 9 child element names; commercial→`Коммерческая недвижимость` else `Квартиры`; sync_status whitelist `['feed_ready','published','imported']`; updated_at desc + sort_order asc; throws `NOT_FOUND`; 7 `${escapeXml(...)}` interpolations preserved |
+| `getAccountByFeedToken(feedToken)` | `avito.service.ts:176-186` (private, feed-only) | `services/avito/avito-feed.service.ts` (private to module — NOT exported, NOT in barrel) | Only `buildFeedXml` (single caller verified by grep) | `.from('avito_accounts').eq('feed_token', feedToken).eq('is_active', true).maybeSingle()`; raw Supabase error throw |
+| `text(value)` + `supabase()` | stays in `avito.service.ts` (used by ~14 other functions) | **inlined private copies** in `avito-feed.service.ts` (7 LOC total) | feed module only uses local copies | identical bodies; `services/avito/avito-shared.ts` deferred to BL-203 when 3+ files share helpers |
+| `escapeXml` | already in `services/avito/avito-xml.utils.ts` (BL-201) | unchanged | feed module imports it; `avito.service.ts` import removed (no longer needed there) | byte-for-byte from BL-201 |
+
+### Files changed
+
+**Source (3):**
+- **NEW** `backend/src/services/avito/avito-feed.service.ts` (~108 LOC: 2 inlined helpers + `getAccountByFeedToken` + `buildFeedXml`).
+- **MOD** `backend/src/services/avito.service.ts` — removed local `function getAccountByFeedToken()` (10 LOC); removed local `export async function buildFeedXml(...)` body (73 LOC); removed `import { escapeXml } from './avito/avito-xml.utils'` (no longer used); added `export { buildFeedXml } from './avito/avito-feed.service'` at the top of the file so `avitoService.buildFeedXml(...)` callers keep resolving; left 2 single-line pointer comments at the original locations.
+- **MOD** `backend/src/services/avito/index.ts` — added `export { buildFeedXml } from './avito-feed.service'` (still 2 exports total: escapeXml + buildFeedXml).
+
+**Tests (3 modified, 0 added/removed at file level; +8 net pins):**
+- `backend/test/avito-feed.behavior.test.ts` — section 4 source-scan retargeted from `AVITO_SERVICE_SRC` to new `AVITO_FEED_SRC`; **+7 NEW BL-202 positive pins** in new section 5 (feed module exports buildFeedXml; feed module imports escapeXml from utils; getAccountByFeedToken lives in feed module with feed_token + is_active=true pins AND is NOT exported; service re-exports buildFeedXml via `export { buildFeedXml } from ...`; service no longer locally defines buildFeedXml; service no longer locally defines getAccountByFeedToken; barrel re-exports BOTH BL-201/BL-202 surfaces with 16 banned identifiers + 6 banned `./avito-*` paths; getAccountByFeedToken not in barrel).
+- `backend/test/avito-xml.behavior.test.ts` — barrel pin updated to require both `escapeXml` + `buildFeedXml` re-exports; allowlist expanded to `{avito-xml.utils.ts, avito-feed.service.ts, index.ts}`; "service imports escapeXml" pin replaced with "feed module imports escapeXml + service no longer calls escapeXml directly"; "still owns the larger surfaces" list reduced from 14 to 13 functions (buildFeedXml removed).
+- `backend/test/avito.contract.test.ts` — 3 buildFeedXml/getAccountByFeedToken tests retargeted to read `avito-feed.service.ts` via `fs.readFileSync(feedPath)`.
+- `backend/test/avito-token.behavior.test.ts` + `backend/test/avito-messages.behavior.test.ts` — **UNCHANGED**: their directory-allowlist pins already use regex bans on `oauth|token|refresh` and `message|ingest|chat|conversation`; `avito-feed.service.ts` is allowed.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-feed.service.ts` byte-for-byte from the original source (buildFeedXml body unchanged; getAccountByFeedToken body unchanged). Added 2 inlined helpers (`supabase()` and `text()`) and a 5-line comment explaining why inlining beats shared-module for BL-202.
+2. Removed both bodies from `avito.service.ts`. Added `export { buildFeedXml } from './avito/avito-feed.service'` at the top so the public surface of `avito.service` is unchanged (controllers keep importing exactly as before). Removed the BL-201 `escapeXml` import since `avito.service.ts` no longer interpolates it.
+3. Updated `services/avito/index.ts` to re-export `buildFeedXml` alongside `escapeXml`. Both surfaces are deliberately the only ones in the barrel.
+4. Retargeted 3 test files (described above); added 7 BL-202 positive pins; relaxed nothing about wire-format behaviour.
+
+### XML / public API behaviour preservation notes
+
+- **Feed XML output**: byte-for-byte unchanged. `buildFeedXml` body was copied verbatim; the 7 `${escapeXml(...)}` interpolations resolve to the same function (now imported from `./avito-xml.utils` instead of being local).
+- **Public feed route**: zero controller change — `avito.controller.ts:185` still calls `avitoService.buildFeedXml(req.params['token'])`. The `export { buildFeedXml } from './avito/avito-feed.service'` re-export keeps the existing import path valid.
+- **Feed 404 quirk**: `if (!account) throw new Error('NOT_FOUND')` preserved verbatim in the new file. Controller still maps it to `404 text/plain "Feed not found"` (BL-197 Q5 pin still locks this in `avito-controller.behavior`).
+- **Public exports of `avito.service.ts`**: unchanged — `buildFeedXml` is reachable via the same `import * as avitoService from '../services/avito.service'` path; the re-export keeps the public-module shape identical to BL-201.
+- **`getAccountByFeedToken`**: not exposed in the public path (was private, stays private inside the new module). Barrel actively pins its absence.
+
+### Tests delta
+
+- Modified: 3 test files.
+- Unchanged: 2 Avito test files (token + messages — their allowlist pins were already extraction-tolerant).
+- Net backend tests: **1256 → 1264/1264 (+8).** The +8 breaks down as +7 BL-202 positive pins in `avito-feed.behavior` + 1 new "service no longer calls escapeXml directly" pin in `avito-xml.behavior` − 1 retargeted "service imports escapeXml" pin removed; plus several internal name-tweaks that net to zero count.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1264/1264 pass** (1256 → 1264, +8) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 681ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- The Avito split is now 2/9 done (XML helper + feed XML generation). `services/avito/` holds 3 files; the barrel exposes 2 named exports; `avito.service.ts` has 13 owned functions plus one re-export.
+- The "inline helpers vs shared module" decision is documented: inlining `supabase()` and `text()` is the right call at 2 extractions; from BL-203 onward a shared module becomes worthwhile.
+- Source-scan negative pins enforce the next boundary: the barrel may not yet re-export anything besides `escapeXml`/`buildFeedXml`; the directory may not contain files with name fragments `oauth|token|refresh|message|ingest|chat|conversation` (token + messages tests) nor anything outside `{avito-xml.utils.ts, avito-feed.service.ts, index.ts}` (xml test); `avito.service.ts` must still define 13 enumerated larger functions.
+
+### Не трогаем (compliance with BL-202 constraints)
+
+- ✅ Feed XML output (buildFeedXml body byte-for-byte unchanged).
+- ✅ Public feed route behavior (controller untouched).
+- ✅ Feed 404 text/plain quirk (NOT_FOUND throw preserved verbatim; controller mapping unchanged).
+- ✅ Controller behavior — zero edits.
+- ✅ OAuth/token code; token storage/encryption; refresh-token strategy; OAuth scopes.
+- ✅ Import behavior; stats behavior; ingest behavior; publish/sync behavior.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ Import/stats/messages/OAuth/token extraction NOT started (barrel + directory allowlist negatively pinned).
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Very low.** Body copied verbatim; 21-test `avito-feed.behavior` net would have caught any wire-format drift. The two inlined helpers are pure (no closure, no module state).
+- The only divergence risk: if `text()` or `supabase()` in `avito.service.ts` is changed in the future, the inlined copies in `avito-feed.service.ts` will drift. That's a known cost of the inlining decision and is documented in the file's leading comment. BL-203 will resolve this by introducing `avito-shared.ts`.
+
+### Next
+
+**AVITO-IMPORT-EXTRACT-1** — move `importItems` + 4 mapper helpers (`propertyTypeFromAvito`/`listingCategoryFromAvito`/`collectImageUrls`/`normalizeAvitoItem`) into `services/avito/avito-import.service.ts`. First block where introducing `services/avito/avito-shared.ts` for `supabase()`/`text()`/`numberOrZero()` becomes the right call (3+ extracted files would share them). Owner approval required.

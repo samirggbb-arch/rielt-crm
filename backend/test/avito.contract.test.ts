@@ -367,15 +367,14 @@ test('escapeXml helper (services/avito/avito-xml.utils.ts): обрабатыва
   assert.ok(ampIdx < ltIdx, '& escape должен идти ПЕРВЫМ (иначе двойное экранирование)')
 })
 
-test('avito.service.ts buildFeedXml: использует escapeXml на всех dynamic interpolations', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+buildFeedXml/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('buildFeedXml (services/avito/avito-feed.service.ts): использует escapeXml на всех dynamic interpolations', () => {
+  // BL-202: buildFeedXml moved to services/avito/avito-feed.service.ts.
+  const feedPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-feed.service.ts')
+  const feedSrc = fs.readFileSync(feedPath, 'utf8')
+  const fnIdx = feedSrc.search(/export\s+async\s+function\s+buildFeedXml/)
+  assert.ok(fnIdx >= 0, 'buildFeedXml должен быть определён в avito-feed.service.ts (BL-202)')
+  const fnSrc = feedSrc.slice(fnIdx)
 
-  // Каждый `<Tag>${...}</Tag>` или attribute должен использовать escapeXml(...)
-  // Минимум: address, description, price (в <Price>), Image url (attribute).
-  // Проверка: для каждого field найти `escapeXml(...)` где в окне 80 chars
-  // упоминается field-name (escapeXml + String + property['<field>'] часто разделены).
   const dynamicFields = ['address', 'description', 'price', 'external_item_id']
   const escapeXmlCalls = [...fnSrc.matchAll(/escapeXml\(/g)]
   for (const field of dynamicFields) {
@@ -383,7 +382,6 @@ test('avito.service.ts buildFeedXml: использует escapeXml на все�
       const start = m.index ?? 0
       const window = fnSrc.slice(start, start + 120)
       return new RegExp(`\\b${field}\\b|\\b${field.replace('_', '')}\\b`).test(window) ||
-             // Field may appear by bracket access like ['description'] or property['price']
              new RegExp(`['"]${field}['"]`).test(window)
     })
     assert.ok(
@@ -391,33 +389,35 @@ test('avito.service.ts buildFeedXml: использует escapeXml на все�
       `buildFeedXml должен escape field "${field}" через escapeXml (искали в окнах вокруг ${escapeXmlCalls.length} escapeXml вызовов)`,
     )
   }
-  // <Image url="..." /> должен escape url
   assert.ok(
     /<Image url="\$\{escapeXml\(/.test(fnSrc),
     'buildFeedXml должен escape Image url attribute через escapeXml',
   )
 })
 
-test('avito.service.ts buildFeedXml: фильтрует publications by is_active=true + sync_status whitelist', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+buildFeedXml/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('buildFeedXml (services/avito/avito-feed.service.ts): фильтрует publications by is_active=true + sync_status whitelist', () => {
+  const feedPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-feed.service.ts')
+  const feedSrc = fs.readFileSync(feedPath, 'utf8')
+  const fnIdx = feedSrc.search(/export\s+async\s+function\s+buildFeedXml/)
+  assert.ok(fnIdx >= 0, 'buildFeedXml должен быть определён в avito-feed.service.ts (BL-202)')
+  const fnSrc = feedSrc.slice(fnIdx)
   // is_active гарантируется через getAccountByFeedToken (.eq('is_active', true))
   assert.ok(
     /getAccountByFeedToken/.test(fnSrc),
     'buildFeedXml должен использовать getAccountByFeedToken (который .eq("is_active", true))',
   )
-  // sync_status whitelist
   assert.ok(
     /\.in\(\s*['"]sync_status['"]\s*,\s*\[\s*['"]feed_ready['"]/.test(fnSrc),
     'buildFeedXml должен фильтровать publications by sync_status in [feed_ready, published, imported]',
   )
 })
 
-test('avito.service.ts getAccountByFeedToken: requires is_active=true', () => {
-  // Helper находится среди internal helpers; найдём по сигнатуре
-  const fnMatch = SERVICE_SRC.match(/async\s+function\s+getAccountByFeedToken[\s\S]*?\n\}/)
-  assert.ok(fnMatch, 'getAccountByFeedToken helper должен существовать')
+test('getAccountByFeedToken (services/avito/avito-feed.service.ts): requires is_active=true', () => {
+  // BL-202: getAccountByFeedToken moved alongside buildFeedXml.
+  const feedPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-feed.service.ts')
+  const feedSrc = fs.readFileSync(feedPath, 'utf8')
+  const fnMatch = feedSrc.match(/async\s+function\s+getAccountByFeedToken[\s\S]*?\n\}/)
+  assert.ok(fnMatch, 'getAccountByFeedToken helper должен существовать в avito-feed.service.ts')
   const fnSrc = fnMatch![0]
   assert.ok(
     /\.eq\(\s*['"]feed_token['"]\s*,\s*feedToken\s*\)/.test(fnSrc),
