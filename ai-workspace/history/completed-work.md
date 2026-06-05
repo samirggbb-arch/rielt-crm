@@ -10460,3 +10460,92 @@ Owner closed remaining steps after agent merge/push:
 ### Final status
 
 **PROD-ROLLOUT-1 v2 ✅ COMPLETED 2026-06-05.** BL-164..BL-186 fix train + 1 additive Prisma migration живут на comisio.ru. `main` @ `ea851f2` (`docs(qa): PROD-ROLLOUT-READINESS-1 audit`). `REAL-DEVICE-QA-1` (BL-128) остаётся owner-deferred (не closed). `PROPERTY-THUMBNAIL-RAIL-DEFERRED-1` deferred (не блокер).
+
+## BACKEND-TEST-GAPS-2 — Behavior test safety net before TASKS-SERVICE-EXTRACT-1 ✅ 2026-06-05 (BL-188)
+
+**Тип:** tests-only block (0 src/ files modified)
+**Приоритет:** P1 — tests-first safety net per BACKEND-REFACTOR-PLAN-1 owner decision
+**Связано:** BACKEND-REFACTOR-PLAN-1 (BL-prev planning); BACKEND-TEST-GAPS-1 (closed earlier analytics endpoint + deals CSV csvEscape source-scan + photo delete ownership — этот блок добавляет *behavior* coverage поверх). Сразу следующий блок: TASKS-SERVICE-EXTRACT-1 (BL-189).
+
+### Контекст
+
+BACKEND-REFACTOR-PLAN-1 принял tests-first стратегию: добавляем behavior tests до любых extraction блоков, чтобы refactor не ломал тихо existing flows. 4 области, на которые планируется next-block-train опираться, были under-tested на runtime level (хотя ARCH/source-scan покрытие имелось): analytics KPI compute, scheduler cron jobs, settings team + API keys, deals CSV row content.
+
+### Pattern
+
+Mirror-based behavior tests + source-scan pins (стандартный pattern проекта — см. `tasks.controller.test.ts mapTask`, `audit-log.service.test.ts scrubAuditMetadata`):
+1. Internal helpers (`csvEscape`, `buildAnalytics`, `mirrorTomorrowWindow`, `mirrorApiKeyHash`) **не exported** из src; mirror их byte-for-byte в тестах.
+2. Pure inputs → assert outputs (нет mocks бизнес-логики, нет DB).
+3. Source-scan pins на soft-spots контракта (cron expressions, ownership clauses, sha256 algorithm, csvEscape always-quote, header literals) — если src дрифтнёт, mirror устаревает И source-scan регресс падает; человек должен update'нуть mirror.
+
+### Files
+
+- `backend/test/analytics.behavior.test.ts` (new, **17 tests**):
+  - `emptyAnalytics()` shape pin: 3 sections (kpi/funnel/revenueChart), 11 KPI keys, 4 funnel stages, 6 month chart points all zeroed.
+  - `mirrorBuildAnalytics` byte-for-byte from `analytics.service.ts:62-118`. Tests cover: no-deals zeros; startOfMonth inclusive bound; revenue = sum of `amount * commissionPercent / 100` for closed in current month; null commissionPercent → 0 revenue; conversion = closed/monthDeals * 100; avgDays mean clamped at 0; isActiveDeal excludes [closed, cancelled, move_in, rejected]; dealsInThinking by pipeline_stage; coldDeals > 5 days; funnel counts.
+  - Source-scan pins: `dealStage` / `isActiveDeal` / `commissionAmount` helpers present; exclusion set literal `['closed', 'cancelled', 'move_in', 'rejected']` preserved; `.eq('user_id', userId)` ownership filter preserved; 11 KPI keys still emitted.
+
+- `backend/test/scheduler.behavior.test.ts` (new, **22 tests**):
+  - `mirrorTomorrowWindow` mirror: start = tomorrow 00:00:00.000; end = tomorrow 23:59:59.999; month/year rollover OK; today/day-after-tomorrow excluded.
+  - `mirrorThreeDaysAgo` mirror (no-contact cron): 3 * 86_400_000 ms; 4-days-ago crosses, 2-days-ago doesn't.
+  - `mirrorSince24h` mirror (property-matching cron): 24 * 60 * 60 * 1000 ms.
+  - Source-scan pins for **cron schedule literals** (owner explicit "cron timing must not change"): `'0 * * * *'` / `'0 10 * * *'` / `'0 9 * * *'`; tomorrow-window `setHours(0,0,0,0)` / `setHours(23,59,59,999)`; `reminderSent: false` filter + `reminderSent: true` flip (idempotency); `telegramService.showingReminderNotification` / `noContactNotification` delegation; `3 * 86_400_000` cutoff literal; Hot client filter; `24 * 60 * 60 * 1000` window; ≥3 `logger.error(` calls (one per cron try/catch).
+
+- `backend/test/settings.team.behavior.test.ts` (new, **21 tests**):
+  - `mirrorApiKeyToken` / `mirrorApiKeyHash` / `mirrorLastFour` / `mirrorMaskedKey` byte-for-byte from `settings.service.ts:389-411`. Tests cover: `rlt_live_` prefix; 36-char lowercase hex body; 64-char sha256 digest; deterministic/distinct; lastFour = last 4 chars; maskedKey shape `rlt_live_ + 10× • + last4`.
+  - **API key sha256 regression guards** (owner "do-not-touch-yet" policy):
+    - Source-scan: `rlt_live_` literal occurs ≥3 times.
+    - `createHash('sha256').update(token).digest('hex')` preserved verbatim.
+    - `randomBytes(18).toString('hex')` preserved (token entropy).
+    - bcrypt NOT silently introduced near api_key (negative-scan guard).
+  - Team-member ops: `updateTeamMember` signature `role: 'admin' | 'agent'`; `.neq('role', 'owner')` defensive clause (Supabase branch); `.eq('user_id', userId)` ownership (Supabase); Prisma fallback `where: { id: memberId, ownerId: userId }`; deleteTeamMember preserves both branches.
+  - `getSettings` returns the 7 sections used by Settings page; `[owner, ...members]` fallback literal preserved.
+  - Discipline carry-overs: no `console.*`; no native dialogs.
+
+- `backend/test/deals.csv.behavior.test.ts` (new, **28 tests**):
+  - `mirrorCsvEscape` byte-for-byte from `deals.service.ts:295-298`. Tests cover: always-quote; comma preserved; LF/CRLF preserved; doubled interior quotes per RFC 4180; null/undefined → `""`; numbers/booleans stringified; empty string.
+  - `mirrorBuildCsv` byte-for-byte mirror of `exportDealsCsv` row composition (header + per-deal row shape). Tests cover: empty input emits 9-col header; comma in client name preserves row count = 1; embedded \n preserved inside quotes (extra physical line per RFC 4180); null client/property → empty quoted cells; column order pinned ("A","B",...,"I").
+  - Source-scan pins: csvEscape always-quote body verbatim; null/undefined coercion verbatim; 9 header column labels (`Название` ... `Создано`); cell-join `","` + row-join `"\n"`; `exportDealsCsv` calls `listDeals(userId)`; `listDeals` signature `(userId: string)` + `where: { userId }`.
+  - Controller pins: `Content-Type: text/csv; charset=utf-8`; `Content-Disposition: attachment; filename="deals.csv"`; `"﻿" + csv` (UTF-8 BOM for Excel Cyrillic); delegation `dealsService.exportDealsCsv(req.userId!)`.
+  - Discipline carry-overs: no `console.*` in deals.service; no native dialogs in controller.
+
+### Не трогаем (compliance with owner constraints)
+
+- ✅ No src/ files modified (4 new test files only).
+- ✅ No Prisma schema / migrations / dependencies / mocks / Jest / Vitest.
+- ✅ No auth / AI ledger / Telegram runtime / EU gateway / property thumbnails.
+- ✅ API key hash algorithm (sha256) pinned as regression guard — NOT changed.
+- ✅ Avito token encryption NOT touched.
+- ✅ Cron timing literals pinned — NOT changed.
+- ✅ Scheduler handler bodies NOT extracted (separate later block SCHEDULER-UNIT-TESTABILITY-1).
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| Backend tests | **841/841** (753 baseline + **88 new**: 17 analytics + 22 scheduler + 21 settings + 28 CSV) |
+| Backend build | clean (`tsc`) |
+| Frontend build | clean in 643ms |
+| EU gateway tests | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+| `git status` untracked | 4 new test files + pre-existing `.DS_Store` + 2 `*.docx` |
+
+### Файлы
+
+- `backend/test/analytics.behavior.test.ts` (new, 17 tests)
+- `backend/test/scheduler.behavior.test.ts` (new, 22 tests)
+- `backend/test/settings.team.behavior.test.ts` (new, 21 tests)
+- `backend/test/deals.csv.behavior.test.ts` (new, 28 tests)
+- `ai-workspace/current-status.md` (TL;DR lead bullet)
+- `ai-workspace/history/completed-work.md` (this entry)
+- `ai-workspace/tasks-drafts/backlog.md` (BL-188 row)
+- `ai-workspace/tasks-drafts/next-execution-plan.md` (sequence)
+- `ai-workspace/tasks-drafts/product-roadmap.md` (milestone)
+
+**0 src/ files modified.**
+
+### Next
+
+**TASKS-SERVICE-EXTRACT-1 (BL-189)** — move tasks business logic from `controllers/tasks.controller.ts` to new `services/tasks.service.ts`. Controller becomes thin. mapTask moves to service.
