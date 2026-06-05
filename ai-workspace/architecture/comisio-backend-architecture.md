@@ -450,6 +450,23 @@ User, PasswordResetToken, Client, Deal, Property, DealTask, DealActivity, DealSh
 
 AI ledger — **финансовая** часть Comisio. Любая ошибка тут стоит реальных денег (списанные коины пользователя или не-списанные коины при successful API call).
 
+> **Future hardening note — AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, queued).** Owner requirement (2026-06-05): backend refactor должен сохранять AI execution **queue-ready** так чтобы future Redis/Arq/worker-based async execution drops in без redesign. Implementation NOT in current refactor scope; future planning block produces architecture doc `comisio-ai-runtime-plan.md` + follow-up implementation blocks.
+>
+> Required runtime properties (для проектирования, не реализации сейчас):
+> 1. **taskType-based prompt registry** — every AI task identified by stable string key (reuses ACTION_CREDIT_COSTS taskType set: `lead_parsing`, `screenshot_lead_parse`, `voice_lead_parse`, `document_lead_parse`, `message_draft`, `daily_summary`, `pipeline_analysis`, `weekly_report`).
+> 2. **External prompt files** — `backend/src/ai/prompts/<taskType>.md` (or `.txt`), loaded at boot; **not** embedded in `.ts` source.
+> 3. **Schema registry** — Zod input + output schemas keyed by taskType; runtime validates both ends; mismatched output → ledger fail + retry.
+> 4. **Unified `runAiTask(taskType, input, opts)` interface** — single entry point; controllers/services **never** call `claude.service` / `aiProviderCost.service` / `aiModelRouter.service` / EU gateway client directly.
+> 5. **Sync now, async queue later** — `runAiTask` returns Promise resolving синхронно today; future drop-in `runAiTaskAsync(taskType, input, opts)` enqueues to Redis/Arq, returns `jobId`, status pollable via `getAiTaskStatus(jobId)`. Sync surface kept stable for backward compat.
+> 6. **Ledger row for every AI task** — extended ledger captures `taskType` + `idempotencyKey` + `status` + `inputHash` + `outputHash` + `costCoins` + `providerUsed` + `latencyMs` + `errorCode?`. **Current 5-mutation-path policy preserved** (BL-pre 1G.5/1G.6 invariants): Coin списывается только при provider success.
+> 7. **Redis/Arq / worker-based execution accommodated by design** — queue topic per taskType OR shared queue with taskType routing; worker fetches job → loads prompt+schema → executes → writes back result + status. NOT installed now.
+> 8. **Idempotency keys** — deterministic `user_id + taskType + input_hash` OR client-supplied; повторный enqueue с тем же ключом returns existing job; защита от double-charge.
+> 9. **Retries / timeouts per taskType** — config `maxRetries`, `timeoutMs`, `backoffStrategy` ('linear'|'exponential'). Retries write separate ledger rows linked by `parentJobId` (no Coin double-charge — failed attempts before success are refundable per current policy).
+> 10. **Job status tracking** — `pending` → `running` → `success` / `failed` / `timeout` / `cancelled`; status transitions persisted; status API for frontend polling.
+> 11. **NO direct AI calls from controllers** — source-scan guard pins this invariant once `runAiTask` indirection lands.
+>
+> Constraints for the planning block when it runs: 0 deps, 0 Redis/Arq install, 0 Prisma schema migration (delta proposed only), 0 Coin policy change, 0 EU gateway change, 0 Telegram runtime change. Position in sequence: **strictly after** backend framework blocks BL-189..BL-197 complete — thin controllers + dedicated services + global error middleware + scheduler extraction pattern provide the foundation.
+
 ### 5 фиксированных mutation paths в `ai-credits.service.ts`
 
 | Path | Знак | Когда вызывается | callStatus | Тесты |
