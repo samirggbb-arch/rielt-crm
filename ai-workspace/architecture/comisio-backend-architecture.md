@@ -106,12 +106,12 @@ Backend Comisio — это **Express 5 + Prisma 5 + Postgres + JWT** с 11 route
 backend/
 ├── src/
 │   ├── app.ts                  ← Express app + middleware chain + server.listen
-│   ├── scheduler.ts            ← node-cron scheduled jobs
+│   ├── scheduler.ts            ← node-cron wiring only (после BL-195) — registers 3 jobs by reference; bodies live in services/scheduler.service.ts
 │   ├── config/
 │   │   └── env.ts              ← validateProductionEnv (JWT_SECRET >= 32 chars etc)
 │   ├── routes/                 ← 11 route groups, 1 файл на entity
 │   ├── controllers/            ← 11 контроллеров, 1 на route group
-│   ├── services/               ← 18 services (бизнес-логика + Prisma calls)
+│   ├── services/               ← 19 services (бизнес-логика + Prisma calls); включает scheduler.service.ts после BL-195 (cron job bodies)
 │   ├── middleware/
 │   │   ├── auth.middleware.ts  ← JWT cookie/Bearer auth
 │   │   └── isAdmin.middleware.ts ← admin route gate

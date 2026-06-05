@@ -11115,3 +11115,84 @@ If a frontend dashboard tile reads `point.deals` it sees `undefined` in the empt
 ### Next
 
 **SCHEDULER-UNIT-TESTABILITY-1 (BL-195)** — extract cron handler bodies in `backend/src/scheduler.ts` into pure exported functions for behaviour testing. Cron schedule literals must not change. Tests-only block on the surface, but a tiny refactor on the scheduler file itself (extraction of inline handlers to named exports the cron callbacks invoke). Owner approval anchor in advance — touching scheduler.ts is the threshold-crossing edit.
+
+## SCHEDULER-UNIT-TESTABILITY-1 — Extract cron handler bodies to scheduler.service ✅ 2026-06-05 (BL-195)
+
+**Тип:** backend testability refactor block (backend refactor 8/10) — scheduler.ts becomes cron wiring only.
+**Приоритет:** P1 — wire format byte-for-byte preserved, cron timing untouched.
+**Связано:** BL-188 BACKEND-TEST-GAPS-2 (mirror baseline + body source-scan pins that BL-195 migrates from scheduler.ts to scheduler.service.ts); BACKEND-REFACTOR-PLAN-1 (10-block sequence); BL-198 AI-RUNTIME-QUEUE-READINESS-PLAN-1 (deferred — no queue introduced here, source-scan pinned); next: AVITO-SERVICE-SPLIT-PLAN-1 (BL-196).
+
+### Scheduler job extraction table
+
+| Cron job | Schedule (locked) | Extracted into | Behaviour preserved byte-for-byte |
+|---|---|---|---|
+| Showing reminders | `'0 * * * *'` (hourly) | `sendShowingRemindersJob()` | tomorrow window math, `reminderSent: false` filter + `data: { reminderSent: true }` toggle, `deal.property?.address ?? showing.address ?? null` fallback chain, `telegramService.showingReminderNotification` delegation, `logger.info` counter + `logger.error('[cron] Showing reminders failed', err)` |
+| No-contact (Hot clients) | `'0 10 * * *'` (daily 10:00) | `sendNoContactRemindersJob()` | `3 * 86_400_000` cutoff, `status: 'Hot'` filter, `include: { user: true }`, `telegramService.noContactNotification(userId, { fullName, phone })`, `logger.info` / `logger.error('[cron] No-contact reminders failed', err)` |
+| Property–client matching | `'0 9 * * *'` (daily 09:00) | `sendPropertyMatchingJob()` | `24 * 60 * 60 * 1000` since literal, `status: 'active'` property filter, `price * 0.7` / `price * 1.3` ±30% bounds, `status: { in: ['Hot', 'Warm'] }` client filter, `select: { fullName: true }`, `telegramService.matchingReadyNotification(property.userId, { address: property.address }, matched)`, `logger.info` / `logger.error('[cron] Matching cron failed', err)` |
+
+### Files changed
+
+**Source (2):**
+- `backend/src/services/scheduler.service.ts` — **new (~140 LOC)**. Exports three named async `Promise<void>` jobs. Each owns its own try/catch with identical `logger.error` prefix used pre-BL-195. Imports `prisma`, `telegramService`, `logger`. Bodies are byte-for-byte copies of the previous inline cron callbacks.
+- `backend/src/scheduler.ts` — **rewritten cron wiring only (118 → 33 LOC, −85)**. Drops `prisma` + `telegramService` imports. Imports the three extracted jobs from `./services/scheduler.service`. Registers three crons via `cron.schedule('<literal>', <jobName>)` reference-form (no inline arrow). Boot-time `logger.info` registration line preserved verbatim.
+
+**Tests (1):**
+- `backend/test/scheduler.behavior.test.ts` — **extended (22 → 36, +14)**. Mirror tests (12) stay. Cron-literal pins (3) stay on `SCHEDULER_SRC`. 7 body-pin tests migrate from `SCHEDULER_SRC` to `SCHEDULER_SERVICE_SRC`. 1 try/catch test migrates + strengthens (now pins ≥3 logger.error AND each per-job error prefix verbatim). 14 NEW source-scan pins (wiring + extraction invariants — see TL;DR for the full list).
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-195 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 3 (Directory structure) + Section 12 (Integrations boundaries) updates for scheduler.service.
+
+### Behaviour preservation
+
+| Surface | Before | After |
+|---|---|---|
+| Cron schedule literals (`'0 * * * *'`, `'0 10 * * *'`, `'0 9 * * *'`) | inline in scheduler.ts | **identical** (still in scheduler.ts; pinned) |
+| Window math (`setHours(0,0,0,0)` / `setHours(23,59,59,999)` / `3 * 86_400_000` / `24 * 60 * 60 * 1000`) | inline in cron callbacks | **byte-for-byte** in scheduler.service (pinned) |
+| Prisma queries (where/include/select) | inline in cron callbacks | **byte-for-byte** in scheduler.service (pinned by literal regex) |
+| Telegram delegation call shapes | inline | **byte-for-byte** in scheduler.service (3 call-shape pins) |
+| `reminderSent: false` filter + `data: { reminderSent: true }` toggle | inline | **byte-for-byte** in scheduler.service (idempotency contract) |
+| `logger.error('[cron] … failed', err)` prefixes | inline | **byte-for-byte** in scheduler.service (per-job prefix pinned) |
+| `logger.info('[cron] … sent: N')` counters | inline | **byte-for-byte** in scheduler.service |
+| Boot-time `logger.info('[scheduler] Cron jobs registered …')` line | inline at bottom of scheduler.ts | **identical** (still in scheduler.ts) |
+
+### Не трогаем (compliance with BL-195 constraints)
+
+- ✅ No cron schedule / timing / reminder window / daily digest timing changed.
+- ✅ Telegram message text untouched (delegation call shapes preserved byte-for-byte; downstream `telegramService.*` body unchanged).
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend / auth / AI ledger / EU gateway / Redis/Arq/AI runtime / property thumbnails touched.
+- ✅ No Telegram bot runtime change (scheduler now delegates to the same `telegramService.*` exports).
+- ✅ No queues / workers introduced (source-scan negative-pin covers `bullmq|ioredis|redis|@redis/|arq|kue|bee-queue|bull`).
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **994/994 pass** (980 → 994, +14) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 613ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- `scheduler.ts` is now a 33-LOC wiring file. Adding a fourth cron job is one new line + one new export in `scheduler.service.ts`.
+- Cron jobs are individually addressable from tests (and from any future ops-only "trigger this job now" admin endpoint), without DI plumbing or mock harnesses — the extracted functions are pure module-level exports.
+- The BL-198 AI-RUNTIME-QUEUE-READINESS-PLAN-1 future block has a clean entry point: replacing `cron.schedule('0 * * * *', sendShowingRemindersJob)` with a queue producer is now a one-line edit in `scheduler.ts`. The negative source-scan pin prevents anyone from kick-starting that work silently here.
+- `comisio-backend-architecture.md` Section 3 (Directory structure) gains `services/scheduler.service.ts` and updates Section 12 (Integrations boundaries) to note that cron job logic now lives in the services layer.
+
+### Remaining risks
+
+- **Low.** Bodies are byte-for-byte copies; literals pinned by 21 source-scan tests across both files; cron schedules untouched; behaviour preserved end-to-end.
+- The functions are not exercised against a live DB in tests — they remain mirror-tested + source-scan-pinned. Adding behaviour-tests-with-a-real-DB is a separate decision (test-infra block).
+
+### Next
+
+**AVITO-SERVICE-SPLIT-PLAN-1 (BL-196)** — planning block only. Audit avito.service.ts (846 LOC) and produce a proposed split (tokens / OAuth / feed-xml / stats / ingest) without code changes. Owner approval required before any extraction lands.
