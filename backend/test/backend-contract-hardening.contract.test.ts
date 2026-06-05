@@ -29,8 +29,10 @@ import path from 'node:path'
 // PINNED DEFERRED (P3, fail-when-regressed):
 //   - `PUT /api/settings/notifications` без schema validation (F1)
 //   - `dealsController.updateShowing` inline-only single-field check (F2)
-//   - `tasks.controller.ts` всё ещё содержит direct prisma.* calls (F3
-//     legitimate exception — migrated в service позже)
+//   - F3 (`tasks.controller.ts` direct prisma.* calls) — **RESOLVED in
+//     TASKS-SERVICE-EXTRACT-1 / BL-189**: tasks logic moved to
+//     `services/tasks.service.ts`; controller is thin. The "PINNED F3"
+//     test below is inverted to assert the new clean state.
 //
 // Source-scan based. Никакой DB / network / mocks.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,7 +104,7 @@ const MUTATION_EXCEPTIONS: Array<{ file: string; pattern: RegExp; reason: string
   // deals showing update — F2 PINNED inline-only check (covered by separate test):
   { file: 'deals.routes.ts', pattern: /router\.patch\(\s*['"]\/:id\/showings\/:showingId['"]/, reason: 'PATCH showing result — F2 PINNED DEFERRED (inline-only single-field check; future DEALS-SHOWING-SCHEMA-1)' },
   // tasks DELETE — id only (CRM core):
-  { file: 'tasks.routes.ts', pattern: /router\.delete\(\s*['"]\/:id['"]/, reason: 'DELETE task — id only (ownership check via tasks.controller direct prisma findFirst, F3 legitimate exception)' },
+  { file: 'tasks.routes.ts', pattern: /router\.delete\(\s*['"]\/:id['"]/, reason: 'DELETE task — id only (ownership check via tasks.service.deleteTask findFirst, BL-189)' },
 ]
 
 const ROUTE_FILES = walkTs(path.join(BACKEND_ROOT, 'src/routes'))
@@ -253,12 +255,13 @@ test('routes/* НЕ импортируют prisma напрямую (бизнес
   )
 })
 
-test('controllers/* импортируют prisma напрямую ТОЛЬКО в whitelisted exception files (tasks, auth)', () => {
-  // Тех-долг: tasks.controller использует prisma напрямую (legacy, нет tasks.service).
-  // auth.controller использует prisma.userSettings.findFirst в telegramMiniAppAuth
-  // (legitimate auth-flow lookup).
+test('controllers/* импортируют prisma напрямую ТОЛЬКО в whitelisted exception files (auth)', () => {
+  // tasks.controller был в allowlist до BL-189 — теперь логика мигрирована
+  // в `services/tasks.service.ts` и tasks.controller больше не импортирует
+  // prisma. auth.controller остаётся allowlisted (telegramMiniAppAuth
+  // lookup `prisma.userSettings.findFirst` — legitimate auth-flow access).
   // Другие controllers должны делегировать в services.
-  const ALLOWED_DIRECT_PRISMA = new Set(['tasks.controller.ts', 'auth.controller.ts'])
+  const ALLOWED_DIRECT_PRISMA = new Set(['auth.controller.ts'])
   const offenders: string[] = []
   const controllerFiles = walkTs(path.join(BACKEND_ROOT, 'src/controllers'))
   for (const filePath of controllerFiles) {
@@ -356,15 +359,23 @@ test('PINNED — F2: dealsController.updateShowing всё ещё inline-only sin
   )
 })
 
-test('PINNED — F3: tasks.controller.ts всё ещё содержит direct prisma.* calls (legacy exception, не bug)', () => {
-  // tasks layer не migrated в `services/tasks.service.ts` (отдельный future refactor).
-  // Это допустимое исключение (см. whitelist в test выше), но pinned чтобы
-  // partial-migration был замечен.
+test('RESOLVED — F3: tasks.controller.ts больше НЕ содержит direct prisma.* calls (TASKS-SERVICE-EXTRACT-1 / BL-189)', () => {
+  // Previously pinned as known tech debt (F3). After BL-189 tasks logic
+  // moved to `services/tasks.service.ts` и контроллер стал thin.
+  // Этот тест теперь pin-ит обратное: controller must be clean.
+  // Если кто-то снова добавит прямой prisma в tasks.controller — тест
+  // упадёт и заставит делегировать в service вместо.
   const src = readBackend('src/controllers/tasks.controller.ts')
   const prismaCalls = src.match(/prisma\.\w+\.(findFirst|findMany|create|update|delete)\s*\(/g) ?? []
+  assert.equal(
+    prismaCalls.length,
+    0,
+    `RESOLVED F3: tasks.controller.ts должен иметь 0 direct prisma.* calls после BL-189 (extracted в tasks.service). Найдено ${prismaCalls.length}: ${prismaCalls.slice(0, 5).join(', ')}. Если нужен прямой prisma — добавь функцию в tasks.service вместо.`,
+  )
+  // Дополнительно: import тоже должен быть убран.
   assert.ok(
-    prismaCalls.length >= 4,
-    `PINNED F3: tasks.controller.ts должен содержать ≥4 direct prisma.* calls (legacy). Если уменьшилось — partial migration; либо доделай в tasks.service либо обнови тест. Найдено ${prismaCalls.length}: ${prismaCalls.slice(0, 5).join(', ')}`,
+    !/from\s+['"]\.\.\/utils\/prisma['"]/.test(src),
+    'RESOLVED F3: tasks.controller.ts больше не должен импортировать prisma из utils/prisma',
   )
 })
 

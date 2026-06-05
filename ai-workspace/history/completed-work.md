@@ -10549,3 +10549,95 @@ Mirror-based behavior tests + source-scan pins (стандартный pattern �
 ### Next
 
 **TASKS-SERVICE-EXTRACT-1 (BL-189)** — move tasks business logic from `controllers/tasks.controller.ts` to new `services/tasks.service.ts`. Controller becomes thin. mapTask moves to service.
+
+## TASKS-SERVICE-EXTRACT-1 — Extract tasks logic from controller to dedicated service ✅ 2026-06-05 (BL-189)
+
+**Тип:** first real backend refactor block после tests-first safety net (BL-188).
+**Приоритет:** P1 — architecture cleanup, API behavior unchanged.
+**Связано:** BACKEND-REFACTOR-PLAN-1 (10-block sequence); BL-188 BACKEND-TEST-GAPS-2 (safety net before extraction); BL-181 TASK-CREATE-MODAL-1 (carry-over guard); BL-182 CLIENT-CREATE-MODAL-1 (carry-over guard); F3 PINNED in `backend-contract-hardening.contract.test.ts` — **now RESOLVED**. Next: TASKS-VALIDATOR-EXTRACT-1 (BL-190).
+
+### Контекст
+
+`tasks.controller.ts` был единственный controller с direct prisma calls + owned mapTask + ownership imports. Все остальные domain'ы (clients/deals/properties/admin/analytics) уже делегируют в service-layer. F3 был pinned как known tech debt в `backend-contract-hardening.contract.test.ts`. BL-189 закрывает этот gap — bring tasks в line с остальной архитектурой без изменения API behavior.
+
+### Pre-refactor handler table
+
+| Handler | Was (controller) | Now (controller → service) | Status code preserved |
+|---|---|---|---|
+| `list` (GET /) | `prisma.dealTask.findMany` + include + orderBy + mapTask | `tasksService.listTasks(req.userId!)` | 200 / 500 |
+| `create` (POST /) | inline title check + `assertDealOwned` + clientId trim + `assertClientOwned` + `prisma.dealTask.create` + mapTask | `tasksService.createTask(req.userId!, req.body)` (throws `TITLE_REQUIRED` / `DEAL_NOT_OWNED` / `CLIENT_NOT_OWNED`) | 201 / 400 / 404 / 500 |
+| `update` (PATCH /:id) | ownership `findFirst` + selective field update + `prisma.dealTask.update` + mapTask | `tasksService.updateTask(req.userId!, id, req.body)` (throws `TASK_NOT_FOUND`) | 200 / 404 / 500 |
+| `remove` (DELETE /:id) | ownership `findFirst` + `prisma.dealTask.delete` + `{success:true}` | `tasksService.deleteTask(req.userId!, id)` (throws `TASK_NOT_FOUND`) | 200 / 404 / 500 |
+
+### Ambiguity preserved
+
+The original spec mentioned `completeTask(userId, taskId)` as a service method, but the live API has NO separate complete endpoint — completion goes through `update` with `status: 'done'` (the inline `data['completedAt'] = status === 'done' ? new Date() : null` toggle). To preserve API surface BL-189 **omits** a separate `completeTask` service method. Test asserts the toggle stays in `updateTask`.
+
+### Files changed
+
+**Production source:**
+- `backend/src/services/tasks.service.ts` (new, **147 LOC**) — shared `TASK_INCLUDE` / `TASK_ORDER_BY` / `PRIORITY_VALUES` constants + exported `mapTask` + `listTasks` / `createTask` / `updateTask` / `deleteTask`. Semantic errors thrown by name (`TITLE_REQUIRED` / `DEAL_NOT_OWNED` / `CLIENT_NOT_OWNED` / `TASK_NOT_FOUND`).
+- `backend/src/controllers/tasks.controller.ts` (rewritten thin, 140 → **78 LOC**, −62 LOC) — drops `prisma` import, drops `assertDealOwned`/`assertClientOwned` imports, drops mapTask, drops Prisma queries. Each handler now: parse req → `tasksService.<method>(...)` → respond. HTTP status mapping kept verbatim.
+
+**Tests:**
+- `backend/test/tasks.service.test.ts` (new, **34 tests**): mapTask (7) + listTasks Prisma semantics (4) + createTask (8) + updateTask (5) + deleteTask (1) + controller thin-form guards (7) + carry-overs (2) + discipline (2).
+- `backend/test/tasks.ownership.test.ts` (updated, 15 → **17 tests**): source-scan redirected from controller to `tasks.service.ts` for prisma/ownership/mapTask invariants. Controller scans kept for HTTP status mapping. +1 `TASK_NOT_FOUND → 404` mapping pin; +1 `TITLE_REQUIRED → 400` mapping pin.
+- `backend/test/tasks.controller.test.ts` (updated, 29 tests unchanged in count) — local mapTask mirror replaced by `import { mapTask } from '../src/services/tasks.service'`. Tests now exercise the **real** implementation, so any future drift surfaces immediately rather than at code review.
+- `backend/test/backend-contract-hardening.contract.test.ts` — **F3 RESOLVED**:
+  - ALLOWED_DIRECT_PRISMA: `{tasks.controller.ts, auth.controller.ts}` → `{auth.controller.ts}`.
+  - "PINNED — F3" test renamed to "RESOLVED — F3" and inverted: asserts 0 direct prisma.* calls in tasks.controller + no prisma import.
+  - Header comment + routes.ts reason text updated to reflect resolution.
+
+**Docs:**
+- `ai-workspace/current-status.md`
+- `ai-workspace/history/completed-work.md` (this entry)
+- `ai-workspace/tasks-drafts/backlog.md`
+- `ai-workspace/tasks-drafts/next-execution-plan.md`
+- `ai-workspace/tasks-drafts/product-roadmap.md`
+- `ai-workspace/architecture/comisio-backend-architecture.md`
+
+### API / behavior preservation
+
+- **Routes:** unchanged (`tasks.routes.ts` untouched).
+- **Request payloads:** unchanged — Zod validation via `validate(CreateTaskSchema)` / `validate(UpdateTaskSchema)` still happens at router level before reaching controller.
+- **Response shapes:** identical — `mapTask` output is byte-for-byte the same (14 keys, same nesting, same priority default `'medium'`, same ISO date serialisation).
+- **Status codes:** identical — 201 on create, 200 on list/update, `{success:true}` on delete, 400 on `TITLE_REQUIRED`, 404 on `DEAL_NOT_OWNED`/`CLIENT_NOT_OWNED`/`TASK_NOT_FOUND`, 500 fallback messages preserved verbatim (`"Failed to fetch tasks"`, `"Failed to create task"`, `"Failed to update task"`, `"Failed to delete task"`).
+- **Prisma query semantics:** identical `where` clauses, identical `include` (client subset id/fullName/phone/email, deal subset id/budget/status), identical `orderBy` `[{ dueDate: 'asc' }, { createdAt: 'desc' }]`, identical `data` shape, identical priority allowlist `['low','medium','high']` with `'medium'` default, identical dueAt → `new Date()` or null, identical description trim + 2000-char cap.
+- **Ownership rules:** identical — `assertDealOwned` / `assertClientOwned` still called from same path (now inside service), `clientId` still trimmed before check, same `userId` scoping on findFirst.
+
+### Не трогаем (compliance with BL-189 constraints)
+
+- ✅ No API routes / request payloads / response shapes / error codes/messages changed.
+- ✅ No Prisma schema / migrations / dependencies.
+- ✅ No frontend touched.
+- ✅ No auth / AI ledger / Telegram bot runtime / EU gateway / Redis/Arq/AI runtime touched.
+- ✅ No property thumbnails.
+- ✅ No global error middleware introduced (separate BL-191/BL-192/BL-193).
+- ✅ No validation strategy change in this block (inline title check kept defensively; dedicated validator in BL-190).
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **876/876 pass** (841 → 876, **+35**) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 500ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- One more domain joins the canonical route → controller → service pattern. After BL-189 the only remaining direct-prisma controller is `auth.controller.ts` (telegramMiniAppAuth lookup, explicitly allowlisted as legitimate auth-flow access).
+- Source-scan guard pins the invariant: tasks.controller cannot regress to direct prisma without two tests failing simultaneously (`backend-contract-hardening` F3 + new `tasks.service.test.ts` thin-form guards).
+- `comisio-backend-architecture.md` Section 5 will need a row update on next architecture refresh (tasks now uses the standard pattern).
+
+### Remaining risks
+
+- **Low.** API behavior preserved; tests pinned both sides (service Prisma semantics + controller HTTP mapping); backend baseline grew 841 → 876 with zero regressions.
+- Per-handler 500 message texts are slightly verbose (`"Failed to fetch tasks"` etc.) — left exactly as-is per "do not change error codes/messages" constraint. Future CONTROLLER-ERROR-ENVELOPE-1 / GLOBAL-ERROR-MIDDLEWARE-1 (BL-191/BL-192) can unify these.
+
+### Next
+
+**TASKS-VALIDATOR-EXTRACT-1 (BL-190)** — move inline tasks validation to `backend/src/validators/tasks.validator.ts` mirroring `clients.validator.ts` / `deals.validator.ts` pattern. The defensive inline `TITLE_REQUIRED` check in service stays as belt-and-braces; validator adds first-line route-level structured validation.

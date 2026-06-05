@@ -1,42 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CreateTaskSchema, UpdateTaskSchema } from '../src/validators/schemas'
+import { mapTask } from '../src/services/tasks.service'
 
-// ── Inline mapTask to test the mapping contract ──────────────────────────────
-// Mirrors the logic in tasks.controller.ts — kept in sync manually.
-// If mapTask changes, update this mirror and any failing assertions will
-// surface the divergence.
-
-type MapTaskInput = {
-  id: string; dealId: string | null; clientId: string | null; userId: string; title: string
-  description?: string | null; priority?: string
-  status: string; dueDate: Date | null; completedAt: Date | null; createdAt: Date
-  client?: { id: string; fullName: string; phone: string; email: string } | null
-  deal?: { id: string; budget: number | null; status: string } | null
-}
-
-function mapTask(task: MapTaskInput) {
-  return {
-    id: task.id,
-    userId: task.userId,
-    dealId: task.dealId,
-    clientId: task.clientId,
-    title: task.title,
-    description: task.description ?? null,
-    status: task.status,
-    priority: task.priority ?? 'medium',
-    dueAt: task.dueDate ? task.dueDate.toISOString() : null,
-    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
-    createdAt: task.createdAt.toISOString(),
-    updatedAt: task.createdAt.toISOString(),
-    client: task.client
-      ? { id: task.client.id, fullName: task.client.fullName, phone: task.client.phone, email: task.client.email }
-      : null,
-    deal: task.deal
-      ? { id: task.deal.id, amount: task.deal.budget ?? 0, status: task.deal.status }
-      : null,
-  }
-}
+// ── mapTask now imported directly from services/tasks.service.ts ─────────────
+// In TASKS-SERVICE-EXTRACT-1 / BL-189 mapTask moved from
+// controllers/tasks.controller.ts into services/tasks.service.ts as an
+// exported function. The previous inline mirror is gone — the tests below
+// now exercise the real implementation, so any drift is caught immediately
+// rather than at code review.
 
 const NOW = new Date('2026-05-31T00:00:00.000Z')
 

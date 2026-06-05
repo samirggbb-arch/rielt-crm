@@ -242,8 +242,11 @@ export async function listClients({ userId, page, limit, ... }: ListParams) {
 - **Avito public routes** (`feed/:token.xml`, `incoming-message`, `oauth/callback`) — регистрируются ДО `router.use(authMiddleware)`. Authentication внутри контроллера (token validation, signature verify, OAuth state check).
 - **Telegram bot routes** (`/api/telegram/bot/*`) — БЕЗ `authMiddleware`, self-authenticated через header `x-telegram-bot-secret` внутри controller-а.
 - **Admin `/access` и `/overview`** — auth-only (без `isAdminMiddleware`), потому что endpoint используется для self-check ("я admin?"). Внутри controller-а делает явный `checkAdminAccess(req.userId)`.
+- **`auth.controller.ts` direct prisma** — `telegramMiniAppAuth` делает `prisma.userSettings.findFirst` напрямую (legitimate auth-flow lookup). Allowlisted в `backend/test/backend-contract-hardening.contract.test.ts` (`ALLOWED_DIRECT_PRISMA = { 'auth.controller.ts' }`).
 
 Для нового кода: **всегда** ставь `authMiddleware` на router-уровне и `isAdminMiddleware` для admin-роутов на route-уровне. Контроллер-уровень admin-checks — legacy паттерн, не применять без обоснования.
+
+> **TASKS-SERVICE-EXTRACT-1 / BL-189 (2026-06-05).** До BL-189 `tasks.controller.ts` был единственный controller с direct prisma + owned mapTask + ownership imports (F3 pinned tech debt). После BL-189 tasks следует канонический pattern: `routes/tasks.routes.ts` → `controllers/tasks.controller.ts` (thin: parse req → call service → respond + HTTP status mapping) → `services/tasks.service.ts` (exported `mapTask` + `listTasks`/`createTask`/`updateTask`/`deleteTask`; throws semantic `Error('TITLE_REQUIRED'|'DEAL_NOT_OWNED'|'CLIENT_NOT_OWNED'|'TASK_NOT_FOUND')`). Controller drops `prisma` import, drops `assertDealOwned`/`assertClientOwned` imports. Service owns all Prisma queries, all ownership checks, and the response mapper. Source-scan guard `backend/test/tasks.service.test.ts` + inverted F3 in `backend-contract-hardening` pin the new clean state. Remaining direct-prisma allowlist after BL-189: **only `auth.controller.ts`**.
 
 ---
 
