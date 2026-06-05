@@ -11467,3 +11467,103 @@ The prompt offered "one cohesive file or split — choose the cleaner option". P
 ### Next
 
 **AVITO-XML-EXTRACT-1** — first extraction block per BL-196 plan. Owner approval required before any `src/` file is touched. Tests-only safety net for Avito is now in place across all 8 behaviour areas (xml/feed/controller/import/stats/token/OAuth/messages).
+
+## AVITO-XML-EXTRACT-1 — first Avito source extraction (XML helper) ✅ 2026-06-06 (BL-201)
+
+**Тип:** first real Avito source extraction. Minimal-by-design — only the pure `escapeXml` helper (8 LOC) is moved. **Critical**: this block ONLY moves the helper; feed XML output, controller behaviour, ingest behaviour, OAuth/token paths, and every public export remain unchanged.
+**Приоритет:** P1 — opens the BL-196 extraction series; smallest possible footprint to validate the split pattern before larger extractions.
+**Связано:** BL-196 AVITO-SERVICE-SPLIT-PLAN-1 (the 12-block split plan) → BL-197/199/200 (tests-only safety net, 282 Avito tests) → **BL-201 (this entry — first extraction, sets the directory + barrel pattern)** → AVITO-FEED-EXTRACT-1 (next, requires owner approval — first block touching live feed output).
+
+### Extraction table
+
+| Helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `escapeXml(value: string)` | `backend/src/services/avito.service.ts:317-324` (module-local, NOT exported) | `backend/src/services/avito/avito-xml.utils.ts` (exported); also re-exported via `backend/src/services/avito/index.ts` barrel | Only `buildFeedXml` inside `avito.service.ts` — 7 callsites at lines 567/572/574/575/576/577/578 (`<Id>`/`<Address>`/`<Description>`/`<Price>`/`<Square>`/`<Rooms>`/`<Image url>` interpolations) | Byte-for-byte: 5 sequential `.replace()` calls in fixed order (`& → &amp;` → `< → &lt;` → `> → &gt;` → `" → &quot;` → `' → &apos;`); non-idempotent (documented quirk Q1 from BL-197) |
+
+### Files changed
+
+**Source (3 — 1 new dir + 2 new files + 1 modified):**
+- **NEW** `backend/src/services/avito/avito-xml.utils.ts` (8 LOC: `export function escapeXml(value: string)` + 5-replace chain).
+- **NEW** `backend/src/services/avito/index.ts` (1 LOC barrel: `export { escapeXml } from './avito-xml.utils'`).
+- **MOD** `backend/src/services/avito.service.ts` — added `import { escapeXml } from './avito/avito-xml.utils'` (4-th import); removed local `function escapeXml(value: string)` body (lines 317-324); replaced with a 1-line pointer comment for diff readability. All 7 caller interpolations inside `buildFeedXml` are unchanged — they now resolve `escapeXml` via the new import.
+
+**Tests (5 modified):**
+- `backend/test/avito-xml.behavior.test.ts` — mirror lock retargeted from `AVITO_SERVICE_SRC` to `AVITO_XML_UTILS_SRC`; +4 NEW BL-201 source-scan pins (`export function escapeXml` exists in utils; barrel re-exports only escapeXml; service no longer defines escapeXml locally; service imports from the new module — accepts both direct `./avito/avito-xml.utils` and barrel `./avito` paths); old "directory does NOT exist" pin replaced with allowlist `{avito-xml.utils.ts, index.ts}` + "still owns the larger functions" pin (14 function names enumerated).
+- `backend/test/avito.contract.test.ts` — `escapeXml helper` test retargeted to read from `services/avito/avito-xml.utils.ts` (added `path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-xml.utils.ts')` + `fs.readFileSync` inline).
+- `backend/test/avito-token.behavior.test.ts` — old "services/avito/ does NOT exist" pin replaced with "exists but contains no oauth|token|refresh-flavoured file".
+- `backend/test/avito-messages.behavior.test.ts` — old "services/avito/ does NOT exist" pin replaced with "exists but contains no message|ingest|chat|conversation-flavoured file".
+- `backend/test/avito-feed.behavior.test.ts` — UNCHANGED. The existing pins look at `${escapeXml(...)}` interpolations inside the service body, which still match (the call sites are unchanged; only the definition moved).
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — TL;DR lead bullet.
+- `ai-workspace/history/completed-work.md` (this entry).
+- `ai-workspace/tasks-drafts/backlog.md` — BL-201 row.
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — sequence tail.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — milestone.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — Section 12 + Avito split-progress table.
+
+### Implementation summary
+
+1. Created `backend/src/services/avito/` directory (intentional; pinned by new allowlist test that rejects anything beyond `{avito-xml.utils.ts, index.ts}`).
+2. Wrote `avito-xml.utils.ts` with the helper byte-for-byte from the original source (same 5 `.replace()` calls in the same order; same signature `(value: string) => string`).
+3. Wrote `index.ts` barrel that re-exports ONLY `escapeXml`. The barrel is deliberately empty for every other Avito surface (negative pin in tests bans 14 banned identifiers like `buildFeedXml`/`importItems`/`getStats`/`ingestIncomingMessage`/`getOAuthConnectUrl`/`handleOAuthCallback`/`fetchAvitoToken`/`refreshAccessToken`/`avitoFetch` + 6 banned `./avito-*` import paths).
+4. Updated `avito.service.ts`:
+   - Added `import { escapeXml } from './avito/avito-xml.utils'` as the 4-th top-level import.
+   - Removed the original `function escapeXml(value: string) { return value.replace(...).replace(...)... }` body.
+   - Left a 1-line pointer comment `// escapeXml moved to ./avito/avito-xml.utils (AVITO-XML-EXTRACT-1 / BL-201).` so the diff is readable to future agents.
+   - Did NOT touch `buildFeedXml` or any other function — all 7 caller interpolations remain `${escapeXml(...)}`.
+5. Updated 5 test files (described above). The mirror tests, 5-replace pins, edge-case behaviour tests, and the non-idempotency carry-over all remain.
+
+### Behaviour preservation notes
+
+- **Feed XML output**: zero behaviour change. `buildFeedXml` body is untouched; the 7 `${escapeXml(...)}` interpolations now resolve to an imported function with byte-for-byte identical body. Output of `GET /api/avito/feed/:token.xml` is unchanged.
+- **Documented non-idempotency (Q1)**: preserved — running `escapeXml(escapeXml('<a>'))` still returns `&amp;lt;a&amp;gt;`. The mirror test in `avito-xml.behavior` continues to pin this.
+- **Chained-replace order**: preserved — `&` first, then `<`/`>`/`"`/`'`. Source-scan in `avito.contract.test.ts` re-checks this on the new module.
+- **No String(value ?? '') wrapping introduced**: the prompt allowed it only if the original logic already did. The original did not — callers already wrap with `String(...)` where needed. No behaviour change.
+- **Public exports of avito.service.ts**: unchanged — every `export async function ...` stays where it was. No barrel-replacement of `avito.service.ts` itself.
+- **Controllers**: untouched. They import from `avito.service` exactly as before.
+
+### Tests delta
+
+Backend: **1251 → 1256/1256 (+5)**. Net delta is +6 NEW pins (4 in xml.behavior + 0 in feed (unchanged) + 0 in contract (retarget, no new tests) + 0 in token (retarget) + 0 in messages (retarget); plus 2 NEW pins in xml.behavior for the "barrel re-exports only" and "still owns the larger surfaces" tests). Two old "directory does NOT exist" tests were RELAXED (not removed) → still 5 tests, just with new shapes. One contract test was retargeted (not added). Net +5 lines up.
+
+### Architecture impact
+
+- The Avito split has officially started. `backend/src/services/avito/` exists with exactly two files. The pattern is now established for future extraction blocks: each new helper/service moves into its own `services/avito/avito-<name>.ts`; the barrel re-exports it; `avito.service.ts` adds an import and keeps the compatibility surface for callers.
+- Source-scan negative pins enforce the boundary: the barrel may not yet re-export feed/import/stats/messages/OAuth/token; the directory may not contain files named with banned prefixes (`oauth|token|refresh|message|ingest|chat|conversation`); and `avito.service.ts` must still define 14 enumerated larger functions. A future agent who tries to silently extend the split now fails 3-5 tests immediately.
+- The 282-test Avito safety net (BL-197/199/200) protects every behaviour during this and all future extractions. Zero behaviour pins were loosened.
+
+### Не трогаем (compliance with BL-201 constraints)
+
+- ✅ Feed XML output (buildFeedXml body byte-for-byte unchanged).
+- ✅ buildFeedXml behaviour (7 caller interpolations unchanged).
+- ✅ OAuth/token code (zero edits).
+- ✅ Token storage / encryption (AVITO-TOKEN-ENCRYPT-AT-REST-1 still planning-only).
+- ✅ Refresh-token strategy.
+- ✅ OAuth scopes.
+- ✅ Message ingest behaviour (ingestIncomingMessage body untouched).
+- ✅ Controller behaviour (zero controller edits).
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ Feed/import/stats/messages/OAuth/token extraction — NOT started; barrel + directory allowlist negatively pinned.
+- ✅ No "while-I'm-here" refactors — the pointer comment is the only addition beyond the minimal move + import.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1256/1256 pass** (1251 → 1256, +5) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 642ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Remaining risks
+
+- **Very low.** The moved helper is pure (no I/O, no closure capture, no module state). Mirror byte-for-byte preserved across two locations until the next block. Source-scan pins lock both the new location and the absence in the old one.
+- Future agent risk: someone may try to delete `avito.service.ts`'s `import` line during an unrelated edit. The "service imports escapeXml from the new module" positive pin will fail immediately if that happens.
+
+### Next
+
+**AVITO-FEED-EXTRACT-1** — move `buildFeedXml` (~85 LOC) and the small `text` helper it needs into `services/avito/avito-feed.service.ts`. Requires owner approval before any code change. This is the first block to touch live Avito feed output, even though byte-for-byte output preservation is the goal — the 21-test `avito-feed.behavior` net will catch any drift.

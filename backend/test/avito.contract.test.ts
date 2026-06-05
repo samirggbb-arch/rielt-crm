@@ -343,9 +343,13 @@ test('avito.service.ts disconnectAccount: nulls access_token + refresh_token + s
 
 // ── E. Feed XML safety ───────────────────────────────────────────────────────
 
-test('avito.service.ts escapeXml helper: обрабатывает 5 XML entities (& < > " \')', () => {
-  const fnMatch = SERVICE_SRC.match(/function\s+escapeXml\s*\(\s*\w+\s*:\s*string\s*\)\s*\{([\s\S]*?)\n\}/)
-  assert.ok(fnMatch, 'escapeXml helper должен существовать')
+test('escapeXml helper (services/avito/avito-xml.utils.ts): обрабатывает 5 XML entities (& < > " \')', () => {
+  // BL-201: escapeXml extracted from avito.service.ts to
+  // services/avito/avito-xml.utils.ts. Source-scan target moves with it.
+  const utilsPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-xml.utils.ts')
+  const utilsSrc = fs.readFileSync(utilsPath, 'utf8')
+  const fnMatch = utilsSrc.match(/function\s+escapeXml\s*\(\s*\w+\s*:\s*string\s*\)\s*\{([\s\S]*?)\n\}/)
+  assert.ok(fnMatch, 'escapeXml helper должен существовать в avito-xml.utils.ts (BL-201)')
   const body = fnMatch![1]
   const expectedReplacements = [
     [/replace\(\s*\/\&\/g\s*,\s*['"]&amp;['"]\s*\)/, '& → &amp;'],

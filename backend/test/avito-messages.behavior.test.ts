@@ -757,13 +757,21 @@ test('§10 return shape has exactly 3 keys (no debug fields leaked)', () => {
 
 // ─── §11. Source-stability carry-overs (BL-196/BL-197/BL-199) ───────────
 
-test('§11 services/avito/ directory does NOT exist (extraction not yet approved)', () => {
+test('§11 services/avito/ directory contains ONLY BL-201 files — messages/ingest extraction has NOT started', () => {
+  // BL-201 (AVITO-XML-EXTRACT-1) created the directory with exactly the
+  // XML helper + barrel. Messages/ingest extraction
+  // (AVITO-MESSAGES-EXTRACT-1) is still gated on owner approval per
+  // BL-196 plan. Any file with a messages/ingest-flavoured name here
+  // would mean someone silently kicked off that block.
   const splitDir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.equal(
-    fs.existsSync(splitDir),
-    false,
-    'services/avito/ must not exist — extraction is owner-gated and not approved yet',
-  )
+  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-201')
+  const actual = fs.readdirSync(splitDir)
+  for (const entry of actual) {
+    assert.ok(
+      !/message|ingest|chat|conversation/i.test(entry),
+      `services/avito/${entry} hints at messages/ingest extraction — BL-196 requires a dedicated approved block`,
+    )
+  }
 })
 
 test('§11 avito.service.ts has no token-encryption helper imports', () => {

@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
 import * as clientsService from './clients.service'
+import { escapeXml } from './avito/avito-xml.utils'
 
 const AVITO_API = 'https://api.avito.ru'
 const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
@@ -313,15 +314,7 @@ function normalizeAvitoItem(item: Record<string, unknown>) {
 }
 
 // ─── XML helpers ─────────────────────────────────────────────────────────────
-
-function escapeXml(value: string) {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
+// escapeXml moved to ./avito/avito-xml.utils (AVITO-XML-EXTRACT-1 / BL-201).
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Public API

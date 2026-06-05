@@ -681,6 +681,7 @@ Backend **не имеет file storage backend** (no Supabase Storage / S3 / loc
 **Future Avito split blocks** (per BL-196 plan, queued in order):
 - ~~AVITO-TOKEN-TEST-GAPS-1~~ ✅ BL-199 2026-06-06.
 - ~~AVITO-INGEST-TEST-GAPS-1~~ ✅ BL-200 2026-06-06 — **Avito tests-only safety net COMPLETE at 282 tests across 8 files**.
+- ~~AVITO-XML-EXTRACT-1~~ ✅ BL-201 2026-06-06 — **first real Avito source extraction**. `escapeXml` (8 LOC) moved to NEW `backend/src/services/avito/avito-xml.utils.ts`; NEW `backend/src/services/avito/index.ts` barrel re-exports only escapeXml; `avito.service.ts` adds `import { escapeXml } from './avito/avito-xml.utils'` and keeps all other functions/exports. 7 `buildFeedXml` interpolation call sites unchanged. 5 affected tests updated: `avito-xml.behavior` mirror retargeted on `avito-xml.utils.ts` + 4 new BL-201 source-scan pins; `avito.contract.test.ts` escapeXml helper test retargeted on the new file; `avito-token.behavior` + `avito-messages.behavior` directory-absent pins relaxed to allowlist `{avito-xml.utils.ts, index.ts}` + negative regex bans on oauth/token/refresh and message/ingest/chat/conversation entries. **Avito split progress: 1/9 extraction blocks done.**
 - AVITO-XML-EXTRACT-1 → AVITO-FEED-EXTRACT-1 → AVITO-IMPORT-EXTRACT-1 → AVITO-PUBLICATIONS-EXTRACT-1 → AVITO-STATS-EXTRACT-1 → AVITO-MESSAGES-EXTRACT-1.
 - AVITO-OAUTH-EXTRACT-1 + AVITO-TOKEN-EXTRACT-1 — **security-sensitive, owner approval required**.
 - AVITO-BARREL-CLEANUP-1 — finalise.

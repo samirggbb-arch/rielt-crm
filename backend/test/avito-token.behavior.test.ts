@@ -662,12 +662,21 @@ test('No Prisma migration introduces Avito token-encryption columns (AVITO-TOKEN
   }
 })
 
-test('source-stability: services/avito/ directory still does not exist (BL-196 split deferred until owner approval)', () => {
+test('source-stability: services/avito/ directory contains ONLY BL-201 files — OAuth/token extraction has NOT started', () => {
+  // BL-201 (AVITO-XML-EXTRACT-1) created services/avito/ with exactly
+  // two files: avito-xml.utils.ts + index.ts. OAuth/token extraction
+  // (AVITO-OAUTH-EXTRACT-1 / AVITO-TOKEN-EXTRACT-1) is still gated on
+  // owner approval per BL-196 plan. The directory must not contain any
+  // file with an OAuth/token-flavoured name.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(
-    !fs.existsSync(dir),
-    'services/avito/ directory must not exist — split is queued for AVITO-FEED-EXTRACT-1 and later, not started here',
-  )
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-201')
+  const actual = fs.readdirSync(dir)
+  for (const entry of actual) {
+    assert.ok(
+      !/oauth|token|refresh/i.test(entry),
+      `services/avito/${entry} hints at OAuth/token extraction — BL-196 requires a dedicated approved block`,
+    )
+  }
 })
 
 test('source-stability: avito.service.ts file still owns OAuth + token + refresh code (single-file shape)', () => {
