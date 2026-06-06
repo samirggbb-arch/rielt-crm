@@ -786,25 +786,20 @@ test('§10 return shape has exactly 3 keys (no debug fields leaked)', () => {
 
 // ─── §11. Source-stability carry-overs (BL-196/BL-197/BL-199) ───────────
 
-test('§11 services/avito/ directory contains avito-messages.service.ts (BL-206) + avito-account.service.ts (BL-207); no other unapproved extractions started', () => {
-  // After BL-207 the directory holds 10 files. Future extractions
-  // (OAuth / token) require owner approval — pin their absence via
-  // name regex.
+test('§11 services/avito/ directory contains avito-messages.service.ts (BL-206) + avito-account.service.ts (BL-207) + avito-oauth.* (BL-208); no avito-token yet', () => {
+  // After BL-208 the directory holds 12 files. The token extraction
+  // requires owner approval — pin its absence via name regex.
   const splitDir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-207')
+  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-208')
   const actual = fs.readdirSync(splitDir)
-  assert.ok(
-    actual.includes('avito-messages.service.ts'),
-    'services/avito/avito-messages.service.ts must exist (BL-206)',
-  )
-  assert.ok(
-    actual.includes('avito-account.service.ts'),
-    'services/avito/avito-account.service.ts must exist (BL-207)',
-  )
+  assert.ok(actual.includes('avito-messages.service.ts'), 'services/avito/avito-messages.service.ts must exist (BL-206)')
+  assert.ok(actual.includes('avito-account.service.ts'), 'services/avito/avito-account.service.ts must exist (BL-207)')
+  assert.ok(actual.includes('avito-oauth.config.ts'), 'services/avito/avito-oauth.config.ts must exist (BL-208)')
+  assert.ok(actual.includes('avito-oauth.service.ts'), 'services/avito/avito-oauth.service.ts must exist (BL-208)')
   for (const entry of actual) {
     assert.ok(
-      !/avito-(token|oauth)\b/i.test(entry),
-      `services/avito/${entry} hints at an extraction (token/oauth) not yet approved`,
+      !/avito-token\b/i.test(entry),
+      `services/avito/${entry} hints at a token extraction not yet approved`,
     )
   }
 })

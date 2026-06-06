@@ -321,13 +321,13 @@ test('BL-207: OAuth/token surfaces remain in avito.service.ts (not yet extracted
   }
 })
 
-test('source-stability: no avito-token / avito-oauth files yet (next-block carry-over)', () => {
+test('source-stability: no avito-token files yet (BL-208 added oauth; token extraction still gated)', () => {
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
-      !/avito-(token|oauth)\b/i.test(entry),
-      `services/avito/${entry} hints at an OAuth/token extraction not yet approved`,
+      !/avito-token\b/i.test(entry),
+      `services/avito/${entry} hints at a token extraction not yet approved`,
     )
   }
 })

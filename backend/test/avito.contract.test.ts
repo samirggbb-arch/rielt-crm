@@ -140,49 +140,53 @@ test('avito.controller.ts ingestIncomingMessage: webhook auth check ПЕРЕД �
 
 // ── C. OAuth flow ────────────────────────────────────────────────────────────
 
-test('avito.service.ts getOAuthConnectUrl: генерирует state через crypto.randomBytes + persists в avito_oauth_states с user_id', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+getOAuthConnectUrl/)
-  assert.ok(fnIdx > 0, 'getOAuthConnectUrl должен существовать')
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('getOAuthConnectUrl (services/avito/avito-oauth.service.ts): генерирует state через crypto.randomBytes + persists в avito_oauth_states с user_id', () => {
+  // BL-208: OAuth body moved out of avito.service.ts.
+  const oauthPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-oauth.service.ts')
+  const oauthSrc = fs.readFileSync(oauthPath, 'utf8')
+  const fnIdx = oauthSrc.search(/export\s+async\s+function\s+getOAuthConnectUrl/)
+  assert.ok(fnIdx >= 0, 'getOAuthConnectUrl должен быть определён в avito-oauth.service.ts (BL-208)')
+  const fnSrc = oauthSrc.slice(fnIdx)
 
-  // state generation: crypto.randomBytes(>=16).toString('hex')
   const randomBytesMatch = fnSrc.match(/crypto\.randomBytes\(\s*(\d+)\s*\)\.toString\(\s*['"]hex['"]\s*\)/)
   assert.ok(randomBytesMatch, 'getOAuthConnectUrl должен генерировать state через crypto.randomBytes(N).toString("hex")')
   const bytes = parseInt(randomBytesMatch![1], 10)
   assert.ok(bytes >= 16, `state random bytes должен быть ≥16 (для ≥128-bit entropy); получено ${bytes}`)
 
-  // persist в avito_oauth_states с user_id
   assert.ok(
     /\.from\(\s*['"]avito_oauth_states['"]\s*\)[\s\S]*?\.insert\(\s*\{[\s\S]*?state[\s\S]*?user_id\s*:\s*userId/.test(fnSrc),
     'getOAuthConnectUrl должен insert state+user_id в avito_oauth_states таблицу',
   )
 })
 
-test('avito.service.ts handleOAuthCallback: state lookup ПЕРЕД token exchange', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+handleOAuthCallback/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('handleOAuthCallback (services/avito/avito-oauth.service.ts): state lookup ПЕРЕД token exchange', () => {
+  const oauthPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-oauth.service.ts')
+  const oauthSrc = fs.readFileSync(oauthPath, 'utf8')
+  const fnIdx = oauthSrc.search(/export\s+async\s+function\s+handleOAuthCallback/)
+  assert.ok(fnIdx >= 0, 'handleOAuthCallback должен быть определён в avito-oauth.service.ts (BL-208)')
+  const fnSrc = oauthSrc.slice(fnIdx)
 
   const stateLookupIdx = fnSrc.search(/\.from\(\s*['"]avito_oauth_states['"]\s*\)[\s\S]{0,200}?\.eq\(\s*['"]state['"]\s*,\s*state\s*\)/)
-  const tokenExchangeIdx = fnSrc.search(/fetchAvitoToken\s*\(/)
+  // BL-208: fetchAvitoToken now invoked via deps object.
+  const tokenExchangeIdx = fnSrc.search(/(?:deps\.)?fetchAvitoToken\s*\(/)
   assert.ok(stateLookupIdx > 0, 'handleOAuthCallback должен делать state lookup в avito_oauth_states')
-  assert.ok(tokenExchangeIdx > 0, 'handleOAuthCallback должен вызывать fetchAvitoToken')
+  assert.ok(tokenExchangeIdx > 0, 'handleOAuthCallback должен вызывать (deps.)fetchAvitoToken')
   assert.ok(
     stateLookupIdx < tokenExchangeIdx,
     `state lookup должен предшествовать token exchange; state@${stateLookupIdx} token@${tokenExchangeIdx}`,
   )
-  // AVITO_INVALID_STATE error throw на missing/expired state
   assert.ok(
     /AVITO_INVALID_STATE/.test(fnSrc),
     'handleOAuthCallback должен throw AVITO_INVALID_STATE если state не найден',
   )
 })
 
-test('avito.service.ts handleOAuthCallback: state удаляется после lookup (one-time use)', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+handleOAuthCallback/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('handleOAuthCallback (services/avito/avito-oauth.service.ts): state удаляется после lookup (one-time use)', () => {
+  const oauthPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-oauth.service.ts')
+  const oauthSrc = fs.readFileSync(oauthPath, 'utf8')
+  const fnIdx = oauthSrc.search(/export\s+async\s+function\s+handleOAuthCallback/)
+  assert.ok(fnIdx >= 0, 'handleOAuthCallback должен быть определён в avito-oauth.service.ts (BL-208)')
+  const fnSrc = oauthSrc.slice(fnIdx)
   assert.ok(
     /\.from\(\s*['"]avito_oauth_states['"]\s*\)\s*\.\s*delete\(\)\s*\.eq\(\s*['"]state['"]\s*,\s*state\s*\)/.test(fnSrc),
     'handleOAuthCallback должен удалить state row после lookup (one-time use)',
@@ -267,10 +271,11 @@ test('avito.service.ts: каждый sb.from("avito_*"|"properties"|"property_ph
 
   const callRe = /sb\s*\.\s*from\(\s*['"](\w+)['"]\s*\)/g
   const matches = [...SERVICE_SRC.matchAll(callRe)]
-  // After BL-201..BL-207 most Supabase calls live in the extracted
-  // modules. Service.ts keeps OAuth/token + account-lookup-for-DI
-  // surfaces (≥7 sb.from chains as of BL-207).
-  assert.ok(matches.length >= 7, `avito.service должен использовать Supabase ≥7 раз; найдено ${matches.length}`)
+  // After BL-201..BL-208 nearly all Supabase calls live in the
+  // extracted modules. Service.ts keeps only the token-refresh UPDATE
+  // and the DI-injected private getAccountByUserId helper (≥2 sb.from
+  // chains as of BL-208).
+  assert.ok(matches.length >= 2, `avito.service должен использовать Supabase ≥2 раз; найдено ${matches.length}`)
   for (const match of matches) {
     const table = match[1]
     if (!userOwnedTables.has(table)) continue

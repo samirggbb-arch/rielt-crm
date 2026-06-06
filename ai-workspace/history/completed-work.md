@@ -12245,3 +12245,109 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 ### Next
 
 **AVITO-OAUTH-EXTRACT-1** — move `getOAuthConnectUrl` + `handleOAuthCallback` + private OAuth state helpers into `services/avito/avito-oauth.service.ts`. **Security-sensitive** (touches OAuth state, account upsert, OAuth scopes). Owner approval required per BL-196 plan. The 57-test BL-199 safety net + the BL-199 source-stability pins (no token-encryption helpers, services/avito directory allowlist) protect the move.
+
+## AVITO-OAUTH-EXTRACT-1 — OAuth connect/callback extracted ✅ 2026-06-06 (BL-208)
+
+**Тип:** ninth Avito source extraction. **Security-sensitive** — touches OAuth state, OAuth scope string, callback sequencing, account upsert. Uses a 2-module split (config + service) so the still-resident `refreshAccessToken` can import `getClientId`/`getClientSecret` without a circular import.
+**Приоритет:** P1 — ninth of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test safety net incl. 57-test BL-199 OAuth/token coverage) → BL-201..BL-207 (eight prior extractions) → **BL-208 (this entry — OAuth)** → AVITO-TOKEN-EXTRACT-1 (next — last extraction; security-sensitive).
+
+### OAuth extraction table
+
+| Function/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `AVITO_OAUTH_URL` constant | `avito.service.ts:21` | `services/avito/avito-oauth.config.ts` (exported const) | only `getOAuthConnectUrl` (moved) | literal `'https://avito.ru/oauth'` |
+| `getClientId()` / `getClientSecret()` / `getOAuthRedirectUri()` | avito.service.ts:57-72 (private) | `services/avito/avito-oauth.config.ts` (exported) | `getOAuthConnectUrl` + `handleOAuthCallback` (moved) + `refreshAccessToken` (stays in service, imports config back) | env-var contracts + error codes `AVITO_CLIENT_ID_NOT_CONFIGURED` / `AVITO_CLIENT_SECRET_NOT_CONFIGURED` + `PUBLIC_API_BASE_URL` fallback to `http://127.0.0.1:5001` + trailing-slash strip + `/api/avito/oauth/callback` path |
+| `getOAuthConnectUrl(userId)` | avito.service.ts:205-228 (export async) | `services/avito/avito-oauth.service.ts` (exported); 3-line static-style wrapper in service.ts | `avito.controller.ts` via `avitoService.getOAuthConnectUrl(...)` | `crypto.randomBytes(24).toString('hex')` state generation; INSERT state into `avito_oauth_states` BEFORE returning URL; opportunistic 15-minute cleanup; 5-key URLSearchParams (`response_type=code` + `client_id` + `redirect_uri` + `scope` + `state`); **scope literal byte-for-byte** (`autoload:read autoload:write items:info messenger:read messenger:write stats:read user:read`); return `{ url: \`${AVITO_OAUTH_URL}?${params.toString()}\` }` |
+| `handleOAuthCallback(code, state)` | avito.service.ts:230-282 (export async) | `services/avito/avito-oauth.service.ts` signature `(code, state, deps)`; 3-line DI wrapper in service.ts injects `{fetchAvitoToken}` | `avito.controller.ts` via `avitoService.handleOAuthCallback(...)` | state lookup `.eq('state', state).maybeSingle()`; `AVITO_INVALID_STATE` throw; DELETE state row (one-time use); fetchAvitoToken `{grant_type: 'authorization_code', client_id, client_secret, code, redirect_uri}`; profile fetch `GET /core/v1/accounts/self` with `Authorization: Bearer ${accessToken}`; 7-field `avito_accounts.upsert(...)` + `onConflict: 'user_id'`; return `{userId, avitoUserId, profileName}` only (no tokens leaked) |
+| `fetchAvitoToken` / `refreshAccessToken` / `avitoFetch` | stay in avito.service.ts | unchanged | DI-injected into 4 wrappers (importItems/publish/syncPrice/syncStats) + handleOAuthCallback (BL-208) + each other | unchanged |
+| `AVITO_API` constant | stays in avito.service.ts | duplicated in oauth.service (private const, used by profile fetch) | both copies | byte-for-byte equal; pinned by match-and-compare |
+| `supabase` / `text` (BL-203B shared) | unchanged | unchanged | oauth.service imports from shared | byte-for-byte |
+| `import crypto from 'crypto'` | avito.service.ts:1 (orphaned by BL-208 — only getOAuthConnectUrl used randomBytes) | **moved** to oauth.service.ts as the sole crypto import | oauth.service.ts | unchanged Node std-lib path |
+| DI factory rationale | handleOAuthCallback calls fetchAvitoToken; fetchAvitoToken is bound to refreshAccessToken / avitoFetch (the token-refresh chain), all of which stay in service.ts. DI keeps the OAuth module free of imports from the parent file and avoids a circular import. The wrapper in avito.service.ts injects fetchAvitoToken at call time. getOAuthConnectUrl has no OAuth-token dependency — wrapper is static-style only for back-compat. | — | — | — |
+
+### Files changed
+
+**Source (3):**
+- **NEW** `backend/src/services/avito/avito-oauth.config.ts` (~28 LOC: 1 exported const + 3 exported config helpers; pure module with no side-effects).
+- **NEW** `backend/src/services/avito/avito-oauth.service.ts` (~110 LOC: 2 exported async functions + 1 exported type + 1 private duplicated `AVITO_API` const).
+- **MOD** `backend/src/services/avito.service.ts` — removed `AVITO_OAUTH_URL` const + 3 config helpers (~16 LOC) + getOAuthConnectUrl body (~23 LOC) + handleOAuthCallback body (~52 LOC); **removed `import crypto from 'crypto'`** (orphaned); added 2 named imports (4 names from config + 2 wrapper aliases from service); replaced bodies with 2 thin wrappers.
+
+**Tests (6 modified; +13 net pins):**
+- `backend/test/avito-token.behavior.test.ts` — 2 NEW source-of-truth constants added (`AVITO_OAUTH_CONFIG_SRC` + `AVITO_OAUTH_SERVICE_SRC`); §1 endpoint constants retargeted (AVITO_OAUTH_URL → config + new pin "AVITO_API duplicated in oauth.service matches service literal"); §2 env-var accessors retargeted to config; §6 getOAuthConnectUrl retargeted to oauth.service (7 tests); §7 handleOAuthCallback retargeted to oauth.service (8 tests; `fetchAvitoToken` regex updated to accept `(deps.)?fetchAvitoToken`); §8 token-leak prevention retargeted; §9 security deferrals — token-encryption scan extended to 3 files (service + oauth.service + oauth.config); crypto-import test rewritten to pin crypto in oauth.service + negative pin on service; Redis/Arq queue ban extended to 3 files; directory allowlist flipped to "now contains avito-oauth.*; bans only avito-token"; "still owns OAuth/token surfaces" list UNCHANGED (wrappers still declare getOAuthConnectUrl + handleOAuthCallback locally); **+13 NEW BL-208 pins** in new §10 (config exports + oauth.service exports + OAuthDeps type with 4 banned identifiers + oauth.service imports from config + shared + no import from avito.service + 6 negative pins on service-side body fragments + service imports config helpers + 2 DI wrapper shapes + refreshAccessToken still calls config helpers + oauth.config has no side-effects + AVITO_API byte-for-byte equal).
+- `backend/test/avito.contract.test.ts` — 3 OAuth tests retargeted to `avito-oauth.service.ts` via `fs.readFileSync(oauthPath)`; sb.from threshold lowered from `>= 7` to `>= 2` (most calls moved out).
+- `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 12 files.
+- `backend/test/avito-account.behavior.test.ts` — "no avito-token/oauth yet" pin trimmed to "no avito-token yet" (oauth now intentionally present).
+- `backend/test/avito-publications.behavior.test.ts` — same trim.
+- `backend/test/avito-messages.behavior.test.ts` — same trim.
+- **Unchanged:** `avito-controller.behavior.test.ts`, `avito-feed.behavior.test.ts`, `avito-import.behavior.test.ts`, `avito-stats.behavior.test.ts`.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-oauth.config.ts` with `AVITO_OAUTH_URL` const + the 3 config helpers byte-for-byte. Leading comment documents why this is a separate module (avoids circular import between OAuth service and avito.service.ts).
+2. Wrote `avito-oauth.service.ts` with the 2 function bodies copied byte-for-byte. Only call-site change in handleOAuthCallback: `fetchAvitoToken(...)` → `deps.fetchAvitoToken(...)`. Duplicated `AVITO_API` const as private; documented in a comment that both copies are pinned byte-for-byte equal.
+3. Updated `avito.service.ts`: removed `AVITO_OAUTH_URL` + 3 config helpers + 2 function bodies + the now-unused `import crypto from 'crypto'`; added 2 named imports + 2 thin wrappers.
+4. Updated 6 test files; added 13 new BL-208 pins in `avito-token.behavior.test.ts` §10.
+
+### OAuth behaviour preservation notes
+
+- `getOAuthConnectUrl` body copied verbatim. `crypto.randomBytes(24).toString('hex')` state generation preserved. INSERT-before-URL-return preserved. 15-minute opportunistic cleanup preserved. 5-key URLSearchParams (response_type/client_id/redirect_uri/scope/state) preserved. **Scope literal byte-for-byte** (owner explicitly forbade scope changes). Return shape `{url}` preserved. **Return URL exposes NO token / secret / refresh_token** (BL-199 invariant, retargeted onto new module).
+- `handleOAuthCallback` body copied verbatim. State lookup → `AVITO_INVALID_STATE` throw → DELETE → fetchAvitoToken → profile fetch → upsert sequencing preserved (positional ordering pinned). fetchAvitoToken call shape preserved (4-key + via deps). Profile fetch `/core/v1/accounts/self` + Bearer header preserved. 7-field `avito_accounts.upsert(...)` + `onConflict: 'user_id'` preserved. Return shape `{userId, avitoUserId, profileName}` only — no tokens leaked (BL-199 invariant pinned).
+- Public surfaces `avitoService.getOAuthConnectUrl(userId)` / `avitoService.handleOAuthCallback(code, state)` unchanged.
+- Controller untouched.
+
+### Tests delta
+
+- Modified: 6 test files.
+- Unchanged: 4 Avito test files.
+- Net pins: **+13** (all in `avito-token.behavior.test.ts` §10).
+- **Backend tests: 1349 → 1362/1362 (+13).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1362/1362 pass** (1349 → 1362, +13) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 652ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 9/10 done. `services/avito/` holds 12 files; barrel still re-exports 6 names from 3 source modules; `avito.service.ts` owns only the token-refresh chain (fetchAvitoToken / refreshAccessToken / avitoFetch / requireActiveAccount / private getAccountByUserId) plus 9 wrappers.
+- The **2-module split pattern** (config + service) is now documented for cases where a config surface needs to be consumed by both the new module AND the still-resident parent. Avoids both circular imports and duplicated constants/helpers.
+- Source-scan negative pins enforce the next boundary: directory may not contain `avito-token.*`; `avito.service.ts` must still define fetchAvitoToken/refreshAccessToken/avitoFetch.
+
+### Не трогаем (compliance with BL-208 constraints)
+
+- ✅ OAuth connect URL behavior (body byte-for-byte preserved).
+- ✅ OAuth callback behavior (body byte-for-byte preserved).
+- ✅ OAuth scope string (pinned negatively + literal scan).
+- ✅ OAuth state generation (`crypto.randomBytes(24).toString('hex')` pinned).
+- ✅ OAuth state TTL cleanup (`created_at < now - 15 * 60 * 1000` pinned).
+- ✅ OAuth state lookup/delete sequencing (positional ordering pin preserved).
+- ✅ Account upsert shape (7 fields + `onConflict: 'user_id'`).
+- ✅ Profile lookup endpoint (`/core/v1/accounts/self`).
+- ✅ Redirect params (5 URLSearchParams keys).
+- ✅ Controller behavior — zero edits.
+- ✅ Token exchange behavior — fetchAvitoToken unchanged + DI'd via deps.
+- ✅ fetchAvitoToken / refreshAccessToken / avitoFetch — unchanged, still in service.
+- ✅ Token storage/encryption (AVITO-TOKEN-ENCRYPT-AT-REST-1 still planning-only — pinned across all 3 files).
+- ✅ Refresh-token strategy.
+- ✅ Feed/import/publications/stats/messages/account behavior.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors. (Removing the orphaned `crypto` import is BL-208-direct cleanup, not a sweep.)
+
+### Remaining risks
+
+- **Low.** Function bodies copied verbatim under the 282-test Avito safety net (incl. the 57-test BL-199 OAuth/token coverage retargeted onto the new files) + 13 new BL-208 pins.
+- The duplicated `AVITO_API` constant carries a drift risk; mitigated by the byte-for-byte equality pin (match-and-compare on the string literal).
+
+### Next
+
+**AVITO-TOKEN-EXTRACT-1** — move `fetchAvitoToken` + `refreshAccessToken` + `avitoFetch` + `requireActiveAccount` + private `getAccountByUserId` into `services/avito/avito-token.service.ts`. **The most security-sensitive block** — touches the token-refresh chain + the bound DI deps for import/publish/syncPrice/syncStats wrappers. Will require updating those 4 wrappers to import the deps from the new token module. Owner approval required per BL-196 plan.

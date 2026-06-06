@@ -1,4 +1,6 @@
-import crypto from 'crypto'
+// import crypto from 'crypto' moved to ./avito/avito-oauth.service
+// (AVITO-OAUTH-EXTRACT-1 / BL-208) — only getOAuthConnectUrl used it, and
+// that body now lives in the new module.
 import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
 export { buildFeedXml } from './avito/avito-feed.service'
 import { importItems as importItemsImpl } from './avito/avito-import.service'
@@ -16,9 +18,18 @@ import {
   getAccountStatus as getAccountStatusImpl,
   disconnectAccount as disconnectAccountImpl,
 } from './avito/avito-account.service'
+import {
+  getClientId,
+  getClientSecret,
+  getOAuthRedirectUri,
+} from './avito/avito-oauth.config'
+import {
+  getOAuthConnectUrl as getOAuthConnectUrlImpl,
+  handleOAuthCallback as handleOAuthCallbackImpl,
+} from './avito/avito-oauth.service'
 
 const AVITO_API = 'https://api.avito.ru'
-const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
+// AVITO_OAUTH_URL moved to ./avito/avito-oauth.config (AVITO-OAUTH-EXTRACT-1 / BL-208).
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -54,22 +65,9 @@ function toArray(value: unknown): Record<string, unknown>[] {
     : []
 }
 
-function getClientId() {
-  const id = process.env.AVITO_CLIENT_ID
-  if (!id) throw new Error('AVITO_CLIENT_ID_NOT_CONFIGURED')
-  return id
-}
-
-function getClientSecret() {
-  const secret = process.env.AVITO_CLIENT_SECRET
-  if (!secret) throw new Error('AVITO_CLIENT_SECRET_NOT_CONFIGURED')
-  return secret
-}
-
-function getOAuthRedirectUri() {
-  const base = process.env.PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:5001'
-  return `${base.replace(/\/$/, '')}/api/avito/oauth/callback`
-}
+// getClientId / getClientSecret / getOAuthRedirectUri moved to
+// ./avito/avito-oauth.config (AVITO-OAUTH-EXTRACT-1 / BL-208); imported at
+// the top of this file so refreshAccessToken keeps using them.
 
 // ─── token helpers ───────────────────────────────────────────────────────────
 
@@ -202,82 +200,18 @@ async function requireActiveAccount(userId: string) {
 
 // ─── OAuth ───────────────────────────────────────────────────────────────────
 
+// getOAuthConnectUrl + handleOAuthCallback bodies moved to
+// ./avito/avito-oauth.service (AVITO-OAUTH-EXTRACT-1 / BL-208); the thin
+// wrappers below preserve the public signatures. handleOAuthCallback
+// injects fetchAvitoToken via the DI factory pattern so the token-refresh
+// chain stays in this file.
+
 export async function getOAuthConnectUrl(userId: string) {
-  const state = crypto.randomBytes(24).toString('hex')
-  const sb = supabase()
-
-  await sb.from('avito_oauth_states').insert({ state, user_id: userId })
-
-  // Clean up states older than 15 minutes (best-effort, don't throw)
-  void sb
-    .from('avito_oauth_states')
-    .delete()
-    .lt('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString())
-    .then(() => null, () => null)
-
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: getClientId(),
-    redirect_uri: getOAuthRedirectUri(),
-    scope:
-      'autoload:read autoload:write items:info messenger:read messenger:write stats:read user:read',
-    state,
-  })
-
-  return { url: `${AVITO_OAUTH_URL}?${params.toString()}` }
+  return getOAuthConnectUrlImpl(userId)
 }
 
 export async function handleOAuthCallback(code: string, state: string) {
-  const sb = supabase()
-
-  const { data: stateRow, error: stateErr } = await sb
-    .from('avito_oauth_states')
-    .select('user_id')
-    .eq('state', state)
-    .maybeSingle()
-
-  if (stateErr || !stateRow) throw new Error('AVITO_INVALID_STATE')
-
-  // One-time use — delete immediately
-  await sb.from('avito_oauth_states').delete().eq('state', state)
-
-  const userId = stateRow.user_id as string
-
-  const tokens = await fetchAvitoToken({
-    grant_type: 'authorization_code',
-    client_id: getClientId(),
-    client_secret: getClientSecret(),
-    code,
-    redirect_uri: getOAuthRedirectUri(),
-  })
-
-  const expiresAt = new Date(Date.now() + tokens.expiresIn * 1000).toISOString()
-
-  // Fetch Avito profile
-  const profileRes = await fetch(`${AVITO_API}/core/v1/accounts/self`, {
-    headers: { Authorization: `Bearer ${tokens.accessToken}` },
-  })
-  const profile = (await profileRes.json().catch(() => ({}))) as Record<string, unknown>
-  const avitoUserId =
-    text(String(profile['id'] ?? '')) ||
-    text(profile['avito_user_id']) ||
-    `avito-${Date.now()}`
-  const profileName = text(profile['name']) || text(profile['profile_name']) || null
-
-  await sb.from('avito_accounts').upsert(
-    {
-      user_id: userId,
-      avito_user_id: avitoUserId,
-      profile_name: profileName,
-      access_token: tokens.accessToken,
-      refresh_token: tokens.refreshToken,
-      token_expires_at: expiresAt,
-      is_active: true,
-    },
-    { onConflict: 'user_id' },
-  )
-
-  return { userId, avitoUserId, profileName }
+  return handleOAuthCallbackImpl(code, state, { fetchAvitoToken })
 }
 
 // disconnectAccount + getAccountStatus moved to ./avito/avito-account.service

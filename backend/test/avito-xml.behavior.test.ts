@@ -211,8 +211,8 @@ test('source-stability: avito.service.ts is still the dominant source file (only
   assert.ok(stats.size > 10_000, `avito.service.ts must remain the original 800+ LOC body until the next split block, got ${stats.size} bytes`)
 })
 
-test('source-stability: services/avito/ directory contains ONLY BL-201..BL-207 files (no other extractions started)', () => {
-  // After BL-207 the directory holds ten files:
+test('source-stability: services/avito/ directory contains ONLY BL-201..BL-208 files (no other extractions started)', () => {
+  // After BL-208 the directory holds twelve files:
   //   - avito-xml.utils.ts (BL-201)
   //   - avito-feed.service.ts (BL-202)
   //   - avito-import.mapper.ts (BL-203A)
@@ -221,13 +221,14 @@ test('source-stability: services/avito/ directory contains ONLY BL-201..BL-207 f
   //   - avito-publications.service.ts (BL-204)
   //   - avito-stats.service.ts (BL-205)
   //   - avito-messages.service.ts (BL-206)
-  //   - avito-account.service.ts (BL-207, getAccountStatus + disconnectAccount + private getAccountByUserId copy)
+  //   - avito-account.service.ts (BL-207)
+  //   - avito-oauth.config.ts (BL-208, AVITO_OAUTH_URL + getClientId/getClientSecret/getOAuthRedirectUri)
+  //   - avito-oauth.service.ts (BL-208, getOAuthConnectUrl + handleOAuthCallback)
   //   - index.ts (barrel)
-  // Any other file (e.g. avito-token.ts, avito-oauth.ts) would mean a
-  // subsequent extraction block started silently — that requires owner
-  // approval.
+  // Any other file (e.g. avito-token.ts) would mean the token extraction
+  // started silently — owner approval required.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-207')
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-208')
   const allowed = new Set([
     'avito-xml.utils.ts',
     'avito-feed.service.ts',
@@ -238,17 +239,19 @@ test('source-stability: services/avito/ directory contains ONLY BL-201..BL-207 f
     'avito-stats.service.ts',
     'avito-messages.service.ts',
     'avito-account.service.ts',
+    'avito-oauth.config.ts',
+    'avito-oauth.service.ts',
     'index.ts',
   ])
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
       allowed.has(entry),
-      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-207; found unexpected entry "${entry}" — extraction beyond account requires owner approval`,
+      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-208; found unexpected entry "${entry}" — extraction beyond OAuth requires owner approval`,
     )
   }
-  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'avito-import.service.ts', 'avito-shared.ts', 'avito-publications.service.ts', 'avito-stats.service.ts', 'avito-messages.service.ts', 'avito-account.service.ts', 'index.ts']) {
-    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-207`)
+  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'avito-import.service.ts', 'avito-shared.ts', 'avito-publications.service.ts', 'avito-stats.service.ts', 'avito-messages.service.ts', 'avito-account.service.ts', 'avito-oauth.config.ts', 'avito-oauth.service.ts', 'index.ts']) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-208`)
   }
 })
 
