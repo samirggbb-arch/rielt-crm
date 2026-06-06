@@ -5,22 +5,28 @@ import path from 'node:path'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AVITO-TEST-GAPS-1 / BL-197 — Avito import mapper behaviour.
+// **Updated by AVITO-IMPORT-MAPPER-EXTRACT-1 / BL-203A** — the four mapper
+// helpers were moved from `avito.service.ts` to
+// `backend/src/services/avito/avito-import.mapper.ts`. `importItems` in
+// `avito.service.ts` imports `normalizeAvitoItem` from the new module.
+// Section 5 source-scan pins below target the mapper file; mirror tests
+// in sections 1-4 are unchanged.
 //
-// `propertyTypeFromAvito`, `listingCategoryFromAvito`, `collectImageUrls`,
-// `normalizeAvitoItem` are private helpers inside `avito.service.ts`
-// (lines 246-316). Each is pure — silent remapping would change every
-// imported CRM property without surfacing in any test today.
-//
-// This file mirrors the four helpers byte-for-byte (mapper functions
-// are tiny + pure) and exercises their decision tables. Source-scan
-// pins at the end lock the source to the mirrors.
-//
-// Source: backend/src/services/avito.service.ts (lines 246-316)
+// Source: backend/src/services/avito/avito-import.mapper.ts (helper bodies)
+//         backend/src/services/avito.service.ts (caller importItems)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
   path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  'utf8',
+)
+const AVITO_IMPORT_MAPPER_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.mapper.ts'),
+  'utf8',
+)
+const AVITO_BARREL_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 
@@ -296,12 +302,12 @@ test('normalizeAvitoItem: propertyType + listingCategory routed through the mapp
   assert.equal(result.listingCategory, 'rent')
 })
 
-// ─── 5. Source-scan: mirrors locked to the source ───────────────────────
+// ─── 5. Source-scan: mirrors locked to the source (BL-203A: targets avito-import.mapper.ts) ───
 
 test('source-scan: propertyTypeFromAvito keyword list (дом/house/зем/land/офис/коммер/commercial) preserved', () => {
   for (const kw of ['дом', 'house', 'зем', 'land', 'офис', 'коммер', 'commercial']) {
     assert.ok(
-      new RegExp(`category\\.includes\\(\\s*['"]${kw}['"]\\s*\\)`).test(AVITO_SERVICE_SRC),
+      new RegExp(`category\\.includes\\(\\s*['"]${kw}['"]\\s*\\)`).test(AVITO_IMPORT_MAPPER_SRC),
       `propertyTypeFromAvito must keep keyword "${kw}"`,
     )
   }
@@ -310,7 +316,7 @@ test('source-scan: propertyTypeFromAvito keyword list (дом/house/зем/land/
 test('source-scan: listingCategoryFromAvito keyword list (аренд/rent/коммер) preserved', () => {
   for (const kw of ['аренд', 'rent', 'коммер']) {
     assert.ok(
-      new RegExp(`lease\\.includes\\(\\s*['"]${kw}['"]\\s*\\)`).test(AVITO_SERVICE_SRC),
+      new RegExp(`lease\\.includes\\(\\s*['"]${kw}['"]\\s*\\)`).test(AVITO_IMPORT_MAPPER_SRC),
       `listingCategoryFromAvito must keep keyword "${kw}"`,
     )
   }
@@ -318,11 +324,11 @@ test('source-scan: listingCategoryFromAvito keyword list (аренд/rent/ком
 
 test('source-scan: normalizeAvitoItem fallback default strings preserved verbatim', () => {
   assert.ok(
-    AVITO_SERVICE_SRC.includes("'Объект с Авито'"),
+    AVITO_IMPORT_MAPPER_SRC.includes("'Объект с Авито'"),
     'normalizeAvitoItem must keep default address literal "Объект с Авито"',
   )
   assert.ok(
-    AVITO_SERVICE_SRC.includes("'Импортировано с Авито'"),
+    AVITO_IMPORT_MAPPER_SRC.includes("'Импортировано с Авито'"),
     'normalizeAvitoItem must keep default description literal "Импортировано с Авито"',
   )
 })
@@ -331,11 +337,11 @@ test('source-scan: normalizeAvitoItem result hardcodes status:"active" + bathroo
   // The shape these helpers feed into upsertPublication must stay
   // stable; pin both the hardcoded fields.
   assert.ok(
-    /status:\s*['"]active['"]/.test(AVITO_SERVICE_SRC),
+    /status:\s*['"]active['"]/.test(AVITO_IMPORT_MAPPER_SRC),
     'normalizeAvitoItem must keep status: "active" literal',
   )
   assert.ok(
-    /bathrooms:\s*null/.test(AVITO_SERVICE_SRC),
+    /bathrooms:\s*null/.test(AVITO_IMPORT_MAPPER_SRC),
     'normalizeAvitoItem must keep bathrooms: null literal',
   )
 })
@@ -343,7 +349,7 @@ test('source-scan: normalizeAvitoItem result hardcodes status:"active" + bathroo
 test('source-scan: collectImageUrls reads `["url", "640x480", "1280x960"]` for image entries', () => {
   for (const key of ['url', '640x480', '1280x960']) {
     assert.ok(
-      new RegExp(`entry\\[['"]${key}['"]\\]`).test(AVITO_SERVICE_SRC),
+      new RegExp(`entry\\[['"]${key}['"]\\]`).test(AVITO_IMPORT_MAPPER_SRC),
       `collectImageUrls must continue reading entry["${key}"]`,
     )
   }
@@ -353,11 +359,92 @@ test('source-scan: collectImageUrls reads ["url", "full_url"] for photo entries 
   // The presence of "full_url" + the de-dup via Set are the spec for
   // the photos branch. Pin both literals.
   assert.ok(
-    /entry\[['"]full_url['"]\]/.test(AVITO_SERVICE_SRC),
+    /entry\[['"]full_url['"]\]/.test(AVITO_IMPORT_MAPPER_SRC),
     'collectImageUrls must read entry["full_url"] for photo entries',
   )
   assert.ok(
-    /Array\.from\(new Set\(/.test(AVITO_SERVICE_SRC),
+    /Array\.from\(new Set\(/.test(AVITO_IMPORT_MAPPER_SRC),
     'collectImageUrls must dedup via `Array.from(new Set(...))`',
   )
+})
+
+// ─── 6. BL-203A extraction pins ──────────────────────────────────────────
+
+test('BL-203A: avito-import.mapper.ts exports all four mapper helpers', () => {
+  for (const name of ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
+    const re = new RegExp(`export\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(re.test(AVITO_IMPORT_MAPPER_SRC), `avito-import.mapper.ts must export ${name}`)
+  }
+})
+
+test('BL-203A: avito.service.ts no longer defines the four mapper helpers locally', () => {
+  for (const name of ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
+    const re = new RegExp(`function\\s+${name}\\s*\\(`)
+    assert.ok(
+      !re.test(AVITO_SERVICE_SRC),
+      `avito.service.ts must NOT redefine ${name} — BL-203A moved it to ./avito/avito-import.mapper`,
+    )
+  }
+})
+
+test('BL-203A: avito.service.ts imports normalizeAvitoItem from the new mapper module', () => {
+  // importItems is the only direct consumer in the service file. Accept
+  // either the direct mapper path or the barrel.
+  const direct = /import\s*\{\s*normalizeAvitoItem(?:\s*,[^}]*)?\s*\}\s*from\s*['"]\.\/avito\/avito-import\.mapper['"]/
+  const barrel = /import\s*\{\s*normalizeAvitoItem(?:\s*,[^}]*)?\s*\}\s*from\s*['"]\.\/avito['"]/
+  assert.ok(
+    direct.test(AVITO_SERVICE_SRC) || barrel.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import normalizeAvitoItem from ./avito/avito-import.mapper or the ./avito barrel',
+  )
+})
+
+test('BL-203A: importItems in avito.service.ts still calls normalizeAvitoItem', () => {
+  // The import alone is not enough — the actual call must remain.
+  assert.ok(
+    /const\s+normalized\s*=\s*normalizeAvitoItem\s*\(\s*item\s*\)/.test(AVITO_SERVICE_SRC),
+    'importItems body must still invoke `normalizeAvitoItem(item)` exactly as before',
+  )
+})
+
+test('BL-203A: avito barrel re-exports the four mapper helpers alongside escapeXml + buildFeedXml', () => {
+  for (const name of ['escapeXml', 'buildFeedXml', 'propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
+    const re = new RegExp(`\\b${name}\\b`)
+    assert.ok(re.test(AVITO_BARREL_SRC), `barrel must re-export ${name}`)
+  }
+  assert.ok(
+    /from\s*['"]\.\/avito-import\.mapper['"]/.test(AVITO_BARREL_SRC),
+    'barrel must source the four mapper helpers from ./avito-import.mapper',
+  )
+  // Future-extraction surfaces still banned.
+  for (const banned of [
+    'importItems', 'syncPropertyStats', 'syncPropertyPrice',
+    'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication',
+    'getOAuthConnectUrl', 'handleOAuthCallback',
+    'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch',
+    './avito-import.service', './avito-stats', './avito-messages',
+    './avito-oauth', './avito-token', './avito-publications',
+  ]) {
+    const re = new RegExp(banned.replace(/[./]/g, '\\$&'))
+    assert.ok(
+      !re.test(AVITO_BARREL_SRC),
+      `avito barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
+    )
+  }
+})
+
+test('BL-203A: importItems body remains in avito.service.ts (mapper-only extraction)', () => {
+  assert.ok(
+    /export\s+async\s+function\s+importItems\s*\(/.test(AVITO_SERVICE_SRC),
+    'importItems must still be defined in avito.service.ts — only the four mapper helpers moved in BL-203A',
+  )
+})
+
+test('BL-203A: upsertPublication + replacePropertyPhotos + avitoFetch remain in avito.service.ts', () => {
+  for (const fn of ['upsertPublication', 'replacePropertyPhotos', 'avitoFetch']) {
+    const re = new RegExp(`async\\s+function\\s+${fn}\\b`)
+    assert.ok(
+      re.test(AVITO_SERVICE_SRC),
+      `${fn} must remain in avito.service.ts — BL-203A is a pure-mapper extraction`,
+    )
+  }
 })

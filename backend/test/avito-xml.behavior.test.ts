@@ -145,20 +145,27 @@ test('escapeXml is exported from avito-xml.utils.ts (callers can import it)', ()
   )
 })
 
-test('avito/index.ts barrel re-exports escapeXml (BL-201 surface) and buildFeedXml (BL-202)', () => {
+test('avito/index.ts barrel re-exports escapeXml (BL-201), buildFeedXml (BL-202), and 4 mapper helpers (BL-203A)', () => {
   assert.ok(
     /export\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito-xml\.utils['"]/.test(AVITO_BARREL_SRC),
     'avito barrel must keep re-export of escapeXml from ./avito-xml.utils',
   )
   assert.ok(
     /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito-feed\.service['"]/.test(AVITO_BARREL_SRC),
-    'avito barrel must re-export buildFeedXml from ./avito-feed.service (BL-202)',
+    'avito barrel must keep re-export of buildFeedXml from ./avito-feed.service',
   )
-  // BL-203+ surfaces must not yet appear in the barrel.
-  for (const banned of ['importItems', 'syncPropertyStats', 'syncPropertyPrice', 'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication', 'getOAuthConnectUrl', 'handleOAuthCallback', 'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch', './avito-import', './avito-stats', './avito-messages', './avito-oauth', './avito-token', './avito-publications']) {
+  assert.ok(
+    /from\s*['"]\.\/avito-import\.mapper['"]/.test(AVITO_BARREL_SRC),
+    'avito barrel must add re-export from ./avito-import.mapper (BL-203A)',
+  )
+  for (const name of ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
+    assert.ok(new RegExp(`\\b${name}\\b`).test(AVITO_BARREL_SRC), `barrel must re-export ${name} (BL-203A)`)
+  }
+  // BL-203B+ surfaces must not yet appear.
+  for (const banned of ['importItems', 'syncPropertyStats', 'syncPropertyPrice', 'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication', 'getOAuthConnectUrl', 'handleOAuthCallback', 'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch', './avito-import.service', './avito-stats', './avito-messages', './avito-oauth', './avito-token', './avito-publications']) {
     assert.ok(
       !new RegExp(banned.replace(/[.\\/]/g, '\\$&')).test(AVITO_BARREL_SRC),
-      `avito barrel must not yet reference ${banned} — only XML + feed extracted in BL-201/BL-202`,
+      `avito barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
     )
   }
 })
@@ -204,26 +211,27 @@ test('source-stability: avito.service.ts is still the dominant source file (only
   assert.ok(stats.size > 10_000, `avito.service.ts must remain the original 800+ LOC body until the next split block, got ${stats.size} bytes`)
 })
 
-test('source-stability: services/avito/ directory contains ONLY BL-201/BL-202 files (no other extractions started)', () => {
-  // After BL-202 the directory holds three files:
+test('source-stability: services/avito/ directory contains ONLY BL-201/BL-202/BL-203A files (no other extractions started)', () => {
+  // After BL-203A the directory holds four files:
   //   - avito-xml.utils.ts (BL-201, escapeXml)
   //   - avito-feed.service.ts (BL-202, buildFeedXml + getAccountByFeedToken)
+  //   - avito-import.mapper.ts (BL-203A, 4 pure mapper helpers)
   //   - index.ts (barrel)
-  // Any other file would mean a subsequent extraction block (import /
-  // stats / messages / OAuth / token / publications) started silently —
-  // that requires owner approval.
+  // Any other file (e.g. avito-import.service.ts, avito-token.ts) would
+  // mean a subsequent extraction block started silently — that requires
+  // owner approval.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-201/BL-202')
-  const allowed = new Set(['avito-xml.utils.ts', 'avito-feed.service.ts', 'index.ts'])
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-203A')
+  const allowed = new Set(['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'index.ts'])
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
       allowed.has(entry),
-      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-202; found unexpected entry "${entry}" — extraction beyond XML + feed requires owner approval`,
+      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-203A; found unexpected entry "${entry}" — extraction beyond mapper helpers requires owner approval`,
     )
   }
-  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'index.ts']) {
-    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-202`)
+  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'index.ts']) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-203A`)
   }
 })
 

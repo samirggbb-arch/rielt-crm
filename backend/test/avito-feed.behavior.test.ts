@@ -475,19 +475,22 @@ test('BL-202: avito barrel (services/avito/index.ts) re-exports both BL-201 + BL
     /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito-feed\.service['"]/.test(AVITO_BARREL_SRC),
     'barrel must add BL-202 buildFeedXml re-export',
   )
-  // Banned: future extraction surfaces.
+  // Banned: future extraction surfaces (BL-203B+). BL-203A added the
+  // four mapper helpers via `./avito-import.mapper` — that path is
+  // allowed; only the import service/repo paths remain banned.
   for (const banned of [
     'importItems', 'syncPropertyStats', 'syncPropertyPrice',
     'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication',
     'getOAuthConnectUrl', 'handleOAuthCallback',
     'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch',
-    './avito-import', './avito-stats', './avito-messages',
+    './avito-import.service', './avito-import.repo',
+    './avito-stats', './avito-messages',
     './avito-oauth', './avito-token', './avito-publications',
   ]) {
     const re = new RegExp(banned.replace(/[./]/g, '\\$&'))
     assert.ok(
       !re.test(AVITO_BARREL_SRC),
-      `barrel must not yet reference ${banned} — only XML + feed extracted in BL-201/BL-202`,
+      `barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
     )
   }
 })

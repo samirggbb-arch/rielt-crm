@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
 import * as clientsService from './clients.service'
 export { buildFeedXml } from './avito/avito-feed.service'
+import { normalizeAvitoItem } from './avito/avito-import.mapper'
 
 const AVITO_API = 'https://api.avito.ru'
 const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
@@ -234,74 +235,10 @@ async function replacePropertyPhotos(propertyId: string, userId: string, photoUr
 
 // ─── item normalisation ──────────────────────────────────────────────────────
 
-function propertyTypeFromAvito(item: Record<string, unknown>) {
-  const category =
-    `${text(item['category']) || ''} ${text(item['category_name']) || ''} ${text(item['property_type']) || ''}`.toLowerCase()
-  if (category.includes('дом') || category.includes('house')) return 'house'
-  if (category.includes('зем') || category.includes('land')) return 'land'
-  if (
-    category.includes('офис') ||
-    category.includes('коммер') ||
-    category.includes('commercial')
-  )
-    return 'commercial'
-  return 'apartment'
-}
-
-function listingCategoryFromAvito(item: Record<string, unknown>) {
-  const lease =
-    `${text(item['operation_type']) || ''} ${text(item['lease_type']) || ''} ${text(item['category']) || ''}`.toLowerCase()
-  if (lease.includes('аренд') || lease.includes('rent')) return 'rent'
-  if (lease.includes('коммер')) return 'commercial'
-  return 'residential'
-}
-
-function collectImageUrls(item: Record<string, unknown>) {
-  const candidates = [
-    ...toArray(item['images']).flatMap((entry) => [
-      text(entry['url']),
-      text(entry['640x480']),
-      text(entry['1280x960']),
-    ]),
-    ...toArray(item['photos']).flatMap((entry) => [
-      text(entry['url']),
-      text(entry['full_url']),
-    ]),
-  ]
-  return Array.from(new Set(candidates.filter(Boolean) as string[]))
-}
-
-function normalizeAvitoItem(item: Record<string, unknown>) {
-  const externalItemId =
-    text(item['id']) || text(item['item_id']) || text(item['ad_id'])
-  const address =
-    text(item['address']) ||
-    text(item['title']) ||
-    text((item['location'] as Record<string, unknown> | null)?.['address']) ||
-    'Объект с Авито'
-  const price = numberOrZero(item['price'])
-  const area = item['area_total'] ?? item['area']
-  const rooms = item['rooms'] ?? item['bedrooms']
-  const description =
-    text(item['description']) || text(item['title']) || 'Импортировано с Авито'
-  const url = text(item['url']) || text(item['link'])
-
-  return {
-    externalItemId,
-    address,
-    price,
-    area: area === null || area === undefined || area === '' ? null : Number(area),
-    bedrooms: rooms === null || rooms === undefined || rooms === '' ? null : Number(rooms),
-    bathrooms: null,
-    description,
-    propertyType: propertyTypeFromAvito(item),
-    listingCategory: listingCategoryFromAvito(item),
-    status: 'active',
-    url,
-    photos: collectImageUrls(item),
-    raw: item,
-  }
-}
+// propertyTypeFromAvito / listingCategoryFromAvito / collectImageUrls /
+// normalizeAvitoItem moved to ./avito/avito-import.mapper
+// (AVITO-IMPORT-MAPPER-EXTRACT-1 / BL-203A). importItems below still calls
+// normalizeAvitoItem via the import at the top of this file.
 
 // ─── XML helpers ─────────────────────────────────────────────────────────────
 // escapeXml moved to ./avito/avito-xml.utils (AVITO-XML-EXTRACT-1 / BL-201);

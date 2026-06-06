@@ -11657,3 +11657,99 @@ Backend: **1251 → 1256/1256 (+5)**. Net delta is +6 NEW pins (4 in xml.behavio
 ### Next
 
 **AVITO-IMPORT-EXTRACT-1** — move `importItems` + 4 mapper helpers (`propertyTypeFromAvito`/`listingCategoryFromAvito`/`collectImageUrls`/`normalizeAvitoItem`) into `services/avito/avito-import.service.ts`. First block where introducing `services/avito/avito-shared.ts` for `supabase()`/`text()`/`numberOrZero()` becomes the right call (3+ extracted files would share them). Owner approval required.
+
+## AVITO-IMPORT-MAPPER-EXTRACT-1 — pure import mapper helpers extracted ✅ 2026-06-06 (BL-203A)
+
+**Тип:** third Avito source extraction. **Pure-mapper-only** sub-extraction — explicitly does NOT touch importItems body, Supabase writes, or Avito API calls. Splits the broader AVITO-IMPORT-EXTRACT-1 into two safer halves: BL-203A (pure mappers, this entry) → BL-203B (importItems + side-effect helpers, next).
+**Приоритет:** P1 — third of 9 (now ~10 with the split) extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test Avito safety net) → BL-201 (escapeXml extraction) → BL-202 (feed XML extraction) → **BL-203A (this entry — pure mappers)** → AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B (next — importItems body + side effects).
+
+### Extraction table
+
+| Helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `propertyTypeFromAvito(item)` | `avito.service.ts:237-249` (private) | `services/avito/avito-import.mapper.ts` (exported); re-exported via barrel | `normalizeAvitoItem` (same new file) | дом\|house → зем\|land → офис\|коммер\|commercial decision priority; default apartment; case-insensitive |
+| `listingCategoryFromAvito(item)` | `avito.service.ts:251-257` | same new file (exported) | `normalizeAvitoItem` | аренд\|rent wins over коммер; default residential |
+| `collectImageUrls(item)` | `avito.service.ts:259-272` | same new file (exported) | `normalizeAvitoItem` | 3 keys from images + 2 from photos; falsy filter; `Array.from(new Set(...))` dedup |
+| `normalizeAvitoItem(item)` | `avito.service.ts:274-304` | same new file (exported) | `importItems` at `avito.service.ts:438` | 14-key result; `bathrooms: null` + `status: 'active'` hardcoded; fallback chains; `raw: item` preservation |
+| `text` / `numberOrZero` / `toArray` | stay in `avito.service.ts` (~14 other callers) | inlined private copies (~14 LOC) in new file | mapper module uses local copies | identical bodies; documented in file's leading comment; shared module deferred until BL-203B |
+
+### Files changed
+
+**Source (3):**
+- **NEW** `backend/src/services/avito/avito-import.mapper.ts` (~90 LOC: 3 inlined helpers + 4 exported mappers).
+- **MOD** `backend/src/services/avito.service.ts` — removed 4 local mapper definitions (~68 LOC); added `import { normalizeAvitoItem } from './avito/avito-import.mapper'` as the second top-of-file import (alongside the BL-202 `export { buildFeedXml } from ...` re-export); left a single-line pointer comment at the original location. `text()`/`numberOrZero()`/`toArray()` kept (other functions still depend on them).
+- **MOD** `backend/src/services/avito/index.ts` — barrel grew from 2 exports to 6 (added the four mapper helpers from `./avito-import.mapper`).
+
+**Tests (3 modified):**
+- `backend/test/avito-import.behavior.test.ts` — section 5 source-scan tests retargeted from `AVITO_SERVICE_SRC` to new `AVITO_IMPORT_MAPPER_SRC`; **+7 NEW BL-203A pins** in new section 6 (mapper exports all four helpers; service no longer locally defines them; service imports `normalizeAvitoItem`; importItems still calls `normalizeAvitoItem(item)`; barrel re-exports 6 surfaces across 3 source modules with 16 banned identifiers; importItems still in service; `upsertPublication`/`replacePropertyPhotos`/`avitoFetch` still in service).
+- `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to `{avito-xml.utils.ts, avito-feed.service.ts, avito-import.mapper.ts, index.ts}`; barrel pin now requires 6 re-exports from 3 source modules; ban list scoped from `./avito-import` to `./avito-import.service` + `./avito-import.repo`.
+- `backend/test/avito-feed.behavior.test.ts` — BL-202 barrel ban list updated identically (`./avito-import` → `./avito-import.service` + `./avito-import.repo`).
+- **Unchanged:** `avito.contract.test.ts` (its mapper-related tests already read from a function-scoped slice of `SERVICE_SRC` and were obsoleted at section level by BL-197; nothing now references mapper bodies in `SERVICE_SRC`); `avito-token.behavior.test.ts` + `avito-messages.behavior.test.ts` (regex bans don't catch `avito-import.mapper.ts`).
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-import.mapper.ts` with the 4 mapper bodies copied byte-for-byte. Inlined `text()`, `numberOrZero()`, `toArray()` as private (each ~2-5 LOC) and added a leading comment explaining the inlining and deferring the shared module to BL-203B.
+2. In `avito.service.ts`: removed the four function definitions; added a top-of-file `import { normalizeAvitoItem } from './avito/avito-import.mapper'`; left a single pointer comment at the original location for diff readability.
+3. Updated `services/avito/index.ts` to re-export the four mappers from `./avito-import.mapper` alongside the existing `escapeXml` + `buildFeedXml`.
+4. Retargeted `avito-import.behavior.test.ts` section 5 to `AVITO_IMPORT_MAPPER_SRC`; added 7 BL-203A positive pins.
+5. Updated `avito-xml.behavior.test.ts` + `avito-feed.behavior.test.ts` allowlists and banned-paths lists (`./avito-import` → `./avito-import.service` + `./avito-import.repo`).
+
+### Mapper behaviour preservation notes
+
+- All four mapper bodies copied verbatim; the 22 mirror tests in sections 1-4 still pass (they exercise the mappers byte-for-byte via local mirrors that were already byte-for-byte equal to the source).
+- Hardcoded fields preserved: `bathrooms: null`, `status: 'active'`, default strings `'Объект с Авито'` and `'Импортировано с Авито'`.
+- Fallback chains preserved: `externalItemId id→item_id→ad_id`, `address address→title→location.address→default`, `description description→title→default`, `area area_total→area`, `bedrooms rooms→bedrooms`, `url url→link`.
+- Decision priority preserved: in `propertyTypeFromAvito`, `дом\|house` wins over `зем\|land` wins over `commercial`. In `listingCategoryFromAvito`, `аренд\|rent` wins over `коммер`.
+- `Set`-based dedup in `collectImageUrls` preserved (the literal `Array.from(new Set(candidates.filter(Boolean) as string[]))`).
+- `raw: item` preservation in `normalizeAvitoItem` preserved (downstream debugging / re-mapping still works).
+- `importItems` body unchanged — only the `normalizeAvitoItem` call resolution path is different (imported instead of local). Pinned by source-scan that the literal `const normalized = normalizeAvitoItem(item)` line is still present.
+
+### Tests delta
+
+- Modified: 3 test files.
+- Unchanged: 3 Avito test files (contract + token + messages).
+- Net pins added: +7 (all in `avito-import.behavior` section 6).
+- **Backend tests: 1264 → 1271/1271 (+7).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1271/1271 pass** (1264 → 1271, +7) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 654ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 3/9 done (XML helper + feed XML + 4 import mappers). `services/avito/` holds 4 files; the barrel exposes 6 named exports from 3 source modules; `avito.service.ts` owns 12 enumerated larger functions plus 1 re-export.
+- The "split BL-203 into 203A + 203B" decision documents the pattern: when an extraction block bundles pure helpers + side-effect code, prefer two smaller blocks where the pure half lands first under tighter source-scan pins. This is reusable for AVITO-OAUTH-EXTRACT (helper + state machine vs token-refresh side effects) and AVITO-STATS-EXTRACT (helper + Avito API call).
+- The inlining-vs-shared-helper decision now has clear documentation: BL-203A's leading comment promises the shared module lands with BL-203B (when `importItems` would be the 4th file needing the same helpers). This sets up the cleanest possible BL-203B.
+
+### Не трогаем (compliance with BL-203A constraints)
+
+- ✅ importItems behavior — body unchanged; only its `normalizeAvitoItem` call resolves via import now.
+- ✅ Avito API external calls (`avitoFetch` untouched).
+- ✅ Supabase writes (`upsertPublication`/`replacePropertyPhotos` untouched).
+- ✅ Feed XML output / public feed route / controller behavior.
+- ✅ OAuth/token code / token storage/encryption / refresh-token strategy / OAuth scopes.
+- ✅ Incoming-message ingest behavior.
+- ✅ Publish/sync/stats behavior.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ Import service/repo extraction NOT started (negative-pinned in 2 barrel tests).
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Very low.** Mapper bodies are pure (no I/O, no closure capture, no module state). All four were already byte-for-byte mirrored by the BL-197 test file; the move just relocates the source-of-truth.
+- The three inlined helpers will be deduplicated in BL-203B when `services/avito/avito-shared.ts` lands. Until then, the divergence risk is documented in the file's leading comment.
+
+### Next
+
+**AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B** — move `importItems` (export async, ~70 LOC) + supporting `upsertPublication` + `replacePropertyPhotos` into `services/avito/avito-import.service.ts`. First block where introducing `services/avito/avito-shared.ts` for `supabase()` / `text()` / `numberOrZero()` / `toArray()` becomes the right call: import service + feed service + import mapper would all share those 14 LOC of utilities. Owner approval required.
