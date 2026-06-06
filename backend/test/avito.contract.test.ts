@@ -282,24 +282,25 @@ test('avito.service.ts: каждый sb.from("avito_*"|"properties"|"property_ph
   }
 })
 
-test('avito.service.ts importItems: propertyPayload (для insert/update) включает user_id: userId (закрывает whitelist для .from("properties").insert(propertyPayload))', () => {
-  // propertyPayload — local const внутри importItems цикла. Закрывает whitelist hole:
-  // если бы propertyPayload не имел user_id, новые row-ы создавались бы без owner-binding.
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+importItems/)
-  assert.ok(fnIdx > 0, 'importItems function должен существовать')
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('importItems (services/avito/avito-import.service.ts): propertyPayload включает user_id: userId (closes whitelist для properties.insert(propertyPayload))', () => {
+  // BL-203B: importItems body moved out. Read from the new module.
+  const importServicePath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-import.service.ts')
+  const importServiceSrc = fs.readFileSync(importServicePath, 'utf8')
+  const fnIdx = importServiceSrc.search(/export\s+async\s+function\s+importItems/)
+  assert.ok(fnIdx > 0, 'importItems должен быть определён в avito-import.service.ts (BL-203B)')
+  const fnSrc = importServiceSrc.slice(fnIdx)
   assert.ok(
     /propertyPayload\s*=\s*\{[\s\S]*?user_id\s*:\s*userId/.test(fnSrc),
     'importItems propertyPayload должен включать user_id: userId (owner-binding на insert/update)',
   )
 })
 
-test('avito.service.ts upsertPublication helper: payload включает user_id из input.userId (защищает whitelisted upsert(payload))', () => {
-  // upsertPublication это internal helper — закрывает whitelist hole в предыдущем тесте.
-  // Если бы payload не имел user_id, upsert проложил бы запись без owner-binding.
-  const fnMatch = SERVICE_SRC.match(/async\s+function\s+upsertPublication[\s\S]*?(?=\nasync\s+function\s+|\nexport\s+async\s+function\s+)/)
-  assert.ok(fnMatch, 'upsertPublication helper должен существовать')
+test('upsertPublication (services/avito/avito-import.service.ts): payload включает user_id из input.userId', () => {
+  // BL-203B: upsertPublication moved out of avito.service.ts.
+  const importServicePath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-import.service.ts')
+  const importServiceSrc = fs.readFileSync(importServicePath, 'utf8')
+  const fnMatch = importServiceSrc.match(/export\s+async\s+function\s+upsertPublication[\s\S]*?(?=\nexport\s+(?:async\s+)?function\s+|\nasync\s+function\s+|$)/)
+  assert.ok(fnMatch, 'upsertPublication должен быть определён в avito-import.service.ts (BL-203B)')
   const fnSrc = fnMatch![0]
   assert.ok(
     /user_id\s*:\s*input\.userId/.test(fnSrc),

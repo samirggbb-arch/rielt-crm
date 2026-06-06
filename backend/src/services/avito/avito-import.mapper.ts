@@ -1,24 +1,7 @@
-// Local copies of three tiny helpers from avito.service.ts (text /
-// numberOrZero / toArray). Inlined here instead of shared because BL-203A
-// is a pure-mapper extraction and only the second file (after
-// avito-feed.service.ts) to need them. A dedicated
-// services/avito/avito-shared.ts becomes worthwhile when the next
-// extraction block (importItems body or stats) lands.
+import { text, numberOrZero, toArray } from './avito-shared'
 
-function text(value: unknown) {
-  return typeof value === 'string' && value.trim() ? value.trim() : null
-}
-
-function numberOrZero(value: unknown) {
-  const n = Number(value ?? 0)
-  return Number.isFinite(n) ? n : 0
-}
-
-function toArray(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
-    : []
-}
+// text / numberOrZero / toArray moved to ./avito-shared
+// (AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B).
 
 export function propertyTypeFromAvito(item: Record<string, unknown>) {
   const category =

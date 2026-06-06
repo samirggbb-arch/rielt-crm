@@ -387,21 +387,27 @@ test('BL-203A: avito.service.ts no longer defines the four mapper helpers locall
   }
 })
 
-test('BL-203A: avito.service.ts imports normalizeAvitoItem from the new mapper module', () => {
-  // importItems is the only direct consumer in the service file. Accept
-  // either the direct mapper path or the barrel.
-  const direct = /import\s*\{\s*normalizeAvitoItem(?:\s*,[^}]*)?\s*\}\s*from\s*['"]\.\/avito\/avito-import\.mapper['"]/
-  const barrel = /import\s*\{\s*normalizeAvitoItem(?:\s*,[^}]*)?\s*\}\s*from\s*['"]\.\/avito['"]/
+test('BL-203B: avito-import.service.ts imports normalizeAvitoItem from the mapper module', () => {
+  // After BL-203B, importItems lives in avito-import.service.ts; that
+  // file owns the normalizeAvitoItem import. avito.service.ts no longer
+  // needs the import directly.
+  const importServiceSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'),
+    'utf8',
+  )
   assert.ok(
-    direct.test(AVITO_SERVICE_SRC) || barrel.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import normalizeAvitoItem from ./avito/avito-import.mapper or the ./avito barrel',
+    /import\s*\{\s*normalizeAvitoItem(?:\s*,[^}]*)?\s*\}\s*from\s*['"]\.\/avito-import\.mapper['"]/.test(importServiceSrc),
+    'avito-import.service.ts must import normalizeAvitoItem from ./avito-import.mapper',
   )
 })
 
-test('BL-203A: importItems in avito.service.ts still calls normalizeAvitoItem', () => {
-  // The import alone is not enough — the actual call must remain.
+test('BL-203B: importItems body (now in avito-import.service.ts) still calls normalizeAvitoItem(item)', () => {
+  const importServiceSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'),
+    'utf8',
+  )
   assert.ok(
-    /const\s+normalized\s*=\s*normalizeAvitoItem\s*\(\s*item\s*\)/.test(AVITO_SERVICE_SRC),
+    /const\s+normalized\s*=\s*normalizeAvitoItem\s*\(\s*item\s*\)/.test(importServiceSrc),
     'importItems body must still invoke `normalizeAvitoItem(item)` exactly as before',
   )
 })
@@ -432,19 +438,104 @@ test('BL-203A: avito barrel re-exports the four mapper helpers alongside escapeX
   }
 })
 
-test('BL-203A: importItems body remains in avito.service.ts (mapper-only extraction)', () => {
+test('BL-203B: importItems compatibility wrapper remains in avito.service.ts (public path preserved)', () => {
+  // The body moved to ./avito/avito-import.service; only a thin
+  // 3-line wrapper stays in avito.service.ts so
+  // `avitoService.importItems(userId)` keeps working.
   assert.ok(
-    /export\s+async\s+function\s+importItems\s*\(/.test(AVITO_SERVICE_SRC),
-    'importItems must still be defined in avito.service.ts — only the four mapper helpers moved in BL-203A',
+    /export\s+async\s+function\s+importItems\s*\(\s*userId:\s*string\s*\)/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must keep an exported `importItems(userId)` wrapper for back-compat',
   )
 })
 
-test('BL-203A: upsertPublication + replacePropertyPhotos + avitoFetch remain in avito.service.ts', () => {
-  for (const fn of ['upsertPublication', 'replacePropertyPhotos', 'avitoFetch']) {
+test('BL-203B: avitoFetch + requireActiveAccount remain in avito.service.ts (OAuth-coupled, not moved)', () => {
+  // BL-203B moved importItems, upsertPublication, and
+  // replacePropertyPhotos out, but avitoFetch + requireActiveAccount stay
+  // in avito.service.ts (OAuth-coupled). The DI factory wrapper passes
+  // them into the new module at call time.
+  for (const fn of ['avitoFetch', 'requireActiveAccount']) {
     const re = new RegExp(`async\\s+function\\s+${fn}\\b`)
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `${fn} must remain in avito.service.ts — BL-203A is a pure-mapper extraction`,
+      `${fn} must remain in avito.service.ts — OAuth-coupled, deferred to OAuth extraction block`,
+    )
+  }
+})
+
+test('BL-203B: upsertPublication + replacePropertyPhotos + importItems moved out of avito.service.ts', () => {
+  // Negative pins: function definitions must be GONE from
+  // avito.service.ts. The thin wrapper for importItems is still defined
+  // (kept by the positive pin further below).
+  for (const fn of ['upsertPublication', 'replacePropertyPhotos']) {
+    const re = new RegExp(`async\\s+function\\s+${fn}\\b`)
+    assert.ok(
+      !re.test(AVITO_SERVICE_SRC),
+      `avito.service.ts must NOT keep ${fn} — BL-203B moved it to ./avito/avito-import.service`,
+    )
+  }
+})
+
+test('BL-203B: avito-import.service.ts exports importItems + upsertPublication; replacePropertyPhotos stays private', () => {
+  const importServiceSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'),
+    'utf8',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+importItems\s*\(/.test(importServiceSrc),
+    'importItems must be exported from avito-import.service.ts',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+upsertPublication\s*\(/.test(importServiceSrc),
+    'upsertPublication must be exported (publishProperty in avito.service.ts still needs it)',
+  )
+  // replacePropertyPhotos has only one caller (importItems, same file)
+  // → keep it private to lock the boundary.
+  assert.ok(
+    /async\s+function\s+replacePropertyPhotos\s*\(/.test(importServiceSrc),
+    'replacePropertyPhotos must live in avito-import.service.ts',
+  )
+  assert.ok(
+    !/export\s+async\s+function\s+replacePropertyPhotos\b/.test(importServiceSrc),
+    'replacePropertyPhotos must NOT be exported — single caller (importItems) stays in the same module',
+  )
+})
+
+test('BL-203B: avito.service.ts wraps importItems with DI (`importItemsImpl` + thin wrapper)', () => {
+  // Import alias guards the dependency direction (service → new module
+  // only). The wrapper preserves the public `importItems(userId)`
+  // signature without exporting requireActiveAccount/avitoFetch.
+  assert.ok(
+    /import\s*\{[^}]*importItems\s+as\s+importItemsImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-import\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import importItems aliased as importItemsImpl from ./avito/avito-import.service',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+importItems\s*\(\s*userId:\s*string\s*\)\s*\{[\s\S]*?return\s+importItemsImpl\s*\(\s*userId\s*,\s*\{\s*requireActiveAccount\s*,\s*avitoFetch\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must keep a thin `importItems(userId)` wrapper that delegates to importItemsImpl with { requireActiveAccount, avitoFetch }',
+  )
+})
+
+test('BL-203B: avito.service.ts re-imports upsertPublication (publishProperty still calls it)', () => {
+  assert.ok(
+    /import\s*\{[^}]*upsertPublication[^}]*\}\s*from\s*['"]\.\/avito\/avito-import\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import upsertPublication back from ./avito/avito-import.service — publishProperty/syncPropertyPrice still call it',
+  )
+})
+
+test('BL-203B: ImportDeps type pins the OAuth-coupled deps surface (requireActiveAccount + avitoFetch only)', () => {
+  const importServiceSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'),
+    'utf8',
+  )
+  const declMatch = importServiceSrc.match(/export\s+type\s+ImportDeps\s*=\s*\{[\s\S]*?\}/m)
+  assert.ok(declMatch, 'avito-import.service.ts must export an ImportDeps type alias')
+  const decl = declMatch![0]
+  assert.ok(/requireActiveAccount\s*:/.test(decl), 'ImportDeps must declare requireActiveAccount')
+  assert.ok(/avitoFetch\s*:/.test(decl), 'ImportDeps must declare avitoFetch')
+  // Negative: no extra OAuth-coupled surfaces sneaking in.
+  for (const banned of ['refreshAccessToken', 'fetchAvitoToken', 'getAccountByUserId', 'handleOAuthCallback', 'getOAuthConnectUrl']) {
+    assert.ok(
+      !new RegExp(`\\b${banned}\\b`).test(decl),
+      `ImportDeps must NOT expose ${banned} — keep the dependency surface minimal`,
     )
   }
 })

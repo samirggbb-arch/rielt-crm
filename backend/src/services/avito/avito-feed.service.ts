@@ -1,21 +1,7 @@
-import { getSupabaseAdmin, isSupabaseConfigured } from '../../utils/supabase'
 import { escapeXml } from './avito-xml.utils'
+import { supabase, text } from './avito-shared'
 
-// Local copies of two tiny helpers from avito.service.ts. Inlined here
-// instead of shared because BL-202 is the second extraction and only two
-// files would share them; a dedicated services/avito/avito-shared.ts
-// becomes worthwhile from BL-203 (import extraction) onward.
-
-function supabase() {
-  if (!isSupabaseConfigured()) throw new Error('SUPABASE_NOT_CONFIGURED')
-  const admin = getSupabaseAdmin()
-  if (!admin) throw new Error('SUPABASE_NOT_CONFIGURED')
-  return admin
-}
-
-function text(value: unknown) {
-  return typeof value === 'string' && value.trim() ? value.trim() : null
-}
+// supabase + text moved to ./avito-shared (AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B).
 
 async function getAccountByFeedToken(feedToken: string) {
   const sb = supabase()

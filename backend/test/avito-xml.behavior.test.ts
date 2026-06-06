@@ -211,45 +211,57 @@ test('source-stability: avito.service.ts is still the dominant source file (only
   assert.ok(stats.size > 10_000, `avito.service.ts must remain the original 800+ LOC body until the next split block, got ${stats.size} bytes`)
 })
 
-test('source-stability: services/avito/ directory contains ONLY BL-201/BL-202/BL-203A files (no other extractions started)', () => {
-  // After BL-203A the directory holds four files:
+test('source-stability: services/avito/ directory contains ONLY BL-201/BL-202/BL-203A/BL-203B files (no other extractions started)', () => {
+  // After BL-203B the directory holds six files:
   //   - avito-xml.utils.ts (BL-201, escapeXml)
   //   - avito-feed.service.ts (BL-202, buildFeedXml + getAccountByFeedToken)
   //   - avito-import.mapper.ts (BL-203A, 4 pure mapper helpers)
+  //   - avito-import.service.ts (BL-203B, importItems + upsertPublication + private replacePropertyPhotos)
+  //   - avito-shared.ts (BL-203B, 5 shared helpers — supabase/text/numberOrZero/toIsoOrNow/toArray)
   //   - index.ts (barrel)
-  // Any other file (e.g. avito-import.service.ts, avito-token.ts) would
-  // mean a subsequent extraction block started silently — that requires
-  // owner approval.
+  // Any other file (e.g. avito-token.ts, avito-stats.ts, avito-messages.ts)
+  // would mean a subsequent extraction block started silently — that
+  // requires owner approval.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-203A')
-  const allowed = new Set(['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'index.ts'])
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-203B')
+  const allowed = new Set([
+    'avito-xml.utils.ts',
+    'avito-feed.service.ts',
+    'avito-import.mapper.ts',
+    'avito-import.service.ts',
+    'avito-shared.ts',
+    'index.ts',
+  ])
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
       allowed.has(entry),
-      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-203A; found unexpected entry "${entry}" — extraction beyond mapper helpers requires owner approval`,
+      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-203B; found unexpected entry "${entry}" — extraction beyond import service requires owner approval`,
     )
   }
-  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'index.ts']) {
-    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-203A`)
+  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'avito-import.service.ts', 'avito-shared.ts', 'index.ts']) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-203B`)
   }
 })
 
-test('source-stability: avito.service.ts still owns the larger Avito surfaces (only XML + feed moved)', () => {
-  // After BL-202, buildFeedXml is re-exported (not locally defined).
-  // Every other public + critical-private function must still be
-  // defined in avito.service.ts. A future agent who tries to start an
-  // extraction for import / stats / messages / OAuth / token /
-  // publications without an approved block fails here.
+test('source-stability: avito.service.ts still owns the OAuth/token/stats/messages/publish/sync surfaces (only XML + feed + import moved)', () => {
+  // After BL-203B, importItems is a 3-line wrapper (still defined locally
+  // for back-compat), buildFeedXml is a re-export, and the import path
+  // (upsertPublication/replacePropertyPhotos) is gone. Every other
+  // public + critical-private function must still be defined in
+  // avito.service.ts. A future agent who tries to start an extraction
+  // for stats / messages / OAuth / token / publications-publish without
+  // an approved block fails here.
   const stillInService = [
     'getOAuthConnectUrl',
     'handleOAuthCallback',
     'fetchAvitoToken',
     'refreshAccessToken',
     'avitoFetch',
+    'requireActiveAccount',
     'ingestIncomingMessage',
     'syncPropertyStats',
-    'importItems',
+    'importItems', // thin wrapper, but the name is still locally declared
     'getAccountStatus',
     'disconnectAccount',
     'publishProperty',
@@ -260,7 +272,7 @@ test('source-stability: avito.service.ts still owns the larger Avito surfaces (o
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${fn}\\b`)
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must still define ${fn} — BL-202 must not extend beyond buildFeedXml`,
+      `avito.service.ts must still define ${fn} — BL-203B must not extend beyond importItems body + upsertPublication + replacePropertyPhotos`,
     )
   }
 })

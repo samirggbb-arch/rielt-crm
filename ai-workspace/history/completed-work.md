@@ -11753,3 +11753,112 @@ Backend: **1251 → 1256/1256 (+5)**. Net delta is +6 NEW pins (4 in xml.behavio
 ### Next
 
 **AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B** — move `importItems` (export async, ~70 LOC) + supporting `upsertPublication` + `replacePropertyPhotos` into `services/avito/avito-import.service.ts`. First block where introducing `services/avito/avito-shared.ts` for `supabase()` / `text()` / `numberOrZero()` / `toArray()` becomes the right call: import service + feed service + import mapper would all share those 14 LOC of utilities. Owner approval required.
+
+## AVITO-IMPORT-SERVICE-EXTRACT-1 — import service path + shared helpers ✅ 2026-06-06 (BL-203B)
+
+**Тип:** fourth Avito source extraction. Completes the import path split begun in BL-203A. Introduces `services/avito/avito-shared.ts` (the threshold has been reached at 3 extracted modules sharing helpers) and uses a **dependency-injection factory** for `importItems` so OAuth-coupled helpers stay private in `avito.service.ts`.
+**Приоритет:** P1 — fourth of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test Avito safety net) → BL-201 (escapeXml) → BL-202 (buildFeedXml) → BL-203A (4 import mappers) → **BL-203B (this entry — import service + shared helpers)** → AVITO-PUBLICATIONS-EXTRACT-1 (next — publishProperty/syncPropertyPrice/getPropertyPublication).
+
+### Import service extraction table
+
+| Function/helper | Before | After | Current callers | Behaviour preserved |
+|---|---|---|---|---|
+| `importItems(userId)` | `avito.service.ts:362-431` (export async) | `services/avito/avito-import.service.ts` (export, signature `(userId, deps)`); `avito.service.ts` keeps a 3-line wrapper that injects `{ requireActiveAccount, avitoFetch }` | `avito.controller.ts` via `avitoService.importItems(userId)` (unchanged) | API endpoint `/core/v1/accounts/${avito_user_id}/items`; 3-source items merge; `externalItemId` skip-when-missing; insert/update branch on `(user_id, external_item_id)` existing publication; propertyPayload 10 fields; `replacePropertyPhotos` + `upsertPublication({syncStatus: 'imported', setLastSyncAt: true})`; return `{ importedCount, items }` |
+| `upsertPublication(input)` | `avito.service.ts:187-218` (private) | `services/avito/avito-import.service.ts` (exported — `publishProperty` in service still calls it via `import` back) | `importItems` (same new file) + `publishProperty` (still in `avito.service.ts`) | `avito_publications` table; 8-field payload + conditional `last_sync_at`; `onConflict: 'property_id,account_id'`; `.select('*').single()`; throws `AVITO_PUBLICATION_UPSERT_FAILED` |
+| `replacePropertyPhotos(...)` | `avito.service.ts:220-234` (private) | `services/avito/avito-import.service.ts` (private — single caller `importItems` stays in the same module) | Only `importItems` | `property_photos` delete by `(property_id, user_id)`; early-return when empty; insert rows with `storage_path: external:avito:${propertyId}:${index+1}`; `sort_order: index` |
+| `requireActiveAccount` + `avitoFetch` | stay in `avito.service.ts` (private) | unchanged | service-side callers (`publishProperty`/`syncPropertyPrice`/`syncPropertyStats`) + DI-injected into `importItemsImpl` | unchanged — passed as a `{requireActiveAccount, avitoFetch}` deps object |
+| `supabase` / `text` / `numberOrZero` / `toIsoOrNow` / `toArray` | duplicated: `avito.service.ts` (14+ callers) + inlined in `avito-feed.service.ts` + inlined in `avito-import.mapper.ts` | **NEW `services/avito/avito-shared.ts`** exports all 5 byte-for-byte | `avito-feed.service.ts`, `avito-import.mapper.ts`, and new `avito-import.service.ts` import from shared | identical bodies; reduces 3 inlined-helper sites to 1 |
+
+### Dependency-injection factory rationale
+
+`importItems` body depends on `requireActiveAccount` (depends on `getAccountByUserId`) and `avitoFetch` (depends on `refreshAccessToken`, the OAuth refresh chain). Three options were considered:
+
+1. **Inline copies** — would require inlining `avitoFetch` + `refreshAccessToken` + `fetchAvitoToken` into the new file. Out of scope (OAuth/token code may not change).
+2. **Export the helpers from `avito.service.ts`** — expands the public API surface with OAuth-coupled privates. Risky.
+3. **Dependency-injection factory** (chosen) — `importItems` takes a `deps: ImportDeps` parameter; the service-side wrapper supplies them at call time. No public-surface expansion; no circular import; minimal code (~3 lines wrapper + 1 type alias).
+
+The `ImportDeps` type alias is exported so future blocks can re-use the same shape; source-scan pins ban any other OAuth-coupled helper from sneaking into the type.
+
+### Files changed
+
+**Source (5):**
+- **NEW** `backend/src/services/avito/avito-shared.ts` (~30 LOC, 5 exported helpers).
+- **NEW** `backend/src/services/avito/avito-import.service.ts` (~140 LOC, 2 exported functions + 1 private + 1 exported type).
+- **MOD** `backend/src/services/avito/avito-feed.service.ts` — replaced inlined `supabase()` + `text()` with imports from `./avito-shared`; removed the leading rationale comment.
+- **MOD** `backend/src/services/avito/avito-import.mapper.ts` — replaced inlined `text()` / `numberOrZero()` / `toArray()` with imports from `./avito-shared`; removed the leading rationale comment.
+- **MOD** `backend/src/services/avito.service.ts` — removed the BL-203A `import { normalizeAvitoItem }` (importItems body moved out); removed `upsertPublication` (~32 LOC), `replacePropertyPhotos` (~15 LOC), `importItems` (~70 LOC); added `import { importItems as importItemsImpl, upsertPublication } from './avito/avito-import.service'`; replaced importItems with a 3-line wrapper; left a single pointer comment at the original location. Service's own `supabase()` / `text()` / `numberOrZero()` / `toIsoOrNow()` / `toArray()` copies remain (still used by ~14 other functions; out of scope to refactor here).
+
+**Tests (3 modified, 0 added/removed at file level; +5 net pins):**
+- `backend/test/avito-import.behavior.test.ts` — replaced 3 BL-203A pins with **8 BL-203B pins** (importItems body now in new module + service-side absence + DI wrapper shape + `ImportDeps` type with 5 banned OAuth identifiers + upsertPublication exported + replacePropertyPhotos private + avitoFetch/requireActiveAccount still in service).
+- `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 6 files; "still owns" list updated (kept 14 functions; added `requireActiveAccount` as an explicit pin).
+- `backend/test/avito.contract.test.ts` — 2 tests retargeted from `SERVICE_SRC` to `avito-import.service.ts` (importItems `propertyPayload user_id` pin; upsertPublication `user_id: input.userId` pin).
+- **Unchanged:** `avito-feed.behavior.test.ts` (barrel pins still valid; barrel didn't change); `avito-token.behavior.test.ts` (regex ban on `oauth|token|refresh` not tripped by `avito-shared.ts` / `avito-import.service.ts`); `avito-messages.behavior.test.ts` (same).
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-shared.ts` with the 5 helpers copied byte-for-byte from `avito.service.ts`. Documented in a leading comment that `avito.service.ts` keeps its own private copies for the ~14 remaining callers.
+2. Wrote `avito-import.service.ts` with the three function bodies copied byte-for-byte. Refactored only the `importItems` signature to accept `deps: ImportDeps`; the body uses `deps.requireActiveAccount` and `deps.avitoFetch` (the only two callouts).
+3. Refactored `avito-feed.service.ts` and `avito-import.mapper.ts` to import shared helpers (replaces the inlined copies introduced by BL-202 and BL-203A).
+4. Updated `avito.service.ts`: removed the three function bodies; added the two-name import from the new module; replaced importItems with a 3-line wrapper that injects deps.
+5. Retargeted the 3 affected test files; added 8 BL-203B positive pins; relaxed nothing about behaviour.
+
+### Import behaviour preservation notes
+
+- `importItems` body copied verbatim; the only change is `requireActiveAccount(...)` and `avitoFetch(...)` are now `deps.requireActiveAccount(...)` and `deps.avitoFetch(...)`. The deps object is constructed exactly once per call in the service wrapper.
+- `upsertPublication` body copied verbatim; `publishProperty` in `avito.service.ts` reaches it through the new `import` and still passes the same input shape.
+- `replacePropertyPhotos` body copied verbatim; kept private (single caller stays in the same module — pinned by negative export check).
+- API endpoint string `/core/v1/accounts/${account['avito_user_id']}/items` unchanged.
+- Supabase write shapes unchanged: `avito_publications.upsert(payload, {onConflict: 'property_id,account_id'}).select('*').single()`; `property_photos.delete()...` + `property_photos.insert(rows)`.
+- `propertyPayload` 10-field shape unchanged; insert vs. update branch on `(user_id, external_item_id)` existing publication unchanged.
+- Public surface `avitoService.importItems(userId)` unchanged — same name, same signature, same return shape `{ importedCount, items }`.
+- Controller untouched.
+
+### Tests delta
+
+- Modified: 3 test files. Unchanged: 3 Avito test files.
+- Net pins: +5 (the 3 BL-203A pins were generalised to 8 BL-203B pins; the directory-allowlist test absorbed 2 new file names).
+- **Backend tests: 1271 → 1276/1276 (+5).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1276/1276 pass** (1271 → 1276, +5) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 617ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 4/10 done (XML helper + feed XML + import mapper + import service). `services/avito/` holds 6 files; the barrel still re-exports 6 named exports from 3 source modules; `avito.service.ts` owns 13 enumerated remaining surfaces plus 2 re-imports.
+- The **DI factory pattern** is now the documented approach for any future extraction where the new module would otherwise need OAuth-coupled privates from `avito.service.ts`. `ImportDeps` exists as a reusable type alias; future blocks (publications, stats) can mirror the shape with their own `{Publish,Stats}Deps`.
+- The **shared helpers module** lands at the right threshold (3 extracted files all needing the same helpers). Future extracted files can `import { supabase, text, numberOrZero, toIsoOrNow, toArray } from './avito-shared'` directly.
+
+### Не трогаем (compliance with BL-203B constraints)
+
+- ✅ importItems behavior — body byte-for-byte preserved; DI injection is the only call-site change.
+- ✅ Avito API request shape.
+- ✅ Supabase write semantics (upsertPublication 8-field payload + onConflict + .single(); replacePropertyPhotos delete-then-insert + sort_order).
+- ✅ Publication upsert shape; photo replacement behavior; mapper behavior.
+- ✅ Feed XML output / public feed route / controller behavior.
+- ✅ OAuth/token code / token storage/encryption / refresh-token strategy / OAuth scopes.
+- ✅ Incoming-message ingest behavior.
+- ✅ Publish/sync/stats behavior (publishProperty/syncPropertyPrice/syncPropertyStats untouched; they still use `requireActiveAccount` + `avitoFetch` locally and now import `upsertPublication` back from the new module — same input shape).
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No while-I'm-here refactors. (Service's own `text`/`supabase`/etc. copies are intentionally untouched.)
+
+### Remaining risks
+
+- **Low.** Three function bodies copied verbatim under a 282-test Avito safety net; behaviour is locked from both ends (mirrors + source-scan pins).
+- DI factory adds one indirection vs. the original direct-call body. The "back-compat wrapper" pattern is now documented in the file's leading comment so future agents understand the rationale.
+- The avito.service.ts side still has its own `supabase()`/`text()`/etc. copies; until a follow-up block migrates them to `./avito-shared`, the divergence risk remains. Documented in the shared module's leading comment.
+
+### Next
+
+**AVITO-PUBLICATIONS-EXTRACT-1** — move `publishProperty` + `syncPropertyPrice` + `getPropertyPublication` into `services/avito/avito-publications.service.ts`. Uses the same DI factory pattern for OAuth-coupled deps; can re-use BL-203B's `upsertPublication` export directly. Owner approval required before any code change.
