@@ -19,16 +19,13 @@ import {
   disconnectAccount as disconnectAccountImpl,
 } from './avito/avito-account.service'
 import {
-  getClientId,
-  getClientSecret,
-  getOAuthRedirectUri,
-} from './avito/avito-oauth.config'
-import {
   getOAuthConnectUrl as getOAuthConnectUrlImpl,
   handleOAuthCallback as handleOAuthCallbackImpl,
 } from './avito/avito-oauth.service'
+import { fetchAvitoToken, avitoFetch } from './avito/avito-token.service'
 
-const AVITO_API = 'https://api.avito.ru'
+// AVITO_API moved to ./avito/avito-token.service (AVITO-TOKEN-EXTRACT-1 / BL-209);
+// also duplicated in ./avito/avito-oauth.service (BL-208) — both pinned equal.
 // AVITO_OAUTH_URL moved to ./avito/avito-oauth.config (AVITO-OAUTH-EXTRACT-1 / BL-208).
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -66,92 +63,11 @@ function toArray(value: unknown): Record<string, unknown>[] {
 }
 
 // getClientId / getClientSecret / getOAuthRedirectUri moved to
-// ./avito/avito-oauth.config (AVITO-OAUTH-EXTRACT-1 / BL-208); imported at
-// the top of this file so refreshAccessToken keeps using them.
-
-// ─── token helpers ───────────────────────────────────────────────────────────
-
-async function fetchAvitoToken(params: Record<string, string>) {
-  const response = await fetch(`${AVITO_API}/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(params),
-  })
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
-  if (!response.ok) {
-    const msg =
-      text(data['error_description']) ||
-      text(data['error']) ||
-      `Avito token error ${response.status}`
-    throw new Error(msg)
-  }
-  return {
-    accessToken: String(data['access_token']),
-    refreshToken: text(data['refresh_token']) ?? '',
-    expiresIn: Number(data['expires_in'] ?? 86400),
-  }
-}
-
-async function refreshAccessToken(account: Record<string, unknown>) {
-  const refreshToken = text(account['refresh_token'])
-  if (!refreshToken) throw new Error('AVITO_REFRESH_TOKEN_MISSING')
-
-  const tokens = await fetchAvitoToken({
-    grant_type: 'refresh_token',
-    client_id: getClientId(),
-    client_secret: getClientSecret(),
-    refresh_token: refreshToken,
-  })
-
-  const expiresAt = new Date(Date.now() + tokens.expiresIn * 1000).toISOString()
-  const sb = supabase()
-  await sb
-    .from('avito_accounts')
-    .update({
-      access_token: tokens.accessToken,
-      refresh_token: tokens.refreshToken || refreshToken,
-      token_expires_at: expiresAt,
-    })
-    .eq('id', account['id'])
-
-  account['access_token'] = tokens.accessToken
-  account['refresh_token'] = tokens.refreshToken || refreshToken
-  account['token_expires_at'] = expiresAt
-}
-
-// ─── Avito API fetch with auto-retry on 401 ──────────────────────────────────
-
-async function avitoFetch(
-  account: Record<string, unknown>,
-  path: string,
-  init?: RequestInit,
-  _retry = true,
-): Promise<Record<string, unknown>> {
-  const token = text(account['access_token'])
-  if (!token) throw new Error('AVITO_TOKEN_MISSING')
-
-  const response = await fetch(`${AVITO_API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  })
-
-  if (response.status === 401 && _retry) {
-    await refreshAccessToken(account)
-    return avitoFetch(account, path, init, false)
-  }
-
-  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
-  if (!response.ok) {
-    const message =
-      text(payload['message']) || text(payload['error']) || `Avito API ${response.status}`
-    throw new Error(message || 'AVITO_REQUEST_FAILED')
-  }
-  return payload
-}
+// ./avito/avito-oauth.config (AVITO-OAUTH-EXTRACT-1 / BL-208).
+// fetchAvitoToken / refreshAccessToken / avitoFetch moved to
+// ./avito/avito-token.service (AVITO-TOKEN-EXTRACT-1 / BL-209); imported at
+// the top of this file so the OAuth-callback and DI-factory wrappers below
+// can pass them into the extracted modules.
 
 // ─── account queries ─────────────────────────────────────────────────────────
 

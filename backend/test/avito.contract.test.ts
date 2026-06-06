@@ -271,11 +271,10 @@ test('avito.service.ts: каждый sb.from("avito_*"|"properties"|"property_ph
 
   const callRe = /sb\s*\.\s*from\(\s*['"](\w+)['"]\s*\)/g
   const matches = [...SERVICE_SRC.matchAll(callRe)]
-  // After BL-201..BL-208 nearly all Supabase calls live in the
-  // extracted modules. Service.ts keeps only the token-refresh UPDATE
-  // and the DI-injected private getAccountByUserId helper (≥2 sb.from
-  // chains as of BL-208).
-  assert.ok(matches.length >= 2, `avito.service должен использовать Supabase ≥2 раз; найдено ${matches.length}`)
+  // After BL-201..BL-209 the Avito split is complete; service.ts
+  // keeps only `getAccountByUserId` (the private DI scaffolding shared
+  // by requireActiveAccount and the 4 DI wrappers). 1 sb.from chain.
+  assert.ok(matches.length >= 1, `avito.service должен использовать Supabase ≥1 раз; найдено ${matches.length}`)
   for (const match of matches) {
     const table = match[1]
     if (!userOwnedTables.has(table)) continue

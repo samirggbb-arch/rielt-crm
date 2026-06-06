@@ -57,13 +57,31 @@ const AVITO_OAUTH_SERVICE_SRC = fs.readFileSync(
   path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-oauth.service.ts'),
   'utf8',
 )
+// AVITO-TOKEN-EXTRACT-1 / BL-209 — fetchAvitoToken + refreshAccessToken +
+// avitoFetch moved from avito.service.ts to avito-token.service.ts. AVITO_API
+// moved with them (still duplicated byte-for-byte in avito-oauth.service.ts
+// from BL-208). Sections 3-5 source-scans below now target AVITO_TOKEN_SRC.
+const AVITO_TOKEN_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-token.service.ts'),
+  'utf8',
+)
 
 // ─── 1. Endpoint constants ──────────────────────────────────────────────
 
-test('constant AVITO_API = "https://api.avito.ru" preserved', () => {
+test('constant AVITO_API = "https://api.avito.ru" preserved (BL-209: in avito-token.service.ts; BL-208 duplicate in avito-oauth.service.ts)', () => {
   assert.ok(
-    /const\s+AVITO_API\s*=\s*['"]https:\/\/api\.avito\.ru['"]/.test(AVITO_SERVICE_SRC),
-    'AVITO_API literal must remain "https://api.avito.ru" — every fetch builds on this',
+    /const\s+AVITO_API\s*=\s*['"]https:\/\/api\.avito\.ru['"]/.test(AVITO_TOKEN_SRC),
+    'AVITO_API literal must remain "https://api.avito.ru" in avito-token.service.ts — every Avito API fetch builds on this',
+  )
+  // BL-208 duplicate still required in oauth.service.ts (profile fetch).
+  assert.ok(
+    /const\s+AVITO_API\s*=\s*['"]https:\/\/api\.avito\.ru['"]/.test(AVITO_OAUTH_SERVICE_SRC),
+    'AVITO_API duplicate must remain in avito-oauth.service.ts',
+  )
+  // Service file no longer declares this constant.
+  assert.ok(
+    !/const\s+AVITO_API\s*=/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer declare AVITO_API — moved by BL-209',
   )
 })
 
@@ -79,13 +97,14 @@ test('constant AVITO_OAUTH_URL = "https://avito.ru/oauth" preserved (BL-208: in 
   )
 })
 
-test('BL-208: AVITO_API constant duplicated in avito-oauth.service.ts (matches service literal)', () => {
-  // handleOAuthCallback profile fetch needs the API base. Pin both
-  // copies byte-for-byte equal so a future agent who edits one without
-  // the other fails immediately.
+test('BL-209: AVITO_API constant is now in avito-token.service.ts + duplicated byte-for-byte in avito-oauth.service.ts (BL-208 carry)', () => {
+  assert.ok(
+    /const\s+AVITO_API\s*=\s*['"]https:\/\/api\.avito\.ru['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must carry the AVITO_API constant after BL-209',
+  )
   assert.ok(
     /const\s+AVITO_API\s*=\s*['"]https:\/\/api\.avito\.ru['"]/.test(AVITO_OAUTH_SERVICE_SRC),
-    'avito-oauth.service.ts must carry an identical AVITO_API constant',
+    'avito-oauth.service.ts must continue to carry the AVITO_API constant (BL-208 carry)',
   )
 })
 
@@ -190,165 +209,147 @@ test('source-scan: env-accessor error codes literal-pinned (BL-208: in avito-oau
   }
 })
 
-// ─── 3. fetchAvitoToken request shape + response parsing ────────────────
+// ─── 3. fetchAvitoToken request shape + response parsing (BL-209: targets avito-token.service.ts) ──
 
 test('source-scan: fetchAvitoToken POSTs to ${AVITO_API}/token (Avito token endpoint)', () => {
   assert.ok(
-    /fetch\(\s*`\$\{AVITO_API\}\/token`/.test(AVITO_SERVICE_SRC),
+    /fetch\(\s*`\$\{AVITO_API\}\/token`/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken must POST to `${AVITO_API}/token`',
   )
 })
 
 test('source-scan: fetchAvitoToken sends Content-Type application/x-www-form-urlencoded', () => {
-  // Avito token endpoint expects form-encoded body, not JSON. Pin the
-  // header so a future agent who refactors to JSON breaks the test
-  // first.
   assert.ok(
-    /headers:\s*\{\s*['"]Content-Type['"]\s*:\s*['"]application\/x-www-form-urlencoded['"]\s*\}/.test(AVITO_SERVICE_SRC),
+    /headers:\s*\{\s*['"]Content-Type['"]\s*:\s*['"]application\/x-www-form-urlencoded['"]\s*\}/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken must set Content-Type: application/x-www-form-urlencoded',
   )
 })
 
 test('source-scan: fetchAvitoToken body is `new URLSearchParams(params)` (form-encoded)', () => {
   assert.ok(
-    /body:\s*new\s+URLSearchParams\(\s*params\s*\)/.test(AVITO_SERVICE_SRC),
+    /body:\s*new\s+URLSearchParams\(\s*params\s*\)/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken body must be `new URLSearchParams(params)` — form-encoded body',
   )
 })
 
 test('source-scan: fetchAvitoToken error message fallback chain (error_description → error → status)', () => {
-  // Pin every link of the chain so the public error surface stays
-  // stable even when Avito changes its error format.
   assert.ok(
-    /text\(data\[['"]error_description['"]\]\)\s*\|\|\s*text\(data\[['"]error['"]\]\)\s*\|\|\s*`Avito token error \$\{response\.status\}`/.test(AVITO_SERVICE_SRC),
+    /text\(data\[['"]error_description['"]\]\)\s*\|\|\s*text\(data\[['"]error['"]\]\)\s*\|\|\s*`Avito token error \$\{response\.status\}`/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken error fallback must remain `error_description || error || \\`Avito token error ${status}\\``',
   )
 })
 
 test('source-scan: fetchAvitoToken returns { accessToken, refreshToken, expiresIn } with 86400 default', () => {
   assert.ok(
-    /accessToken:\s*String\(data\[['"]access_token['"]\]\)/.test(AVITO_SERVICE_SRC),
+    /accessToken:\s*String\(data\[['"]access_token['"]\]\)/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken result.accessToken must remain `String(data["access_token"])`',
   )
   assert.ok(
-    /refreshToken:\s*text\(data\[['"]refresh_token['"]\]\)\s*\?\?\s*['"]['"]/.test(AVITO_SERVICE_SRC),
+    /refreshToken:\s*text\(data\[['"]refresh_token['"]\]\)\s*\?\?\s*['"]['"]/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken result.refreshToken must remain `text(data["refresh_token"]) ?? ""`',
   )
   assert.ok(
-    /expiresIn:\s*Number\(data\[['"]expires_in['"]\]\s*\?\?\s*86400\)/.test(AVITO_SERVICE_SRC),
+    /expiresIn:\s*Number\(data\[['"]expires_in['"]\]\s*\?\?\s*86400\)/.test(AVITO_TOKEN_SRC),
     'fetchAvitoToken result.expiresIn must default to 86400 (24h) when expires_in missing',
   )
 })
 
-// ─── 4. refreshAccessToken contract ─────────────────────────────────────
+// ─── 4. refreshAccessToken contract (BL-209: targets avito-token.service.ts) ──
 
 test('source-scan: refreshAccessToken throws AVITO_REFRESH_TOKEN_MISSING when refresh_token is empty', () => {
   assert.ok(
-    /const\s+refreshToken\s*=\s*text\(account\[['"]refresh_token['"]\]\)[\s\S]{0,80}if\s*\(!refreshToken\)\s*throw\s+new\s+Error\(\s*['"]AVITO_REFRESH_TOKEN_MISSING['"]\s*\)/.test(AVITO_SERVICE_SRC),
+    /const\s+refreshToken\s*=\s*text\(account\[['"]refresh_token['"]\]\)[\s\S]{0,80}if\s*\(!refreshToken\)\s*throw\s+new\s+Error\(\s*['"]AVITO_REFRESH_TOKEN_MISSING['"]\s*\)/.test(AVITO_TOKEN_SRC),
     'refreshAccessToken must short-circuit with AVITO_REFRESH_TOKEN_MISSING when account.refresh_token is null/empty',
   )
 })
 
 test('source-scan: refreshAccessToken calls fetchAvitoToken with grant_type=refresh_token + client_id + client_secret + refresh_token', () => {
-  // The exact 4-key shape passed to fetchAvitoToken — pin so a future
-  // agent can't silently drop credentials or scope params.
   assert.ok(
-    /fetchAvitoToken\(\s*\{\s*grant_type:\s*['"]refresh_token['"]\s*,\s*client_id:\s*getClientId\(\)\s*,\s*client_secret:\s*getClientSecret\(\)\s*,\s*refresh_token:\s*refreshToken\s*,?\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    /fetchAvitoToken\(\s*\{\s*grant_type:\s*['"]refresh_token['"]\s*,\s*client_id:\s*getClientId\(\)\s*,\s*client_secret:\s*getClientSecret\(\)\s*,\s*refresh_token:\s*refreshToken\s*,?\s*\}\s*\)/.test(AVITO_TOKEN_SRC),
     'refreshAccessToken must call fetchAvitoToken({ grant_type: "refresh_token", client_id, client_secret, refresh_token })',
   )
 })
 
 test('source-scan: refreshAccessToken computes expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString()', () => {
   assert.ok(
-    /const\s+expiresAt\s*=\s*new\s+Date\(\s*Date\.now\(\)\s*\+\s*tokens\.expiresIn\s*\*\s*1000\s*\)\.toISOString\(\)/.test(AVITO_SERVICE_SRC),
+    /const\s+expiresAt\s*=\s*new\s+Date\(\s*Date\.now\(\)\s*\+\s*tokens\.expiresIn\s*\*\s*1000\s*\)\.toISOString\(\)/.test(AVITO_TOKEN_SRC),
     'expiresAt must be computed as `new Date(Date.now() + expiresIn * 1000).toISOString()`',
   )
 })
 
 test('source-scan: refreshAccessToken UPDATE avito_accounts with { access_token, refresh_token (new || old), token_expires_at }', () => {
-  // The "new || old" trick: if Avito returns an empty refresh_token,
-  // re-use the old one rather than blanking it. Pin so a future agent
-  // can't silently break refresh-token rotation.
   assert.ok(
-    /\.update\(\s*\{\s*access_token:\s*tokens\.accessToken\s*,\s*refresh_token:\s*tokens\.refreshToken\s*\|\|\s*refreshToken\s*,\s*token_expires_at:\s*expiresAt\s*,?\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    /\.update\(\s*\{\s*access_token:\s*tokens\.accessToken\s*,\s*refresh_token:\s*tokens\.refreshToken\s*\|\|\s*refreshToken\s*,\s*token_expires_at:\s*expiresAt\s*,?\s*\}\s*\)/.test(AVITO_TOKEN_SRC),
     'refreshAccessToken UPDATE must be `{ access_token, refresh_token: tokens.refreshToken || refreshToken, token_expires_at }`',
   )
 })
 
 test('source-scan: refreshAccessToken updates the row by account id (.eq("id", account["id"]))', () => {
   assert.ok(
-    /\.update\([\s\S]*?\)\s*\.eq\(\s*['"]id['"]\s*,\s*account\[['"]id['"]\]\s*\)/.test(AVITO_SERVICE_SRC),
+    /\.update\([\s\S]*?\)\s*\.eq\(\s*['"]id['"]\s*,\s*account\[['"]id['"]\]\s*\)/.test(AVITO_TOKEN_SRC),
     'refreshAccessToken UPDATE must scope by account.id (single-row target)',
   )
 })
 
 test('source-scan: refreshAccessToken mutates the account object in-place so subsequent avitoFetch sees fresh tokens', () => {
-  // Pin all three in-place assignments. avitoFetch retries with the
-  // same `account` reference — if any of these drops, the retry uses
-  // the stale token and loops.
   for (const key of ['access_token', 'refresh_token', 'token_expires_at']) {
     assert.ok(
-      new RegExp(`account\\[['"]${key}['"]\\]\\s*=`).test(AVITO_SERVICE_SRC),
+      new RegExp(`account\\[['"]${key}['"]\\]\\s*=`).test(AVITO_TOKEN_SRC),
       `refreshAccessToken must mutate account["${key}"] in-place so retry sees fresh ${key}`,
     )
   }
 })
 
-// ─── 5. avitoFetch retry-once contract ──────────────────────────────────
+// ─── 5. avitoFetch retry-once contract (BL-209: targets avito-token.service.ts) ──
 
 test('source-scan: avitoFetch signature carries the `_retry = true` default so recursion can disable it', () => {
   assert.ok(
-    /async\s+function\s+avitoFetch\(\s*account\s*:[\s\S]{0,200}_retry\s*=\s*true/.test(AVITO_SERVICE_SRC),
+    /async\s+function\s+avitoFetch\(\s*account\s*:[\s\S]{0,200}_retry\s*=\s*true/.test(AVITO_TOKEN_SRC),
     'avitoFetch signature must carry `_retry = true` default — the retry-once contract',
   )
 })
 
 test('source-scan: avitoFetch throws AVITO_TOKEN_MISSING when account.access_token is empty', () => {
   assert.ok(
-    /const\s+token\s*=\s*text\(account\[['"]access_token['"]\]\)\s*\n\s*if\s*\(!token\)\s*throw\s+new\s+Error\(\s*['"]AVITO_TOKEN_MISSING['"]\s*\)/.test(AVITO_SERVICE_SRC),
+    /const\s+token\s*=\s*text\(account\[['"]access_token['"]\]\)\s*\n\s*if\s*\(!token\)\s*throw\s+new\s+Error\(\s*['"]AVITO_TOKEN_MISSING['"]\s*\)/.test(AVITO_TOKEN_SRC),
     'avitoFetch must short-circuit with AVITO_TOKEN_MISSING when no access_token',
   )
 })
 
 test('source-scan: avitoFetch builds URL as `${AVITO_API}${path}` (path is caller-controlled)', () => {
   assert.ok(
-    /fetch\(\s*`\$\{AVITO_API\}\$\{path\}`/.test(AVITO_SERVICE_SRC),
+    /fetch\(\s*`\$\{AVITO_API\}\$\{path\}`/.test(AVITO_TOKEN_SRC),
     'avitoFetch URL must remain `${AVITO_API}${path}`',
   )
 })
 
 test('source-scan: avitoFetch sends `Authorization: Bearer ${token}` + `Content-Type: application/json`', () => {
   assert.ok(
-    /Authorization:\s*`Bearer\s*\$\{token\}`/.test(AVITO_SERVICE_SRC),
+    /Authorization:\s*`Bearer\s*\$\{token\}`/.test(AVITO_TOKEN_SRC),
     'avitoFetch must send Authorization: Bearer ${token}',
   )
   assert.ok(
-    /['"]Content-Type['"]\s*:\s*['"]application\/json['"]/.test(AVITO_SERVICE_SRC),
+    /['"]Content-Type['"]\s*:\s*['"]application\/json['"]/.test(AVITO_TOKEN_SRC),
     'avitoFetch must send Content-Type: application/json by default',
   )
 })
 
 test('source-scan: avitoFetch spreads caller init.headers AFTER built-in headers (caller can override)', () => {
   assert.ok(
-    /\.\.\.\(init\?\.headers\s*\?\?\s*\{\}\)/.test(AVITO_SERVICE_SRC),
+    /\.\.\.\(init\?\.headers\s*\?\?\s*\{\}\)/.test(AVITO_TOKEN_SRC),
     'avitoFetch must spread `...(init?.headers ?? {})` so callers can override per-call headers',
   )
 })
 
 test('source-scan: avitoFetch 401 branch refreshes then recurses with `_retry = false` (single retry)', () => {
   assert.ok(
-    /if\s*\(\s*response\.status\s*===\s*401\s*&&\s*_retry\s*\)\s*\{\s*await\s+refreshAccessToken\(account\)\s*\n\s*return\s+avitoFetch\(account\s*,\s*path\s*,\s*init\s*,\s*false\)\s*\n?\s*\}/.test(AVITO_SERVICE_SRC),
+    /if\s*\(\s*response\.status\s*===\s*401\s*&&\s*_retry\s*\)\s*\{\s*await\s+refreshAccessToken\(account\)\s*\n\s*return\s+avitoFetch\(account\s*,\s*path\s*,\s*init\s*,\s*false\)\s*\n?\s*\}/.test(AVITO_TOKEN_SRC),
     'avitoFetch 401 branch must remain: `refreshAccessToken(account)` then `return avitoFetch(account, path, init, false)` — single retry, no infinite loop',
   )
 })
 
 test('source-scan: avitoFetch retry contract — `_retry` is ONLY consumed in the 401 branch, never elsewhere', () => {
-  // Negative pin: `_retry` must not appear in any other conditional.
-  // If a future agent rewires the retry flag (e.g., to count attempts)
-  // the test surfaces the change.
-  const retryRefs = AVITO_SERVICE_SRC.match(/_retry\b/g) ?? []
-  // Expected occurrences: the parameter default + one read in the
-  // `if (response.status === 401 && _retry)` branch = 2 references.
+  const retryRefs = AVITO_TOKEN_SRC.match(/_retry\b/g) ?? []
   assert.equal(
     retryRefs.length,
     2,
@@ -358,22 +359,18 @@ test('source-scan: avitoFetch retry contract — `_retry` is ONLY consumed in th
 
 test('source-scan: avitoFetch non-401 error message fallback `payload.message || payload.error || Avito API <status>`', () => {
   assert.ok(
-    /text\(payload\[['"]message['"]\]\)\s*\|\|\s*text\(payload\[['"]error['"]\]\)\s*\|\|\s*`Avito API \$\{response\.status\}`/.test(AVITO_SERVICE_SRC),
+    /text\(payload\[['"]message['"]\]\)\s*\|\|\s*text\(payload\[['"]error['"]\]\)\s*\|\|\s*`Avito API \$\{response\.status\}`/.test(AVITO_TOKEN_SRC),
     'avitoFetch error fallback must remain `payload.message || payload.error || \\`Avito API ${status}\\``',
   )
 })
 
 test('source-scan: avitoFetch returns the parsed JSON payload on success (no shape coercion)', () => {
-  // Avito API responses are passed through directly; downstream
-  // consumers (importItems, syncPropertyStats etc.) project the
-  // fields they need. Pin the passthrough so a future agent can't
-  // silently introduce coercion that changes downstream behaviour.
   assert.ok(
-    /const\s+payload\s*=\s*\(await\s+response\.json\(\)\.catch\(\(\)\s*=>\s*\(\{\}\)\)\)\s*as\s+Record<string,\s*unknown>/.test(AVITO_SERVICE_SRC),
+    /const\s+payload\s*=\s*\(await\s+response\.json\(\)\.catch\(\(\)\s*=>\s*\(\{\}\)\)\)\s*as\s+Record<string,\s*unknown>/.test(AVITO_TOKEN_SRC),
     'avitoFetch must parse response.json() with `.catch(() => ({}))` fallback to `{}`',
   )
   assert.ok(
-    /return\s+payload/.test(AVITO_SERVICE_SRC),
+    /return\s+payload/.test(AVITO_TOKEN_SRC),
     'avitoFetch happy path must `return payload` directly (no field projection)',
   )
 })
@@ -688,38 +685,42 @@ test('No Prisma migration introduces Avito token-encryption columns (AVITO-TOKEN
   }
 })
 
-test('source-stability: services/avito/ directory now contains avito-oauth.service.ts + avito-oauth.config.ts (BL-208); token extraction has NOT started', () => {
-  // After BL-208 the directory legitimately contains OAuth files; the
-  // token-extraction block (AVITO-TOKEN-EXTRACT-1) is still gated on
-  // owner approval per BL-196 plan. Pin its absence via name regex.
+test('source-stability: services/avito/ directory now contains avito-token.service.ts (BL-209); Avito split is COMPLETE', () => {
+  // After BL-209 the directory holds 13 files. All Avito surfaces have
+  // been extracted; the only remaining service-side code is the small
+  // private DI scaffolding (requireActiveAccount + getAccountByUserId)
+  // plus the 9 thin wrappers that preserve the public API.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-208')
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-209')
   const actual = fs.readdirSync(dir)
-  assert.ok(actual.includes('avito-oauth.service.ts'), 'avito-oauth.service.ts must exist after BL-208')
-  assert.ok(actual.includes('avito-oauth.config.ts'), 'avito-oauth.config.ts must exist after BL-208')
-  for (const entry of actual) {
-    assert.ok(
-      !/avito-(token|refresh)\b/i.test(entry),
-      `services/avito/${entry} hints at token extraction — BL-196 requires a dedicated approved block`,
-    )
-  }
+  assert.ok(actual.includes('avito-token.service.ts'), 'avito-token.service.ts must exist after BL-209')
+  assert.ok(actual.includes('avito-oauth.service.ts'), 'avito-oauth.service.ts must exist (BL-208 carry)')
+  assert.ok(actual.includes('avito-oauth.config.ts'), 'avito-oauth.config.ts must exist (BL-208 carry)')
 })
 
-test('source-stability: avito.service.ts file still owns OAuth + token + refresh code (single-file shape)', () => {
-  // Pin the existence of the four core OAuth/token exports + helpers
-  // in this single file. If any has moved, the split has started
-  // silently.
-  const requiredExports = [
+test('source-stability: avito.service.ts file no longer owns fetchAvitoToken / refreshAccessToken / avitoFetch bodies (moved by BL-209)', () => {
+  // Wrappers still locally declare getOAuthConnectUrl + handleOAuthCallback
+  // (BL-208 carry). The three token-chain functions must be GONE from
+  // the service file.
+  const requiredWrappers = [
     /export\s+async\s+function\s+getOAuthConnectUrl/,
     /export\s+async\s+function\s+handleOAuthCallback/,
-    /async\s+function\s+fetchAvitoToken/,
-    /async\s+function\s+refreshAccessToken/,
-    /async\s+function\s+avitoFetch/,
   ]
-  for (const re of requiredExports) {
+  for (const re of requiredWrappers) {
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must continue to own ${re} — split is queued, not started`,
+      `avito.service.ts must continue to declare ${re} (as a wrapper)`,
+    )
+  }
+  const bannedDefinitions = [
+    /async\s+function\s+fetchAvitoToken\s*\(/,
+    /async\s+function\s+refreshAccessToken\s*\(/,
+    /async\s+function\s+avitoFetch\s*\(/,
+  ]
+  for (const re of bannedDefinitions) {
+    assert.ok(
+      !re.test(AVITO_SERVICE_SRC),
+      `avito.service.ts must NOT redefine ${re} — moved to ./avito/avito-token.service by BL-209`,
     )
   }
 })
@@ -825,16 +826,18 @@ test('BL-208: avito.service.ts no longer defines OAuth config helpers / AVITO_OA
   )
 })
 
-test('BL-208: avito.service.ts imports OAuth surfaces (config helpers + DI wrappers)', () => {
-  // refreshAccessToken still needs getClientId + getClientSecret.
+test('BL-209: avito.service.ts no longer imports OAuth config helpers (refreshAccessToken moved to token module)', () => {
+  // After BL-209, refreshAccessToken lives in avito-token.service.ts,
+  // which imports getClientId/getClientSecret directly from
+  // ./avito-oauth.config. avito.service.ts no longer needs that import.
   assert.ok(
-    /import\s*\{[\s\S]*?\bgetClientId\b[\s\S]*?\bgetClientSecret\b[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-oauth\.config['"]/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import getClientId + getClientSecret from ./avito/avito-oauth.config (refreshAccessToken still uses them)',
+    !/import\s*\{[\s\S]*?\bgetClientId\b[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-oauth\.config['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must NOT import getClientId from oauth.config anymore — refreshAccessToken moved to avito-token.service',
   )
-  // OAuth function wrappers.
+  // OAuth function wrappers must still be imported (BL-208 carry).
   assert.ok(
     /import\s*\{[\s\S]*?getOAuthConnectUrl\s+as\s+getOAuthConnectUrlImpl[\s\S]*?handleOAuthCallback\s+as\s+handleOAuthCallbackImpl[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-oauth\.service['"]/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import getOAuthConnectUrlImpl + handleOAuthCallbackImpl from ./avito/avito-oauth.service',
+    'avito.service.ts must continue to import getOAuthConnectUrlImpl + handleOAuthCallbackImpl from ./avito/avito-oauth.service (BL-208 carry)',
   )
 })
 
@@ -852,14 +855,18 @@ test('BL-208: avito.service.ts getOAuthConnectUrl wrapper is a static-style pass
   )
 })
 
-test('BL-208: refreshAccessToken (still in service) continues to call getClientId / getClientSecret (now imported from config)', () => {
-  // The config helpers are imported back from ./avito/avito-oauth.config;
-  // the call sites inside refreshAccessToken must remain.
-  const fnIdx = AVITO_SERVICE_SRC.search(/async\s+function\s+refreshAccessToken/)
-  assert.ok(fnIdx > 0, 'refreshAccessToken must remain in avito.service.ts')
-  const fnSrc = AVITO_SERVICE_SRC.slice(fnIdx)
+test('BL-209: refreshAccessToken (now in avito-token.service.ts) calls getClientId / getClientSecret from oauth.config', () => {
+  // After BL-209 refreshAccessToken lives in the token module and
+  // imports the OAuth config helpers directly.
+  const fnIdx = AVITO_TOKEN_SRC.search(/export\s+async\s+function\s+refreshAccessToken/)
+  assert.ok(fnIdx >= 0, 'refreshAccessToken must be defined in avito-token.service.ts (BL-209)')
+  const fnSrc = AVITO_TOKEN_SRC.slice(fnIdx)
   assert.ok(/getClientId\s*\(\s*\)/.test(fnSrc), 'refreshAccessToken must still call getClientId()')
   assert.ok(/getClientSecret\s*\(\s*\)/.test(fnSrc), 'refreshAccessToken must still call getClientSecret()')
+  assert.ok(
+    /import\s*\{[^}]*\bgetClientId\b[^}]*\}\s*from\s*['"]\.\/avito-oauth\.config['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must import getClientId from ./avito-oauth.config',
+  )
 })
 
 test('BL-208: avito-oauth.config.ts has no side-effects (pure exports — constants + tiny functions only)', () => {
@@ -880,11 +887,131 @@ test('BL-208: avito-oauth.config.ts has no side-effects (pure exports — consta
   }
 })
 
-test('BL-208: AVITO_API constant in oauth.service matches the avito.service literal (byte-for-byte equal)', () => {
-  // Pin both copies so a future agent who edits one without the other
-  // fails immediately.
+test('BL-209: AVITO_API constant in oauth.service matches the token.service literal (byte-for-byte equal)', () => {
+  // After BL-209 the two live copies are in avito-token.service.ts and
+  // avito-oauth.service.ts. avito.service.ts dropped its copy when
+  // fetchAvitoToken + avitoFetch moved out.
   const oauthApi = AVITO_OAUTH_SERVICE_SRC.match(/const\s+AVITO_API\s*=\s*(['"][^'"]+['"])/)?.[1] ?? ''
-  const serviceApi = AVITO_SERVICE_SRC.match(/const\s+AVITO_API\s*=\s*(['"][^'"]+['"])/)?.[1] ?? ''
-  assert.ok(oauthApi.length > 0 && serviceApi.length > 0, 'both AVITO_API literals must be locatable')
-  assert.equal(oauthApi, serviceApi, 'AVITO_API must remain byte-for-byte equal across avito.service.ts and avito-oauth.service.ts')
+  const tokenApi = AVITO_TOKEN_SRC.match(/const\s+AVITO_API\s*=\s*(['"][^'"]+['"])/)?.[1] ?? ''
+  assert.ok(oauthApi.length > 0 && tokenApi.length > 0, 'both AVITO_API literals must be locatable')
+  assert.equal(oauthApi, tokenApi, 'AVITO_API must remain byte-for-byte equal across avito-oauth.service.ts and avito-token.service.ts')
+})
+
+// ─── 11. BL-209 token-extraction pins ───────────────────────────────────
+
+test('BL-209: avito-token.service.ts exports fetchAvitoToken + refreshAccessToken + avitoFetch', () => {
+  for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    const re = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(re.test(AVITO_TOKEN_SRC), `avito-token.service.ts must export ${name}`)
+  }
+})
+
+test('BL-209: avito-token.service.ts imports supabase + text from ./avito-shared + getClientId/getClientSecret from ./avito-oauth.config', () => {
+  assert.ok(
+    /import\s*\{[^}]*\bsupabase\b[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must import supabase from ./avito-shared',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\btext\b[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must import text from ./avito-shared',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\bgetClientId\b[^}]*\bgetClientSecret\b[^}]*\}\s*from\s*['"]\.\/avito-oauth\.config['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must import getClientId + getClientSecret from ./avito-oauth.config',
+  )
+})
+
+test('BL-209: avito-token.service.ts does NOT import from avito.service.ts (no circular)', () => {
+  assert.ok(
+    !/from\s*['"]\.\.\/avito\.service['"]/.test(AVITO_TOKEN_SRC),
+    'avito-token.service.ts must NOT import from avito.service.ts — avoids circular import',
+  )
+})
+
+test('BL-209: avito.service.ts imports fetchAvitoToken + avitoFetch from ./avito/avito-token.service', () => {
+  assert.ok(
+    /import\s*\{[^}]*\bfetchAvitoToken\b[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import { fetchAvitoToken, avitoFetch } from ./avito/avito-token.service',
+  )
+})
+
+test('BL-209: avito.service.ts handleOAuthCallback wrapper still injects { fetchAvitoToken } (now imported from token module)', () => {
+  assert.ok(
+    /export\s+async\s+function\s+handleOAuthCallback\s*\(\s*code:\s*string\s*,\s*state:\s*string\s*\)\s*\{[\s\S]*?return\s+handleOAuthCallbackImpl\s*\(\s*code\s*,\s*state\s*,\s*\{\s*fetchAvitoToken\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    'handleOAuthCallback wrapper must keep `{ fetchAvitoToken }` deps shape (BL-209 keeps the same DI factory; only the source of fetchAvitoToken changed)',
+  )
+})
+
+test('BL-209: 4 DI wrappers (importItems/publishProperty/syncPropertyPrice/syncPropertyStats) still inject { requireActiveAccount, avitoFetch }', () => {
+  for (const wrapper of ['importItems', 'publishProperty', 'syncPropertyPrice', 'syncPropertyStats']) {
+    const re = new RegExp(
+      `export\\s+async\\s+function\\s+${wrapper}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\{\\s*requireActiveAccount\\s*,\\s*avitoFetch\\s*\\}`,
+    )
+    assert.ok(
+      re.test(AVITO_SERVICE_SRC),
+      `${wrapper} wrapper must keep injecting { requireActiveAccount, avitoFetch } (BL-209 keeps the same DI factory shape; avitoFetch source changed only)`,
+    )
+  }
+})
+
+test('BL-209: requireActiveAccount + private getAccountByUserId remain in avito.service.ts (still needed by the 4 wrappers)', () => {
+  for (const name of ['requireActiveAccount', 'getAccountByUserId']) {
+    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(
+      re.test(AVITO_SERVICE_SRC),
+      `${name} must remain in avito.service.ts — still bundled into DI deps for the 4 wrappers`,
+    )
+  }
+})
+
+test('BL-209: avito-token.service.ts has no token-encryption helper code (AVITO-TOKEN-ENCRYPT-AT-REST-1 still planning-only)', () => {
+  for (const banned of [
+    'encryptAccessToken', 'decryptAccessToken',
+    'encryptRefreshToken', 'decryptRefreshToken',
+    'encryptToken', 'decryptToken',
+    'tokenCipher', 'AVITO_TOKEN_ENCRYPT',
+    'createCipheriv', 'createDecipheriv', 'scryptSync',
+  ]) {
+    assert.ok(
+      !new RegExp(`\\b${banned}\\b`).test(AVITO_TOKEN_SRC),
+      `avito-token.service.ts must not contain ${banned} — token-at-rest hardening is still queued`,
+    )
+  }
+})
+
+test('BL-209: avito-token.service.ts does NOT import any queue / Redis / Arq client', () => {
+  for (const lib of ['bullmq', 'ioredis', 'redis', 'arq', 'kafkajs', 'amqplib', '@nestjs/bull', 'bee-queue', 'bull']) {
+    const re = new RegExp(`from\\s+['"]${lib.replace(/[\\^$.*+?()|[\]{}]/g, '\\$&')}['"]`)
+    assert.ok(
+      !re.test(AVITO_TOKEN_SRC),
+      `avito-token.service.ts must not import ${lib} — BL-198 queue plan is still planning-only`,
+    )
+  }
+})
+
+test('BL-209: Avito split is COMPLETE — services/avito/ holds exactly 13 files', () => {
+  const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
+  const allowed = new Set([
+    'avito-xml.utils.ts',
+    'avito-feed.service.ts',
+    'avito-import.mapper.ts',
+    'avito-import.service.ts',
+    'avito-shared.ts',
+    'avito-publications.service.ts',
+    'avito-stats.service.ts',
+    'avito-messages.service.ts',
+    'avito-account.service.ts',
+    'avito-oauth.config.ts',
+    'avito-oauth.service.ts',
+    'avito-token.service.ts',
+    'index.ts',
+  ])
+  const actual = fs.readdirSync(dir)
+  for (const entry of actual) {
+    assert.ok(
+      allowed.has(entry),
+      `services/avito/${entry} is unexpected after BL-209 — only [${[...allowed].join(', ')}] are allowed`,
+    )
+  }
+  assert.equal(actual.length, allowed.size, `services/avito/ must contain exactly ${allowed.size} files; found ${actual.length}`)
 })

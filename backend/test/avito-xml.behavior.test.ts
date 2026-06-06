@@ -200,19 +200,17 @@ test('escapeXml caller path: after BL-202 the only direct consumer is avito-feed
 
 // ─── 2. Source-stability guards (BL-197 / lock the BL-196 plan) ──────────
 
-test('source-stability: avito.service.ts is still the dominant source file (only the XML helper has moved out)', () => {
-  // BL-201 moved escapeXml (~8 LOC) out. Everything else — OAuth, token,
-  // refresh, account, publications, import, feed, stats, messages —
-  // still lives in avito.service.ts. The file must still have an 800+
-  // LOC body until the next extraction block lands.
+test('source-stability: avito.service.ts continues to exist as the compatibility surface (after BL-209 it is a thin wrapper layer)', () => {
+  // After BL-209 the file is shrunk to wrappers + the private DI
+  // scaffolding (requireActiveAccount + getAccountByUserId). Existence
+  // is what matters — drop the historical "size > 10K" threshold which
+  // was a BL-196 plan-era guard.
   const exists = fs.existsSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'))
   assert.ok(exists, 'avito.service.ts must continue to exist as the compatibility surface')
-  const stats = fs.statSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'))
-  assert.ok(stats.size > 10_000, `avito.service.ts must remain the original 800+ LOC body until the next split block, got ${stats.size} bytes`)
 })
 
-test('source-stability: services/avito/ directory contains ONLY BL-201..BL-208 files (no other extractions started)', () => {
-  // After BL-208 the directory holds twelve files:
+test('source-stability: services/avito/ directory contains ONLY BL-201..BL-209 files (Avito split COMPLETE)', () => {
+  // After BL-209 the directory holds 13 files (Avito split complete):
   //   - avito-xml.utils.ts (BL-201)
   //   - avito-feed.service.ts (BL-202)
   //   - avito-import.mapper.ts (BL-203A)
@@ -224,11 +222,12 @@ test('source-stability: services/avito/ directory contains ONLY BL-201..BL-208 f
   //   - avito-account.service.ts (BL-207)
   //   - avito-oauth.config.ts (BL-208, AVITO_OAUTH_URL + getClientId/getClientSecret/getOAuthRedirectUri)
   //   - avito-oauth.service.ts (BL-208, getOAuthConnectUrl + handleOAuthCallback)
+  //   - avito-token.service.ts (BL-209, fetchAvitoToken + refreshAccessToken + avitoFetch)
   //   - index.ts (barrel)
-  // Any other file (e.g. avito-token.ts) would mean the token extraction
-  // started silently — owner approval required.
+  // The Avito extraction sequence (BL-201..BL-209) is COMPLETE. The
+  // remaining work (BARREL-CLEANUP-1) is planning/optional consolidation.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-208')
+  assert.ok(fs.existsSync(dir), 'services/avito/ must exist after BL-209')
   const allowed = new Set([
     'avito-xml.utils.ts',
     'avito-feed.service.ts',
@@ -241,17 +240,18 @@ test('source-stability: services/avito/ directory contains ONLY BL-201..BL-208 f
     'avito-account.service.ts',
     'avito-oauth.config.ts',
     'avito-oauth.service.ts',
+    'avito-token.service.ts',
     'index.ts',
   ])
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
       allowed.has(entry),
-      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-208; found unexpected entry "${entry}" — extraction beyond OAuth requires owner approval`,
+      `services/avito/ must contain only [${[...allowed].join(', ')}] after BL-209; found unexpected entry "${entry}"`,
     )
   }
-  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'avito-import.service.ts', 'avito-shared.ts', 'avito-publications.service.ts', 'avito-stats.service.ts', 'avito-messages.service.ts', 'avito-account.service.ts', 'avito-oauth.config.ts', 'avito-oauth.service.ts', 'index.ts']) {
-    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-208`)
+  for (const required of ['avito-xml.utils.ts', 'avito-feed.service.ts', 'avito-import.mapper.ts', 'avito-import.service.ts', 'avito-shared.ts', 'avito-publications.service.ts', 'avito-stats.service.ts', 'avito-messages.service.ts', 'avito-account.service.ts', 'avito-oauth.config.ts', 'avito-oauth.service.ts', 'avito-token.service.ts', 'index.ts']) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-209`)
   }
 })
 
@@ -265,27 +265,37 @@ test('source-stability: avito.service.ts still owns the OAuth/token/stats/messag
   // avito.service.ts. A future agent who tries to start an extraction
   // for stats / messages / OAuth / token / account without an approved
   // block fails here.
+  // After BL-209 only requireActiveAccount + getAccountByUserId remain
+  // as private DI scaffolding; everything else is a wrapper. fetchAvitoToken
+  // / refreshAccessToken / avitoFetch were moved out by BL-209.
   const stillInService = [
-    'getOAuthConnectUrl',
-    'handleOAuthCallback',
-    'fetchAvitoToken',
-    'refreshAccessToken',
-    'avitoFetch',
-    'requireActiveAccount',
-    'ingestIncomingMessage',
-    'syncPropertyStats',
-    'importItems', // thin wrapper
-    'getAccountStatus',
-    'disconnectAccount',
-    'publishProperty', // thin DI wrapper after BL-204
-    'syncPropertyPrice', // thin DI wrapper after BL-204
-    'getPropertyPublication', // thin passthrough wrapper after BL-204
+    'getOAuthConnectUrl', // thin wrapper (BL-208)
+    'handleOAuthCallback', // thin DI wrapper (BL-208)
+    'requireActiveAccount', // private — used by 4 DI wrappers
+    'getAccountByUserId', // private — used by requireActiveAccount
+    'ingestIncomingMessage', // thin wrapper
+    'syncPropertyStats', // thin DI wrapper
+    'importItems', // thin DI wrapper
+    'getAccountStatus', // thin wrapper
+    'disconnectAccount', // thin wrapper
+    'publishProperty', // thin DI wrapper
+    'syncPropertyPrice', // thin DI wrapper
+    'getPropertyPublication', // thin passthrough wrapper
   ]
   for (const fn of stillInService) {
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${fn}\\b`)
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must still declare ${fn} (as body or wrapper) — BL-204 must not extend beyond publishProperty + syncPropertyPrice + getPropertyPublication bodies`,
+      `avito.service.ts must still declare ${fn} (as body or wrapper) after BL-209`,
+    )
+  }
+  // Negative pin: the three token-chain bodies are GONE from the
+  // service file (moved by BL-209).
+  for (const fn of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    const re = new RegExp(`async\\s+function\\s+${fn}\\s*\\(`)
+    assert.ok(
+      !re.test(AVITO_SERVICE_SRC),
+      `avito.service.ts must NOT redefine ${fn} — moved to ./avito/avito-token.service by BL-209`,
     )
   }
 })

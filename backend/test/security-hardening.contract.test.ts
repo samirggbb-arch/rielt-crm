@@ -298,21 +298,35 @@ test('PINNED DEFERRED — APIKEY-HASH-AT-REST-1: Prisma ApiKey schema всё е�
   )
 })
 
-test('PINNED DEFERRED — AVITO-TOKEN-ENCRYPT-AT-REST-1: avito.service.ts всё ещё хранит plaintext access/refresh tokens', () => {
+test('PINNED DEFERRED — AVITO-TOKEN-ENCRYPT-AT-REST-1: Avito tokens всё ещё хранятся plaintext', () => {
   // Pins current state до AVITO-TOKEN-ENCRYPT-AT-REST-1. После encryption-at-rest:
   // обнови тест или удали.
-  const src = readBackend('src/services/avito.service.ts')
-  // Подтверждаем: tokens записываются в avito_accounts без шифрования
+  // BL-209: avito-token.service.ts теперь owns the refresh UPDATE; OAuth callback
+  // upserts plaintext tokens из avito-oauth.service.ts.
+  const tokenSrc = readBackend('src/services/avito/avito-token.service.ts')
+  const oauthSrc = readBackend('src/services/avito/avito-oauth.service.ts')
+  // Подтверждаем: refresh UPDATE пишет plaintext access_token в avito-token.service.ts
   assert.ok(
-    /access_token\s*:\s*tokens\.accessToken/.test(src) ||
-      /access_token\s*:\s*\w+\.accessToken/.test(src),
-    'PINNED: avito.service.ts всё ещё писать access_token plaintext в avito_accounts (deferred AVITO-TOKEN-ENCRYPT-AT-REST-1)',
+    /access_token\s*:\s*tokens\.accessToken/.test(tokenSrc),
+    'PINNED: avito-token.service.ts всё ещё писать access_token plaintext (deferred AVITO-TOKEN-ENCRYPT-AT-REST-1)',
   )
-  // Подтверждаем: НЕТ helper для шифрования (e.g. encryptToken/decryptToken)
+  // Подтверждаем: OAuth callback upsert тоже пишет plaintext
   assert.ok(
-    !/function\s+(encryptAvitoToken|decryptAvitoToken|encryptToken|decryptToken)\b/.test(src),
-    'PINNED: avito.service.ts ПОКА не имеет encryptToken/decryptToken helpers. После AVITO-TOKEN-ENCRYPT-AT-REST-1 — обнови тест.',
+    /access_token\s*:\s*tokens\.accessToken/.test(oauthSrc),
+    'PINNED: avito-oauth.service.ts upsert всё ещё писать access_token plaintext (deferred AVITO-TOKEN-ENCRYPT-AT-REST-1)',
   )
+  // Подтверждаем: НЕТ encryption helpers ни в одном из файлов
+  const serviceSrc = readBackend('src/services/avito.service.ts')
+  for (const [label, src] of [
+    ['avito.service.ts', serviceSrc],
+    ['avito-token.service.ts', tokenSrc],
+    ['avito-oauth.service.ts', oauthSrc],
+  ] as const) {
+    assert.ok(
+      !/function\s+(encryptAvitoToken|decryptAvitoToken|encryptToken|decryptToken)\b/.test(src),
+      `PINNED: ${label} ПОКА не имеет encryptToken/decryptToken helpers. После AVITO-TOKEN-ENCRYPT-AT-REST-1 — обнови тест.`,
+    )
+  }
 })
 
 test('PINNED DEFERRED — SECURITY-HARDENING-1B: CSP connectSrc всё ещё содержит wildcard *.evometr.ru', () => {

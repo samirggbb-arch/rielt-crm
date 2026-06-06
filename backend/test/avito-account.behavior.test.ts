@@ -304,32 +304,27 @@ test('BL-207: BL-201..BL-206 surfaces still in their respective modules', () => 
   assert.ok(/export\s+async\s+function\s+ingestIncomingMessage\b/.test(messagesSrc), 'BL-206 ingestIncomingMessage still in avito-messages.service.ts')
 })
 
-test('BL-207: OAuth/token surfaces remain in avito.service.ts (not yet extracted)', () => {
-  for (const name of [
-    'getOAuthConnectUrl',
-    'handleOAuthCallback',
-    'fetchAvitoToken',
-    'refreshAccessToken',
-    'avitoFetch',
-    'requireActiveAccount',
-  ]) {
+test('BL-209 carry-over: OAuth wrappers + requireActiveAccount remain in avito.service.ts; token bodies moved to avito-token.service.ts', () => {
+  // After BL-209 the OAuth wrappers (getOAuthConnectUrl + handleOAuthCallback)
+  // still live in service.ts; the token-chain bodies (fetchAvitoToken /
+  // refreshAccessToken / avitoFetch) moved to avito-token.service.ts.
+  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount']) {
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+  }
+  for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
     assert.ok(
-      re.test(AVITO_SERVICE_SRC),
-      `${name} must remain in avito.service.ts — BL-207 must not extend beyond account-status/disconnect`,
+      !re.test(AVITO_SERVICE_SRC),
+      `${name} must NOT be defined in avito.service.ts — moved to ./avito/avito-token.service by BL-209`,
     )
   }
 })
 
-test('source-stability: no avito-token files yet (BL-208 added oauth; token extraction still gated)', () => {
+test('source-stability: Avito split is COMPLETE — services/avito/ now legitimately contains avito-token.service.ts (BL-209)', () => {
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
   const actual = fs.readdirSync(dir)
-  for (const entry of actual) {
-    assert.ok(
-      !/avito-token\b/i.test(entry),
-      `services/avito/${entry} hints at a token extraction not yet approved`,
-    )
-  }
+  assert.ok(actual.includes('avito-token.service.ts'), 'avito-token.service.ts must exist after BL-209')
 })
 
 test('source-stability: no token-at-rest encryption code in avito-account.service.ts', () => {

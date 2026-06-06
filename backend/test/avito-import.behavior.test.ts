@@ -448,18 +448,23 @@ test('BL-203B: importItems compatibility wrapper remains in avito.service.ts (pu
   )
 })
 
-test('BL-203B: avitoFetch + requireActiveAccount remain in avito.service.ts (OAuth-coupled, not moved)', () => {
-  // BL-203B moved importItems, upsertPublication, and
-  // replacePropertyPhotos out, but avitoFetch + requireActiveAccount stay
-  // in avito.service.ts (OAuth-coupled). The DI factory wrapper passes
-  // them into the new module at call time.
-  for (const fn of ['avitoFetch', 'requireActiveAccount']) {
-    const re = new RegExp(`async\\s+function\\s+${fn}\\b`)
-    assert.ok(
-      re.test(AVITO_SERVICE_SRC),
-      `${fn} must remain in avito.service.ts — OAuth-coupled, deferred to OAuth extraction block`,
-    )
-  }
+test('BL-209 carry-over: requireActiveAccount remains in avito.service.ts; avitoFetch moved to avito-token.service.ts', () => {
+  // BL-203B kept avitoFetch + requireActiveAccount in service.ts. BL-209
+  // moved avitoFetch into avito-token.service.ts; service.ts imports it
+  // and continues to inject it via the DI factory into importItems
+  // (and the other 3 wrappers).
+  assert.ok(
+    /async\s+function\s+requireActiveAccount\b/.test(AVITO_SERVICE_SRC),
+    'requireActiveAccount must remain in avito.service.ts — bundled into DI deps for the 4 wrappers',
+  )
+  assert.ok(
+    !/async\s+function\s+avitoFetch\s*\(/.test(AVITO_SERVICE_SRC),
+    'avitoFetch must NOT be defined in avito.service.ts — moved to ./avito/avito-token.service by BL-209',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import avitoFetch from ./avito/avito-token.service',
+  )
 })
 
 test('BL-203B: upsertPublication + replacePropertyPhotos + importItems moved out of avito.service.ts', () => {

@@ -377,23 +377,14 @@ test('BL-205: avito barrel does NOT yet re-export syncPropertyStats (consistent 
   )
 })
 
-test('BL-205: ingestIncomingMessage + getAccountStatus + disconnectAccount + OAuth/token surfaces remain in avito.service.ts', () => {
-  for (const name of [
-    'ingestIncomingMessage',
-    'getAccountStatus',
-    'disconnectAccount',
-    'getOAuthConnectUrl',
-    'handleOAuthCallback',
-    'fetchAvitoToken',
-    'refreshAccessToken',
-    'avitoFetch',
-    'requireActiveAccount',
-  ]) {
+test('BL-209 carry-over: wrappers + DI scaffolding remain in avito.service.ts; token bodies moved out', () => {
+  for (const name of ['ingestIncomingMessage', 'getAccountStatus', 'disconnectAccount', 'getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount']) {
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
-    assert.ok(
-      re.test(AVITO_SERVICE_SRC),
-      `${name} must remain in avito.service.ts — BL-205 must not extend beyond syncPropertyStats`,
-    )
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+  }
+  for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in avito.service.ts — moved by BL-209`)
   }
 })
 

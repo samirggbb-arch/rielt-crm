@@ -786,21 +786,20 @@ test('§10 return shape has exactly 3 keys (no debug fields leaked)', () => {
 
 // ─── §11. Source-stability carry-overs (BL-196/BL-197/BL-199) ───────────
 
-test('§11 services/avito/ directory contains avito-messages.service.ts (BL-206) + avito-account.service.ts (BL-207) + avito-oauth.* (BL-208); no avito-token yet', () => {
-  // After BL-208 the directory holds 12 files. The token extraction
-  // requires owner approval — pin its absence via name regex.
+test('§11 services/avito/ directory contains all BL-201..BL-209 files (Avito split COMPLETE)', () => {
+  // After BL-209 the directory holds 13 files; the Avito extraction
+  // sequence is complete.
   const splitDir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-208')
+  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-209')
   const actual = fs.readdirSync(splitDir)
-  assert.ok(actual.includes('avito-messages.service.ts'), 'services/avito/avito-messages.service.ts must exist (BL-206)')
-  assert.ok(actual.includes('avito-account.service.ts'), 'services/avito/avito-account.service.ts must exist (BL-207)')
-  assert.ok(actual.includes('avito-oauth.config.ts'), 'services/avito/avito-oauth.config.ts must exist (BL-208)')
-  assert.ok(actual.includes('avito-oauth.service.ts'), 'services/avito/avito-oauth.service.ts must exist (BL-208)')
-  for (const entry of actual) {
-    assert.ok(
-      !/avito-token\b/i.test(entry),
-      `services/avito/${entry} hints at a token extraction not yet approved`,
-    )
+  for (const required of [
+    'avito-messages.service.ts', // BL-206
+    'avito-account.service.ts', // BL-207
+    'avito-oauth.config.ts', // BL-208
+    'avito-oauth.service.ts', // BL-208
+    'avito-token.service.ts', // BL-209
+  ]) {
+    assert.ok(actual.includes(required), `services/avito/${required} must exist after BL-209`)
   }
 })
 
@@ -1024,21 +1023,13 @@ test('BL-206: BL-201..BL-205 surfaces still in their respective modules', () => 
   assert.ok(/export\s+async\s+function\s+syncPropertyStats\b/.test(statsSrc), 'BL-205 syncPropertyStats still in avito-stats.service.ts')
 })
 
-test('BL-206: OAuth/token/account surfaces remain in avito.service.ts (extractions not yet approved)', () => {
-  for (const name of [
-    'getOAuthConnectUrl',
-    'handleOAuthCallback',
-    'fetchAvitoToken',
-    'refreshAccessToken',
-    'avitoFetch',
-    'requireActiveAccount',
-    'getAccountStatus',
-    'disconnectAccount',
-  ]) {
+test('BL-209 carry-over: wrappers + DI scaffolding remain in avito.service.ts; token bodies moved out', () => {
+  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount', 'getAccountStatus', 'disconnectAccount']) {
     const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
-    assert.ok(
-      re.test(AVITO_SERVICE_SRC),
-      `${name} must remain in avito.service.ts — BL-206 must not extend beyond ingestIncomingMessage`,
-    )
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+  }
+  for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in avito.service.ts — moved by BL-209`)
   }
 })
