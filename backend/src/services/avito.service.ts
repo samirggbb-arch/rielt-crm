@@ -2,10 +2,12 @@ import crypto from 'crypto'
 import { getSupabaseAdmin, isSupabaseConfigured } from '../utils/supabase'
 import * as clientsService from './clients.service'
 export { buildFeedXml } from './avito/avito-feed.service'
+import { importItems as importItemsImpl } from './avito/avito-import.service'
 import {
-  importItems as importItemsImpl,
-  upsertPublication,
-} from './avito/avito-import.service'
+  publishProperty as publishPropertyImpl,
+  syncPropertyPrice as syncPropertyPriceImpl,
+  getPropertyPublication as getPropertyPublicationImpl,
+} from './avito/avito-publications.service'
 
 const AVITO_API = 'https://api.avito.ru'
 const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
@@ -189,7 +191,9 @@ async function requireActiveAccount(userId: string) {
 
 // upsertPublication + replacePropertyPhotos moved to
 // ./avito/avito-import.service (AVITO-IMPORT-SERVICE-EXTRACT-1 / BL-203B).
-// upsertPublication is re-imported above because publishProperty still uses it.
+// publishProperty + syncPropertyPrice + getPropertyPublication moved to
+// ./avito/avito-publications.service (AVITO-PUBLICATIONS-EXTRACT-1 / BL-204);
+// thin wrappers below preserve the public signatures.
 
 // ─── item normalisation ──────────────────────────────────────────────────────
 
@@ -329,76 +333,13 @@ export async function importItems(userId: string) {
 // ─── publish ──────────────────────────────────────────────────────────────────
 
 export async function publishProperty(userId: string, propertyId: string, apiBaseUrl: string) {
-  const sb = supabase()
-  const account = await requireActiveAccount(userId)
-  const { data: property, error } = await sb
-    .from('properties')
-    .select('id')
-    .eq('id', propertyId)
-    .eq('user_id', userId)
-    .single()
-  if (error || !property) throw new Error('NOT_FOUND')
-
-  const feedUrl = `${apiBaseUrl.replace(/\/$/, '')}/api/avito/feed/${account['feed_token']}.xml`
-  let lastError: string | null = null
-  let syncStatus = 'feed_ready'
-
-  try {
-    await avitoFetch(account, `/autoload/v1/accounts/${account['avito_user_id']}/upload`, {
-      method: 'POST',
-      body: JSON.stringify({ url: feedUrl }),
-    })
-    syncStatus = 'published'
-  } catch (err) {
-    lastError = err instanceof Error ? err.message : 'AVITO_UPLOAD_FAILED'
-    syncStatus = 'failed'
-  }
-
-  const publication = await upsertPublication({
-    userId,
-    propertyId,
-    accountId: String(account['id']),
-    syncStatus,
-    lastError,
-    setLastSyncAt: true,
-    publishedAt: syncStatus === 'published' ? new Date().toISOString() : null,
-  })
-
-  return { publicationId: publication['id'], syncStatus, feedUrl, lastError }
+  return publishPropertyImpl(userId, propertyId, apiBaseUrl, { requireActiveAccount, avitoFetch })
 }
 
 // ─── sync price ───────────────────────────────────────────────────────────────
 
 export async function syncPropertyPrice(userId: string, propertyId: string) {
-  const sb = supabase()
-  const account = await requireActiveAccount(userId)
-  const { data: publication, error: publicationError } = await sb
-    .from('avito_publications')
-    .select('id, external_item_id, properties(price)')
-    .eq('user_id', userId)
-    .eq('property_id', propertyId)
-    .maybeSingle()
-  if (publicationError) throw publicationError
-  if (!publication) throw new Error('AVITO_PUBLICATION_NOT_FOUND')
-
-  const property = Array.isArray((publication as Record<string, unknown>)['properties'])
-    ? ((publication as Record<string, unknown>)['properties'] as Record<string, unknown>[])[0]
-    : ((publication as Record<string, unknown>)['properties'] as Record<string, unknown> | null)
-  const externalItemId = text((publication as Record<string, unknown>)['external_item_id'])
-  if (!externalItemId || !property) throw new Error('AVITO_PUBLICATION_NOT_FOUND')
-
-  await avitoFetch(account, `/core/v1/items/${externalItemId}/update_price`, {
-    method: 'POST',
-    body: JSON.stringify({ price: Number(property['price'] ?? 0) }),
-  })
-
-  const { error } = await sb
-    .from('avito_publications')
-    .update({ last_price_sync_at: new Date().toISOString(), last_error: null, sync_status: 'published' })
-    .eq('id', publication['id'])
-  if (error) throw error
-
-  return { success: true }
+  return syncPropertyPriceImpl(userId, propertyId, { requireActiveAccount, avitoFetch })
 }
 
 // ─── stats ────────────────────────────────────────────────────────────────────
@@ -473,15 +414,7 @@ export async function syncPropertyStats(userId: string, propertyId: string, peri
 // ─── publication query ────────────────────────────────────────────────────────
 
 export async function getPropertyPublication(userId: string, propertyId: string) {
-  const sb = supabase()
-  const { data, error } = await sb
-    .from('avito_publications')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('property_id', propertyId)
-    .maybeSingle()
-  if (error) throw error
-  return data
+  return getPropertyPublicationImpl(userId, propertyId)
 }
 
 // ─── incoming messages ────────────────────────────────────────────────────────

@@ -11862,3 +11862,96 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 ### Next
 
 **AVITO-PUBLICATIONS-EXTRACT-1** — move `publishProperty` + `syncPropertyPrice` + `getPropertyPublication` into `services/avito/avito-publications.service.ts`. Uses the same DI factory pattern for OAuth-coupled deps; can re-use BL-203B's `upsertPublication` export directly. Owner approval required before any code change.
+
+## AVITO-PUBLICATIONS-EXTRACT-1 — publication-flow functions extracted ✅ 2026-06-06 (BL-204)
+
+**Тип:** fifth Avito source extraction. Applies the BL-203B DI factory pattern to the three publication-flow surfaces (publish + price-sync + read), re-uses the BL-203B shared module and `upsertPublication` export.
+**Приоритет:** P1 — fifth of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test Avito safety net) → BL-201 (escapeXml) → BL-202 (buildFeedXml) → BL-203A (mappers) → BL-203B (import service + shared) → **BL-204 (this entry — publications)** → AVITO-STATS-EXTRACT-1 (next — syncPropertyStats).
+
+### Publications extraction table
+
+| Function/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `publishProperty(userId, propertyId, apiBaseUrl)` | `avito.service.ts:331-368` (export async) | `services/avito/avito-publications.service.ts` signature `(userId, propertyId, apiBaseUrl, deps)`; 3-line wrapper in service.ts injects `{ requireActiveAccount, avitoFetch }` | `avito.controller.ts:115` via `avitoService.publishProperty(...)` | `properties.select('id').eq(id+user_id).single()` → `NOT_FOUND` throw; `feedUrl = ${apiBaseUrl}/api/avito/feed/${feed_token}.xml`; try `avitoFetch('/autoload/v1/accounts/${avito_user_id}/upload', POST, {url})` success → `syncStatus='published'`; catch → `syncStatus='failed'` + `lastError = err.message || 'AVITO_UPLOAD_FAILED'`; `upsertPublication({syncStatus, lastError, setLastSyncAt:true, publishedAt: syncStatus==='published' ? now : null})`; return `{publicationId, syncStatus, feedUrl, lastError}` |
+| `syncPropertyPrice(userId, propertyId)` | `avito.service.ts:372-402` | same new file; signature `(userId, propertyId, deps)`; 3-line wrapper | `avito.controller.ts:139` via `avitoService.syncPropertyPrice(...)` | `avito_publications.select('id, external_item_id, properties(price)').eq(user_id+property_id).maybeSingle()`; **throws `AVITO_PUBLICATION_NOT_FOUND` exactly twice** (missing row + null externalItemId); `avitoFetch('/core/v1/items/${externalItemId}/update_price', POST, {price})`; `avito_publications.update({last_price_sync_at: now, last_error: null, sync_status: 'published'})`; return `{success: true}` |
+| `getPropertyPublication(userId, propertyId)` | `avito.service.ts:475-485` | same new file (no DI — standalone); 3-line passthrough wrapper in service.ts for consistency + to keep contract-test export count stable | `avito.controller.ts:106` via `avitoService.getPropertyPublication(...)` | `avito_publications.select('*').eq(user_id+property_id).maybeSingle()`; raw Supabase error throw; returns null when no match |
+| `requireActiveAccount` + `avitoFetch` | stay in `avito.service.ts` (private) | unchanged | service-side callers + DI-injected | unchanged |
+| `upsertPublication` | already in `services/avito/avito-import.service.ts` (BL-203B export) | unchanged | new publications module imports it directly; service.ts no longer needs the re-import | byte-for-byte from BL-203B |
+| `supabase` / `text` | already in `services/avito/avito-shared.ts` (BL-203B) | unchanged | new module imports from shared | byte-for-byte from BL-203B |
+
+### Files changed
+
+**Source (2 new + 1 modified):**
+- **NEW** `backend/src/services/avito/avito-publications.service.ts` (~110 LOC, 3 exported functions + 1 exported type).
+- **MOD** `backend/src/services/avito.service.ts` — removed `import { upsertPublication }` (no longer used locally); removed 3 function bodies (~83 LOC); added the 3-name import from the new module; replaced bodies with thin wrappers (DI for publishProperty/syncPropertyPrice; passthrough for getPropertyPublication).
+
+**Tests (1 new, 2 modified, 0 removed; +28 net):**
+- **NEW** `backend/test/avito-publications.behavior.test.ts` (~280 LOC, **28 tests** across 6 sections: module shape + service-side wrappers + publishProperty behaviour + syncPropertyPrice behaviour + getPropertyPublication behaviour + barrel/source-stability carry-overs).
+- **MOD** `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 7 files; "still owns the larger Avito surfaces" comment updated to reflect 3 new wrappers.
+- **MOD** `backend/test/avito-import.behavior.test.ts` — BL-203B "service re-imports upsertPublication" pin flipped to BL-204 "publications module imports upsertPublication directly; service no longer imports it".
+- **Unchanged:** `avito-controller.behavior.test.ts` (controller scan unaffected — controllers untouched); `avito.contract.test.ts` (≥10 exports still satisfied via wrappers); `avito-feed.behavior.test.ts`, `avito-token.behavior.test.ts`, `avito-messages.behavior.test.ts`, `avito-stats.behavior.test.ts` (allowlists/bans don't trip on publications).
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-publications.service.ts` with the three function bodies copied byte-for-byte. Only signature changes are the optional `deps: PublicationsDeps` parameter on the two OAuth-coupled functions (publishProperty + syncPropertyPrice); their bodies use `deps.requireActiveAccount(...)` and `deps.avitoFetch(...)` instead of the previous direct calls.
+2. Exported `PublicationsDeps` type alias — same shape as BL-203B `ImportDeps` (`requireActiveAccount` + `avitoFetch`). Source-scan-pinned to exclude 5 other OAuth surfaces (`refreshAccessToken`, `fetchAvitoToken`, `getAccountByUserId`, `handleOAuthCallback`, `getOAuthConnectUrl`).
+3. Updated `avito.service.ts`: removed the three function bodies; removed the now-unused `import { upsertPublication }`; added 3-name import from the new module; replaced bodies with thin wrappers.
+4. Wrote the new `avito-publications.behavior.test.ts` file with 28 source-scan + structural pins.
+5. Updated the BL-203B "service re-imports upsertPublication" pin to its post-BL-204 form. Updated the directory allowlist to include the new module.
+
+### Publication behaviour preservation notes
+
+- `publishProperty` body copied verbatim; the only call-site difference is the deps lookup. Feed URL template `${apiBaseUrl}/api/avito/feed/${feed_token}.xml` preserved byte-for-byte; the autoload upload endpoint string `/autoload/v1/accounts/${avito_user_id}/upload` preserved; the catch-branch `AVITO_UPLOAD_FAILED` fallback literal preserved; the 7-field `upsertPublication(...)` call shape preserved; the return shape `{publicationId, syncStatus, feedUrl, lastError}` preserved.
+- `syncPropertyPrice` body copied verbatim. `update_price` endpoint string `/core/v1/items/${externalItemId}/update_price` preserved. Joined SELECT `'id, external_item_id, properties(price)'` preserved. The double `AVITO_PUBLICATION_NOT_FOUND` throw (missing publication + null externalItemId) preserved — pinned with `assert.equal(throws.length, 2)`. Post-call UPDATE shape `{last_price_sync_at: now, last_error: null, sync_status: 'published'}` preserved.
+- `getPropertyPublication` body copied verbatim. Same `.from('avito_publications').select('*').eq('user_id', userId).eq('property_id', propertyId).maybeSingle()` chain. Signature pinned to NOT accept a `deps` parameter (no OAuth coupling).
+- Public surfaces `avitoService.publishProperty/syncPropertyPrice/getPropertyPublication(...)` unchanged.
+- Controller untouched.
+
+### Tests delta
+
+- New file: 28 tests.
+- Modified files: 2 (allowlist expansion + flipped pin; net 0 count).
+- Unchanged files: 6 Avito test files.
+- **Backend tests: 1276 → 1304/1304 (+28).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1304/1304 pass** (1276 → 1304, +28) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 666ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 5/10 done (XML helper + feed XML + import mapper + import service + publications). `services/avito/` holds 7 files. The barrel still re-exports 6 names from 3 source modules; `avito.service.ts` owns the OAuth/token/stats/messages/account surfaces plus 4 wrappers (importItems + the 3 publications).
+- The **DI factory pattern** is now the established convention for any extraction that needs `requireActiveAccount` + `avitoFetch`. `PublicationsDeps` mirrors `ImportDeps` exactly; future blocks (stats, messages) can reuse the same shape.
+- Source-scan negative pins enforce the next boundary: the barrel may not yet reference any of 16 banned identifiers + 6 banned `./avito-*` paths; the directory may not contain anything outside the 7 allowed files; `avito.service.ts` must still define the 14 enumerated remaining surfaces (now including `requireActiveAccount`).
+
+### Не трогаем (compliance with BL-204 constraints)
+
+- ✅ publishProperty / syncPropertyPrice / getPropertyPublication behaviour — bodies byte-for-byte preserved; only call-site change is DI lookup.
+- ✅ Avito API request shape — both endpoint strings preserved verbatim.
+- ✅ Supabase read/write semantics — every `.from`/`.eq`/`.select`/`.update`/`.maybeSingle`/`.single` call preserved.
+- ✅ Publication upsert shape — 7-field call preserved; `upsertPublication` exported from `./avito-import.service.ts` unchanged.
+- ✅ Mapper behaviour; feed XML output; public feed route; controller behaviour.
+- ✅ OAuth/token code; token storage/encryption; refresh-token strategy; OAuth scopes.
+- ✅ Incoming-message ingest behaviour; stats behaviour (syncPropertyStats untouched).
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Low.** Three function bodies copied verbatim under the 282-test Avito safety net + 28 new BL-204 pins. Mirrors + source-scan pins lock behaviour from both ends.
+- DI factory adds the same one-indirection cost as BL-203B; the wrappers in `avito.service.ts` are pinned with full DI-shape regexes.
+
+### Next
+
+**AVITO-STATS-EXTRACT-1** — move `syncPropertyStats` (~65 LOC) and the private `StatsSummary` type into `services/avito/avito-stats.service.ts`. Uses the same DI factory pattern; can re-use BL-203B shared helpers (`supabase` / `text` / `numberOrZero` / `toArray`). Owner approval required.

@@ -486,7 +486,7 @@ test('BL-203B: avito-import.service.ts exports importItems + upsertPublication; 
   )
   assert.ok(
     /export\s+async\s+function\s+upsertPublication\s*\(/.test(importServiceSrc),
-    'upsertPublication must be exported (publishProperty in avito.service.ts still needs it)',
+    'upsertPublication must be exported (after BL-204, publications.service imports it)',
   )
   // replacePropertyPhotos has only one caller (importItems, same file)
   // → keep it private to lock the boundary.
@@ -514,10 +514,22 @@ test('BL-203B: avito.service.ts wraps importItems with DI (`importItemsImpl` + t
   )
 })
 
-test('BL-203B: avito.service.ts re-imports upsertPublication (publishProperty still calls it)', () => {
+test('BL-204: avito-publications.service.ts owns upsertPublication consumer (publishProperty moved out of avito.service.ts)', () => {
+  // After BL-204, publishProperty + syncPropertyPrice live in
+  // ./avito/avito-publications.service.ts. avito.service.ts therefore
+  // no longer needs upsertPublication; the publications module imports
+  // it directly from ./avito-import.service.
+  const publicationsSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-publications.service.ts'),
+    'utf8',
+  )
   assert.ok(
-    /import\s*\{[^}]*upsertPublication[^}]*\}\s*from\s*['"]\.\/avito\/avito-import\.service['"]/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import upsertPublication back from ./avito/avito-import.service — publishProperty/syncPropertyPrice still call it',
+    /import\s*\{[^}]*upsertPublication[^}]*\}\s*from\s*['"]\.\/avito-import\.service['"]/.test(publicationsSrc),
+    'avito-publications.service.ts must import upsertPublication from ./avito-import.service',
+  )
+  assert.ok(
+    !/import\s*\{[^}]*upsertPublication[^}]*\}\s*from/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must NOT import upsertPublication anymore — publishProperty moved out in BL-204',
   )
 })
 
