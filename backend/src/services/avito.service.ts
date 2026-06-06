@@ -12,6 +12,10 @@ import {
   ingestIncomingMessage as ingestIncomingMessageImpl,
   type AvitoIncomingMessageInput,
 } from './avito/avito-messages.service'
+import {
+  getAccountStatus as getAccountStatusImpl,
+  disconnectAccount as disconnectAccountImpl,
+} from './avito/avito-account.service'
 
 const AVITO_API = 'https://api.avito.ru'
 const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
@@ -276,33 +280,18 @@ export async function handleOAuthCallback(code: string, state: string) {
   return { userId, avitoUserId, profileName }
 }
 
+// disconnectAccount + getAccountStatus moved to ./avito/avito-account.service
+// (AVITO-ACCOUNT-EXTRACT-1 / BL-207); thin wrappers below preserve the
+// public signatures.
+
 export async function disconnectAccount(userId: string) {
-  const sb = supabase()
-  await sb
-    .from('avito_accounts')
-    .update({
-      is_active: false,
-      access_token: null,
-      refresh_token: null,
-      token_expires_at: null,
-    })
-    .eq('user_id', userId)
+  return disconnectAccountImpl(userId)
 }
 
 // ─── account status ───────────────────────────────────────────────────────────
 
 export async function getAccountStatus(userId: string) {
-  const account = await getAccountByUserId(userId)
-  if (!account) {
-    return { connected: false, profileName: null, avitoUserId: null, feedToken: null, hasToken: false }
-  }
-  return {
-    connected: Boolean(account['is_active']),
-    profileName: text(account['profile_name']),
-    avitoUserId: text(account['avito_user_id']),
-    feedToken: text(account['feed_token']),
-    hasToken: Boolean(text(account['access_token'])),
-  }
+  return getAccountStatusImpl(userId)
 }
 
 // ─── import ───────────────────────────────────────────────────────────────────

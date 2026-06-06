@@ -267,7 +267,10 @@ test('avito.service.ts: каждый sb.from("avito_*"|"properties"|"property_ph
 
   const callRe = /sb\s*\.\s*from\(\s*['"](\w+)['"]\s*\)/g
   const matches = [...SERVICE_SRC.matchAll(callRe)]
-  assert.ok(matches.length >= 8, `avito.service должен использовать Supabase ≥8 раз; найдено ${matches.length}`)
+  // After BL-201..BL-207 most Supabase calls live in the extracted
+  // modules. Service.ts keeps OAuth/token + account-lookup-for-DI
+  // surfaces (≥7 sb.from chains as of BL-207).
+  assert.ok(matches.length >= 7, `avito.service должен использовать Supabase ≥7 раз; найдено ${matches.length}`)
   for (const match of matches) {
     const table = match[1]
     if (!userOwnedTables.has(table)) continue
@@ -335,10 +338,13 @@ test('ingestIncomingMessage (services/avito/avito-messages.service.ts): userId d
   )
 })
 
-test('avito.service.ts disconnectAccount: nulls access_token + refresh_token + sets is_active=false', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+disconnectAccount/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('disconnectAccount (services/avito/avito-account.service.ts): nulls access_token + refresh_token + sets is_active=false', () => {
+  // BL-207: disconnectAccount moved to services/avito/avito-account.service.ts.
+  const accountPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-account.service.ts')
+  const accountSrc = fs.readFileSync(accountPath, 'utf8')
+  const fnIdx = accountSrc.search(/export\s+async\s+function\s+disconnectAccount/)
+  assert.ok(fnIdx >= 0, 'disconnectAccount должен быть определён в avito-account.service.ts (BL-207)')
+  const fnSrc = accountSrc.slice(fnIdx)
   assert.ok(/access_token\s*:\s*null/.test(fnSrc), 'disconnectAccount должен null access_token')
   assert.ok(/refresh_token\s*:\s*null/.test(fnSrc), 'disconnectAccount должен null refresh_token')
   assert.ok(/is_active\s*:\s*false/.test(fnSrc), 'disconnectAccount должен set is_active=false')

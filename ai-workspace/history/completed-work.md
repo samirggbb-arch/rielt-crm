@@ -12148,3 +12148,100 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 ### Next
 
 **AVITO-ACCOUNT-EXTRACT-1** — move `getAccountStatus` + `disconnectAccount` + private `getAccountByUserId` into `services/avito/avito-account.service.ts`. Standalone (no DI factory needed — both functions only use `supabase`/`text` from shared). Owner approval required.
+
+## AVITO-ACCOUNT-EXTRACT-1 — account status + disconnect extracted ✅ 2026-06-06 (BL-207)
+
+**Тип:** eighth Avito source extraction. Moves account-status + disconnect surfaces out of avito.service.ts. Standalone (no DI factory needed). Uses **Option A**: duplicates `getAccountByUserId` as a private helper in the new module so the service-side `requireActiveAccount` (which is wired into the DI factory deps) keeps using the original copy without surface expansion.
+**Приоритет:** P1 — eighth of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test safety net) → BL-201..BL-206 (seven prior extractions) → **BL-207 (this entry — account)** → AVITO-OAUTH-EXTRACT-1 (next — owner approval required, security-sensitive).
+
+### Account extraction table
+
+| Function/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `getAccountStatus(userId)` | `avito.service.ts:294-306` (export async) | `services/avito/avito-account.service.ts` (exported); 3-line wrapper in service.ts | `avito.controller.ts` via `avitoService.getAccountStatus(...)` | 5-key shape `{connected, profileName, avitoUserId, feedToken, hasToken}`; defensive empty-state when account null; `hasToken = Boolean(text(account[access_token]))` — never returns the raw token; `text(...)` normalises empty strings to null on `profile_name`/`avito_user_id`/`feed_token` |
+| `disconnectAccount(userId)` | `avito.service.ts:279-290` (export async) | `services/avito/avito-account.service.ts` (exported); 3-line wrapper in service.ts | `avito.controller.ts` via `avitoService.disconnectAccount(...)` | UPDATE `avito_accounts` SET `is_active=false, access_token=null, refresh_token=null, token_expires_at=null` WHERE `.eq('user_id', userId)`; void return |
+| `getAccountByUserId(userId)` | `avito.service.ts:156-165` (private) | **STAYS** in avito.service.ts (still called by `requireActiveAccount`, which is injected via DI into 4 wrappers); **separate private copy inlined** in `avito-account.service.ts` | service-side `requireActiveAccount` + new module's `getAccountStatus` | both copies pinned byte-for-byte identical (collapsed-whitespace string compare) |
+| `supabase` / `text` (BL-203B shared) | unchanged | unchanged | new module imports from shared | byte-for-byte |
+| `requireActiveAccount` + OAuth/token surfaces | stay in avito.service.ts (private) | unchanged | service-side DI factory | unchanged |
+| Option-A rationale | Option A (duplicate `getAccountByUserId`) keeps the public-module surface minimal — one extra ~10-LOC private function, no new exports. Option B (export from new module, re-import in service) was rejected because it would expose a private helper just for one new caller. The two copies are pinned byte-for-byte equal so a future agent who edits one and forgets the other fails the test. | — | — | — |
+
+### Files changed
+
+**Source (2):**
+- **NEW** `backend/src/services/avito/avito-account.service.ts` (~45 LOC: 2 exported functions + 1 private helper).
+- **MOD** `backend/src/services/avito.service.ts` — removed `getAccountStatus` body (~13 LOC) + `disconnectAccount` body (~12 LOC); added the 2-name import; replaced bodies with thin wrappers.
+
+**Tests (1 new + 4 modified; +24 net):**
+- **NEW** `backend/test/avito-account.behavior.test.ts` (~250 LOC, **24 tests** across 5 sections: module shape (5) + service-side wrappers (3) + getAccountStatus behaviour (6) + disconnectAccount behaviour (3) + shared/barrel/source-stability carry-overs (7)).
+- **MOD** `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 10 files; comment updated.
+- **MOD** `backend/test/avito-publications.behavior.test.ts` — "no avito-* files yet" pin trimmed to "no avito-token/oauth yet" (account now intentionally present).
+- **MOD** `backend/test/avito-messages.behavior.test.ts` — §11 directory pin relaxed to allow `avito-account.service.ts`; bans only `token|oauth` now.
+- **MOD** `backend/test/avito.contract.test.ts` — `sb.from` threshold lowered from `>= 8` to `>= 7` (account body moved out); disconnectAccount source-scan test retargeted from `SERVICE_SRC` to the new module via `fs.readFileSync(accountPath)`.
+- **Unchanged:** `avito-controller.behavior.test.ts` (controller untouched), `avito-feed.behavior.test.ts`, `avito-import.behavior.test.ts`, `avito-token.behavior.test.ts`, `avito-stats.behavior.test.ts`.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-account.service.ts` with the 2 function bodies + the inlined `getAccountByUserId` copy byte-for-byte. Leading comment documents Option A rationale.
+2. Updated `avito.service.ts`: removed the 2 function bodies; added the 2-name import; replaced bodies with thin wrappers. Kept `getAccountByUserId` private (still needed by `requireActiveAccount`).
+3. Wrote `avito-account.behavior.test.ts` with 24 pins (module shape, wrappers, per-function behaviour, shared/barrel/source-stability carry-overs).
+4. Updated 4 carry-over tests (xml directory allowlist; publications "no avito-* yet" pin; messages directory pin; contract sb.from threshold + disconnectAccount retarget).
+
+### Account behaviour preservation notes
+
+- `getAccountStatus` body copied verbatim.
+- Empty-state return literal `{ connected: false, profileName: null, avitoUserId: null, feedToken: null, hasToken: false }` preserved byte-for-byte.
+- Non-empty return literal preserved: `connected: Boolean(account['is_active'])`, `profileName/avitoUserId/feedToken: text(account[…])`, `hasToken: Boolean(text(account['access_token']))`.
+- **Token-leak prevention** pinned negatively: the return literal must NOT emit `access_token` / `refresh_token` keys (BL-199 invariant carry-over).
+- `disconnectAccount` body copied verbatim. UPDATE shape `{is_active: false, access_token: null, refresh_token: null, token_expires_at: null}` preserved. `.eq('user_id', userId)` ownership scope preserved. Void return preserved.
+- Public surfaces `avitoService.getAccountStatus(userId)` / `avitoService.disconnectAccount(userId)` unchanged.
+- Controller untouched.
+
+### Tests delta
+
+- New file: 24 tests.
+- Modified files: 4 (net 0 count change there).
+- Unchanged files: 5 Avito test files.
+- **Backend tests: 1325 → 1349/1349 (+24).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1349/1349 pass** (1325 → 1349, +24) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 653ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 8/10 done. `services/avito/` holds 10 files; barrel still re-exports 6 names from 3 source modules; `avito.service.ts` owns just the OAuth/token surfaces + `requireActiveAccount` + `getAccountByUserId` (private) + 7 wrappers (importItems + 3 publications + stats + ingestIncomingMessage + 2 account).
+- The **Option A duplication pattern** is now documented for cases where a private helper is needed by both the new module and a DI-injected service-side surface. The byte-for-byte body pin prevents silent drift.
+- Source-scan negative pins enforce the next boundary: directory may not contain files matching `avito-(token|oauth)`; `avito.service.ts` must still define the 6 OAuth/token surfaces.
+
+### Не трогаем (compliance with BL-207 constraints)
+
+- ✅ Account status behaviour (5-key return shape preserved).
+- ✅ Disconnect behaviour (UPDATE shape preserved).
+- ✅ Token nulling (4 token-related fields all nulled).
+- ✅ hasToken behaviour (Boolean(text(...)) presence-only flag).
+- ✅ Token-leak prevention (return literal pinned to NOT emit access_token/refresh_token).
+- ✅ Controller behaviour (zero edits).
+- ✅ OAuth/token code; token storage/encryption; refresh-token strategy; OAuth scopes.
+- ✅ Feed/import/publications/stats/messages behaviour.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Low.** Function bodies copied verbatim under the 282-test Avito safety net + 24 new BL-207 pins.
+- The `getAccountByUserId` duplication carries a drift risk; mitigated by the byte-for-byte equality pin.
+
+### Next
+
+**AVITO-OAUTH-EXTRACT-1** — move `getOAuthConnectUrl` + `handleOAuthCallback` + private OAuth state helpers into `services/avito/avito-oauth.service.ts`. **Security-sensitive** (touches OAuth state, account upsert, OAuth scopes). Owner approval required per BL-196 plan. The 57-test BL-199 safety net + the BL-199 source-stability pins (no token-encryption helpers, services/avito directory allowlist) protect the move.

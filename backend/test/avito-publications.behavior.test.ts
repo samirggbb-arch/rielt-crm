@@ -306,15 +306,14 @@ test('BL-204: ingestIncomingMessage + getAccountStatus + disconnectAccount + OAu
   }
 })
 
-test('source-stability: no avito-token / avito-oauth / avito-account files yet (BL-205 added stats; BL-206 added messages)', () => {
-  // BL-206 introduced avito-messages.service.ts intentionally; the next
-  // three extractions (account / OAuth / token) are still gated on
-  // owner approval.
+test('source-stability: no avito-token / avito-oauth files yet (BL-207 added account)', () => {
+  // BL-207 introduced avito-account.service.ts intentionally; the next
+  // two extractions (OAuth / token) are still gated on owner approval.
   const dir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
   const actual = fs.readdirSync(dir)
   for (const entry of actual) {
     assert.ok(
-      !/avito-(token|oauth|account)\b/i.test(entry),
+      !/avito-(token|oauth)\b/i.test(entry),
       `services/avito/${entry} hints at an extraction not yet approved`,
     )
   }
