@@ -308,10 +308,13 @@ test('upsertPublication (services/avito/avito-import.service.ts): payload вкл
   )
 })
 
-test('avito.service.ts ingestIncomingMessage: userId derived из account.user_id (НЕ из input/payload)', () => {
-  const fnIdx = SERVICE_SRC.search(/export\s+async\s+function\s+ingestIncomingMessage/)
-  const fnEnd = SERVICE_SRC.indexOf('export async function', fnIdx + 30)
-  const fnSrc = SERVICE_SRC.slice(fnIdx, fnEnd > 0 ? fnEnd : undefined)
+test('ingestIncomingMessage (services/avito/avito-messages.service.ts): userId derived из account.user_id (НЕ из input/payload)', () => {
+  // BL-206: ingestIncomingMessage moved to services/avito/avito-messages.service.ts.
+  const messagesPath = path.join(__dirname, '..', 'src', 'services', 'avito', 'avito-messages.service.ts')
+  const messagesSrc = fs.readFileSync(messagesPath, 'utf8')
+  const fnIdx = messagesSrc.search(/export\s+async\s+function\s+ingestIncomingMessage/)
+  assert.ok(fnIdx >= 0, 'ingestIncomingMessage должен быть определён в avito-messages.service.ts (BL-206)')
+  const fnSrc = messagesSrc.slice(fnIdx)
 
   // account lookup by avitoUserId (НЕ user_id из payload)
   assert.ok(
@@ -324,8 +327,8 @@ test('avito.service.ts ingestIncomingMessage: userId derived из account.user_i
     'ingestIncomingMessage должен использовать account.user_id (server-resolved), не input.userId',
   )
   // input type не должен содержать userId field (защита на уровне типа)
-  const typeMatch = SERVICE_SRC.match(/type\s+AvitoIncomingMessageInput\s*=\s*\{([\s\S]*?)\}/)
-  assert.ok(typeMatch, 'AvitoIncomingMessageInput type должен существовать')
+  const typeMatch = messagesSrc.match(/type\s+AvitoIncomingMessageInput\s*=\s*\{([\s\S]*?)\}/)
+  assert.ok(typeMatch, 'AvitoIncomingMessageInput type должен существовать в avito-messages.service.ts')
   assert.ok(
     !/userId|ownerId|user_id/.test(typeMatch![1]),
     `AvitoIncomingMessageInput type не должен содержать userId/ownerId/user_id поля (защита от client-supplied ownership). Type body: ${typeMatch![1]}`,

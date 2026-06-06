@@ -49,8 +49,24 @@ import path from 'node:path'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BACKEND_ROOT = path.join(__dirname, '..')
+// **Updated by AVITO-MESSAGES-EXTRACT-1 / BL-206** — ingestIncomingMessage,
+// findOrCreateClientForIncomingMessage, and AvitoIncomingMessageInput moved
+// from `avito.service.ts` to `services/avito/avito-messages.service.ts`.
+// The wrapper in avito.service.ts keeps `avitoService.ingestIncomingMessage(...)`
+// resolving via a static re-export. `SERVICE_SRC` below now targets the new
+// module so the existing `extractFn` / type-presence tests pin the new
+// source-of-truth; `AVITO_SERVICE_SRC` is kept for the negative-pin
+// source-stability checks (no token encryption / no queue).
 const SERVICE_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-messages.service.ts'),
+  'utf8',
+)
+const AVITO_SERVICE_SRC = fs.readFileSync(
   path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  'utf8',
+)
+const AVITO_BARREL_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const CTRL_SRC = fs.readFileSync(
@@ -92,14 +108,18 @@ function extractUpsertBlock(fnBody: string, table: string): string {
 
 // ─── §1. Input type contract ────────────────────────────────────────────
 
-test('§1 AvitoIncomingMessageInput type declared at module scope', () => {
-  // Intentionally NOT exported today — the controller reaches the type
-  // through `avitoService.ingestIncomingMessage`'s parameter, so module-
-  // local visibility is sufficient. Pin the unexported status so a
-  // future split is forced to make the export change explicit.
+test('§1 AvitoIncomingMessageInput type declared at module scope (BL-206: now in avito-messages.service.ts)', () => {
+  // Before BL-206 this type was module-local in avito.service.ts. The
+  // extraction makes it exported so the wrapper in avito.service.ts can
+  // re-import it as `type AvitoIncomingMessageInput`. The negative pin
+  // below ensures the original definition is GONE from avito.service.ts.
   assert.ok(
-    /\btype\s+AvitoIncomingMessageInput\s*=\s*\{/.test(SERVICE_SRC),
-    'AvitoIncomingMessageInput must remain a module-scoped type alias',
+    /export\s+type\s+AvitoIncomingMessageInput\s*=\s*\{/.test(SERVICE_SRC),
+    'AvitoIncomingMessageInput must be exported from avito-messages.service.ts (BL-206)',
+  )
+  assert.ok(
+    !/\btype\s+AvitoIncomingMessageInput\s*=\s*\{/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer locally declare AvitoIncomingMessageInput — type moved by BL-206',
   )
 })
 
@@ -720,7 +740,7 @@ test('§9 sentAt is reused for BOTH conversation.last_message_at AND message.sen
 })
 
 test('§9 toIsoOrNow helper contract: null/invalid → now; valid ISO → echoed', () => {
-  // Mirror of toIsoOrNow as it appears in the service.
+  // Mirror of toIsoOrNow as it appears in avito-shared.ts.
   function mirrorToIsoOrNow(value?: string | null): string {
     if (!value) return new Date().toISOString()
     const parsed = new Date(value)
@@ -732,10 +752,19 @@ test('§9 toIsoOrNow helper contract: null/invalid → now; valid ISO → echoed
   assert.ok(/T.*Z$/.test(fromNull), 'null → fresh ISO timestamp')
   const fromInvalid = mirrorToIsoOrNow('not-a-date')
   assert.ok(/T.*Z$/.test(fromInvalid), 'invalid input → fresh ISO timestamp (no throw)')
-  // Source-pin so the mirror cannot drift silently.
+  // BL-206: toIsoOrNow now lives in avito-shared.ts; the new messages
+  // module imports it from there.
+  const sharedSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-shared.ts'),
+    'utf8',
+  )
   assert.ok(
-    /function\s+toIsoOrNow\(/.test(SERVICE_SRC),
-    'toIsoOrNow helper must remain defined in avito.service.ts',
+    /export\s+function\s+toIsoOrNow\(/.test(sharedSrc),
+    'toIsoOrNow must remain exported from ./avito-shared (BL-203B)',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\btoIsoOrNow\b[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(SERVICE_SRC),
+    'avito-messages.service.ts must import toIsoOrNow from ./avito-shared',
   )
 })
 
@@ -757,32 +786,41 @@ test('§10 return shape has exactly 3 keys (no debug fields leaked)', () => {
 
 // ─── §11. Source-stability carry-overs (BL-196/BL-197/BL-199) ───────────
 
-test('§11 services/avito/ directory contains ONLY BL-201 files — messages/ingest extraction has NOT started', () => {
-  // BL-201 (AVITO-XML-EXTRACT-1) created the directory with exactly the
-  // XML helper + barrel. Messages/ingest extraction
-  // (AVITO-MESSAGES-EXTRACT-1) is still gated on owner approval per
-  // BL-196 plan. Any file with a messages/ingest-flavoured name here
-  // would mean someone silently kicked off that block.
+test('§11 services/avito/ directory now contains avito-messages.service.ts (BL-206); no other unapproved extractions started', () => {
+  // After BL-206 the directory holds nine files (8 BL-201..BL-205 +
+  // avito-messages.service.ts). Future extractions (account / OAuth /
+  // token) require owner approval — pin their absence via name regex.
   const splitDir = path.join(BACKEND_ROOT, 'src', 'services', 'avito')
-  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-201')
+  assert.ok(fs.existsSync(splitDir), 'services/avito/ must exist after BL-206')
   const actual = fs.readdirSync(splitDir)
+  assert.ok(
+    actual.includes('avito-messages.service.ts'),
+    'services/avito/avito-messages.service.ts must exist after BL-206',
+  )
   for (const entry of actual) {
     assert.ok(
-      !/message|ingest|chat|conversation/i.test(entry),
-      `services/avito/${entry} hints at messages/ingest extraction — BL-196 requires a dedicated approved block`,
+      !/avito-(token|oauth|account)\b/i.test(entry),
+      `services/avito/${entry} hints at an extraction (token/oauth/account) not yet approved`,
     )
   }
 })
 
-test('§11 avito.service.ts has no token-encryption helper imports', () => {
+test('§11 avito.service.ts + avito-messages.service.ts have no token-encryption helper imports', () => {
+  // After BL-206 the ingest body lives in avito-messages.service.ts;
+  // both files must stay clear of token-at-rest helpers.
   const banned = [
     'createCipheriv', 'createDecipheriv', 'scryptSync', 'pbkdf2',
     '@aws-crypto', 'tweetnacl', 'libsodium',
   ]
   for (const term of banned) {
+    const re = new RegExp(`\\b${term.replace(/[/-]/g, '\\$&')}\\b`)
     assert.ok(
-      !new RegExp(`\\b${term.replace(/[/-]/g, '\\$&')}\\b`).test(SERVICE_SRC),
+      !re.test(AVITO_SERVICE_SRC),
       `BANNED: ${term} must not appear in avito.service.ts — token-at-rest hardening is queued, not landed`,
+    )
+    assert.ok(
+      !re.test(SERVICE_SRC),
+      `BANNED: ${term} must not appear in avito-messages.service.ts — token-at-rest hardening is queued, not landed`,
     )
   }
 })
@@ -792,8 +830,12 @@ test('§11 ingest path has no queue/worker imports (Redis/BullMQ/Arq/Kafka/Rabbi
   for (const lib of banned) {
     const re = new RegExp(`from\\s+['"]${lib.replace(/[\\^$.*+?()|[\]{}]/g, '\\$&')}['"]`)
     assert.ok(
-      !re.test(SERVICE_SRC),
+      !re.test(AVITO_SERVICE_SRC),
       `BANNED import: ${lib} must not appear in avito.service.ts — BL-198 queue plan is planning-only until owner approves`,
+    )
+    assert.ok(
+      !re.test(SERVICE_SRC),
+      `BANNED import: ${lib} must not appear in avito-messages.service.ts — BL-198 queue plan is planning-only until owner approves`,
     )
   }
 })
@@ -860,6 +902,144 @@ test('§11 ingest path has no new dependencies (synchronous local-only side effe
     assert.ok(
       !new RegExp(`\\b${banned.replace(/\./g, '\\.')}\\b`).test(FN_INGEST),
       `ingestIncomingMessage must NOT use ${banned} — webhook handler must complete synchronously with respect to its awaits`,
+    )
+  }
+})
+
+// ─── §12. BL-206 extraction pins ─────────────────────────────────────────
+
+test('BL-206: avito-messages.service.ts exports ingestIncomingMessage + AvitoIncomingMessageInput', () => {
+  assert.ok(
+    /export\s+async\s+function\s+ingestIncomingMessage\s*\(/.test(SERVICE_SRC),
+    'avito-messages.service.ts must export ingestIncomingMessage',
+  )
+  assert.ok(
+    /export\s+type\s+AvitoIncomingMessageInput\s*=\s*\{/.test(SERVICE_SRC),
+    'avito-messages.service.ts must export AvitoIncomingMessageInput type',
+  )
+})
+
+test('BL-206: findOrCreateClientForIncomingMessage stays private (single caller in same module)', () => {
+  assert.ok(
+    /async\s+function\s+findOrCreateClientForIncomingMessage\s*\(/.test(SERVICE_SRC),
+    'findOrCreateClientForIncomingMessage must live in avito-messages.service.ts',
+  )
+  assert.ok(
+    !/export\s+async\s+function\s+findOrCreateClientForIncomingMessage\b/.test(SERVICE_SRC),
+    'findOrCreateClientForIncomingMessage must NOT be exported — single caller stays in the same module',
+  )
+})
+
+test('BL-206: avito-messages.service.ts imports supabase + toIsoOrNow from ./avito-shared', () => {
+  assert.ok(
+    /import\s*\{[^}]*\bsupabase\b[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(SERVICE_SRC),
+    'avito-messages.service.ts must import supabase from ./avito-shared',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\btoIsoOrNow\b[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(SERVICE_SRC),
+    'avito-messages.service.ts must import toIsoOrNow from ./avito-shared',
+  )
+})
+
+test('BL-206: avito-messages.service.ts imports clientsService from ../clients.service', () => {
+  assert.ok(
+    /import\s*\*\s*as\s+clientsService\s+from\s*['"]\.\.\/clients\.service['"]/.test(SERVICE_SRC),
+    'avito-messages.service.ts must import clientsService from ../clients.service (for createClient fallback)',
+  )
+})
+
+test('BL-206: avito.service.ts no longer defines ingestIncomingMessage body / findOrCreateClient / type', () => {
+  assert.ok(
+    !/async\s+function\s+findOrCreateClientForIncomingMessage\b/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must NOT keep findOrCreateClientForIncomingMessage — BL-206 moved it',
+  )
+  // The signature `export async function ingestIncomingMessage(input: ...)`
+  // remains as the back-compat wrapper. Pin that the BODY is gone by
+  // searching for body-only fragments.
+  assert.ok(
+    !/\.from\(\s*['"]avito_accounts['"]\s*\)[\s\S]{0,200}?\.eq\(\s*['"]avito_user_id['"]\s*,\s*input\.avitoUserId\s*\)/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer contain the account lookup by avitoUserId — ingest body moved out',
+  )
+  assert.ok(
+    !/onConflict:\s*['"]external_message_id['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer contain the message-upsert onConflict literal — ingest body moved out',
+  )
+  assert.ok(
+    !/onConflict:\s*['"]avito_chat_id['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer contain the conversation-upsert onConflict literal — ingest body moved out',
+  )
+})
+
+test('BL-206: avito.service.ts no longer imports clientsService (only ingest used it)', () => {
+  assert.ok(
+    !/import\s*\*\s*as\s+clientsService\s+from\s*['"]\.\/clients\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must drop the clientsService import — only ingestIncomingMessage used it (moved by BL-206)',
+  )
+})
+
+test('BL-206: avito.service.ts ingestIncomingMessage is a thin static-style wrapper delegating to ingestIncomingMessageImpl', () => {
+  assert.ok(
+    /import\s*\{[^}]*ingestIncomingMessage\s+as\s+ingestIncomingMessageImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import ingestIncomingMessage aliased as ingestIncomingMessageImpl',
+  )
+  assert.ok(
+    /import\s*\{[\s\S]*?type\s+AvitoIncomingMessageInput[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import the AvitoIncomingMessageInput type from the new module',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+ingestIncomingMessage\s*\(\s*input:\s*AvitoIncomingMessageInput\s*\)\s*\{[\s\S]*?return\s+ingestIncomingMessageImpl\s*\(\s*input\s*\)/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must keep a thin ingestIncomingMessage(input) wrapper that delegates to ingestIncomingMessageImpl',
+  )
+})
+
+test('BL-206: avito barrel does NOT yet re-export ingestIncomingMessage (consistent with other DI wrappers)', () => {
+  assert.ok(
+    !/\bingestIncomingMessage\b/.test(AVITO_BARREL_SRC),
+    'barrel must NOT re-export ingestIncomingMessage — public path is avitoService.ingestIncomingMessage(...)',
+  )
+  assert.ok(
+    !/\bAvitoIncomingMessageInput\b/.test(AVITO_BARREL_SRC),
+    'barrel must NOT re-export AvitoIncomingMessageInput — type is accessible via avitoService',
+  )
+  assert.ok(
+    !/from\s*['"]\.\/avito-messages\.service['"]/.test(AVITO_BARREL_SRC),
+    'barrel must NOT reference ./avito-messages.service after BL-206',
+  )
+})
+
+test('BL-206: BL-201..BL-205 surfaces still in their respective modules', () => {
+  const xmlSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-xml.utils.ts'), 'utf8')
+  const feedSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-feed.service.ts'), 'utf8')
+  const mapperSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.mapper.ts'), 'utf8')
+  const importSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'), 'utf8')
+  const pubsSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-publications.service.ts'), 'utf8')
+  const statsSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-stats.service.ts'), 'utf8')
+  assert.ok(/export\s+function\s+escapeXml\b/.test(xmlSrc), 'BL-201 escapeXml still in avito-xml.utils.ts')
+  assert.ok(/export\s+async\s+function\s+buildFeedXml\b/.test(feedSrc), 'BL-202 buildFeedXml still in avito-feed.service.ts')
+  assert.ok(/export\s+function\s+normalizeAvitoItem\b/.test(mapperSrc), 'BL-203A normalizeAvitoItem still in avito-import.mapper.ts')
+  assert.ok(/export\s+async\s+function\s+importItems\b/.test(importSrc), 'BL-203B importItems still in avito-import.service.ts')
+  assert.ok(/export\s+async\s+function\s+upsertPublication\b/.test(importSrc), 'BL-203B upsertPublication still in avito-import.service.ts')
+  assert.ok(/export\s+async\s+function\s+publishProperty\b/.test(pubsSrc), 'BL-204 publishProperty still in avito-publications.service.ts')
+  assert.ok(/export\s+async\s+function\s+syncPropertyPrice\b/.test(pubsSrc), 'BL-204 syncPropertyPrice still in avito-publications.service.ts')
+  assert.ok(/export\s+async\s+function\s+getPropertyPublication\b/.test(pubsSrc), 'BL-204 getPropertyPublication still in avito-publications.service.ts')
+  assert.ok(/export\s+async\s+function\s+syncPropertyStats\b/.test(statsSrc), 'BL-205 syncPropertyStats still in avito-stats.service.ts')
+})
+
+test('BL-206: OAuth/token/account surfaces remain in avito.service.ts (extractions not yet approved)', () => {
+  for (const name of [
+    'getOAuthConnectUrl',
+    'handleOAuthCallback',
+    'fetchAvitoToken',
+    'refreshAccessToken',
+    'avitoFetch',
+    'requireActiveAccount',
+    'getAccountStatus',
+    'disconnectAccount',
+  ]) {
+    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
+    assert.ok(
+      re.test(AVITO_SERVICE_SRC),
+      `${name} must remain in avito.service.ts — BL-206 must not extend beyond ingestIncomingMessage`,
     )
   }
 })

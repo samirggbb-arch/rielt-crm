@@ -12050,3 +12050,101 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 ### Next
 
 **AVITO-MESSAGES-EXTRACT-1** — move `ingestIncomingMessage` (~75 LOC body) + private `findOrCreateClientForIncomingMessage` (~28 LOC) + `AvitoIncomingMessageInput` type into `services/avito/avito-messages.service.ts`. Uses the same DI factory pattern; can re-use BL-203B shared helpers. Owner approval required.
+
+## AVITO-MESSAGES-EXTRACT-1 — incoming-message ingest extracted ✅ 2026-06-06 (BL-206)
+
+**Тип:** seventh Avito source extraction. Moves the entire incoming-message ingest path out of avito.service.ts. **No DI factory needed** — ingest is webhook-driven (does its own `avito_accounts.eq('avito_user_id', ...)` lookup), so the wrapper in service.ts is purely for back-compat + export-count stability.
+**Приоритет:** P1 — seventh of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test safety net) → BL-201..BL-205 (six prior extractions) → **BL-206 (this entry — messages/ingest)** → AVITO-ACCOUNT-EXTRACT-1 (next — getAccountStatus + disconnectAccount).
+
+### Messages extraction table
+
+| Function/type/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `AvitoIncomingMessageInput` type | `avito.service.ts:18-30` (module-local) | `services/avito/avito-messages.service.ts` (exported); re-imported via `import type { AvitoIncomingMessageInput }` in service.ts wrapper | type annotation on `ingestIncomingMessage` and private helper | 3 required (`avitoUserId/chatId/messageId: string`) + 8 optional fields |
+| `ingestIncomingMessage(input)` | `avito.service.ts:381-449` (export async) | `services/avito/avito-messages.service.ts` (exported); 3-line back-compat wrapper in service.ts | `avito.controller.ts:211` via `avitoService.ingestIncomingMessage(...)` | account lookup + `AVITO_ACCOUNT_NOT_CONFIGURED` throw; publication fallback gated on `!propertyId && propertyExternalId`; client lookup/create; `sentAt = toIsoOrNow(input.sentAt)` reused for both timestamps; conversation upsert with 13 fields + `onConflict: 'avito_chat_id'` + `unread_count: 1` overwrite quirk (Q7); message upsert with `onConflict: 'external_message_id'` (idempotency) + `direction: 'incoming'` + `raw_payload: input`; **`user_id: account.user_id` security invariant**; return `{conversationId, clientId, propertyId}` |
+| `findOrCreateClientForIncomingMessage(userId, input)` | `avito.service.ts:353-379` (private) | same new file (private; pinned not-exported) | Only `ingestIncomingMessage` | phone-first lookup `(user_id, phone).maybeSingle()`; createClient fallback with `'Клиент с Авито'` fullName, `+7 (000) 000-00-00` phone, synthetic email `avito-${customerId\|\|chatId}@rieltcrm.local`, `status: 'Warm'`, `budget: null`, Russian notes template `.trim()` |
+| `supabase`/`toIsoOrNow` (BL-203B shared) | unchanged | unchanged | new module imports from shared | byte-for-byte |
+| `clientsService.createClient` | `import * as clientsService from './clients.service'` in avito.service.ts | re-imported into new module as `import * as clientsService from '../clients.service'`; service.ts drops this import (no other callers) | unchanged | unchanged |
+| Wrapper-no-DI rationale | ingestIncomingMessage does NOT call `requireActiveAccount`/`avitoFetch`. Webhook-driven; uses its own `avito_accounts` lookup by `avito_user_id`. The 3-line wrapper in service.ts is purely for back-compat + to keep contract-test `export async function` count ≥ 10. | — | — | — |
+
+### Files changed
+
+**Source (2):**
+- **NEW** `backend/src/services/avito/avito-messages.service.ts` (~125 LOC: 1 exported function + 1 private helper + 1 exported type).
+- **MOD** `backend/src/services/avito.service.ts` — removed `AvitoIncomingMessageInput` type (13 LOC); removed `findOrCreateClientForIncomingMessage` body (~28 LOC); removed `ingestIncomingMessage` body (~70 LOC); removed `import * as clientsService` (no other callers); added 2-name import (function alias + type) from new module; replaced body with a 3-line wrapper.
+
+**Tests (4 modified; +10 net pins):**
+- `backend/test/avito-messages.behavior.test.ts` — `SERVICE_SRC` constant retargeted to the new module (`extractFn(SERVICE_SRC, …)` now operates on `avito-messages.service.ts`); added separate `AVITO_SERVICE_SRC` constant for negative pins; §1 type test flipped from "intentionally NOT exported" to "now exported from new module + negative pin on absence from service.ts"; §9 toIsoOrNow source-pin retargeted to `avito-shared.ts` + new-module import pin; §11 directory allowlist flipped from "must NOT contain messages" to "must contain `avito-messages.service.ts`; no avito-token/oauth/account yet"; §11 token-encryption + queue bans extended to check both files; **+10 NEW BL-206 pins** in new §12.
+- `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 9 files.
+- `backend/test/avito-publications.behavior.test.ts` — "no avito-* files yet" pin trimmed to "no avito-token/oauth/account yet" (messages now intentionally present).
+- `backend/test/avito.contract.test.ts` — ingestIncomingMessage userId pin retargeted from `SERVICE_SRC` to `avito-messages.service.ts` (via `fs.readFileSync(messagesPath)`).
+- **Unchanged:** `avito-controller.behavior.test.ts`, `avito-feed.behavior.test.ts`, `avito-import.behavior.test.ts`, `avito-token.behavior.test.ts`, `avito-stats.behavior.test.ts`.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-messages.service.ts` with the type + 2 function bodies copied byte-for-byte. Documented in a leading comment why no DI factory is needed (webhook-driven, no OAuth coupling).
+2. Updated `avito.service.ts`: removed the type + both function bodies; removed the now-unused `clientsService` import; added a 2-name import (function alias + type) from the new module; replaced body with a 3-line back-compat wrapper.
+3. Retargeted the existing source-scan tests in `avito-messages.behavior.test.ts` by pointing `SERVICE_SRC` at the new module; added 10 new BL-206 pins.
+4. Updated 3 carry-over tests (xml directory allowlist; publications "no avito-* yet" pin; contract ingest test).
+
+### Message ingest behaviour preservation notes
+
+- All three Avito-side surfaces (type, function, helper) copied verbatim.
+- Public path `avitoService.ingestIncomingMessage(input)` unchanged.
+- Webhook controller untouched.
+- Required-payload validation (`x-avito-secret` header, `avitoUserId/chatId/messageId` required) lives in the controller — untouched.
+- `userId` derivation: `account.user_id` everywhere (still pinned in BL-200's existing §7 + §8 tests).
+- Message upsert `onConflict: 'external_message_id'` preserved → idempotency contract intact.
+- Conversation upsert `onConflict: 'avito_chat_id'` preserved.
+- `unread_count: 1` overwrite quirk preserved (Q7 carry-over).
+- Single `sentAt = toIsoOrNow(input.sentAt)` computed once and reused for both `last_message_at` and `sent_at`.
+- Synthetic email `avito-${customerId||chatId}@rieltcrm.local` preserved (BL-179 frontend filter family).
+- `AVITO_ACCOUNT_NOT_CONFIGURED` throw preserved (controller still maps to 404 — BL-197 quirk Q4).
+- Return shape `{conversationId, clientId, propertyId}` preserved.
+
+### Tests delta
+
+- Modified: 4 test files. Unchanged: 5 Avito test files.
+- Net pins: **+10** (all in `avito-messages.behavior.test.ts` §12).
+- **Backend tests: 1315 → 1325/1325 (+10).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1325/1325 pass** (1315 → 1325, +10) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 617ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 7/10 done. `services/avito/` holds 9 files; barrel still re-exports 6 names from 3 source modules; `avito.service.ts` owns OAuth/token/account surfaces plus 6 wrappers (importItems + 3 publications + stats + ingestIncomingMessage).
+- The "wrapper-without-DI" pattern is now documented for cases where extraction is clean but the contract-test export count must stay stable.
+- Source-scan negative pins enforce the next boundary: the directory may not contain files matching `avito-(token|oauth|account)`; `avito.service.ts` must still define the 8 enumerated OAuth/account surfaces.
+
+### Не трогаем (compliance with BL-206 constraints)
+
+- ✅ Ingest behaviour — body byte-for-byte preserved; only call-site change is the import path.
+- ✅ Webhook controller, validation, secret behaviour, userId derivation.
+- ✅ Client/deal/message upsert semantics; messageId dedup/idempotency; synthetic email; unread_count quirk; sentAt normalisation.
+- ✅ Avito API request shape; OAuth/token code; token storage/encryption; refresh-token strategy; OAuth scopes.
+- ✅ Stats/import/publication/feed behaviour.
+- ✅ Controller imports — unchanged.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors. (Service's own `text`/`supabase`/`toIsoOrNow`/`numberOrZero`/`toArray` copies are still needed by OAuth/account paths; deferred.)
+
+### Remaining risks
+
+- **Low.** The full body copied verbatim under the 282-test Avito safety net + 10 new BL-206 pins. Wrapper is one-line; no DI complexity.
+- Wrapper rationale documented in the new module's leading comment so future agents understand why this pattern differs from BL-203B/BL-204/BL-205.
+
+### Next
+
+**AVITO-ACCOUNT-EXTRACT-1** — move `getAccountStatus` + `disconnectAccount` + private `getAccountByUserId` into `services/avito/avito-account.service.ts`. Standalone (no DI factory needed — both functions only use `supabase`/`text` from shared). Owner approval required.
