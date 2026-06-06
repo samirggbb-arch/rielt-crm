@@ -11955,3 +11955,98 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 ### Next
 
 **AVITO-STATS-EXTRACT-1** — move `syncPropertyStats` (~65 LOC) and the private `StatsSummary` type into `services/avito/avito-stats.service.ts`. Uses the same DI factory pattern; can re-use BL-203B shared helpers (`supabase` / `text` / `numberOrZero` / `toArray`). Owner approval required.
+
+## AVITO-STATS-EXTRACT-1 — stats sync function extracted ✅ 2026-06-06 (BL-205)
+
+**Тип:** sixth Avito source extraction. Applies the BL-203B/BL-204 DI factory pattern to the stats sync surface. Re-uses BL-203B shared helpers.
+**Приоритет:** P1 — sixth of ~10 extraction blocks per BL-196 plan.
+**Связано:** BL-196 (split plan) → BL-197/199/200 (282-test safety net) → BL-201 (escapeXml) → BL-202 (buildFeedXml) → BL-203A (mappers) → BL-203B (import service + shared) → BL-204 (publications) → **BL-205 (this entry — stats)** → AVITO-MESSAGES-EXTRACT-1 (next — ingestIncomingMessage).
+
+### Stats extraction table
+
+| Function/helper | Before | After | Callers | Behaviour preserved |
+|---|---|---|---|---|
+| `syncPropertyStats(userId, propertyId, periodDays)` | `avito.service.ts:347-412` (export async) | `services/avito/avito-stats.service.ts` signature `(userId, propertyId, periodDays, deps)`; 3-line DI wrapper in service.ts | `avito.controller.ts:161` via `avitoService.syncPropertyStats(...)` | `avito_publications.select('id, external_item_id').eq(user_id+property_id).maybeSingle()`; throws `AVITO_PUBLICATION_NOT_FOUND` twice (missing row + null externalItemId); `avitoFetch('/stats/v1/accounts/${avito_user_id}/items', POST, {item_ids, period})`; 3-source items merge via `toArray`; stat selection `find(item_id===externalItemId) \|\| items[0] \|\| {}`; `today = new Date().toISOString().slice(0, 10)`; `StatsSummary` 7-key build via `numberOrZero(stat[key])`; `avito_item_stats_daily.upsert(...)` with `onConflict: 'publication_id,stat_date'`; post-call `avito_publications.update({last_stats_sync_at: now, last_error: null})`; return `summary` |
+| `StatsSummary` type | `avito.service.ts:31-39` (module-local) | `services/avito/avito-stats.service.ts` (exported) | Used in syncPropertyStats body | 7 fields `periodDays/views/contacts/favorites/messages/calls/spend`, all `number` |
+| `requireActiveAccount` + `avitoFetch` | stay in avito.service.ts (private) | unchanged | service-side callers + DI-injected | unchanged |
+| `supabase`/`text`/`numberOrZero`/`toArray` | already in `services/avito/avito-shared.ts` (BL-203B) | unchanged | new module imports from shared | byte-for-byte from BL-203B |
+
+### Files changed
+
+**Source (1 new + 1 modified):**
+- **NEW** `backend/src/services/avito/avito-stats.service.ts` (~100 LOC: 1 exported function + 2 exported types).
+- **MOD** `backend/src/services/avito.service.ts` — removed `StatsSummary` type (8 LOC) + `syncPropertyStats` body (~65 LOC); added `import { syncPropertyStats as syncPropertyStatsImpl } from './avito/avito-stats.service'`; replaced body with thin DI wrapper.
+
+**Tests (3 modified; +11 net pins):**
+- `backend/test/avito-stats.behavior.test.ts` — 16 source-scan tests retargeted from `AVITO_SERVICE_SRC` to new `AVITO_STATS_SRC`; **+11 NEW BL-205 pins** in new section 7 (syncPropertyStats + StatsSummary + StatsDeps exports + StatsDeps type pinned with 5 banned OAuth identifiers + shared helper imports + 3 negative pins on body fragments in service + DI wrapper shape pin + barrel non-re-export pin + ingest/account/OAuth surfaces stay + BL-201/202/203A/203B/204 surfaces still in their modules + no token encryption + no Redis/Arq). The `AVITO_PUBLICATION_NOT_FOUND` count assertion was tightened from `>= 2` to `=== 2` because both throws now live in the same module.
+- `backend/test/avito-xml.behavior.test.ts` — directory allowlist expanded to 8 files.
+- `backend/test/avito-publications.behavior.test.ts` — "no avito-token/oauth/messages/stats files yet" pin trimmed to "no avito-token/oauth/messages files yet" (stats now intentionally present).
+- **Unchanged:** `avito-controller.behavior.test.ts`, `avito.contract.test.ts`, `avito-feed.behavior.test.ts`, `avito-import.behavior.test.ts`, `avito-token.behavior.test.ts`, `avito-messages.behavior.test.ts`.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Wrote `avito-stats.service.ts` with the syncPropertyStats body copied byte-for-byte. Only call-site change: `requireActiveAccount` / `avitoFetch` direct calls replaced with `deps.requireActiveAccount(...)` / `deps.avitoFetch(...)`.
+2. Exported `StatsSummary` and `StatsDeps` types. `StatsDeps` mirrors BL-203B `ImportDeps` and BL-204 `PublicationsDeps`.
+3. Updated `avito.service.ts`: removed the module-local `StatsSummary` type + the function body; added the named import; replaced body with a 3-line DI wrapper.
+4. Retargeted 16 source-scan tests in `avito-stats.behavior.test.ts` and added 11 new BL-205 pins. Updated the directory allowlist in `avito-xml.behavior.test.ts` and the "no avito-* files yet" pin in `avito-publications.behavior.test.ts`.
+
+### Stats behaviour preservation notes
+
+- Function body copied verbatim; only call-site change is the deps lookup.
+- Avito API endpoint `/stats/v1/accounts/${account['avito_user_id']}/items` preserved.
+- POST body `{item_ids: [externalItemId], period: periodDays}` preserved.
+- 3-source items merge `...toArray(response['result']) + ...toArray(response['items']) + ...toArray(response['data']?.items)` preserved.
+- Stat selection `find(item_id===externalItemId) || statsItems[0] || {}` 3-step fallback preserved.
+- `StatsSummary` type preserves all 7 fields.
+- `numberOrZero(stat[key])` wrapping preserved on every metric field (defensive — coerces missing/NaN to 0).
+- Upsert table `avito_item_stats_daily`, conflict key `publication_id,stat_date`, `raw_payload: stat` for debug — all preserved.
+- Post-call `avito_publications.update({last_stats_sync_at: now, last_error: null})` preserved.
+- Two distinct `AVITO_PUBLICATION_NOT_FOUND` throws preserved (now pinned with `assert.equal(throws.length, 2)` since both live in the same module).
+- Public surface `avitoService.syncPropertyStats(userId, propertyId, periodDays)` unchanged.
+- Controller untouched.
+
+### Tests delta
+
+- Modified: 3 test files. Unchanged: 6 Avito test files.
+- Net pins: **+11** (all in `avito-stats.behavior.test.ts` section 7).
+- **Backend tests: 1304 → 1315/1315 (+11).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1315/1315 pass** (1304 → 1315, +11) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 612ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact
+
+- Avito split is now 6/10 done (XML helper + feed XML + import mapper + import service + publications + stats). `services/avito/` holds 8 files; barrel still re-exports 6 names from 3 source modules; `avito.service.ts` owns the OAuth/token/messages/account surfaces plus 5 wrappers (importItems + the 3 publications + stats).
+- The **DI factory pattern** continues to be the convention for OAuth-coupled extractions. `StatsDeps` mirrors `ImportDeps` and `PublicationsDeps` exactly; future blocks (messages, account) can mirror the shape with minimal effort.
+- Source-scan negative pins enforce the next boundary: barrel may not yet reference any of 16 banned identifiers + 6 banned `./avito-*` paths; directory may not contain anything outside the 8 allowed files; `avito.service.ts` must still define the remaining surfaces.
+
+### Не трогаем (compliance with BL-205 constraints)
+
+- ✅ syncPropertyStats behaviour — body byte-for-byte preserved; only call-site change is DI lookup.
+- ✅ Avito API request shape — endpoint string + POST body preserved verbatim.
+- ✅ Supabase read/write semantics — every `.from`/`.eq`/`.select`/`.update`/`.upsert`/`.maybeSingle` call preserved.
+- ✅ Stats mapping (3-step fallback) + stats aggregation (StatsSummary 7-key build) + periodDays behavior.
+- ✅ Publication update shape; feed XML output; public feed route; controller behavior.
+- ✅ OAuth/token code; token storage/encryption; refresh-token strategy; OAuth scopes.
+- ✅ Incoming-message ingest behavior; publish/sync/import behavior (publications wrappers untouched).
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Low.** Function body copied verbatim under the 282-test Avito safety net + 11 new BL-205 pins. Same DI factory pattern as BL-203B/BL-204; fully documented in file's leading comment.
+
+### Next
+
+**AVITO-MESSAGES-EXTRACT-1** — move `ingestIncomingMessage` (~75 LOC body) + private `findOrCreateClientForIncomingMessage` (~28 LOC) + `AvitoIncomingMessageInput` type into `services/avito/avito-messages.service.ts`. Uses the same DI factory pattern; can re-use BL-203B shared helpers. Owner approval required.

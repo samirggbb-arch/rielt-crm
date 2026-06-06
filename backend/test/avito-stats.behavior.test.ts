@@ -5,21 +5,28 @@ import path from 'node:path'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AVITO-TEST-GAPS-1 / BL-197 — Avito stats helpers + sync call shape.
+// **Updated by AVITO-STATS-EXTRACT-1 / BL-205** — `syncPropertyStats` was
+// moved from `avito.service.ts` to
+// `backend/src/services/avito/avito-stats.service.ts`. The wrapper in
+// `avito.service.ts` keeps the public `avitoService.syncPropertyStats(...)`
+// path via the BL-203B DI factory pattern. Section 5 source-scan pins now
+// target the new module; sections 1-4 (mirror tests) are unchanged.
 //
-// `syncPropertyStats` is async + DB- and HTTP-bound, so live behaviour can't
-// be exercised. Instead we:
-//   - mirror the four pure helpers (text, numberOrZero, toIsoOrNow, toArray)
-//     used across the function body, and exercise their edge cases;
-//   - source-scan-pin the Avito API endpoint URL template, the POST body
-//     shape, the StatsSummary key set, the upsert key (`onConflict:
-//     publication_id,stat_date`), and the post-sync publication update.
-//
-// Source: backend/src/services/avito.service.ts (lines 667-735)
+// Source: backend/src/services/avito/avito-stats.service.ts (helper body)
+//         backend/src/services/avito.service.ts (compatibility wrapper)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
   path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  'utf8',
+)
+const AVITO_STATS_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-stats.service.ts'),
+  'utf8',
+)
+const AVITO_BARREL_SRC = fs.readFileSync(
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 
@@ -139,18 +146,18 @@ test('toArray: arrays of arrays drop nested arrays (typeof Array === "object", s
   assert.equal(result.length, 2)
 })
 
-// ─── 5. syncPropertyStats — Avito API call + persistence shape pins ─────
+// ─── 5. syncPropertyStats — Avito API call + persistence shape pins (BL-205: targets avito-stats.service.ts) ─
 
 test('source-scan: Avito stats endpoint URL template `/stats/v1/accounts/${account.avito_user_id}/items` preserved', () => {
   assert.ok(
-    /['"`]\/stats\/v1\/accounts\/\$\{account\[['"]avito_user_id['"]\]\}\/items['"`]/.test(AVITO_SERVICE_SRC),
+    /['"`]\/stats\/v1\/accounts\/\$\{account\[['"]avito_user_id['"]\]\}\/items['"`]/.test(AVITO_STATS_SRC),
     'syncPropertyStats must POST to /stats/v1/accounts/${account[avito_user_id]}/items',
   )
 })
 
 test('source-scan: POST body shape `{ item_ids: [externalItemId], period: periodDays }` preserved', () => {
   assert.ok(
-    /JSON\.stringify\(\s*\{\s*item_ids:\s*\[\s*externalItemId\s*\]\s*,\s*period:\s*periodDays\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    /JSON\.stringify\(\s*\{\s*item_ids:\s*\[\s*externalItemId\s*\]\s*,\s*period:\s*periodDays\s*\}\s*\)/.test(AVITO_STATS_SRC),
     'syncPropertyStats body must remain JSON.stringify({ item_ids: [externalItemId], period: periodDays })',
   )
 })
@@ -161,22 +168,22 @@ test('source-scan: response sources merged from result/items/data.items via toAr
   // directly against the full file source (block-extraction would trip
   // on nested `]` characters inside the literal).
   assert.ok(
-    /\.\.\.toArray\(response\[['"]result['"]\]\)/.test(AVITO_SERVICE_SRC),
+    /\.\.\.toArray\(response\[['"]result['"]\]\)/.test(AVITO_STATS_SRC),
     'syncPropertyStats must spread `...toArray(response["result"])`',
   )
   assert.ok(
-    /\.\.\.toArray\(response\[['"]items['"]\]\)/.test(AVITO_SERVICE_SRC),
+    /\.\.\.toArray\(response\[['"]items['"]\]\)/.test(AVITO_STATS_SRC),
     'syncPropertyStats must spread `...toArray(response["items"])`',
   )
   assert.ok(
-    /\.\.\.toArray\(\(response\[['"]data['"]\][\s\S]*?\?\.\[['"]items['"]\]\)/.test(AVITO_SERVICE_SRC),
+    /\.\.\.toArray\(\(response\[['"]data['"]\][\s\S]*?\?\.\[['"]items['"]\]\)/.test(AVITO_STATS_SRC),
     'syncPropertyStats must spread `...toArray(response.data?.items)` (nested path)',
   )
 })
 
 test('source-scan: stat picked = items.find(matching externalItemId) || items[0] || {} (3-step fallback)', () => {
   assert.ok(
-    /statsItems\.find\(\(item\)\s*=>\s*text\(item\[['"]item_id['"]\]\)\s*===\s*externalItemId\)\s*\|\|\s*statsItems\[0\]\s*\|\|\s*\{\}/.test(AVITO_SERVICE_SRC),
+    /statsItems\.find\(\(item\)\s*=>\s*text\(item\[['"]item_id['"]\]\)\s*===\s*externalItemId\)\s*\|\|\s*statsItems\[0\]\s*\|\|\s*\{\}/.test(AVITO_STATS_SRC),
     'stat must be picked via `statsItems.find(item.item_id === externalItemId) || statsItems[0] || {}` chain',
   )
 })
@@ -186,7 +193,7 @@ test('source-scan: StatsSummary literal type defines all 7 keys (periodDays, vie
   // the schema the downstream upsert + return value mirror.
   for (const key of ['periodDays', 'views', 'contacts', 'favorites', 'messages', 'calls', 'spend']) {
     assert.ok(
-      new RegExp(`\\b${key}:\\s*number`).test(AVITO_SERVICE_SRC),
+      new RegExp(`\\b${key}:\\s*number`).test(AVITO_STATS_SRC),
       `StatsSummary type must continue to declare "${key}: number"`,
     )
   }
@@ -203,7 +210,7 @@ test('source-scan: summary const literal emits the 7 keys', () => {
         ? `\\bperiodDays\\s*,`
         : `\\b${key}:\\s*numberOrZero`,
     )
-    assert.ok(re.test(AVITO_SERVICE_SRC), `summary literal must include "${key}"`)
+    assert.ok(re.test(AVITO_STATS_SRC), `summary literal must include "${key}"`)
   }
 })
 
@@ -212,7 +219,7 @@ test('source-scan: each stats field wrapped in numberOrZero(stat[key]) (no raw p
   // wrapper call so a future agent can't silently drop one.
   for (const key of ['views', 'contacts', 'favorites', 'messages', 'calls', 'spend']) {
     assert.ok(
-      new RegExp(`numberOrZero\\(\\(stat\\s+as\\s+Record<string,\\s+unknown>\\)\\[['"]${key}['"]\\]\\)`).test(AVITO_SERVICE_SRC),
+      new RegExp(`numberOrZero\\(\\(stat\\s+as\\s+Record<string,\\s+unknown>\\)\\[['"]${key}['"]\\]\\)`).test(AVITO_STATS_SRC),
       `summary.${key} must be wrapped in numberOrZero(stat[...]) — defensive contract`,
     )
   }
@@ -220,25 +227,25 @@ test('source-scan: each stats field wrapped in numberOrZero(stat[key]) (no raw p
 
 test('source-scan: upsert table `avito_item_stats_daily` with onConflict `publication_id,stat_date`', () => {
   assert.ok(
-    /\.from\(\s*['"]avito_item_stats_daily['"]\s*\)\s*\.upsert/.test(AVITO_SERVICE_SRC),
+    /\.from\(\s*['"]avito_item_stats_daily['"]\s*\)\s*\.upsert/.test(AVITO_STATS_SRC),
     'syncPropertyStats must upsert into avito_item_stats_daily',
   )
   assert.ok(
-    /onConflict:\s*['"]publication_id,stat_date['"]/.test(AVITO_SERVICE_SRC),
+    /onConflict:\s*['"]publication_id,stat_date['"]/.test(AVITO_STATS_SRC),
     'upsert conflict key must remain `publication_id,stat_date` (one row per publication per day)',
   )
 })
 
 test('source-scan: upsert row carries `raw_payload: stat` for debugging', () => {
   assert.ok(
-    /raw_payload:\s*stat/.test(AVITO_SERVICE_SRC),
+    /raw_payload:\s*stat/.test(AVITO_STATS_SRC),
     'upsert row must include `raw_payload: stat` — debug surface',
   )
 })
 
 test('source-scan: post-stats publication update sets last_stats_sync_at + clears last_error', () => {
   assert.ok(
-    /\.update\(\s*\{\s*last_stats_sync_at:\s*new Date\(\)\.toISOString\(\)\s*,\s*last_error:\s*null\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    /\.update\(\s*\{\s*last_stats_sync_at:\s*new Date\(\)\.toISOString\(\)\s*,\s*last_error:\s*null\s*\}\s*\)/.test(AVITO_STATS_SRC),
     'syncPropertyStats must update publication { last_stats_sync_at: now, last_error: null }',
   )
 })
@@ -246,16 +253,16 @@ test('source-scan: post-stats publication update sets last_stats_sync_at + clear
 test('source-scan: AVITO_PUBLICATION_NOT_FOUND thrown twice — for missing row AND for null external_item_id', () => {
   // Two distinct throw sites both emit AVITO_PUBLICATION_NOT_FOUND.
   // Pin so a future agent who tries to introduce a new code surfaces.
-  const throws = AVITO_SERVICE_SRC.match(/throw\s+new\s+Error\(\s*['"]AVITO_PUBLICATION_NOT_FOUND['"]\s*\)/g) ?? []
-  assert.ok(
-    throws.length >= 2,
-    `syncPropertyStats must throw AVITO_PUBLICATION_NOT_FOUND in ≥2 places (missing row + null external_item_id); got ${throws.length}`,
+  const throws = AVITO_STATS_SRC.match(/throw\s+new\s+Error\(\s*['"]AVITO_PUBLICATION_NOT_FOUND['"]\s*\)/g) ?? []
+  assert.equal(
+    throws.length, 2,
+    `syncPropertyStats must throw AVITO_PUBLICATION_NOT_FOUND in exactly 2 places (missing row + null external_item_id); got ${throws.length}`,
   )
 })
 
 test('source-scan: stat_date uses today via `new Date().toISOString().slice(0, 10)` (YYYY-MM-DD)', () => {
   assert.ok(
-    /new Date\(\)\.toISOString\(\)\.slice\(0,\s*10\)/.test(AVITO_SERVICE_SRC),
+    /new Date\(\)\.toISOString\(\)\.slice\(0,\s*10\)/.test(AVITO_STATS_SRC),
     'stat_date must use new Date().toISOString().slice(0, 10) — YYYY-MM-DD literal pinned',
   )
 })
@@ -264,7 +271,7 @@ test('source-scan: stat_date uses today via `new Date().toISOString().slice(0, 1
 
 test('source-scan: publication lookup scoped by user_id AND property_id', () => {
   // BL-188 carry-over but worth pinning explicitly for syncPropertyStats.
-  const block = AVITO_SERVICE_SRC.match(/syncPropertyStats[\s\S]*?\.from\(\s*['"]avito_publications['"]\s*\)[\s\S]*?\.maybeSingle\(\)/)?.[0] ?? ''
+  const block = AVITO_STATS_SRC.match(/syncPropertyStats[\s\S]*?\.from\(\s*['"]avito_publications['"]\s*\)[\s\S]*?\.maybeSingle\(\)/)?.[0] ?? ''
   assert.ok(block.length > 0, 'syncPropertyStats publication lookup not found')
   assert.ok(
     /\.eq\(\s*['"]user_id['"]\s*,\s*userId\s*\)/.test(block),
@@ -278,7 +285,149 @@ test('source-scan: publication lookup scoped by user_id AND property_id', () => 
 
 test('source-scan: upsert row carries user_id (ownership inheritance)', () => {
   assert.ok(
-    /user_id:\s*userId/.test(AVITO_SERVICE_SRC),
+    /user_id:\s*userId/.test(AVITO_STATS_SRC),
     'syncPropertyStats upsert must keep user_id: userId for ownership inheritance',
   )
+})
+
+// ─── 7. BL-205 extraction pins ───────────────────────────────────────────
+
+test('BL-205: avito-stats.service.ts exports syncPropertyStats', () => {
+  assert.ok(
+    /export\s+async\s+function\s+syncPropertyStats\s*\(/.test(AVITO_STATS_SRC),
+    'syncPropertyStats must be exported from avito-stats.service.ts',
+  )
+})
+
+test('BL-205: avito-stats.service.ts exports StatsSummary + StatsDeps types', () => {
+  assert.ok(
+    /export\s+type\s+StatsSummary\s*=\s*\{/.test(AVITO_STATS_SRC),
+    'StatsSummary type must be exported from avito-stats.service.ts',
+  )
+  assert.ok(
+    /export\s+type\s+StatsDeps\s*=\s*\{/.test(AVITO_STATS_SRC),
+    'StatsDeps type must be exported from avito-stats.service.ts',
+  )
+})
+
+test('BL-205: StatsDeps exposes only requireActiveAccount + avitoFetch (no other OAuth surface)', () => {
+  const declMatch = AVITO_STATS_SRC.match(/export\s+type\s+StatsDeps\s*=\s*\{[\s\S]*?\}/m)
+  assert.ok(declMatch, 'StatsDeps must be a type alias declaration')
+  const decl = declMatch![0]
+  assert.ok(/requireActiveAccount\s*:/.test(decl), 'StatsDeps must declare requireActiveAccount')
+  assert.ok(/avitoFetch\s*:/.test(decl), 'StatsDeps must declare avitoFetch')
+  for (const banned of ['refreshAccessToken', 'fetchAvitoToken', 'getAccountByUserId', 'handleOAuthCallback', 'getOAuthConnectUrl']) {
+    assert.ok(
+      !new RegExp(`\\b${banned}\\b`).test(decl),
+      `StatsDeps must NOT expose ${banned} — keep the dependency surface minimal`,
+    )
+  }
+})
+
+test('BL-205: avito-stats.service.ts imports supabase/text/numberOrZero/toArray from ./avito-shared', () => {
+  assert.ok(
+    /import\s*\{[^}]*supabase[^}]*\}\s*from\s*['"]\.\/avito-shared['"]/.test(AVITO_STATS_SRC),
+    'avito-stats.service.ts must import supabase from ./avito-shared',
+  )
+  for (const helper of ['text', 'numberOrZero', 'toArray']) {
+    const re = new RegExp(`import\\s*\\{[^}]*\\b${helper}\\b[^}]*\\}\\s*from\\s*['"]\\.\\/avito-shared['"]`)
+    assert.ok(re.test(AVITO_STATS_SRC), `avito-stats.service.ts must import ${helper} from ./avito-shared`)
+  }
+})
+
+test('BL-205: avito.service.ts no longer defines syncPropertyStats body locally', () => {
+  // The original body included the stats API endpoint string + the
+  // StatsSummary type literal. Both must now be absent from the service
+  // file (only present in the new module).
+  assert.ok(
+    !/['"`]\/stats\/v1\/accounts\/\$\{account\[['"]avito_user_id['"]\]\}\/items['"`]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer contain the stats API endpoint string — body moved out',
+  )
+  assert.ok(
+    !/type\s+StatsSummary\s*=\s*\{/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer declare the StatsSummary type — moved with the body',
+  )
+  assert.ok(
+    !/onConflict:\s*['"]publication_id,stat_date['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must no longer contain the avito_item_stats_daily onConflict string',
+  )
+})
+
+test('BL-205: avito.service.ts syncPropertyStats is a thin DI wrapper delegating to syncPropertyStatsImpl', () => {
+  assert.ok(
+    /import\s*\{[^}]*syncPropertyStats\s+as\s+syncPropertyStatsImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-stats\.service['"]/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must import syncPropertyStats aliased as syncPropertyStatsImpl',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+syncPropertyStats\s*\(\s*userId:\s*string\s*,\s*propertyId:\s*string\s*,\s*periodDays:\s*number\s*\)\s*\{[\s\S]*?return\s+syncPropertyStatsImpl\s*\(\s*userId\s*,\s*propertyId\s*,\s*periodDays\s*,\s*\{\s*requireActiveAccount\s*,\s*avitoFetch\s*\}\s*\)/.test(AVITO_SERVICE_SRC),
+    'avito.service.ts must keep a thin syncPropertyStats(userId, propertyId, periodDays) wrapper that delegates with { requireActiveAccount, avitoFetch }',
+  )
+})
+
+test('BL-205: avito barrel does NOT yet re-export syncPropertyStats (consistent with importItems/publications pattern)', () => {
+  // The DI wrapper lives in avito.service.ts; the barrel stays focused
+  // on pure leaf-like surfaces (escapeXml + buildFeedXml + 4 mappers).
+  assert.ok(
+    !/\bsyncPropertyStats\b/.test(AVITO_BARREL_SRC),
+    'barrel must NOT re-export syncPropertyStats — public path is avitoService.syncPropertyStats(...)',
+  )
+  assert.ok(
+    !/from\s*['"]\.\/avito-stats\.service['"]/.test(AVITO_BARREL_SRC),
+    'barrel must NOT reference ./avito-stats.service after BL-205',
+  )
+})
+
+test('BL-205: ingestIncomingMessage + getAccountStatus + disconnectAccount + OAuth/token surfaces remain in avito.service.ts', () => {
+  for (const name of [
+    'ingestIncomingMessage',
+    'getAccountStatus',
+    'disconnectAccount',
+    'getOAuthConnectUrl',
+    'handleOAuthCallback',
+    'fetchAvitoToken',
+    'refreshAccessToken',
+    'avitoFetch',
+    'requireActiveAccount',
+  ]) {
+    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
+    assert.ok(
+      re.test(AVITO_SERVICE_SRC),
+      `${name} must remain in avito.service.ts — BL-205 must not extend beyond syncPropertyStats`,
+    )
+  }
+})
+
+test('BL-205: BL-201/BL-202/BL-203A/BL-203B/BL-204 surfaces still in their respective modules', () => {
+  const xmlSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-xml.utils.ts'), 'utf8')
+  const feedSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-feed.service.ts'), 'utf8')
+  const mapperSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.mapper.ts'), 'utf8')
+  const importSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-import.service.ts'), 'utf8')
+  const pubsSrc = fs.readFileSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-publications.service.ts'), 'utf8')
+  assert.ok(/export\s+function\s+escapeXml\b/.test(xmlSrc), 'BL-201 escapeXml still in avito-xml.utils.ts')
+  assert.ok(/export\s+async\s+function\s+buildFeedXml\b/.test(feedSrc), 'BL-202 buildFeedXml still in avito-feed.service.ts')
+  assert.ok(/export\s+function\s+normalizeAvitoItem\b/.test(mapperSrc), 'BL-203A normalizeAvitoItem still in avito-import.mapper.ts')
+  assert.ok(/export\s+async\s+function\s+importItems\b/.test(importSrc), 'BL-203B importItems still in avito-import.service.ts')
+  assert.ok(/export\s+async\s+function\s+upsertPublication\b/.test(importSrc), 'BL-203B upsertPublication still in avito-import.service.ts')
+  assert.ok(/export\s+async\s+function\s+publishProperty\b/.test(pubsSrc), 'BL-204 publishProperty still in avito-publications.service.ts')
+  assert.ok(/export\s+async\s+function\s+syncPropertyPrice\b/.test(pubsSrc), 'BL-204 syncPropertyPrice still in avito-publications.service.ts')
+  assert.ok(/export\s+async\s+function\s+getPropertyPublication\b/.test(pubsSrc), 'BL-204 getPropertyPublication still in avito-publications.service.ts')
+})
+
+test('source-stability: no token-at-rest encryption code in avito-stats.service.ts', () => {
+  for (const banned of ['createCipheriv', 'createDecipheriv', 'scryptSync', 'encryptToken', 'decryptToken', 'tokenCipher', 'AVITO_TOKEN_ENCRYPT']) {
+    assert.ok(
+      !new RegExp(`\\b${banned}\\b`).test(AVITO_STATS_SRC),
+      `avito-stats.service.ts must not contain token encryption helper ${banned}`,
+    )
+  }
+})
+
+test('source-stability: no Redis / Arq / queue client introduced in avito-stats.service.ts', () => {
+  for (const lib of ['bullmq', 'ioredis', 'redis', 'arq', 'kafkajs', 'amqplib', '@nestjs/bull']) {
+    const re = new RegExp(`from\\s+['"]${lib.replace(/[\\^$.*+?()|[\]{}]/g, '\\$&')}['"]`)
+    assert.ok(
+      !re.test(AVITO_STATS_SRC),
+      `avito-stats.service.ts must not import queue/Redis client ${lib}`,
+    )
+  }
 })

@@ -8,6 +8,7 @@ import {
   syncPropertyPrice as syncPropertyPriceImpl,
   getPropertyPublication as getPropertyPublicationImpl,
 } from './avito/avito-publications.service'
+import { syncPropertyStats as syncPropertyStatsImpl } from './avito/avito-stats.service'
 
 const AVITO_API = 'https://api.avito.ru'
 const AVITO_OAUTH_URL = 'https://avito.ru/oauth'
@@ -28,15 +29,8 @@ type AvitoIncomingMessageInput = {
   sentAt?: string | null
 }
 
-type StatsSummary = {
-  periodDays: number
-  views: number
-  contacts: number
-  favorites: number
-  messages: number
-  calls: number
-  spend: number
-}
+// StatsSummary type moved to ./avito/avito-stats.service
+// (AVITO-STATS-EXTRACT-1 / BL-205).
 
 function supabase() {
   if (!isSupabaseConfigured()) throw new Error('SUPABASE_NOT_CONFIGURED')
@@ -345,70 +339,7 @@ export async function syncPropertyPrice(userId: string, propertyId: string) {
 // ─── stats ────────────────────────────────────────────────────────────────────
 
 export async function syncPropertyStats(userId: string, propertyId: string, periodDays: number) {
-  const sb = supabase()
-  const account = await requireActiveAccount(userId)
-  const { data: publication, error: publicationError } = await sb
-    .from('avito_publications')
-    .select('id, external_item_id')
-    .eq('user_id', userId)
-    .eq('property_id', propertyId)
-    .maybeSingle()
-  if (publicationError) throw publicationError
-  if (!publication) throw new Error('AVITO_PUBLICATION_NOT_FOUND')
-
-  const externalItemId = text((publication as Record<string, unknown>)['external_item_id'])
-  if (!externalItemId) throw new Error('AVITO_PUBLICATION_NOT_FOUND')
-
-  const response = await avitoFetch(
-    account,
-    `/stats/v1/accounts/${account['avito_user_id']}/items`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ item_ids: [externalItemId], period: periodDays }),
-    },
-  )
-
-  const statsItems = [
-    ...toArray(response['result']),
-    ...toArray(response['items']),
-    ...toArray((response['data'] as Record<string, unknown> | null)?.['items']),
-  ]
-  const stat =
-    statsItems.find((item) => text(item['item_id']) === externalItemId) || statsItems[0] || {}
-  const today = new Date().toISOString().slice(0, 10)
-  const summary: StatsSummary = {
-    periodDays,
-    views: numberOrZero((stat as Record<string, unknown>)['views']),
-    contacts: numberOrZero((stat as Record<string, unknown>)['contacts']),
-    favorites: numberOrZero((stat as Record<string, unknown>)['favorites']),
-    messages: numberOrZero((stat as Record<string, unknown>)['messages']),
-    calls: numberOrZero((stat as Record<string, unknown>)['calls']),
-    spend: numberOrZero((stat as Record<string, unknown>)['spend']),
-  }
-
-  const { error } = await sb.from('avito_item_stats_daily').upsert(
-    {
-      user_id: userId,
-      publication_id: publication['id'],
-      stat_date: today,
-      views: summary.views,
-      contacts: summary.contacts,
-      favorites: summary.favorites,
-      messages: summary.messages,
-      calls: summary.calls,
-      spend: summary.spend,
-      raw_payload: stat,
-    },
-    { onConflict: 'publication_id,stat_date' },
-  )
-  if (error) throw error
-
-  await sb
-    .from('avito_publications')
-    .update({ last_stats_sync_at: new Date().toISOString(), last_error: null })
-    .eq('id', publication['id'])
-
-  return summary
+  return syncPropertyStatsImpl(userId, propertyId, periodDays, { requireActiveAccount, avitoFetch })
 }
 
 // ─── publication query ────────────────────────────────────────────────────────
