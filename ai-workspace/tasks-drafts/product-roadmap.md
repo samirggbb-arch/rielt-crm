@@ -28,8 +28,9 @@ After **BACKEND-REFACTOR-CLOSURE-1** ✅ 2026-06-07, Backend Refactor Phase #1 i
 1. **STAGING-SMOKE-AFTER-REFACTOR-1** ✅ done 2026-06-07. Staging probes all green (`/api/health` 200; SPA shell 4/4; 6 protected API endpoints clean 401; 3 Avito read-only endpoints clean 401). 0 🔴 bugs. Report: [`ai-workspace/qa/staging-smoke-after-refactor-1-report.md`](../qa/staging-smoke-after-refactor-1-report.md).
 2. **AVITO-INTEGRATION-SMOKE-1** 🔵 owner-deferred — real Avito integration smoke. Owner decided to connect Avito later; does NOT block the load-testing programme.
 3. **BACKEND-LOAD-TEST-PLAN-1** ✅ done 2026-06-07 — staged load-testing plan. NEW [`ai-workspace/qa/backend-load-test-plan-1.md`](../qa/backend-load-test-plan-1.md) (13 sections; 8 scenario groups; 5 profiles Smoke / Baseline / Spike / Soak / Production tiny smoke; metrics + thresholds + abort triggers; proposed k6 harness structure not created in this block).
-4. **BACKEND-LOAD-TEST-HARNESS-1** 🔵 **next** — create the `load-tests/k6/` files per PLAN-1 §10 (compile-check only; no runs).
-5. **BACKEND-LOAD-TEST-DRY-RUN-1** → **BACKEND-LOAD-TEST-RUN-1** → **BACKEND-PERFORMANCE-FIXES-1** (conditional) → optional **PROD-TINY-READONLY-SMOKE-1** (owner-approved).
+4. **BACKEND-LOAD-TEST-HARNESS-1** ✅ done 2026-06-08 — safe-by-default k6 harness scaffolded under `load-tests/k6/` (14 files) + `backend/test/load-test-harness.contract.test.ts` static safety guards (+61 tests). 0 npm deps; 0 k6 install; 0 runs.
+5. **BACKEND-LOAD-TEST-DRY-RUN-1** 🔵 **next** — execute `smoke.js` against local or staging at 5–10 VUs / 1–2 min.
+6. **BACKEND-LOAD-TEST-RUN-1** → **BACKEND-PERFORMANCE-FIXES-1** (conditional) → optional **PROD-TINY-READONLY-SMOKE-1** (owner-approved).
 
 **Later milestones (stay deferred — do NOT mix into operational validation):**
 - **Security hardening:** AVITO-TOKEN-ENCRYPT-AT-REST-1, APIKEY-HASH-AT-REST-1.

@@ -12657,6 +12657,71 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## BACKEND-LOAD-TEST-HARNESS-1 — k6 harness scaffolding ✅ 2026-06-08
+
+**Тип:** harness scaffolding block — creates the k6 source files only. **No npm dependency added; no k6 install; no load tests run.**
+**Приоритет:** P1 — gates BACKEND-LOAD-TEST-DRY-RUN-1.
+**Связано:** BACKEND-LOAD-TEST-PLAN-1 (2026-06-07) → **BACKEND-LOAD-TEST-HARNESS-1 (this entry)** → BACKEND-LOAD-TEST-DRY-RUN-1 (next) → BACKEND-LOAD-TEST-RUN-1 → BACKEND-PERFORMANCE-FIXES-1 (conditional) → optional PROD-TINY-READONLY-SMOKE-1.
+
+### Files created (14 harness + 1 contract test)
+
+- **`load-tests/k6/config.js`** — env-driven config: `BASE_URL` / `API_BASE_URL` / `RUN_ID` from `__ENV` with safe defaults; `ENVIRONMENT` host classification (`staging` / `production` / `local`); `ALLOW_STAGING_WRITES` / `ALLOW_PRODUCTION_READONLY` env flags; `ENABLE_AVITO_REAL_ACTIONS = false` hard-off constant; `isProduction()` / `isStaging()` / `isLocal()` / `requireNotProductionForWrites()` / `loadtestTag(name)` helpers. Production hosts: `comisio.ru` + `www.comisio.ru` + `api.comisio.ru`. Staging host: `staging.evometr.ru`.
+- **`load-tests/k6/utils/http.js`** — safe wrappers `getJson`, `getHtml`, `postJson`, `patchJson` around k6/http. Default headers + optional Bearer from `AUTH_TOKEN`. `parseJson()` non-throwing helper. `checkResponse()` + `checkResponseIn()` + `summarizeError()` helpers — bodies are never logged. `deleteJson()` is a deliberate stub that throws (destructive ops out of scope).
+- **`load-tests/k6/utils/auth.js`** — `ensureSession()` returns `{ mode: 'bearer' | 'cookie' | 'none' }`. Reads `LOADTEST_EMAIL` + `LOADTEST_PASSWORD` or `AUTH_TOKEN` from `__ENV`; throws status-only on login failure (never logs body). No signup, no forgot-password, no reset-password, no change-password. `verifyMe()` defensive against shape drift.
+- **`load-tests/k6/scenarios/public-smoke.js`** — group A: `GET /`, `GET /app/dashboard`, `GET /app/integrations`, `GET /tg/auth`, `GET /api/health`. No auth.
+- **`load-tests/k6/scenarios/auth.js`** — group B: login + `/api/auth/me`. Cleanly skips when credentials absent.
+- **`load-tests/k6/scenarios/crm-read.js`** — groups C + D: 7 authenticated read endpoints (`/api/clients?limit=10`, `/api/deals?limit=10`, `/api/tasks`, `/api/properties?limit=10`, `/api/analytics`, `/api/settings`, `/api/ai/balance`). A 401 **fails the iteration loudly** via `k6.fail()` so unauthenticated reads cannot silently pass.
+- **`load-tests/k6/scenarios/crm-write-staging-only.js`** — group E: `createClient()` + `createTask()`. Both wrapped by `ensureSafety()` which calls `requireNotProductionForWrites()`. Every payload tagged via `loadtestTag()` (`[loadtest] RUN_ID name`). TODOs for `createDeal()` / `createProperty()` documented but **not implemented** — those need owner sign-off and a cleanup query. **No DELETE.** **No `/properties/import`** (Avito chain). **No Avito write paths.**
+- **`load-tests/k6/scenarios/avito-readonly.js`** — group G: only `GET /api/avito/account`. Block comment enumerates the 8 banned real-Avito paths reserved for AVITO-INTEGRATION-SMOKE-1. Proves the post-BL-210 canonical-barrel resolution path under load.
+- **`load-tests/k6/scenarios/tg-shell.js`** — group H: `GET /tg/auth` SPA fallback only. No bot interactive flows.
+- **`load-tests/k6/smoke.js`** — Smoke profile (5 VU / 1 min). Composes public-smoke + tg-shell always; auth + crm-read + avito-readonly only when credentials available. Thresholds: `http_req_failed < 0.05`, `p(95) < 800`, `p(99) < 2500`. `setup()` refuses production unless `ALLOW_PRODUCTION_READONLY=true`.
+- **`load-tests/k6/baseline.js`** — Baseline profile (25 VU / 5 min). Reads + Avito read-only + tg-shell. Writes execute only when `ALLOW_STAGING_WRITES=true` AND host is `staging`/`local`. Thresholds: `http_req_failed < 0.02`, `p(95) < 2500`, `p(99) < 5000`. Refuses production; refuses to combine `ALLOW_STAGING_WRITES` with production.
+- **`load-tests/k6/spike.js`** — Spike profile (ramp 10 → 50 → 100 → 0 over ~2.5 min). Reads only — writes intentionally never enabled. Thresholds: `http_req_failed < 0.05`, `p(95) < 3000`, `p(99) < 8000`. `setup()` refuses production unconditionally for this profile.
+- **`load-tests/k6/soak.js`** — Soak profile (25 VU / 30 min). Reads only — writes never enabled by default. Thresholds: `http_req_failed < 0.01`, `p(95) < 2000`, `p(99) < 4000`. `setup()` refuses production unconditionally.
+- **`load-tests/k6/README.md`** — safety summary; external k6 install instructions; env var table; 6 example commands; production warning; Avito warning (8 banned paths enumerated); `[loadtest] RUN_ID` tagging convention; cleanup SQL recipe (`DELETE FROM clients WHERE notes ILIKE '[loadtest]%'` …); 7 abort triggers verbatim from plan §9; next-blocks pointer.
+
+### Static safety contract test
+
+- **`backend/test/load-test-harness.contract.test.ts`** — ~150 LOC, **+61 source-scan tests** in 7 groups:
+  1. **Required files exist** — 14 files under `load-tests/k6/`.
+  2. **No hardcoded credentials** — 5 patterns scanned across all `.js` files (literal `password =`, literal `LOADTEST_PASSWORD =`, literal `LOADTEST_EMAIL =`, `AUTH_TOKEN` literal, `Bearer <literal>`). `__ENV.*` references intentionally allowed.
+  3. **No banned Avito write paths called by HTTP wrappers** — 6 fragments (`/avito/import-items`, `/avito/properties/`, `/avito/incoming-message`, `/avito/oauth/connect`, `/avito/oauth/callback`, `/avito/feed/`) scanned against `(getJson|postJson|patchJson|getHtml)(<arg>)` call sites. Comments and TODO mentions are intentionally allowed (so README + scenario block comments can enumerate the bans).
+  4. **`crm-write-staging-only.js` calls `requireNotProductionForWrites()`** and imports from `../config.js`.
+  5. **`config.js` exports** the full safety surface (`requireNotProductionForWrites`, `isProduction`, `isStaging`, `loadtestTag`, `ENABLE_AVITO_REAL_ACTIONS = false`, classifies `comisio.ru` as production + `staging.evometr.ru` as staging).
+  6. **`utils/http.js` exports a `deleteJson` stub that throws** + no scenario file calls `deleteJson(…)`.
+  7. **Each of 4 profile entry points has `setup()`** that checks `ENVIRONMENT === 'production'`. `baseline.js` additionally refuses to combine `ALLOW_STAGING_WRITES` with production.
+  8. **Root `package.json` does NOT declare k6 as a dependency.**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1416 → 1477/1477 (+61)** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+| `k6 inspect …` | **k6 not installed locally** — not executed; static safety test serves as the validation |
+| Real load runs | **none** — 0 VUs sent, 0 HTTP requests generated |
+
+### Не трогаем (compliance with BACKEND-LOAD-TEST-HARNESS-1 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files.
+- ✅ Tests: only the new harness contract test added (lightweight static check; in line with `Do NOT change tests unless adding lightweight static checks for harness safety` allowance).
+- ✅ Prisma schema, migrations, dependencies. **No k6 npm dependency.**
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ **No real Avito operations** (no OAuth connect/callback; no import-items; no publish; no sync-price; no stats; no webhook simulation; no feed fetch).
+- ✅ **No production hit, no load generated.**
+- ✅ **No credentials used; no credentials committed.**
+- ✅ No "while-I'm-here" refactors.
+
+### Next
+
+- **BACKEND-LOAD-TEST-DRY-RUN-1** — execute `smoke.js` against local or staging at 5–10 VUs / 1–2 min to confirm scripts behave end-to-end; calibrate thresholds.
+- Then in order: **BACKEND-LOAD-TEST-RUN-1** → **BACKEND-PERFORMANCE-FIXES-1** (conditional) → optional **PROD-TINY-READONLY-SMOKE-1** (owner-approved per run).
+- **Stay deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-LOAD-TEST-PLAN-1 — staged load-testing plan ✅ 2026-06-07
 
 **Тип:** planning-only block (no runtime / test / schema / dependency changes; no scripts; no k6 install; no load tests run).
