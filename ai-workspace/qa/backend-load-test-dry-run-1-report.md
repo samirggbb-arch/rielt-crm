@@ -228,3 +228,26 @@ If any 🔴 bug appears, open the appropriate targeted fix-block (`LOAD-TEST-HAR
 ## Update log
 
 - **2026-06-08** — block created. Outcomes: local validation green; 61 harness contract guards green; k6 not installed; `k6 inspect` + tiny smoke deferred to owner installing k6.
+- **2026-06-08** — **BACKEND-LOAD-TEST-DRY-RUN-FINISH-1** attempted to finish the dry-run; **k6 still not installed** on CLI host (`which k6` → not found; `k6 version` → command not found). Per the FINISH-1 hard constraint `If k6 is still not available: Do NOT install it. Stop execution. Do NOT run any load commands`, no install attempted, no `k6 inspect` run, no tiny smoke run. Local validation re-run: backend **1477/1477** ✅, gateway 31/31 ✅, builds clean, predeploy ✅, `git diff --check` clean. The 61 harness contract guards in `backend/test/load-test-harness.contract.test.ts` remain green. **Status: dry-run remains blocked on owner installing k6.** **Owner action (single prerequisite):** install k6 externally (`brew install k6` on macOS, or per [grafana.com/docs/k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) on Linux/CI; **do NOT** add to `package.json` — the harness contract test will fail). Once installed, the next agent runs §4 `k6 inspect` × 4 + §5 tiny 1 VU / 30 s public-only smoke against `https://staging.evometr.ru` and appends results to §4 + §5 + §6 + §7 here.
+
+## Findings (cumulative across DRY-RUN-1 + FINISH-1 attempts)
+
+| # | Surface | Severity | Status |
+|---|---|---|---|
+| F1 | Local validation (tests + builds + predeploy) | — | ✅ Green (re-verified by FINISH-1) |
+| F2 | Harness contract test (61 source-scan guards) | — | ✅ Green (re-verified by FINISH-1) |
+| F3 | k6 availability on CLI | — | 🟡 Owner / manual — STILL not installed at FINISH-1 |
+| F4 | `k6 inspect` × 4 | — | ⏸ Not run — depends on F3 |
+| F5 | Tiny staging smoke (1 VU / 30 s public-only) | — | ⏸ Not run — depends on F3 |
+| F6 | Staging log inspection | — | 🟡 Owner / manual — no Coolify access |
+| F7 | Production traffic | — | ⏸ Not tested by design — forbidden |
+| F8 | Real Avito operations | — | ⏸ Not tested by design — forbidden |
+| F9 | `smoke.js` internal `vus:5/duration:1m` vs intended dry-run `--vus 1 --duration 30s` | low | ⚠ pre-emptive note; CLI flags should override; verify on first real run |
+
+**Cumulative classification: 2 ✅ Green, 2 🟡 Owner/manual required, 4 ⏸ Not tested by design, 1 ⚠ low pre-emptive note, 0 🔴 bugs, 0 fix-blocks proposed.**
+
+## Whether `BACKEND-LOAD-TEST-RUN-1` is approved / recommended
+
+**No — not yet.** RUN-1 cannot be approved until the dry-run actually finishes. The dry-run's §3 (`k6 inspect` × 4) and §5 (tiny smoke) are still ⏸, both gated on owner installing k6. RUN-1 must wait for both to come back green.
+
+Once k6 is installed and the next agent reports `k6 inspect` × 4 clean + the 1 VU / 30 s public-only smoke with `http_req_failed = 0` and `p95 < 800 ms`, RUN-1 becomes the recommended next operational block (Baseline → Spike → Soak; owner-gated per profile).
