@@ -29,7 +29,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_XML_UTILS_SRC = fs.readFileSync(
@@ -145,7 +145,8 @@ test('escapeXml is exported from avito-xml.utils.ts (callers can import it)', ()
   )
 })
 
-test('avito/index.ts barrel re-exports escapeXml (BL-201), buildFeedXml (BL-202), and 4 mapper helpers (BL-203A)', () => {
+test('BL-210: avito/index.ts barrel is the canonical public surface — re-exports pure helpers + composes service wrappers', () => {
+  // Pure re-exports (BL-201/BL-202/BL-203A):
   assert.ok(
     /export\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito-xml\.utils['"]/.test(AVITO_BARREL_SRC),
     'avito barrel must keep re-export of escapeXml from ./avito-xml.utils',
@@ -156,16 +157,23 @@ test('avito/index.ts barrel re-exports escapeXml (BL-201), buildFeedXml (BL-202)
   )
   assert.ok(
     /from\s*['"]\.\/avito-import\.mapper['"]/.test(AVITO_BARREL_SRC),
-    'avito barrel must add re-export from ./avito-import.mapper (BL-203A)',
+    'avito barrel must re-export from ./avito-import.mapper',
   )
   for (const name of ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
-    assert.ok(new RegExp(`\\b${name}\\b`).test(AVITO_BARREL_SRC), `barrel must re-export ${name} (BL-203A)`)
+    assert.ok(new RegExp(`\\b${name}\\b`).test(AVITO_BARREL_SRC), `barrel must re-export ${name}`)
   }
-  // BL-203B+ surfaces must not yet appear.
-  for (const banned of ['importItems', 'syncPropertyStats', 'syncPropertyPrice', 'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication', 'getOAuthConnectUrl', 'handleOAuthCallback', 'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch', './avito-import.service', './avito-stats', './avito-messages', './avito-oauth', './avito-token', './avito-publications']) {
+  // BL-210: barrel composes the service wrappers (10 public service functions).
+  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'getAccountStatus', 'disconnectAccount', 'importItems', 'publishProperty', 'syncPropertyPrice', 'syncPropertyStats', 'getPropertyPublication', 'ingestIncomingMessage']) {
     assert.ok(
-      !new RegExp(banned.replace(/[.\\/]/g, '\\$&')).test(AVITO_BARREL_SRC),
-      `avito barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
+      new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `barrel must export ${name} (BL-210 canonical surface)`,
+    )
+  }
+  // Token bodies must NOT live in the barrel (still in avito-token.service.ts).
+  for (const banned of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+    assert.ok(
+      !new RegExp(`async\\s+function\\s+${banned}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `${banned} must NOT have a body in the barrel — lives in avito-token.service.ts`,
     )
   }
 })
@@ -205,7 +213,7 @@ test('source-stability: avito.service.ts continues to exist as the compatibility
   // scaffolding (requireActiveAccount + getAccountByUserId). Existence
   // is what matters — drop the historical "size > 10K" threshold which
   // was a BL-196 plan-era guard.
-  const exists = fs.existsSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'))
+  const exists = fs.existsSync(path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'))
   assert.ok(exists, 'avito.service.ts must continue to exist as the compatibility surface')
 })
 
@@ -255,24 +263,14 @@ test('source-stability: services/avito/ directory contains ONLY BL-201..BL-209 f
   }
 })
 
-test('source-stability: avito.service.ts still owns the OAuth/token/stats/messages/account surfaces (only XML + feed + import + publications moved)', () => {
-  // After BL-204, importItems + publishProperty + syncPropertyPrice +
-  // getPropertyPublication are thin wrappers (still declared locally for
-  // back-compat). buildFeedXml is a re-export. The import path
-  // (upsertPublication/replacePropertyPhotos) and the publications path
-  // (publish/syncPrice/getPublication bodies) are gone. Every other
-  // public + critical-private function must still be defined in
-  // avito.service.ts. A future agent who tries to start an extraction
-  // for stats / messages / OAuth / token / account without an approved
-  // block fails here.
-  // After BL-209 only requireActiveAccount + getAccountByUserId remain
-  // as private DI scaffolding; everything else is a wrapper. fetchAvitoToken
-  // / refreshAccessToken / avitoFetch were moved out by BL-209.
+test('BL-210: services/avito/index.ts (canonical public surface) declares all 10 public service wrappers', () => {
+  // After BL-210 the barrel is the canonical surface; AVITO_SERVICE_SRC
+  // now reads services/avito/index.ts. All 10 wrappers + their
+  // composition live there. requireActiveAccount + getAccountByUserId
+  // live in avito-account.service.ts (consolidated).
   const stillInService = [
-    'getOAuthConnectUrl', // thin wrapper (BL-208)
-    'handleOAuthCallback', // thin DI wrapper (BL-208)
-    'requireActiveAccount', // private — used by 4 DI wrappers
-    'getAccountByUserId', // private — used by requireActiveAccount
+    'getOAuthConnectUrl', // thin wrapper
+    'handleOAuthCallback', // thin DI wrapper
     'ingestIncomingMessage', // thin wrapper
     'syncPropertyStats', // thin DI wrapper
     'importItems', // thin DI wrapper
@@ -283,19 +281,61 @@ test('source-stability: avito.service.ts still owns the OAuth/token/stats/messag
     'getPropertyPublication', // thin passthrough wrapper
   ]
   for (const fn of stillInService) {
-    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${fn}\\b`)
+    const re = new RegExp(`export\\s+async\\s+function\\s+${fn}\\b`)
     assert.ok(
       re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must still declare ${fn} (as body or wrapper) after BL-209`,
+      `services/avito/index.ts must declare ${fn} (as a wrapper) after BL-210`,
     )
   }
   // Negative pin: the three token-chain bodies are GONE from the
-  // service file (moved by BL-209).
+  // canonical surface (live in avito-token.service.ts only).
   for (const fn of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     const re = new RegExp(`async\\s+function\\s+${fn}\\s*\\(`)
     assert.ok(
       !re.test(AVITO_SERVICE_SRC),
-      `avito.service.ts must NOT redefine ${fn} — moved to ./avito/avito-token.service by BL-209`,
+      `services/avito/index.ts must NOT redefine ${fn} — lives in ./avito-token.service`,
+    )
+  }
+})
+
+test('BL-210: avito.service.ts MUST NOT exist (god-object deleted; canonical surface is services/avito/index.ts)', () => {
+  const oldServicePath = path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts')
+  assert.ok(
+    !fs.existsSync(oldServicePath),
+    'avito.service.ts must be deleted — BL-210 made services/avito/index.ts the canonical public surface',
+  )
+})
+
+test('BL-210: avito.controller.ts imports from ../services/avito (the barrel) — not from ../services/avito.service', () => {
+  const controllerSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'controllers', 'avito.controller.ts'),
+    'utf8',
+  )
+  assert.ok(
+    /import\s*\*\s*as\s+avitoService\s+from\s*['"]\.\.\/services\/avito['"]/.test(controllerSrc),
+    'avito.controller.ts must import from ../services/avito (canonical barrel)',
+  )
+  assert.ok(
+    !/from\s*['"]\.\.\/services\/avito\.service['"]/.test(controllerSrc),
+    'avito.controller.ts must NOT import from ../services/avito.service (file deleted by BL-210)',
+  )
+})
+
+test('BL-210: services/avito/index.ts (barrel) contains NO business logic — composition only', () => {
+  // The barrel composes DI deps but never directly performs
+  // Supabase queries / HTTP calls / token logic / OAuth state work.
+  for (const banned of [
+    'sb.from(',
+    'supabase()',
+    'new URLSearchParams(',
+    'crypto.randomBytes',
+    'fetch(',
+    'isSupabaseConfigured',
+    'getSupabaseAdmin',
+  ]) {
+    assert.ok(
+      !AVITO_BARREL_SRC.includes(banned),
+      `barrel must NOT contain "${banned}" — composition-only surface after BL-210`,
     )
   }
 })

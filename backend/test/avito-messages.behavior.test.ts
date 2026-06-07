@@ -62,7 +62,7 @@ const SERVICE_SRC = fs.readFileSync(
   'utf8',
 )
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_BARREL_SRC = fs.readFileSync(
@@ -977,11 +977,11 @@ test('BL-206: avito.service.ts no longer imports clientsService (only ingest use
 
 test('BL-206: avito.service.ts ingestIncomingMessage is a thin static-style wrapper delegating to ingestIncomingMessageImpl', () => {
   assert.ok(
-    /import\s*\{[^}]*ingestIncomingMessage\s+as\s+ingestIncomingMessageImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*ingestIncomingMessage\s+as\s+ingestIncomingMessageImpl[^}]*\}\s*from\s*['"]\.\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import ingestIncomingMessage aliased as ingestIncomingMessageImpl',
   )
   assert.ok(
-    /import\s*\{[\s\S]*?type\s+AvitoIncomingMessageInput[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[\s\S]*?type\s+AvitoIncomingMessageInput[\s\S]*?\}\s*from\s*['"]\.\/avito-messages\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import the AvitoIncomingMessageInput type from the new module',
   )
   assert.ok(
@@ -990,18 +990,18 @@ test('BL-206: avito.service.ts ingestIncomingMessage is a thin static-style wrap
   )
 })
 
-test('BL-206: avito barrel does NOT yet re-export ingestIncomingMessage (consistent with other DI wrappers)', () => {
+test('BL-210: avito barrel NOW re-exports ingestIncomingMessage + AvitoIncomingMessageInput type', () => {
   assert.ok(
-    !/\bingestIncomingMessage\b/.test(AVITO_BARREL_SRC),
-    'barrel must NOT re-export ingestIncomingMessage — public path is avitoService.ingestIncomingMessage(...)',
+    /export\s+async\s+function\s+ingestIncomingMessage\s*\(/.test(AVITO_BARREL_SRC),
+    'barrel must export ingestIncomingMessage — canonical public path after BL-210',
   )
   assert.ok(
-    !/\bAvitoIncomingMessageInput\b/.test(AVITO_BARREL_SRC),
-    'barrel must NOT re-export AvitoIncomingMessageInput — type is accessible via avitoService',
+    /export\s+type\s*\{[^}]*\bAvitoIncomingMessageInput\b[^}]*\}|export\s+\{[^}]*\bAvitoIncomingMessageInput\b[^}]*\}/.test(AVITO_BARREL_SRC),
+    'barrel must re-export the AvitoIncomingMessageInput type',
   )
   assert.ok(
-    !/from\s*['"]\.\/avito-messages\.service['"]/.test(AVITO_BARREL_SRC),
-    'barrel must NOT reference ./avito-messages.service after BL-206',
+    /from\s*['"]\.\/avito-messages\.service['"]/.test(AVITO_BARREL_SRC),
+    'barrel must import the impl from ./avito-messages.service',
   )
 })
 
@@ -1023,13 +1023,13 @@ test('BL-206: BL-201..BL-205 surfaces still in their respective modules', () => 
   assert.ok(/export\s+async\s+function\s+syncPropertyStats\b/.test(statsSrc), 'BL-205 syncPropertyStats still in avito-stats.service.ts')
 })
 
-test('BL-209 carry-over: wrappers + DI scaffolding remain in avito.service.ts; token bodies moved out', () => {
-  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount', 'getAccountStatus', 'disconnectAccount']) {
-    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
-    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+test('BL-210: wrappers live in services/avito/index.ts after avito.service.ts deletion', () => {
+  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'getAccountStatus', 'disconnectAccount']) {
+    const re = new RegExp(`export\\s+async\\s+function\\s+${name}\\b`)
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} wrapper must live in services/avito/index.ts after BL-210`)
   }
   for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
-    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in avito.service.ts — moved by BL-209`)
+    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in services/avito/index.ts — lives in avito-token.service.ts`)
   }
 })

@@ -18,7 +18,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_IMPORT_MAPPER_SRC = fs.readFileSync(
@@ -412,7 +412,7 @@ test('BL-203B: importItems body (now in avito-import.service.ts) still calls nor
   )
 })
 
-test('BL-203A: avito barrel re-exports the four mapper helpers alongside escapeXml + buildFeedXml', () => {
+test('BL-210: avito barrel re-exports the four mapper helpers alongside escapeXml + buildFeedXml + composes service wrappers', () => {
   for (const name of ['escapeXml', 'buildFeedXml', 'propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
     const re = new RegExp(`\\b${name}\\b`)
     assert.ok(re.test(AVITO_BARREL_SRC), `barrel must re-export ${name}`)
@@ -421,19 +421,12 @@ test('BL-203A: avito barrel re-exports the four mapper helpers alongside escapeX
     /from\s*['"]\.\/avito-import\.mapper['"]/.test(AVITO_BARREL_SRC),
     'barrel must source the four mapper helpers from ./avito-import.mapper',
   )
-  // Future-extraction surfaces still banned.
-  for (const banned of [
-    'importItems', 'syncPropertyStats', 'syncPropertyPrice',
-    'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication',
-    'getOAuthConnectUrl', 'handleOAuthCallback',
-    'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch',
-    './avito-import.service', './avito-stats', './avito-messages',
-    './avito-oauth', './avito-token', './avito-publications',
-  ]) {
-    const re = new RegExp(banned.replace(/[./]/g, '\\$&'))
+  // Token-chain bodies must NOT live in the barrel (only in
+  // avito-token.service.ts).
+  for (const banned of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     assert.ok(
-      !re.test(AVITO_BARREL_SRC),
-      `avito barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
+      !new RegExp(`async\\s+function\\s+${banned}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `${banned} body must NOT live in the barrel — lives in avito-token.service.ts`,
     )
   }
 })
@@ -448,22 +441,22 @@ test('BL-203B: importItems compatibility wrapper remains in avito.service.ts (pu
   )
 })
 
-test('BL-209 carry-over: requireActiveAccount remains in avito.service.ts; avitoFetch moved to avito-token.service.ts', () => {
-  // BL-203B kept avitoFetch + requireActiveAccount in service.ts. BL-209
-  // moved avitoFetch into avito-token.service.ts; service.ts imports it
-  // and continues to inject it via the DI factory into importItems
-  // (and the other 3 wrappers).
-  assert.ok(
-    /async\s+function\s+requireActiveAccount\b/.test(AVITO_SERVICE_SRC),
-    'requireActiveAccount must remain in avito.service.ts — bundled into DI deps for the 4 wrappers',
-  )
+test('BL-210: requireActiveAccount + avitoFetch live in their own modules; barrel composes them into the importItems DI wrapper', () => {
+  // AVITO_SERVICE_SRC reads services/avito/index.ts after BL-210.
+  // The barrel imports avitoFetch from avito-token.service.ts and
+  // requireActiveAccount from avito-account.service.ts, then composes
+  // them into the importItems wrapper at call time.
   assert.ok(
     !/async\s+function\s+avitoFetch\s*\(/.test(AVITO_SERVICE_SRC),
-    'avitoFetch must NOT be defined in avito.service.ts — moved to ./avito/avito-token.service by BL-209',
+    'avitoFetch must NOT be defined in services/avito/index.ts — lives in avito-token.service.ts',
   )
   assert.ok(
-    /import\s*\{[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must import avitoFetch from ./avito/avito-token.service',
+    /import\s*\{[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
+    'services/avito/index.ts must import avitoFetch from ./avito-token.service',
+  )
+  assert.ok(
+    /import\s*\{[^}]*\brequireActiveAccount\b[^}]*\}\s*from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
+    'services/avito/index.ts must import requireActiveAccount from ./avito-account.service',
   )
 })
 
@@ -510,7 +503,7 @@ test('BL-203B: avito.service.ts wraps importItems with DI (`importItemsImpl` + t
   // only). The wrapper preserves the public `importItems(userId)`
   // signature without exporting requireActiveAccount/avitoFetch.
   assert.ok(
-    /import\s*\{[^}]*importItems\s+as\s+importItemsImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-import\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*importItems\s+as\s+importItemsImpl[^}]*\}\s*from\s*['"]\.\/avito-import\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import importItems aliased as importItemsImpl from ./avito/avito-import.service',
   )
   assert.ok(

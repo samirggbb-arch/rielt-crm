@@ -19,7 +19,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_FEED_SRC = fs.readFileSync(
@@ -438,12 +438,10 @@ test('BL-202: getAccountByFeedToken lives in avito-feed.service.ts (private, fee
   )
 })
 
-test('BL-202: avito.service.ts re-exports buildFeedXml (back-compat for controller)', () => {
-  // Controller still imports avitoService.buildFeedXml — must keep
-  // resolving through the existing public module path.
+test('BL-210: services/avito/index.ts (canonical surface) re-exports buildFeedXml from ./avito-feed.service', () => {
   assert.ok(
-    /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito\/avito-feed\.service['"]/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must re-export buildFeedXml from ./avito/avito-feed.service so the controller import keeps working',
+    /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito-feed\.service['"]/.test(AVITO_SERVICE_SRC),
+    'services/avito/index.ts must re-export buildFeedXml from ./avito-feed.service so controller calls keep resolving',
   )
 })
 
@@ -464,33 +462,21 @@ test('BL-202: avito.service.ts no longer defines getAccountByFeedToken locally',
   )
 })
 
-test('BL-202: avito barrel (services/avito/index.ts) re-exports both BL-201 + BL-202 surfaces, nothing more', () => {
-  // After BL-202 the barrel may legitimately export escapeXml +
-  // buildFeedXml. Negative-pin everything that should NOT yet appear.
+test('BL-210: avito barrel keeps BL-201 + BL-202 + BL-203A pure re-exports; token-chain bodies stay out of the barrel', () => {
   assert.ok(
     /export\s*\{\s*escapeXml\s*\}\s*from\s*['"]\.\/avito-xml\.utils['"]/.test(AVITO_BARREL_SRC),
     'barrel must keep BL-201 escapeXml re-export',
   )
   assert.ok(
     /export\s*\{\s*buildFeedXml\s*\}\s*from\s*['"]\.\/avito-feed\.service['"]/.test(AVITO_BARREL_SRC),
-    'barrel must add BL-202 buildFeedXml re-export',
+    'barrel must keep BL-202 buildFeedXml re-export',
   )
-  // Banned: future extraction surfaces (BL-203B+). BL-203A added the
-  // four mapper helpers via `./avito-import.mapper` — that path is
-  // allowed; only the import service/repo paths remain banned.
-  for (const banned of [
-    'importItems', 'syncPropertyStats', 'syncPropertyPrice',
-    'ingestIncomingMessage', 'publishProperty', 'getPropertyPublication',
-    'getOAuthConnectUrl', 'handleOAuthCallback',
-    'fetchAvitoToken', 'refreshAccessToken', 'avitoFetch',
-    './avito-import.service', './avito-import.repo',
-    './avito-stats', './avito-messages',
-    './avito-oauth', './avito-token', './avito-publications',
-  ]) {
-    const re = new RegExp(banned.replace(/[./]/g, '\\$&'))
+  // Token-chain bodies must never appear in the barrel — they live
+  // in avito-token.service.ts.
+  for (const banned of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     assert.ok(
-      !re.test(AVITO_BARREL_SRC),
-      `barrel must not yet reference ${banned} — only XML + feed + import-mapper extracted (BL-201/202/203A)`,
+      !new RegExp(`async\\s+function\\s+${banned}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `${banned} body must NOT live in the barrel — lives in avito-token.service.ts`,
     )
   }
 })

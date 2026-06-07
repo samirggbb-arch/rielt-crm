@@ -315,10 +315,12 @@ test('PINNED DEFERRED — AVITO-TOKEN-ENCRYPT-AT-REST-1: Avito tokens всё е�
     /access_token\s*:\s*tokens\.accessToken/.test(oauthSrc),
     'PINNED: avito-oauth.service.ts upsert всё ещё писать access_token plaintext (deferred AVITO-TOKEN-ENCRYPT-AT-REST-1)',
   )
-  // Подтверждаем: НЕТ encryption helpers ни в одном из файлов
-  const serviceSrc = readBackend('src/services/avito.service.ts')
+  // BL-210: avito.service.ts deleted; the canonical surface is now
+  // services/avito/index.ts (composition only — no business logic, no
+  // encryption helpers either).
+  const barrelSrc = readBackend('src/services/avito/index.ts')
   for (const [label, src] of [
-    ['avito.service.ts', serviceSrc],
+    ['services/avito/index.ts', barrelSrc],
     ['avito-token.service.ts', tokenSrc],
     ['avito-oauth.service.ts', oauthSrc],
   ] as const) {

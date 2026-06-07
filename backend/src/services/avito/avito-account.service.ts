@@ -1,13 +1,10 @@
 import { supabase, text } from './avito-shared'
 
-// `getAccountByUserId` is duplicated as a private helper here (Option A
-// from the BL-207 prompt). The service-side `requireActiveAccount` —
-// injected via the DI factory into the import/publish/syncPrice/syncStats
-// wrappers — still calls the original copy in avito.service.ts, so the
-// helper has to remain there. Option B (export + re-import) was rejected
-// because it would expose a private helper just for one new caller and
-// expand the public-module surface. Both copies have identical bodies
-// and are pinned by source-scan to stay byte-for-byte equal.
+// BL-210 consolidation: getAccountByUserId is now the single source of
+// truth for the avito_accounts lookup (the BL-207 service-side copy was
+// removed when avito.service.ts was deleted). requireActiveAccount is
+// exported so the barrel-level DI wrappers (importItems / publishProperty
+// / syncPropertyPrice / syncPropertyStats) can inject it.
 
 async function getAccountByUserId(userId: string) {
   const sb = supabase()
@@ -18,6 +15,12 @@ async function getAccountByUserId(userId: string) {
     .maybeSingle()
   if (error) throw error
   return data as Record<string, unknown> | null
+}
+
+export async function requireActiveAccount(userId: string) {
+  const account = await getAccountByUserId(userId)
+  if (!account || account['is_active'] === false) throw new Error('AVITO_ACCOUNT_NOT_CONFIGURED')
+  return account
 }
 
 export async function disconnectAccount(userId: string) {

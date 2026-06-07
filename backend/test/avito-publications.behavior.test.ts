@@ -27,7 +27,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_PUBLICATIONS_SRC = fs.readFileSync(
@@ -87,7 +87,7 @@ test('BL-204: PublicationsDeps type exposes only requireActiveAccount + avitoFet
 
 test('BL-204: avito.service.ts publishProperty is a thin DI wrapper delegating to publishPropertyImpl', () => {
   assert.ok(
-    /import\s*\{[^}]*publishProperty\s+as\s+publishPropertyImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*publishProperty\s+as\s+publishPropertyImpl[^}]*\}\s*from\s*['"]\.\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import publishProperty aliased as publishPropertyImpl',
   )
   assert.ok(
@@ -98,7 +98,7 @@ test('BL-204: avito.service.ts publishProperty is a thin DI wrapper delegating t
 
 test('BL-204: avito.service.ts syncPropertyPrice is a thin DI wrapper delegating to syncPropertyPriceImpl', () => {
   assert.ok(
-    /import\s*\{[^}]*syncPropertyPrice\s+as\s+syncPropertyPriceImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*syncPropertyPrice\s+as\s+syncPropertyPriceImpl[^}]*\}\s*from\s*['"]\.\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import syncPropertyPrice aliased as syncPropertyPriceImpl',
   )
   assert.ok(
@@ -109,7 +109,7 @@ test('BL-204: avito.service.ts syncPropertyPrice is a thin DI wrapper delegating
 
 test('BL-204: avito.service.ts getPropertyPublication is a thin passthrough wrapper (no DI needed)', () => {
   assert.ok(
-    /import\s*\{[^}]*getPropertyPublication\s+as\s+getPropertyPublicationImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*getPropertyPublication\s+as\s+getPropertyPublicationImpl[^}]*\}\s*from\s*['"]\.\/avito-publications\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import getPropertyPublication aliased as getPropertyPublicationImpl',
   )
   assert.ok(
@@ -253,18 +253,16 @@ test('getPropertyPublication: no DI deps parameter (no OAuth coupling)', () => {
 
 // ─── 6. Barrel + source-stability carry-overs ────────────────────────────
 
-test('BL-204: avito barrel does NOT yet re-export publication functions (consistent with importItems pattern)', () => {
-  // The DI wrappers live in avito.service.ts; the barrel stays focused
-  // on pure leaf-like surfaces (escapeXml + buildFeedXml + 4 mappers).
+test('BL-210: avito barrel NOW re-exports publication functions (canonical public surface)', () => {
   for (const name of ['publishProperty', 'syncPropertyPrice', 'getPropertyPublication']) {
     assert.ok(
-      !new RegExp(`\\b${name}\\b`).test(AVITO_BARREL_SRC),
-      `barrel must NOT re-export ${name} — public path is avitoService.<name>(...)`,
+      new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `barrel must export ${name} — canonical public path after BL-210`,
     )
   }
   assert.ok(
-    !/from\s*['"]\.\/avito-publications\.service['"]/.test(AVITO_BARREL_SRC),
-    'barrel must NOT reference ./avito-publications.service after BL-204',
+    /from\s*['"]\.\/avito-publications\.service['"]/.test(AVITO_BARREL_SRC),
+    'barrel must import the publication impls from ./avito-publications.service',
   )
 })
 
@@ -287,14 +285,15 @@ test('BL-204: syncPropertyStats remains in avito.service.ts (not yet extracted)'
   )
 })
 
-test('BL-209 carry-over: wrappers + DI scaffolding remain in avito.service.ts; token bodies moved out', () => {
-  for (const name of ['ingestIncomingMessage', 'getAccountStatus', 'disconnectAccount', 'getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount']) {
-    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
-    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+test('BL-210: wrappers live in services/avito/index.ts after avito.service.ts deletion; token bodies in dedicated module', () => {
+  // BL-210: AVITO_SERVICE_SRC now reads services/avito/index.ts.
+  for (const name of ['ingestIncomingMessage', 'getAccountStatus', 'disconnectAccount', 'getOAuthConnectUrl', 'handleOAuthCallback']) {
+    const re = new RegExp(`export\\s+async\\s+function\\s+${name}\\b`)
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} wrapper must live in services/avito/index.ts after BL-210`)
   }
   for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
-    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in avito.service.ts — moved by BL-209`)
+    assert.ok(!re.test(AVITO_SERVICE_SRC), `${name} must NOT be defined in services/avito/index.ts — lives in avito-token.service.ts`)
   }
 })
 

@@ -12455,3 +12455,204 @@ The `ImportDeps` type alias is exported so future blocks can re-use the same sha
 **AVITO-BARREL-CLEANUP-1** — optional consolidation block per BL-196 plan. Could either widen the barrel to re-export every public surface (so callers can `import { ... } from 'services/avito'` instead of `import * as avitoService from 'services/avito.service'`), or leave the barrel minimal and document the wrapper pattern as the public contract. Owner approval + planning required.
 
 Alternatively: **AVITO-TOKEN-ENCRYPT-AT-REST-1** — security hardening block (deferred from BL-196). Now that the token chain is in a dedicated module (avito-token.service.ts), this block has a clean surface to land on. The PINNED DEFERRED guard in `security-hardening.contract.test.ts` will fail once encryption helpers appear — pinning the migration.
+
+## AVITO-BARREL-CLEANUP-1 — god-object deleted + barrel made canonical ✅ 2026-06-07 (BL-210)
+
+**Тип:** mechanical Avito split finalization — Option A from prompt (delete `avito.service.ts` entirely + widen the barrel into the canonical public surface).
+**Приоритет:** P1 — closes the BL-196 split sequence cleanly.
+**Связано:** BL-196 (split plan) → BL-201..BL-209 (ten extractions) → **BL-210 (this entry — barrel cleanup)** → AVITO-TOKEN-ENCRYPT-AT-REST-1 (next, security hardening, owner-gated).
+
+### Cleanup table
+
+| Surface | Before | After | Notes |
+|---|---|---|---|
+| `backend/src/services/avito.service.ts` | ~189 LOC: 10 thin wrappers + `requireActiveAccount` + private `getAccountByUserId` + 4 orphaned utility helpers + `import { getSupabaseAdmin, isSupabaseConfigured }` | **DELETED** (git rm) | Option A from prompt; only external caller was `avito.controller.ts` (single-line import change); orphaned helpers (`supabase`/`text`/`numberOrZero`/`toIsoOrNow`/`toArray`) were already dead code since BL-205/BL-207 — removing them with the god-object is BL-210-direct cleanup |
+| `backend/src/services/avito/avito-account.service.ts` | private `getAccountByUserId` (BL-207 Option A inlined duplicate) + `getAccountStatus` + `disconnectAccount` | **adds** exported `requireActiveAccount(userId)` (consolidated from deleted service.ts); `getAccountByUserId` is now the single canonical home | the byte-for-byte equality pin (BL-207) is obsolete — only one copy now |
+| `backend/src/services/avito/index.ts` | 8 LOC: 6 pure re-exports (escapeXml + buildFeedXml + 4 mappers) | ~90 LOC: same 6 pure re-exports + 10 composition wrappers (the public service surface) + `AvitoIncomingMessageInput` type re-export | barrel composes DI deps (`{ requireActiveAccount, avitoFetch }` for 4 wrappers; `{ fetchAvitoToken }` for handleOAuthCallback) at call time — no business logic |
+| `backend/src/controllers/avito.controller.ts:3` | `import * as avitoService from '../services/avito.service'` | `import * as avitoService from '../services/avito'` | one-line change; all `avitoService.<name>(...)` call sites unchanged |
+| 10 backend test files (`avito-*.behavior.test.ts` + `avito.contract.test.ts` + `security-hardening.contract.test.ts`) | source-scan `avito.service.ts` via `fs.readFileSync` | source-scan `services/avito/index.ts` (the canonical wrapper surface); obsolete pins flipped to BL-210-reality assertions | bulk path-retarget + per-test flips described below |
+| Wrapper import-path regexes inside the tests (12 occurrences across 8 files) | `./avito/<module>` | `./<module>` (barrel-internal paths) | bulk Python script |
+
+### Files changed
+
+**Source (4):**
+- **DELETED** `backend/src/services/avito.service.ts` (god-object, ~189 LOC after BL-209's earlier shrinkage from the original ~846 LOC).
+- **MOD** `backend/src/services/avito/index.ts` — expanded from 8 LOC to ~90 LOC (canonical public surface; composition-only).
+- **MOD** `backend/src/services/avito/avito-account.service.ts` — added `export async function requireActiveAccount(userId)` (consolidated single copy of `getAccountByUserId`).
+- **MOD** `backend/src/controllers/avito.controller.ts` — single-line import path change.
+
+**Tests (11 modified):**
+- All 8 `avito-*.behavior.test.ts` files — `AVITO_SERVICE_SRC` path retargeted to `services/avito/index.ts`; wrapper-import-path regexes bulk-retargeted from `./avito/<module>` → `./<module>` (barrel-internal paths); obsolete pins flipped to BL-210-reality (see breakdown below).
+- `backend/test/avito.contract.test.ts` — `SERVICE_SRC` retargeted; `sb.from` threshold flipped from `>= 1` to `=== 0` (barrel is composition-only).
+- `backend/test/security-hardening.contract.test.ts` — `PINNED DEFERRED — AVITO-TOKEN-ENCRYPT-AT-REST-1` no-encryption-helper scan retargeted onto `services/avito/index.ts`.
+- **NEW BL-210 guard tests (+3)**: `avito.service.ts MUST NOT exist` (anti-zombie); `avito.controller.ts imports from ../services/avito` (canonical path; banned `../services/avito.service`); `barrel contains NO business logic — composition only` (negative-pin scan: no `sb.from(`, `supabase()`, `new URLSearchParams(`, `crypto.randomBytes`, `fetch(`, `isSupabaseConfigured`, `getSupabaseAdmin`).
+
+**Per-test flip summary (10 obsolete BL-207..BL-209 interim invariants):**
+- `BL-207: avito-account.service.ts imports supabase + text only` — `requireActiveAccount` removed from the banned-identifiers list (now legitimately exported).
+- `BL-207: service-side getAccountByUserId still exists` + `BL-207: byte-for-byte identical bodies` → `BL-210: single canonical home in avito-account.service.ts`.
+- `BL-207: barrel does NOT yet re-export account functions` → `BL-210: barrel NOW re-exports account functions`.
+- `BL-206: barrel does NOT yet re-export ingestIncomingMessage` → `BL-210: barrel NOW re-exports ingestIncomingMessage + type`.
+- `BL-205: barrel does NOT yet re-export syncPropertyStats` → `BL-210: barrel NOW re-exports syncPropertyStats`.
+- `BL-204: barrel does NOT yet re-export publication functions` → `BL-210: barrel NOW re-exports publication functions`.
+- `BL-202: avito.service.ts re-exports buildFeedXml` → `BL-210: services/avito/index.ts re-exports buildFeedXml`.
+- `BL-202: barrel re-exports both BL-201 + BL-202 surfaces, nothing more` → `BL-210: barrel keeps BL-201/202/203A pure re-exports; token-chain bodies stay out`.
+- `BL-209 carry-over: wrappers + DI scaffolding remain in avito.service.ts` (×4 files) → `BL-210: wrappers live in services/avito/index.ts; token bodies in dedicated module`.
+- `BL-209: requireActiveAccount + private getAccountByUserId remain in avito.service.ts` → `BL-210: live in avito-account.service.ts`.
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. **Consolidated `requireActiveAccount` + `getAccountByUserId` into `avito-account.service.ts`.** Removed the BL-207 Option-A note from the file's leading comment; replaced with a BL-210 consolidation note. `requireActiveAccount` is now exported so the barrel can import it for the 4 DI wrappers.
+2. **Expanded `services/avito/index.ts` into the canonical public surface.** Kept the 6 pure re-exports (BL-201 + BL-202 + BL-203A). Imported the per-module impls + the DI deps (`requireActiveAccount` from account; `fetchAvitoToken` + `avitoFetch` from token). Composed the 10 service wrappers inline (4 DI factories for import/publish/syncPrice/syncStats; DI wrapper for handleOAuthCallback; 5 passthrough wrappers for getOAuthConnectUrl/getAccountStatus/disconnectAccount/getPropertyPublication/ingestIncomingMessage). Re-exported the `AvitoIncomingMessageInput` type.
+3. **Updated the controller** to `import * as avitoService from '../services/avito'`. All `avitoService.<name>(...)` call sites unchanged.
+4. **Deleted `avito.service.ts`** via `git rm`. The 4 orphaned utility helpers were dead code since BL-205/BL-207; removing them with the god-object is BL-210-direct cleanup (analogous to BL-208 dropping the orphaned `import crypto`).
+5. **Bulk-retargeted 10 test files** — `AVITO_SERVICE_SRC` constant now reads `services/avito/index.ts`. Bulk-replaced 12 wrapper-import-path regexes via Python script (`./avito/<module>` → `./<module>`). Flipped 10 obsolete interim invariants to BL-210-reality assertions. Added 3 new BL-210 guard tests.
+
+### Behaviour preservation notes
+
+- All public service surfaces are reachable via `avitoService.<name>(...)` exactly as before. Controller call sites unchanged.
+- The 10 wrappers in the barrel have the same signatures and the same DI dep injection pattern as the BL-208/BL-209 wrappers that previously lived in `avito.service.ts`.
+- `requireActiveAccount` body byte-for-byte preserved (`getAccountByUserId(userId)` lookup + `AVITO_ACCOUNT_NOT_CONFIGURED` throw when missing or `is_active=false`).
+- `getAccountByUserId` body byte-for-byte preserved (single canonical copy; the BL-207 byte-for-byte equality pin is obsolete because there is now only one copy).
+- Controller untouched (only the import path changed).
+- All 10 extracted modules (BL-201..BL-209) are untouched.
+- No behaviour test failures throughout BL-210.
+
+### Tests delta
+
+- Modified: 11 test files.
+- New BL-210 guard tests: **+3** (anti-zombie + canonical controller import + no-business-logic-in-barrel).
+- **Backend tests: 1372 → 1375/1375 (+3).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1375/1375 pass** (1372 → 1375, +3) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 631ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact — Avito split FINALIZED
+
+The original 846-LOC god-object is **gone**. `services/avito/` holds **13 files**: 12 extracted modules (BL-201..BL-209) + `index.ts` (the canonical public surface). The new public path is `import * as avitoService from 'services/avito'`. Controllers / future callers reach the public Avito surface through the barrel; per-module imports remain available for internal cross-module composition.
+
+### Не трогаем (compliance with BL-210 constraints)
+
+- ✅ Avito behaviour (all 1372 pre-BL-210 tests still green).
+- ✅ Public API routes (controller call sites unchanged).
+- ✅ Controller behaviour (only import path changed).
+- ✅ OAuth/token/retry-once behaviour (extracted modules untouched).
+- ✅ Token storage/encryption (PINNED DEFERRED guard retargeted; no encryption helpers introduced).
+- ✅ Refresh-token strategy / OAuth scopes / feed XML output / import/publication/stats/messages/account behaviour — all extracted modules untouched.
+- ✅ Prisma schema / migrations / dependencies.
+- ✅ Frontend / auth / AI ledger / Telegram bot runtime / EU gateway / Redis-Arq/AI runtime / property thumbnails.
+- ✅ No "while-I'm-here" refactors. (Deleting the orphaned utility helpers is BL-210-direct cleanup, not a sweep — they have been dead code since BL-205/BL-207 and removing them is part of god-object deletion.)
+
+### Remaining risks
+
+- **Very low.** Mechanical cleanup with full test coverage retained. The 3 new BL-210 guard tests prevent the god-object from reappearing (`avito.service.ts MUST NOT exist`), prevent the controller from reverting (`canonical path import`), and prevent business logic from creeping into the barrel (`composition-only`).
+
+### Next
+
+- **AVITO-TOKEN-ENCRYPT-AT-REST-1** (security hardening; owner-gated). The PINNED DEFERRED guard in `security-hardening.contract.test.ts` will fail when encryption helpers appear in either `avito-token.service.ts` (refresh UPDATE site) or `avito-oauth.service.ts` (callback upsert site) — pinning the migration. The block now has clean dedicated module surfaces to land on.
+- Or per `next-execution-plan.md`: backend framework follow-ups (BL-194 EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 with owner approval; AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 planning).
+
+## BACKEND-ARCHITECTURE-GUARD-2 — final high-level guard tests ✅ 2026-06-07 (BL-211)
+
+**Тип:** tests-only closure block — final high-level architecture guard tests that prevent future agents from undoing the BL-188..BL-210 backend-refactor foundation.
+**Приоритет:** P1 — closes backend refactor phase #1.
+**Связано:** BL-188 (test gaps) → BL-189 (tasks service) → BL-190 (tasks validator) → BL-191 (respond-error helper) → BL-192 (global error middleware) → BL-193 (error catch cleanup) → BL-195 (scheduler extraction) → BL-201..BL-210 (Avito split) → **BL-211 (this entry — final architecture gate)** → AVITO-TOKEN-ENCRYPT-AT-REST-1 (next, owner-gated security hardening).
+
+### Guard coverage table
+
+| Guard area | Current protection | Missing guard | Proposed test |
+|---|---|---|---|
+| Avito god-object stays deleted | `avito-xml.behavior.test.ts` had a single BL-210 anti-zombie pin | central high-level guard not enumerating all 11 public exports | BL-210-style guard + barrel-exports-all-11-public-functions |
+| Avito controller import path | scattered in `avito-xml.behavior` | not in a central architecture guard file | mirror in central file |
+| Barrel composition-only | one negative pin in `avito-xml.behavior` | not co-located with the Avito anti-regression guards | re-pin in central file |
+| Avito module boundaries (each function lives in exactly ONE module) | per-module behavior tests check positive presence | no central "function X lives ONLY in module Y" cross-cutting pin (drift risk: future agent might duplicate `avitoFetch` into the OAuth module) | central pin scanning the 11 Avito module files for ownership of every public function |
+| Controllers must not import Prisma | `backend-contract-hardening.contract.test.ts` `ALLOWED_DIRECT_PRISMA` set with `auth.controller.ts` only | only `utils/prisma` — also need `@prisma/client` | new guard: controllers must not import `@prisma/client` directly |
+| Avito controller bypasses barrel | not pinned | gap | new guard: avito.controller does not import from `services/avito/avito-*` per-module paths |
+| Scheduler wiring-only | `scheduler.behavior.test.ts` (BL-195) has per-cron literal pins | not explicit about prisma/telegram absence in `scheduler.ts` | new pins: no prisma import, no `telegram.service` direct import, no `dealShowing/client/property.findMany` calls |
+| Error middleware mounted exactly once | `global-error-middleware.contract.test.ts` (BL-192) | partial overlap | reaffirm: errorMiddleware imported + `app.use(errorMiddleware)` exactly once + no inline 4-arg `app.use((err,req,res,next))` |
+| Error helpers exist + tasks.controller adoption | `controller-error-envelope.contract.test.ts` (BL-191) | partial overlap | reaffirm: `respond-error.ts` exists + tasks.controller calls `respondError`/`respondValidationError` |
+| No token encryption helpers introduced | `security-hardening.contract.test.ts` PINNED DEFERRED scans 3 Avito files | only Avito-side; not full backend src | new sweep across `backend/src` for 8 encryption helper names + 5 banned column names in migrations + 4 API-key-cipher column names |
+| No accidental queue/AI runtime | `avito-token.behavior` per-module queue ban | not project-wide | new project-wide sweep of `backend/src` for 8 queue libs + no `workers/` directory + no `runAiTask`/`promptRegistry`/`schemaRegistry`/`getAiTaskStatus` definitions |
+| No direct AI provider imports in controllers | not pinned | gap | new pin: controllers must not import `@anthropic-ai/sdk`/`anthropic`/`openai`/`aiModelRouter`/`aiProviderCost`/`claude.service` |
+| Prisma/migration sanity | implicit | gap | new pin: schema.prisma must not introduce `encryptedToken`/`tokenCipher`/`cipherText` surfaces; controllers outside allowlist do NOT call `prisma.<model>.<crud>(` |
+
+### Files changed
+
+**Source:** none (tests-only block).
+
+**Tests (1 new, 0 modified, 0 deleted):**
+- **NEW** `backend/test/backend-architecture-guard.contract.test.ts` (~470 LOC, **41 tests across 9 sections**).
+
+**Docs (6):** current-status.md, history/completed-work.md, tasks-drafts/{backlog.md,next-execution-plan.md,product-roadmap.md}, architecture/comisio-backend-architecture.md.
+
+### Implementation summary
+
+1. Mapped current architecture: 11 controllers, 13 Avito modules under `services/avito/`, scheduler wiring-only, `app.use(errorMiddleware)` mounted once, `auth.controller.ts` is the documented Prisma allowlist.
+2. Wrote `backend-architecture-guard.contract.test.ts` with 41 source-scan + filesystem tests across 9 sections. Where a guard duplicates an earlier per-block test (BL-191 `respond-error`, BL-192 `errorMiddleware` mount, BL-195 cron literals, BL-210 anti-zombie), the duplication is intentional — this file is the high-level gate that closes the BL-188..BL-210 sequence.
+3. No runtime source changes — every guard either inspects the filesystem (file exists / does not exist) or source-scans for forbidden patterns (banned imports, banned literals, banned function definitions). No new dependencies; uses existing `node:test` + `assert` pattern.
+
+### Behaviour preservation notes
+
+- No runtime source changes.
+- All extracted modules untouched.
+- Existing per-block guard tests untouched.
+- New file is self-contained and adds 41 source-scan + filesystem assertions.
+
+### Tests delta
+
+- New file: **+41 tests**.
+- Modified files: 0 (no obsolete test churn — this is a closure block).
+- **Backend tests: 1375 → 1416/1416 (+41).**
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1416/1416 pass** (1375 → 1416, +41) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 606ms (untouched, no Vite warnings) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Architecture impact — backend refactor phase #1 CLOSED
+
+The backend refactor foundation is now gated by source-scan tests at every level:
+- **Avito split (BL-201..BL-210)** — anti-zombie + barrel composition + module boundaries + controller import canonical path.
+- **Tasks service / validator extraction (BL-189/BL-190)** — pre-existing test coverage.
+- **respond-error helper (BL-191)** — central pin.
+- **Global error middleware (BL-192)** — central pin.
+- **Error catch cleanup (BL-193)** — pre-existing test coverage.
+- **Scheduler extraction (BL-195)** — wiring-only + cron literals pinned.
+- **Analytics audit pins (BL-194)** — pre-existing test coverage.
+- **Security / AI runtime deferrals (BL-198 / AVITO-TOKEN-ENCRYPT-AT-REST-1)** — project-wide sweep for the 8 token-encryption helper names + 5 banned migration column names + 8 queue/Redis/Arq imports + 4 AI provider symbols.
+
+A future agent who tries to undo any part of the refactor (re-create `avito.service.ts`, add a queue import, sneak a token-encryption helper, leak Prisma into a non-allowlisted controller, etc.) fails the architecture guard immediately. The 41 new tests are the closure gate.
+
+### Не трогаем (compliance with BL-211 constraints)
+
+- ✅ Runtime source code (tests-only block).
+- ✅ API routes, controllers, services, Avito behaviour, OAuth/token behaviour, token storage/encryption (PINNED DEFERRED guard still active), refresh-token strategy.
+- ✅ Prisma schema, migrations, dependencies.
+- ✅ Frontend, auth implementation, AI ledger, Telegram bot runtime, EU gateway, Redis/Arq/AI runtime, property thumbnails.
+- ✅ No new dependencies; no new test framework — uses existing `node:test` + `assert`.
+- ✅ No "while-I'm-here" refactors.
+
+### Remaining risks
+
+- **Very low.** The guard file is self-contained and adds no runtime risk. All 41 new tests pass on the current codebase, so the guard is calibrated to the post-BL-210 reality.
+- The guards are intentionally strict — if a future approved block needs to land (e.g. AVITO-TOKEN-ENCRYPT-AT-REST-1), the relevant guard must be updated in that block to allow the new pattern. This is the same migration-friendly pattern used by `security-hardening.contract.test.ts` PINNED DEFERRED.
+
+### Next
+
+- **AVITO-TOKEN-ENCRYPT-AT-REST-1** (security hardening; owner-gated). Dedicated token + OAuth modules are ready; the BL-211 §6 sweep will fail when encryption helpers appear — pinning the migration through this guard file in addition to the existing `security-hardening.contract.test.ts` PINNED DEFERRED.
+- Or per `next-execution-plan.md`: backend framework follow-ups (BL-194 EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 with owner approval; AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 planning).

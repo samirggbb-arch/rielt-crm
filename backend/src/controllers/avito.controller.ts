@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
-import * as avitoService from '../services/avito.service'
+import * as avitoService from '../services/avito'
 import { logger } from '../utils/logger'
 
 function asText(value: unknown) {

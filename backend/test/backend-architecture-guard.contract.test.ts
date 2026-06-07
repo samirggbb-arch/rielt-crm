@@ -1,0 +1,683 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BACKEND-ARCHITECTURE-GUARD-2 / BL-211 — final high-level guard tests that
+// prevent future agents from undoing the backend refactor foundation.
+//
+// Tests-only. No runtime changes. Each guard is a source-scan or filesystem
+// check; together they form the closure gate for the BL-188..BL-210 backend
+// refactor sequence:
+//
+//   §1  Avito split anti-regression (BL-210 closure)
+//   §2  Avito module boundaries (each module owns its surface)
+//   §3  Controller → service architecture (no direct Prisma; Avito controller
+//        uses barrel)
+//   §4  Scheduler architecture (wiring-only)
+//   §5  Error handling architecture (errorMiddleware mounted once;
+//        respond-error helpers exist; tasks.controller adopted)
+//   §6  No accidental security phase (no token-encryption helpers/columns)
+//   §7  No accidental queue/AI runtime phase
+//   §8  No direct AI provider calls from controllers
+//   §9  Prisma/migration sanity
+//
+// Where a guard is already pinned by an earlier block's dedicated test, the
+// duplication here is intentional — this file is the high-level architecture
+// gate.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BACKEND_ROOT = path.join(__dirname, '..')
+const SRC = path.join(BACKEND_ROOT, 'src')
+
+function read(rel: string): string {
+  return fs.readFileSync(path.join(BACKEND_ROOT, rel), 'utf8')
+}
+
+function exists(rel: string): boolean {
+  return fs.existsSync(path.join(BACKEND_ROOT, rel))
+}
+
+function listFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) return []
+  return fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, f)).isFile())
+}
+
+// Read every .ts file under a directory (one level deep — controllers/services
+// folders are flat).
+function readDirFiles(rel: string): Record<string, string> {
+  const dir = path.join(BACKEND_ROOT, rel)
+  const out: Record<string, string> = {}
+  for (const f of listFiles(dir)) {
+    if (f.endsWith('.ts')) out[f] = fs.readFileSync(path.join(dir, f), 'utf8')
+  }
+  return out
+}
+
+// ─── §1. Avito split anti-regression (BL-210 closure) ───────────────────
+
+test('§1 anti-zombie: backend/src/services/avito.service.ts MUST NOT exist (BL-210 deleted the god-object)', () => {
+  assert.ok(
+    !exists('src/services/avito.service.ts'),
+    'avito.service.ts must NOT be reintroduced — the BL-210 cleanup deleted it; the canonical surface is services/avito/index.ts',
+  )
+})
+
+test('§1 canonical surface: backend/src/services/avito/index.ts MUST exist', () => {
+  assert.ok(
+    exists('src/services/avito/index.ts'),
+    'services/avito/index.ts must exist as the canonical Avito public surface',
+  )
+})
+
+test('§1 controller canonical import: avito.controller imports from ../services/avito (the barrel)', () => {
+  const ctrl = read('src/controllers/avito.controller.ts')
+  assert.ok(
+    /import\s*\*\s*as\s+avitoService\s+from\s*['"]\.\.\/services\/avito['"]/.test(ctrl),
+    'avito.controller.ts must import avitoService from ../services/avito (canonical barrel)',
+  )
+  assert.ok(
+    !/from\s*['"]\.\.\/services\/avito\.service['"]/.test(ctrl),
+    'avito.controller.ts must NOT import from ../services/avito.service (file deleted by BL-210)',
+  )
+})
+
+test('§1 controller must not bypass barrel: no direct imports from services/avito/avito-* internal modules', () => {
+  const ctrl = read('src/controllers/avito.controller.ts')
+  assert.ok(
+    !/from\s*['"]\.\.\/services\/avito\/avito-[^'"]+['"]/.test(ctrl),
+    'avito.controller.ts must reach Avito internals through the ../services/avito barrel only — never via per-module paths',
+  )
+})
+
+test('§1 barrel exports all 11 public Avito surface members', () => {
+  const barrel = read('src/services/avito/index.ts')
+  const required = [
+    'getOAuthConnectUrl',
+    'handleOAuthCallback',
+    'getAccountStatus',
+    'disconnectAccount',
+    'importItems',
+    'publishProperty',
+    'syncPropertyPrice',
+    'getPropertyPublication',
+    'syncPropertyStats',
+    'ingestIncomingMessage',
+    'buildFeedXml',
+  ]
+  for (const name of required) {
+    // Accept either a re-export shape `export { X } from ...` or an
+    // explicit wrapper `export async function X(...)`.
+    const reExport = new RegExp(`export\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`)
+    const wrapper = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(
+      reExport.test(barrel) || wrapper.test(barrel),
+      `services/avito/index.ts must export ${name} (either as re-export or as a wrapper)`,
+    )
+  }
+})
+
+test('§1 barrel is composition-only — no business logic, no I/O', () => {
+  const barrel = read('src/services/avito/index.ts')
+  // Negative pins. Each banned substring would indicate business logic
+  // leaking into the composition layer.
+  for (const banned of [
+    'sb.from(',
+    'supabase()',
+    'new URLSearchParams(',
+    'crypto.randomBytes',
+    'fetch(',
+    'isSupabaseConfigured',
+    'getSupabaseAdmin',
+    'access_token:', // would only appear inside a token UPDATE body
+    'AVITO_API',
+    'AVITO_OAUTH_URL',
+  ]) {
+    assert.ok(
+      !barrel.includes(banned),
+      `services/avito/index.ts must NOT contain "${banned}" — composition-only surface`,
+    )
+  }
+})
+
+test('§1 barrel does NOT redefine token-chain bodies', () => {
+  const barrel = read('src/services/avito/index.ts')
+  for (const name of ['refreshAccessToken', 'avitoFetch', 'fetchAvitoToken']) {
+    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
+    assert.ok(
+      !re.test(barrel),
+      `${name} body must NOT live in the barrel — lives in avito-token.service.ts`,
+    )
+  }
+})
+
+test('§1 barrel does NOT redefine ingestIncomingMessage / buildFeedXml bodies', () => {
+  const barrel = read('src/services/avito/index.ts')
+  // These are extracted modules — the barrel only re-exports them.
+  assert.ok(
+    !/async\s+function\s+ingestIncomingMessage\s*\([^)]*\)\s*:\s*Promise/.test(barrel) &&
+      !/async\s+function\s+ingestIncomingMessage\s*\(\s*input/.test(barrel)
+      ? true
+      : !/onConflict:\s*['"]external_message_id['"]/.test(barrel),
+    'barrel must NOT contain the ingestIncomingMessage body (no message-upsert literal) — lives in avito-messages.service.ts',
+  )
+  assert.ok(
+    !barrel.includes('<Ads formatVersion="3"'),
+    'barrel must NOT contain the feed XML root literal — lives in avito-feed.service.ts',
+  )
+})
+
+// ─── §2. Avito module boundaries ────────────────────────────────────────
+
+const AVITO_DIR_REL = 'src/services/avito'
+const AVITO_MODULE_FILES: Record<string, string[]> = {
+  // module file → required export(s) (function/const names)
+  'avito-token.service.ts': ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch'],
+  'avito-oauth.service.ts': ['getOAuthConnectUrl', 'handleOAuthCallback'],
+  'avito-oauth.config.ts': ['AVITO_OAUTH_URL', 'getClientId', 'getClientSecret', 'getOAuthRedirectUri'],
+  'avito-account.service.ts': ['getAccountStatus', 'disconnectAccount', 'requireActiveAccount'],
+  'avito-messages.service.ts': ['ingestIncomingMessage'],
+  'avito-stats.service.ts': ['syncPropertyStats'],
+  'avito-publications.service.ts': ['publishProperty', 'syncPropertyPrice', 'getPropertyPublication'],
+  'avito-import.service.ts': ['importItems', 'upsertPublication'],
+  'avito-import.mapper.ts': ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem'],
+  'avito-feed.service.ts': ['buildFeedXml'],
+  'avito-xml.utils.ts': ['escapeXml'],
+}
+
+test('§2 each Avito module owns its declared exports (positive pins)', () => {
+  for (const [file, exports] of Object.entries(AVITO_MODULE_FILES)) {
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of exports) {
+      const fnRe = new RegExp(`export\\s+(?:async\\s+)?function\\s+${name}\\s*\\(`)
+      const constRe = new RegExp(`export\\s+const\\s+${name}\\b`)
+      const typeRe = new RegExp(`export\\s+type\\s+${name}\\b`)
+      assert.ok(
+        fnRe.test(src) || constRe.test(src) || typeRe.test(src),
+        `${file} must export "${name}" (it's the documented home for this surface)`,
+      )
+    }
+  }
+})
+
+test('§2 token-chain bodies live ONLY in avito-token.service.ts', () => {
+  const owner = 'avito-token.service.ts'
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === owner) continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
+      // A function *body* would be declared via `async function NAME(`.
+      // Imports (`import { NAME } from ...`) are allowed.
+      const bodyRe = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-token.service.ts`,
+      )
+    }
+  }
+})
+
+test('§2 OAuth function bodies live ONLY in avito-oauth.service.ts', () => {
+  const owner = 'avito-oauth.service.ts'
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === owner) continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback']) {
+      const bodyRe = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-oauth.service.ts`,
+      )
+    }
+  }
+})
+
+test('§2 account function bodies live ONLY in avito-account.service.ts', () => {
+  const owner = 'avito-account.service.ts'
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === owner) continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['getAccountStatus', 'disconnectAccount', 'requireActiveAccount']) {
+      const bodyRe = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-account.service.ts`,
+      )
+    }
+  }
+})
+
+test('§2 ingestIncomingMessage body lives ONLY in avito-messages.service.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-messages.service.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    assert.ok(
+      !/export\s+async\s+function\s+ingestIncomingMessage\s*\(/.test(src),
+      `${file} must NOT define ingestIncomingMessage — lives in avito-messages.service.ts`,
+    )
+  }
+})
+
+test('§2 syncPropertyStats body lives ONLY in avito-stats.service.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-stats.service.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    assert.ok(
+      !/export\s+async\s+function\s+syncPropertyStats\s*\(/.test(src),
+      `${file} must NOT define syncPropertyStats — lives in avito-stats.service.ts`,
+    )
+  }
+})
+
+test('§2 publication-flow bodies live ONLY in avito-publications.service.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-publications.service.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['publishProperty', 'syncPropertyPrice', 'getPropertyPublication']) {
+      const bodyRe = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-publications.service.ts`,
+      )
+    }
+  }
+})
+
+test('§2 importItems / upsertPublication bodies live ONLY in avito-import.service.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-import.service.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['importItems', 'upsertPublication']) {
+      const bodyRe = new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-import.service.ts`,
+      )
+    }
+  }
+})
+
+test('§2 import-mapper helpers live ONLY in avito-import.mapper.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-import.mapper.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    for (const name of ['propertyTypeFromAvito', 'listingCategoryFromAvito', 'collectImageUrls', 'normalizeAvitoItem']) {
+      const bodyRe = new RegExp(`export\\s+function\\s+${name}\\s*\\(`)
+      assert.ok(
+        !bodyRe.test(src),
+        `${file} must NOT define ${name} — lives in avito-import.mapper.ts`,
+      )
+    }
+  }
+})
+
+test('§2 buildFeedXml body lives ONLY in avito-feed.service.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-feed.service.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    assert.ok(
+      !/export\s+async\s+function\s+buildFeedXml\s*\(/.test(src),
+      `${file} must NOT define buildFeedXml — lives in avito-feed.service.ts`,
+    )
+  }
+})
+
+test('§2 escapeXml body lives ONLY in avito-xml.utils.ts', () => {
+  for (const file of Object.keys(AVITO_MODULE_FILES)) {
+    if (file === 'avito-xml.utils.ts') continue
+    const src = read(path.join(AVITO_DIR_REL, file))
+    assert.ok(
+      !/export\s+function\s+escapeXml\s*\(/.test(src),
+      `${file} must NOT define escapeXml — lives in avito-xml.utils.ts`,
+    )
+  }
+})
+
+// ─── §3. Controller → service architecture ──────────────────────────────
+
+const CONTROLLERS = readDirFiles('src/controllers')
+// Documented allowlist (BL-189 carry; only auth controller may import
+// prisma directly — same set used by backend-contract-hardening tests).
+const PRISMA_ALLOWLIST = new Set(['auth.controller.ts'])
+
+test('§3 controllers must not import @prisma/client directly', () => {
+  const offenders: string[] = []
+  for (const [file, src] of Object.entries(CONTROLLERS)) {
+    if (/from\s+['"]@prisma\/client['"]/.test(src)) offenders.push(file)
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `controllers must never import @prisma/client. Found: ${offenders.join(', ')}`,
+  )
+})
+
+test('§3 controllers must not import utils/prisma except the documented allowlist', () => {
+  const offenders: string[] = []
+  for (const [file, src] of Object.entries(CONTROLLERS)) {
+    const hasPrisma = /from\s+['"][^'"]*utils\/prisma['"]/.test(src) || /from\s+['"]\.\.\/utils\/prisma['"]/.test(src)
+    if (hasPrisma && !PRISMA_ALLOWLIST.has(file)) offenders.push(file)
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `controllers must not import utils/prisma. Allowlist: ${[...PRISMA_ALLOWLIST].join(', ')}. Offenders: ${offenders.join(', ')}`,
+  )
+})
+
+test('§3 avito.controller does NOT reach into Avito per-module paths', () => {
+  const ctrl = read('src/controllers/avito.controller.ts')
+  // Bypassing the barrel for any avito-*.service / avito-*.mapper /
+  // avito-*.utils / avito-*.config is forbidden.
+  const directRe = /from\s+['"]\.\.\/services\/avito\/avito-[^'"]+['"]/g
+  const matches = ctrl.match(directRe) ?? []
+  assert.equal(
+    matches.length,
+    0,
+    `avito.controller.ts must use the ../services/avito barrel exclusively. Direct imports found: ${matches.join(', ')}`,
+  )
+})
+
+// ─── §4. Scheduler architecture (wiring-only) ───────────────────────────
+
+test('§4 scheduler.ts is wiring-only: imports cron + scheduler-service jobs', () => {
+  const sched = read('src/scheduler.ts')
+  assert.ok(
+    /from\s+['"]node-cron['"]/.test(sched),
+    'scheduler.ts must import cron from node-cron',
+  )
+  assert.ok(
+    /from\s+['"]\.\/services\/scheduler\.service['"]/.test(sched),
+    'scheduler.ts must import job functions from ./services/scheduler.service',
+  )
+})
+
+test('§4 scheduler.ts must not import prisma, utils/prisma, or @prisma/client', () => {
+  const sched = read('src/scheduler.ts')
+  for (const banned of ['utils/prisma', '@prisma/client']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${banned.replace(/[\\^$.*+?()|[\]{}/]/g, '\\$&')}['"]`).test(sched),
+      `scheduler.ts must NOT import ${banned} — Prisma access lives in services/scheduler.service.ts`,
+    )
+  }
+})
+
+test('§4 scheduler.ts must not import telegram.service directly', () => {
+  const sched = read('src/scheduler.ts')
+  assert.ok(
+    !/from\s+['"][^'"]*telegram\.service['"]/.test(sched),
+    'scheduler.ts must NOT import telegram.service — that is invoked from inside the extracted scheduler-service jobs',
+  )
+})
+
+test('§4 scheduler.ts must not perform Prisma model calls directly', () => {
+  const sched = read('src/scheduler.ts')
+  for (const banned of ['dealShowing.findMany', 'client.findMany', 'property.findMany']) {
+    assert.ok(
+      !sched.includes(banned),
+      `scheduler.ts must NOT call ${banned} — Prisma access lives in services/scheduler.service.ts`,
+    )
+  }
+})
+
+test('§4 cron schedule literals preserved: 0 * * * *, 0 10 * * *, 0 9 * * *', () => {
+  const sched = read('src/scheduler.ts')
+  for (const literal of ["'0 * * * *'", "'0 10 * * *'", "'0 9 * * *'"]) {
+    assert.ok(
+      sched.includes(literal),
+      `scheduler.ts must keep cron literal ${literal}`,
+    )
+  }
+})
+
+// ─── §5. Error handling architecture ────────────────────────────────────
+
+test('§5 backend/src/middleware/error.middleware.ts exists', () => {
+  assert.ok(
+    exists('src/middleware/error.middleware.ts'),
+    'BL-192 errorMiddleware module must remain in middleware/error.middleware.ts',
+  )
+})
+
+test('§5 app.ts imports + mounts errorMiddleware exactly once (BL-192 carry)', () => {
+  const app = read('src/app.ts')
+  // Import must be there.
+  assert.ok(
+    /import\s*\{\s*errorMiddleware\s*\}\s*from\s*['"]\.\/middleware\/error\.middleware['"]/.test(app),
+    'app.ts must import { errorMiddleware } from ./middleware/error.middleware',
+  )
+  // app.use(errorMiddleware) must appear exactly once.
+  const mounts = app.match(/app\.use\(\s*errorMiddleware\s*\)/g) ?? []
+  assert.equal(
+    mounts.length,
+    1,
+    `app.use(errorMiddleware) must be mounted exactly once. Found ${mounts.length}.`,
+  )
+})
+
+test('§5 app.ts has no inline 4-arg error middleware (BL-192 invariant)', () => {
+  const app = read('src/app.ts')
+  // The 4-arg signature `(err, req, res, next)` only exists in error
+  // middlewares; the BL-192 design moved this into a named middleware.
+  assert.ok(
+    !/app\.use\(\s*\(\s*err\s*,\s*req\s*,\s*res\s*,\s*next\s*\)/.test(app),
+    'app.ts must NOT contain inline 4-arg `app.use((err, req, res, next))` — use the named errorMiddleware',
+  )
+})
+
+test('§5 respond-error helper module exists (BL-191 carry)', () => {
+  assert.ok(
+    exists('src/utils/respond-error.ts'),
+    'BL-191 respond-error module must remain in utils/respond-error.ts',
+  )
+})
+
+test('§5 tasks.controller adopts respondError + respondValidationError (BL-191/BL-193 carry)', () => {
+  const tasks = read('src/controllers/tasks.controller.ts')
+  assert.ok(
+    /respondError\s*\(/.test(tasks),
+    'tasks.controller.ts must call respondError(...)',
+  )
+  assert.ok(
+    /respondValidationError\s*\(/.test(tasks),
+    'tasks.controller.ts must call respondValidationError(...)',
+  )
+})
+
+// ─── §6. No accidental security phase ───────────────────────────────────
+
+const TOKEN_ENCRYPT_HELPERS = [
+  'encryptAccessToken',
+  'decryptAccessToken',
+  'encryptRefreshToken',
+  'decryptRefreshToken',
+  'encryptToken',
+  'decryptToken',
+  'tokenCipher',
+  'AVITO_TOKEN_ENCRYPT',
+] as const
+
+const TOKEN_ENCRYPT_COLUMNS = [
+  'access_token_encrypted',
+  'refresh_token_encrypted',
+  'token_cipher',
+  'token_kms_id',
+  'token_dek_id',
+] as const
+
+function walkTs(dir: string): string[] {
+  const out: string[] = []
+  if (!fs.existsSync(dir)) return out
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walkTs(full))
+    else if (entry.isFile() && entry.name.endsWith('.ts')) out.push(full)
+  }
+  return out
+}
+
+test('§6 no token-encryption helpers introduced anywhere under backend/src', () => {
+  const offenders: { file: string; banned: string }[] = []
+  for (const file of walkTs(SRC)) {
+    const src = fs.readFileSync(file, 'utf8')
+    for (const banned of TOKEN_ENCRYPT_HELPERS) {
+      if (new RegExp(`\\b${banned}\\b`).test(src)) offenders.push({ file: path.relative(BACKEND_ROOT, file), banned })
+    }
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `AVITO-TOKEN-ENCRYPT-AT-REST-1 stays planning-only. Offenders: ${offenders.map((o) => `${o.file}: ${o.banned}`).join('; ')}`,
+  )
+})
+
+test('§6 no token-encryption columns introduced in Prisma migrations', () => {
+  const migDir = path.join(BACKEND_ROOT, 'prisma', 'migrations')
+  if (!fs.existsSync(migDir)) return
+  for (const entry of fs.readdirSync(migDir)) {
+    const sqlPath = path.join(migDir, entry, 'migration.sql')
+    if (!fs.existsSync(sqlPath)) continue
+    const sql = fs.readFileSync(sqlPath, 'utf8')
+    for (const banned of TOKEN_ENCRYPT_COLUMNS) {
+      assert.ok(
+        !new RegExp(`\\b${banned}\\b`).test(sql),
+        `migration ${entry} must not introduce "${banned}" — AVITO-TOKEN-ENCRYPT-AT-REST-1 is deferred`,
+      )
+    }
+  }
+})
+
+test('§6 no argon2/bcrypt migration for API keys introduced in this block', () => {
+  // The API key hash algorithm is not changed in this block. Pin that
+  // no migration adds an "api_key_argon2"/"api_key_bcrypt" column.
+  const migDir = path.join(BACKEND_ROOT, 'prisma', 'migrations')
+  if (!fs.existsSync(migDir)) return
+  for (const entry of fs.readdirSync(migDir)) {
+    const sqlPath = path.join(migDir, entry, 'migration.sql')
+    if (!fs.existsSync(sqlPath)) continue
+    const sql = fs.readFileSync(sqlPath, 'utf8').toLowerCase()
+    for (const banned of ['api_key_argon2', 'api_key_bcrypt', 'apikey_cipher', 'api_key_cipher']) {
+      assert.ok(
+        !sql.includes(banned),
+        `migration ${entry} must not introduce ${banned} — API key hash algorithm is unchanged in this block`,
+      )
+    }
+  }
+})
+
+// ─── §7. No accidental queue / AI runtime phase ─────────────────────────
+
+const QUEUE_LIBS = [
+  'redis',
+  'ioredis',
+  'bull',
+  'bullmq',
+  'kue',
+  'bee-queue',
+  'arq',
+  '@redis/',
+] as const
+
+test('§7 no queue / Redis / Arq imports anywhere under backend/src', () => {
+  const offenders: { file: string; lib: string }[] = []
+  for (const file of walkTs(SRC)) {
+    const src = fs.readFileSync(file, 'utf8')
+    for (const lib of QUEUE_LIBS) {
+      const re = new RegExp(`from\\s+['"]${lib.replace(/[\\^$.*+?()|[\]{}]/g, '\\$&')}['"]`)
+      if (re.test(src)) offenders.push({ file: path.relative(BACKEND_ROOT, file), lib })
+    }
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `BL-198 queue plan stays planning-only. Offenders: ${offenders.map((o) => `${o.file}: ${o.lib}`).join('; ')}`,
+  )
+})
+
+test('§7 no workers/ directory introduced under backend/src', () => {
+  // If a workers/ directory already exists at the time this test lands,
+  // the assertion below would surface it — flag it for owner review.
+  assert.ok(
+    !fs.existsSync(path.join(SRC, 'workers')),
+    'backend/src/workers must not exist yet — AI Runtime / queue phase is owner-gated (BL-198)',
+  )
+})
+
+test('§7 no runAiTask / promptRegistry / schemaRegistry implementations introduced', () => {
+  const offenders: { file: string; symbol: string }[] = []
+  for (const file of walkTs(SRC)) {
+    const src = fs.readFileSync(file, 'utf8')
+    for (const symbol of ['runAiTask', 'promptRegistry', 'schemaRegistry', 'getAiTaskStatus']) {
+      // We only flag definitions, not references — `function` / `const`
+      // declarations.
+      if (new RegExp(`(?:function|const)\\s+${symbol}\\b`).test(src)) {
+        offenders.push({ file: path.relative(BACKEND_ROOT, file), symbol })
+      }
+    }
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `BL-198 AI runtime stays planning-only. Offenders: ${offenders.map((o) => `${o.file}: ${o.symbol}`).join('; ')}`,
+  )
+})
+
+// ─── §8. No direct AI provider calls from controllers ───────────────────
+
+test('§8 controllers must not import AI provider SDKs or AI-router/cost services directly', () => {
+  const banned = [
+    '@anthropic-ai/sdk', 'anthropic',
+    'openai',
+    'aiModelRouter', 'aiProviderCost',
+    'claude.service',
+  ]
+  const offenders: { file: string; importPath: string }[] = []
+  for (const [file, src] of Object.entries(CONTROLLERS)) {
+    for (const lib of banned) {
+      const re = new RegExp(`from\\s+['"][^'"]*${lib.replace(/[\\^$.*+?()|[\]{}/.\-]/g, '\\$&')}['"]`)
+      if (re.test(src)) offenders.push({ file, importPath: lib })
+    }
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `Controllers must not import AI provider SDKs or aiModelRouter/aiProviderCost/claude.service directly — must go through services. Offenders: ${offenders.map((o) => `${o.file}: ${o.importPath}`).join('; ')}`,
+  )
+})
+
+// ─── §9. Prisma / migration sanity ──────────────────────────────────────
+
+test('§9 schema.prisma does NOT introduce a model whose name contains "Encrypt" or "Cipher"', () => {
+  const schemaPath = path.join(BACKEND_ROOT, 'prisma', 'schema.prisma')
+  if (!fs.existsSync(schemaPath)) return
+  const schema = fs.readFileSync(schemaPath, 'utf8')
+  // Best-effort guard: catch obvious encryption-related model/field
+  // additions. AVITO-TOKEN-ENCRYPT-AT-REST-1 will rework this guard when
+  // it lands; until then any encrypt/cipher-flavoured surface is an
+  // unplanned addition.
+  for (const banned of ['encryptedToken', 'tokenCipher', 'cipherText']) {
+    assert.ok(
+      !new RegExp(`\\b${banned}\\b`).test(schema),
+      `schema.prisma must not introduce ${banned} — security phase is owner-gated`,
+    )
+  }
+})
+
+test('§9 controllers do not contain Prisma model calls (sweep)', () => {
+  // The model surface (`prisma.<model>.findMany|create|update|delete|...`)
+  // is the canonical fingerprint of a controller doing direct Prisma
+  // work. Allowed only in PRISMA_ALLOWLIST.
+  const offenders: { file: string; call: string }[] = []
+  const callRe = /\bprisma\.[a-zA-Z_]+\.(?:findMany|findFirst|findUnique|create|update|delete|upsert|count|aggregate)\s*\(/g
+  for (const [file, src] of Object.entries(CONTROLLERS)) {
+    if (PRISMA_ALLOWLIST.has(file)) continue
+    const matches = src.match(callRe) ?? []
+    for (const m of matches) offenders.push({ file, call: m })
+  }
+  assert.equal(
+    offenders.length,
+    0,
+    `Controllers (outside the documented allowlist ${[...PRISMA_ALLOWLIST].join(', ')}) must not call Prisma directly. Offenders: ${offenders.map((o) => `${o.file}: ${o.call}`).join('; ')}`,
+  )
+})

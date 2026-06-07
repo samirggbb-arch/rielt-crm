@@ -36,7 +36,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_CTRL_SRC = fs.readFileSync(
@@ -831,12 +831,12 @@ test('BL-209: avito.service.ts no longer imports OAuth config helpers (refreshAc
   // which imports getClientId/getClientSecret directly from
   // ./avito-oauth.config. avito.service.ts no longer needs that import.
   assert.ok(
-    !/import\s*\{[\s\S]*?\bgetClientId\b[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-oauth\.config['"]/.test(AVITO_SERVICE_SRC),
+    !/import\s*\{[\s\S]*?\bgetClientId\b[\s\S]*?\}\s*from\s*['"]\.\/avito-oauth\.config['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must NOT import getClientId from oauth.config anymore — refreshAccessToken moved to avito-token.service',
   )
   // OAuth function wrappers must still be imported (BL-208 carry).
   assert.ok(
-    /import\s*\{[\s\S]*?getOAuthConnectUrl\s+as\s+getOAuthConnectUrlImpl[\s\S]*?handleOAuthCallback\s+as\s+handleOAuthCallbackImpl[\s\S]*?\}\s*from\s*['"]\.\/avito\/avito-oauth\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[\s\S]*?getOAuthConnectUrl\s+as\s+getOAuthConnectUrlImpl[\s\S]*?handleOAuthCallback\s+as\s+handleOAuthCallbackImpl[\s\S]*?\}\s*from\s*['"]\.\/avito-oauth\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must continue to import getOAuthConnectUrlImpl + handleOAuthCallbackImpl from ./avito/avito-oauth.service (BL-208 carry)',
   )
 })
@@ -930,7 +930,7 @@ test('BL-209: avito-token.service.ts does NOT import from avito.service.ts (no c
 
 test('BL-209: avito.service.ts imports fetchAvitoToken + avitoFetch from ./avito/avito-token.service', () => {
   assert.ok(
-    /import\s*\{[^}]*\bfetchAvitoToken\b[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*\bfetchAvitoToken\b[^}]*\bavitoFetch\b[^}]*\}\s*from\s*['"]\.\/avito-token\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import { fetchAvitoToken, avitoFetch } from ./avito/avito-token.service',
   )
 })
@@ -954,14 +954,24 @@ test('BL-209: 4 DI wrappers (importItems/publishProperty/syncPropertyPrice/syncP
   }
 })
 
-test('BL-209: requireActiveAccount + private getAccountByUserId remain in avito.service.ts (still needed by the 4 wrappers)', () => {
-  for (const name of ['requireActiveAccount', 'getAccountByUserId']) {
-    const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
-    assert.ok(
-      re.test(AVITO_SERVICE_SRC),
-      `${name} must remain in avito.service.ts — still bundled into DI deps for the 4 wrappers`,
-    )
-  }
+test('BL-210: requireActiveAccount + private getAccountByUserId live in avito-account.service.ts (BL-207 duplicate consolidated when avito.service.ts was deleted)', () => {
+  const accountSrc = fs.readFileSync(
+    path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'avito-account.service.ts'),
+    'utf8',
+  )
+  assert.ok(
+    /export\s+async\s+function\s+requireActiveAccount\s*\(/.test(accountSrc),
+    'requireActiveAccount must be exported from avito-account.service.ts',
+  )
+  assert.ok(
+    /async\s+function\s+getAccountByUserId\s*\(/.test(accountSrc),
+    'getAccountByUserId must live in avito-account.service.ts (private)',
+  )
+  // Barrel composes them into the 4 DI wrappers.
+  assert.ok(
+    /import\s*\{\s*requireActiveAccount\s*\}\s*from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
+    'services/avito/index.ts must import requireActiveAccount from ./avito-account.service',
+  )
 })
 
 test('BL-209: avito-token.service.ts has no token-encryption helper code (AVITO-TOKEN-ENCRYPT-AT-REST-1 still planning-only)', () => {

@@ -47,7 +47,9 @@ function readBackend(rel: string): string {
 
 const ROUTE_SRC = readBackend('src/routes/avito.routes.ts')
 const CTRL_SRC = readBackend('src/controllers/avito.controller.ts')
-const SERVICE_SRC = readBackend('src/services/avito.service.ts')
+// BL-210: avito.service.ts was deleted; the canonical wrapper surface is
+// services/avito/index.ts.
+const SERVICE_SRC = readBackend('src/services/avito/index.ts')
 
 // ── A. Route boundaries ──────────────────────────────────────────────────────
 
@@ -271,10 +273,13 @@ test('avito.service.ts: каждый sb.from("avito_*"|"properties"|"property_ph
 
   const callRe = /sb\s*\.\s*from\(\s*['"](\w+)['"]\s*\)/g
   const matches = [...SERVICE_SRC.matchAll(callRe)]
-  // After BL-201..BL-209 the Avito split is complete; service.ts
-  // keeps only `getAccountByUserId` (the private DI scaffolding shared
-  // by requireActiveAccount and the 4 DI wrappers). 1 sb.from chain.
-  assert.ok(matches.length >= 1, `avito.service должен использовать Supabase ≥1 раз; найдено ${matches.length}`)
+  // After BL-210 the canonical surface (services/avito/index.ts) is
+  // composition-only — no Supabase calls. The actual Supabase work
+  // lives in the per-module sources scanned by the dedicated behaviour
+  // tests (e.g. avito-account.behavior pins getAccountByUserId; the
+  // import/publications/stats behaviour tests pin their respective
+  // upsert chains).
+  assert.equal(matches.length, 0, `services/avito/index.ts must NOT contain any sb.from(...) calls — composition-only barrel after BL-210; found ${matches.length}`)
   for (const match of matches) {
     const table = match[1]
     if (!userOwnedTables.has(table)) continue

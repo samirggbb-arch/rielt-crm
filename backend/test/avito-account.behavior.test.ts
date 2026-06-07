@@ -22,7 +22,7 @@ import path from 'node:path'
 
 const BACKEND_ROOT = path.join(__dirname, '..')
 const AVITO_SERVICE_SRC = fs.readFileSync(
-  path.join(BACKEND_ROOT, 'src', 'services', 'avito.service.ts'),
+  path.join(BACKEND_ROOT, 'src', 'services', 'avito', 'index.ts'),
   'utf8',
 )
 const AVITO_ACCOUNT_SRC = fs.readFileSync(
@@ -70,7 +70,10 @@ test('BL-207: avito-account.service.ts imports supabase + text from ./avito-shar
     !/from\s*['"]\.\.\/avito\.service['"]/.test(codeOnly),
     'avito-account.service.ts must NOT import from avito.service.ts (avoid circular imports)',
   )
-  for (const banned of ['avitoFetch', 'requireActiveAccount', 'refreshAccessToken', 'fetchAvitoToken', 'getOAuthConnectUrl', 'handleOAuthCallback']) {
+  // BL-210: requireActiveAccount is now exported from this module
+  // (consolidated from the deleted avito.service.ts). It is allowed
+  // here; everything else stays banned.
+  for (const banned of ['avitoFetch', 'refreshAccessToken', 'fetchAvitoToken', 'getOAuthConnectUrl', 'handleOAuthCallback']) {
     assert.ok(
       !new RegExp(`\\b${banned}\\b`).test(codeOnly),
       `avito-account.service.ts code must NOT reference ${banned} — account module is standalone`,
@@ -97,35 +100,32 @@ test('BL-207: getAccountByUserId lives in avito-account.service.ts as a PRIVATE 
   assert.ok(/\.maybeSingle\(\)/.test(body), 'must use maybeSingle()')
 })
 
-test('BL-207: service-side getAccountByUserId still exists (used by requireActiveAccount via DI factory)', () => {
-  // The service-side copy stays because `requireActiveAccount` is
-  // bundled into the DI factory deps of 4 wrappers (import/publish/
-  // syncPrice/syncStats). Removing it would require re-architecting the
-  // DI pattern, which is out of scope for BL-207.
-  assert.ok(
-    /async\s+function\s+getAccountByUserId\s*\(/.test(AVITO_SERVICE_SRC),
-    'avito.service.ts must keep its private getAccountByUserId — requireActiveAccount still calls it',
-  )
+test('BL-210: getAccountByUserId has a single canonical home in avito-account.service.ts (BL-207 duplicate consolidated)', () => {
+  // BL-207 kept a duplicate of getAccountByUserId in avito.service.ts
+  // (Option A). BL-210 deleted avito.service.ts and consolidated
+  // requireActiveAccount into avito-account.service.ts, so there is
+  // only one copy now.
+  const body = AVITO_ACCOUNT_SRC.match(/async\s+function\s+getAccountByUserId[\s\S]*?\n\}/)?.[0] ?? ''
+  assert.ok(body.length > 0, 'getAccountByUserId must live in avito-account.service.ts')
 })
 
-test('BL-207: both copies of getAccountByUserId have byte-for-byte identical bodies', () => {
-  // If a future agent edits one copy without the other, they diverge
-  // silently. Pin both bodies as strings.
-  const accountBody = AVITO_ACCOUNT_SRC.match(/async\s+function\s+getAccountByUserId[\s\S]*?\n\}/)?.[0] ?? ''
-  const serviceBody = AVITO_SERVICE_SRC.match(/async\s+function\s+getAccountByUserId[\s\S]*?\n\}/)?.[0] ?? ''
-  assert.ok(accountBody.length > 0 && serviceBody.length > 0, 'both bodies must be locatable')
-  assert.equal(
-    accountBody.replace(/\s+/g, ' '),
-    serviceBody.replace(/\s+/g, ' '),
-    'getAccountByUserId bodies must remain byte-for-byte identical across avito.service.ts and avito-account.service.ts (collapsed whitespace)',
+test('BL-210: requireActiveAccount lives in avito-account.service.ts (consolidated from deleted avito.service.ts)', () => {
+  assert.ok(
+    /export\s+async\s+function\s+requireActiveAccount\s*\(/.test(AVITO_ACCOUNT_SRC),
+    'requireActiveAccount must be exported from avito-account.service.ts',
   )
+  // Behaviour pin preserved byte-for-byte.
+  const body = AVITO_ACCOUNT_SRC.match(/export\s+async\s+function\s+requireActiveAccount[\s\S]*?\n\}/)?.[0] ?? ''
+  assert.ok(/getAccountByUserId\s*\(\s*userId\s*\)/.test(body), 'requireActiveAccount must call getAccountByUserId(userId)')
+  assert.ok(/AVITO_ACCOUNT_NOT_CONFIGURED/.test(body), 'requireActiveAccount must throw AVITO_ACCOUNT_NOT_CONFIGURED')
+  assert.ok(/is_active['"]\s*\]\s*===\s*false/.test(body), 'requireActiveAccount must reject is_active=false accounts')
 })
 
 // ─── 2. Service-side compatibility wrappers ─────────────────────────────
 
 test('BL-207: avito.service.ts disconnectAccount is a thin wrapper delegating to disconnectAccountImpl', () => {
   assert.ok(
-    /import\s*\{[^}]*disconnectAccount\s+as\s+disconnectAccountImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*disconnectAccount\s+as\s+disconnectAccountImpl[^}]*\}\s*from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import disconnectAccount aliased as disconnectAccountImpl',
   )
   assert.ok(
@@ -136,7 +136,7 @@ test('BL-207: avito.service.ts disconnectAccount is a thin wrapper delegating to
 
 test('BL-207: avito.service.ts getAccountStatus is a thin wrapper delegating to getAccountStatusImpl', () => {
   assert.ok(
-    /import\s*\{[^}]*getAccountStatus\s+as\s+getAccountStatusImpl[^}]*\}\s*from\s*['"]\.\/avito\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
+    /import\s*\{[^}]*getAccountStatus\s+as\s+getAccountStatusImpl[^}]*\}\s*from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_SERVICE_SRC),
     'avito.service.ts must import getAccountStatus aliased as getAccountStatusImpl',
   )
   assert.ok(
@@ -271,16 +271,16 @@ test('BL-207: avito-shared.ts still owns supabase + text (no drift)', () => {
   )
 })
 
-test('BL-207: avito barrel does NOT yet re-export account functions (consistent with prior wrapper extractions)', () => {
+test('BL-210: avito barrel NOW re-exports account functions (canonical public surface)', () => {
   for (const name of ['getAccountStatus', 'disconnectAccount']) {
     assert.ok(
-      !new RegExp(`\\b${name}\\b`).test(AVITO_BARREL_SRC),
-      `barrel must NOT re-export ${name} — public path is avitoService.<name>(...)`,
+      new RegExp(`export\\s+async\\s+function\\s+${name}\\s*\\(`).test(AVITO_BARREL_SRC),
+      `barrel must export ${name} — canonical public path after BL-210`,
     )
   }
   assert.ok(
-    !/from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_BARREL_SRC),
-    'barrel must NOT reference ./avito-account.service after BL-207',
+    /from\s*['"]\.\/avito-account\.service['"]/.test(AVITO_BARREL_SRC),
+    'barrel must import the account impls from ./avito-account.service',
   )
 })
 
@@ -304,19 +304,21 @@ test('BL-207: BL-201..BL-206 surfaces still in their respective modules', () => 
   assert.ok(/export\s+async\s+function\s+ingestIncomingMessage\b/.test(messagesSrc), 'BL-206 ingestIncomingMessage still in avito-messages.service.ts')
 })
 
-test('BL-209 carry-over: OAuth wrappers + requireActiveAccount remain in avito.service.ts; token bodies moved to avito-token.service.ts', () => {
-  // After BL-209 the OAuth wrappers (getOAuthConnectUrl + handleOAuthCallback)
-  // still live in service.ts; the token-chain bodies (fetchAvitoToken /
-  // refreshAccessToken / avitoFetch) moved to avito-token.service.ts.
-  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback', 'requireActiveAccount']) {
-    const re = new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\b`)
-    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} must remain in avito.service.ts`)
+test('BL-210: OAuth wrappers live in barrel (services/avito/index.ts); requireActiveAccount lives in avito-account.service.ts', () => {
+  // AVITO_SERVICE_SRC now reads services/avito/index.ts after BL-210.
+  for (const name of ['getOAuthConnectUrl', 'handleOAuthCallback']) {
+    const re = new RegExp(`export\\s+async\\s+function\\s+${name}\\b`)
+    assert.ok(re.test(AVITO_SERVICE_SRC), `${name} wrapper must live in services/avito/index.ts after BL-210`)
   }
+  assert.ok(
+    /export\s+async\s+function\s+requireActiveAccount\s*\(/.test(AVITO_ACCOUNT_SRC),
+    'requireActiveAccount must live in avito-account.service.ts after BL-210 consolidation',
+  )
   for (const name of ['fetchAvitoToken', 'refreshAccessToken', 'avitoFetch']) {
     const re = new RegExp(`async\\s+function\\s+${name}\\s*\\(`)
     assert.ok(
       !re.test(AVITO_SERVICE_SRC),
-      `${name} must NOT be defined in avito.service.ts — moved to ./avito/avito-token.service by BL-209`,
+      `${name} must NOT be defined in services/avito/index.ts — lives in avito-token.service.ts`,
     )
   }
 })
