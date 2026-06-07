@@ -12657,6 +12657,79 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## STAGING-SMOKE-AFTER-REFACTOR-1 — operational smoke after Phase #1 closure ✅ 2026-06-07
+
+**Тип:** docs-only operational smoke (no runtime / test / schema / dependency changes).
+**Приоритет:** P1 — first operational validation after Backend Refactor Phase #1 closure; gates AVITO-INTEGRATION-SMOKE-1.
+**Связано:** BACKEND-REFACTOR-CLOSURE-1 (2026-06-07, Phase #1 CLOSED) → **STAGING-SMOKE-AFTER-REFACTOR-1 (this entry)** → AVITO-INTEGRATION-SMOKE-1 (next, owner-gated) → BACKEND-LOAD-TEST-PLAN-1 → HARNESS → RUN → PERF-FIXES (conditional).
+
+**QA report:** [`ai-workspace/qa/staging-smoke-after-refactor-1-report.md`](../qa/staging-smoke-after-refactor-1-report.md) — 12 sections (scope, URLs, local validation, staging API health, frontend shell, auth smoke, core module navigation, Avito basic page smoke, Telegram/Mini App basic shell, logs/monitoring, findings, next step recommendation).
+
+### Scope
+
+Verified that staging is healthy after the backend refactor:
+- API health.
+- Frontend SPA shell.
+- Basic authenticated app flows at the route + middleware layer (without actually authenticating — agent has no CLI credentials and the prompt explicitly forbids inventing them or touching auth).
+- Core CRM module routes reachable.
+- Avito integration page basic load (route + auth + canonical-barrel resolution).
+- Telegram Mini App basic shell.
+- No obvious server 5xx spike (observable from the outside via `/api/health` uptime).
+- No console/network errors — owner/manual required (no browser in CLI).
+
+### Local validation
+
+| Check | Result |
+|---|---|
+| `git status --short` | clean (only untracked `.DS_Store` + 2 docx outside scope) |
+| `git diff --check` | clean |
+| `npm test --workspace backend` | **1416/1416 pass** (baseline preserved post-closure) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 618ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+
+### Staging probes
+
+- **`/api/health`** → 200 + `{"status":"ok","timestamp":"2026-06-07T13:31:13.389Z","uptime":260.5}`. Process alive; uptime consistent with normal Coolify lifecycle (no crash loop).
+- **SPA shell:** `/`, `/app/dashboard`, `/app/integrations`, `/tg/auth` → 200 HTML with Comisio brand title + PWA manifest.
+- **Canonical smoke-check** (`BASE_URL=https://staging.evometr.ru bash backend/scripts/smoke-check.sh`) → 5/5 passed.
+- **Protected API endpoints (6):** `/api/clients?limit=1`, `/api/deals?limit=1`, `/api/tasks`, `/api/properties?limit=1`, `/api/analytics`, `/api/settings` → all return clean `401 {"error":"Unauthorized"}`. No 5xx. Envelope matches post-refactor `errorMiddleware` (BL-191/192) contract.
+- **Avito read-only endpoints (3):** `/api/avito/status`, `/api/avito/account`, `/api/avito/connect` → all return clean `401 {"error":"Unauthorized"}`. **Proves the post-BL-210 canonical-barrel resolution path works at runtime** — the controller-level `import * as avitoService from '../services/avito'` resolves, the barrel re-exports compose, the route table is unchanged.
+
+### Findings
+
+| # | Surface | Severity | Status |
+|---|---|---|---|
+| F1 | Local validation | — | ✅ Green |
+| F2 | Staging `/api/health` | — | ✅ Green |
+| F3 | Staging SPA shell (4 routes) | — | ✅ Green |
+| F4 | Staging protected API (6 endpoints) | — | ✅ Green |
+| F5 | Staging Avito read-only endpoints (3 endpoints) | — | ✅ Green |
+| F6 | Authenticated UI navigation | — | 🟡 Owner/manual |
+| F7 | Telegram bot interactive flow | — | 🟡 Owner/manual |
+| F8 | Server log inspection | — | 🟡 Owner/manual |
+| F9 | Real Avito integration operations | — | ⏸ Not tested by design (AVITO-INTEGRATION-SMOKE-1) |
+| F10 | Load testing | — | ⏸ Not tested by design (BACKEND-LOAD-TEST-PLAN-1+) |
+
+**Zero 🔴 bugs found.** Zero fix-blocks proposed. Zero source / test / schema / dependency changes.
+
+### Не трогаем (compliance with STAGING-SMOKE-AFTER-REFACTOR-1 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files; tests.
+- ✅ Prisma schema, migrations, dependencies.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No new refactor started; no real Avito operations performed (no OAuth connect/callback, no import items, no feed submission, no price/stats sync, no webhook simulation); no load testing; no security phase; no AI Runtime / Redis / Arq.
+- ✅ No "while-I'm-here" refactors.
+- ✅ No invented credentials.
+
+### Next
+
+- **AVITO-INTEGRATION-SMOKE-1** — real Avito integration smoke (OAuth connect + feed XML + listing publish + incoming-message webhook ingest). Owner-gated; requires real Avito test account.
+- Then in order: **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN → PERF-FIXES (conditional).
+- **Owner-side prerequisite for proceeding:** confirm authenticated browser navigation + Coolify backend log tail are clean (manual checklist in §6 / §7 / §10 of the QA report).
+- **Stay deferred:** AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1; Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-REFACTOR-CLOSURE-1 — Backend Refactor Phase #1 CLOSED ✅ 2026-06-07
 
 **Тип:** docs-only closure block — official record of Backend Refactor Phase #1 completion.

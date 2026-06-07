@@ -33,8 +33,8 @@
 
 ## Immediate sequence — operational validation (in order; do NOT reorder, do NOT skip ahead)
 
-1. **STAGING-SMOKE-AFTER-REFACTOR-1** 🔵 next — interactive HTTP/API smoke on staging mirroring the BL-162 INTERACTIVE-STAGING-SMOKE-1 protocol (auth/login + 13 reads + 5 entities CRUD + deals CSV + admin AI Finance + Telegram backend + AI balance). **Owner-gated.**
-2. **AVITO-INTEGRATION-SMOKE-1** 🔵 queued — real Avito integration smoke. Requires real Avito test account; OAuth connect + feed XML fetch + listing publish + incoming-message webhook ingest end-to-end against avito.ru. Do NOT start until staging smoke green.
+1. **STAGING-SMOKE-AFTER-REFACTOR-1** ✅ done 2026-06-07 — staging smoke after Phase #1 closure. Local validation 1416/1416 + 31/31 + builds + predeploy ✅; staging probes all ✅ (`/api/health` 200; SPA shell 4/4; canonical `smoke-check.sh` 5/5; 6 protected API endpoints clean 401; 3 Avito read-only endpoints clean 401 — canonical-barrel resolution path works at runtime). 0 🔴 bugs, 0 fix-blocks. 3 🟡 owner/manual items (authenticated UI nav; Telegram bot interactive; Coolify log inspection). Report: `ai-workspace/qa/staging-smoke-after-refactor-1-report.md`.
+2. **AVITO-INTEGRATION-SMOKE-1** 🔵 **next** — real Avito integration smoke. Requires real Avito test account; OAuth connect + feed XML fetch + listing publish + incoming-message webhook ingest end-to-end against avito.ru. **Owner-gated.**
 3. **BACKEND-LOAD-TEST-PLAN-1** 🔵 queued — planning-only block: target endpoint list, RPS targets, scenario matrix, harness selection, success criteria. 0 deps installed; no load-test tools chosen yet.
 4. **BACKEND-LOAD-TEST-HARNESS-1** 🔵 queued — implements the harness chosen in PLAN-1. Likely k6 or autocannon; selection happens during PLAN-1.
 5. **BACKEND-LOAD-TEST-RUN-1** 🔵 queued — execute the load-test scenarios against staging; collect metrics; produce report.

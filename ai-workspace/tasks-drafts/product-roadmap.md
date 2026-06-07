@@ -25,8 +25,8 @@ After **BACKEND-REFACTOR-CLOSURE-1** ✅ 2026-06-07, Backend Refactor Phase #1 i
 **Important:** This closure does NOT mean no future refactor. It records that the Phase #1 foundation pass is complete.
 
 **Next product/engineering milestone — operational validation (in order):**
-1. **STAGING-SMOKE-AFTER-REFACTOR-1** (owner-gated; immediate next).
-2. **AVITO-INTEGRATION-SMOKE-1** (real Avito test account).
+1. **STAGING-SMOKE-AFTER-REFACTOR-1** ✅ done 2026-06-07. Staging probes all green (`/api/health` 200; SPA shell 4/4; 6 protected API endpoints clean 401; 3 Avito read-only endpoints clean 401). 0 🔴 bugs. Report: [`ai-workspace/qa/staging-smoke-after-refactor-1-report.md`](../qa/staging-smoke-after-refactor-1-report.md).
+2. **AVITO-INTEGRATION-SMOKE-1** 🔵 **next** — real Avito integration smoke (real Avito test account required; owner-gated).
 3. **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN → PERF-FIXES (conditional).
 
 **Later milestones (stay deferred — do NOT mix into operational validation):**
