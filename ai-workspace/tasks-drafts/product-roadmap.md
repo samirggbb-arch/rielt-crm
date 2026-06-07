@@ -16,14 +16,20 @@
 - **Phase 0–2 (готово):** auth, CRUD, Telegram bot, EU AI Gateway, AI Finance, Comisio Coins, PROD rollout. См. `completed-work.md`.
 - **Phase 3 (в основном готово):** CRM-UX-1 — quickviews, dashboard, footer, **Comisio 2.0 visual rollout по основным `/app/*` страницам** (PAGE-POLISH-1A..G + VISUAL-STANDARD-1).
 
-### 🎯 Current milestone — Backend refactor phase #1 architecture-complete (2026-06-07)
+### 🎉 Current milestone — Backend Refactor Phase #1 CLOSED (2026-06-07)
 
-After **BL-211 BACKEND-ARCHITECTURE-GUARD-2** and **BACKEND-DOCS-SYNC-2** ✅ 2026-06-07, the backend refactor phase #1 is **architecture-complete**: Avito split BL-196..BL-210 finalized (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules); architecture guard tests installed (`backend/test/backend-architecture-guard.contract.test.ts`, 41 tests); backend baseline **1416/1416**.
+After **BACKEND-REFACTOR-CLOSURE-1** ✅ 2026-06-07, Backend Refactor Phase #1 is **CLOSED**. The phase covered the foundation pass: service extraction (BL-189/190), error-handling foundation (BL-191/192/193), scheduler testability (BL-195), Avito split BL-196..BL-210 (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules), and architecture gating (BL-211, 41 tests). Backend baseline **1416/1416** (+663 from 753). Docs synchronized (BACKEND-DOCS-SYNC-2 ✅).
 
-**Remaining current-phase item:** **BACKEND-REFACTOR-CLOSURE-1** (closure report).
-**Next milestone after closure (in order):** **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1** → **BACKEND-LOAD-TEST-HARNESS-1** → **BACKEND-LOAD-TEST-RUN-1** → **BACKEND-PERFORMANCE-FIXES-1** (conditional).
+**Standalone closure report:** [`ai-workspace/history/backend-refactor-phase-1-closure.md`](../history/backend-refactor-phase-1-closure.md) — full sequence table, test deltas, before/after, deferred items, risks, handoff checklist.
 
-**Later milestones (stay deferred — do NOT mix into refactor closure):**
+**Important:** This closure does NOT mean no future refactor. It records that the Phase #1 foundation pass is complete.
+
+**Next product/engineering milestone — operational validation (in order):**
+1. **STAGING-SMOKE-AFTER-REFACTOR-1** (owner-gated; immediate next).
+2. **AVITO-INTEGRATION-SMOKE-1** (real Avito test account).
+3. **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN → PERF-FIXES (conditional).
+
+**Later milestones (stay deferred — do NOT mix into operational validation):**
 - **Security hardening:** AVITO-TOKEN-ENCRYPT-AT-REST-1, APIKEY-HASH-AT-REST-1.
 - **AI Runtime planning + implementation:** AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only), Redis/Arq/worker runtime, AI Runtime.
 - **Schema:** BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1.

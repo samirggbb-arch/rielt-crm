@@ -38,6 +38,41 @@
 
 ---
 
+## 0. Backend Refactor Phase #1 — CLOSED 🎉 (2026-06-07)
+
+Backend Refactor Phase #1 is **CLOSED** as of 2026-06-07 via `BACKEND-REFACTOR-CLOSURE-1`. The phase covered the foundation pass:
+
+- **Service extraction:** `tasks.service.ts` + `tasks.validator.ts` (BL-189/190).
+- **Error-handling foundation:** `utils/respond-error.ts` (BL-191) + `middleware/error.middleware.ts` (BL-192) mounted exactly once + `tasks.controller` catch cleanup (BL-193).
+- **Scheduler testability:** `scheduler.ts` is wiring-only; `scheduler.service.ts` owns 3 named async jobs (BL-195).
+- **Avito split (BL-196..BL-210):** `services/avito.service.ts` **deleted** (was a 846-LOC god-object); `services/avito/index.ts` is the **canonical Avito public surface** (composition-only barrel); 12 single-responsibility modules under `services/avito/` (avito-account.service / avito-feed.service / avito-import.mapper / avito-import.service / avito-messages.service / avito-oauth.config / avito-oauth.service / avito-publications.service / avito-shared / avito-stats.service / avito-token.service / avito-xml.utils). `avito.controller.ts` imports via `import * as avitoService from '../services/avito'`.
+- **Architecture gating (BL-211):** `backend/test/backend-architecture-guard.contract.test.ts` — 41 source-scan + filesystem tests across 9 sections gating the layout above. Per-block guards (BL-188..BL-210) remain active alongside.
+- **Test baseline:** 753 → **1416** (+663). Gateway 31/31 unchanged.
+
+**Standalone closure report:** [`ai-workspace/history/backend-refactor-phase-1-closure.md`](../history/backend-refactor-phase-1-closure.md) — executive summary, full sequence, deltas, before/after, deferred items, risks, handoff checklist.
+
+### Rules for future changes
+
+- **Do NOT recreate `services/avito.service.ts`** — anti-zombie guard fires immediately. Add new Avito surfaces inside the relevant `services/avito/avito-*` module, then expose via the canonical `services/avito/index.ts` barrel.
+- **Do NOT bypass the Avito barrel from controllers** — `avito.controller` must import from `../services/avito` only. The §1 guard in `backend-architecture-guard.contract.test.ts` enforces this.
+- **Do NOT recreate inline 4-arg `app.use((err, req, res, next))`** — single `errorMiddleware` is mounted exactly once. Add error semantics inside the middleware, not at the app shell.
+- **If starting the security phase** (AVITO-TOKEN-ENCRYPT-AT-REST-1, APIKEY-HASH-AT-REST-1, etc.) — intentionally update the BL-211 §6 sweep and the `security-hardening.contract.test.ts` PINNED DEFERRED guard in the same block that introduces the encryption helpers / cipher columns. This is migration-friendly by design.
+- **If starting Redis / Arq / AI Runtime** — intentionally update the BL-211 §7 sweep in the block that introduces the queue library import or the `workers/` directory or the `runAiTask` definition. Same migration-friendly pattern.
+- **If adding a Prisma model surface** that previously appeared on the banned list (`encryptedToken`, `tokenCipher`, `cipherText`, etc.) — intentionally update the BL-211 §9 schema sanity test in the migration block.
+- **If a new controller needs direct Prisma access** — extend `PRISMA_ALLOWLIST` in `backend-architecture-guard.contract.test.ts` §3 explicitly with a comment explaining why a service layer is not enough. Default answer is: extract a service.
+
+### Next operational validation (in order)
+
+1. **STAGING-SMOKE-AFTER-REFACTOR-1** — interactive HTTP/API smoke on staging (owner-gated).
+2. **AVITO-INTEGRATION-SMOKE-1** — real Avito integration smoke (requires real Avito test account).
+3. **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN → PERF-FIXES (conditional).
+
+Phases that stay deferred (do NOT mix into operational validation): security hardening, AI Runtime planning + implementation, Prisma schema evolution (BL-174), second-wave hardening (Telegram / Settings / Deals / Clients / Properties / Admin), EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
+This closure does NOT mean no future refactor — it records that the Phase #1 foundation pass is complete.
+
+---
+
 ## 1. Краткий вывод
 
 Backend Comisio — это **Express 5 + Prisma 5 + Postgres + JWT** с 11 route groups, 18 services, 17 Prisma моделей, ~90 endpoints, 412 unit/contract/ownership/source-scan тестов.

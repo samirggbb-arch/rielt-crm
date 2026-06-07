@@ -23,19 +23,22 @@
 
 ---
 
-## Backend refactor phase #1 closure — immediate sequence (2026-06-07)
+## Backend Refactor Phase #1 — CLOSED 🎉 (2026-06-07)
 
-**Status:** architecture-complete after BL-211. Backend tests baseline **1416/1416**. Avito split finalized (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules). Architecture guard tests installed (`backend/test/backend-architecture-guard.contract.test.ts`, 41 tests). Docs synchronized via BACKEND-DOCS-SYNC-2 ✅ 2026-06-07.
+**Status:** Backend Refactor Phase #1 is **CLOSED** as of 2026-06-07 via `BACKEND-REFACTOR-CLOSURE-1`. Backend tests baseline **1416/1416** (+663 from the 753 pre-refactor baseline). Avito split finalized (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules). Architecture guard tests installed (`backend/test/backend-architecture-guard.contract.test.ts`, 41 tests). Docs synchronized via BACKEND-DOCS-SYNC-2 ✅ 2026-06-07.
 
-**Immediate sequence (in order; do NOT reorder, do NOT skip ahead):**
+**Standalone closure report:** [`ai-workspace/history/backend-refactor-phase-1-closure.md`](../history/backend-refactor-phase-1-closure.md).
 
-1. **BACKEND-REFACTOR-CLOSURE-1** 🔵 next — the closure report for backend refactor phase #1. Docs-only artifact: 1-page summary of the BL-188..BL-211 sequence, test count delta (753 → 1416, +663), architecture surfaces gated by guards, deferred items, owner-facing handoff to staging smoke. 0 source/test/schema/dep changes.
-2. **STAGING-SMOKE-AFTER-REFACTOR-1** 🔵 queued — interactive HTTP/API smoke on staging after closure, mirroring the BL-162 INTERACTIVE-STAGING-SMOKE-1 protocol (auth/login + 13 reads + 5 entities CRUD + deals CSV + admin AI Finance + Telegram backend + AI balance). Do NOT start until closure done.
-3. **AVITO-INTEGRATION-SMOKE-1** 🔵 queued — real Avito integration smoke after staging smoke confirms green. Requires real Avito test account; OAuth connect + feed XML fetch + listing publish + incoming-message webhook ingest end-to-end against avito.ru. Do NOT start until staging smoke green.
-4. **BACKEND-LOAD-TEST-PLAN-1** 🔵 queued — planning-only block: target endpoint list, RPS targets, scenario matrix, harness selection, success criteria. 0 deps installed; no load-test tools chosen yet.
-5. **BACKEND-LOAD-TEST-HARNESS-1** 🔵 queued — implements the harness chosen in PLAN-1. Likely k6 or autocannon; selection happens during PLAN-1.
-6. **BACKEND-LOAD-TEST-RUN-1** 🔵 queued — execute the load-test scenarios against staging; collect metrics; produce report.
-7. **BACKEND-PERFORMANCE-FIXES-1** 🔵 conditional — only if RUN-1 reveals concrete bottlenecks. Otherwise skipped.
+**Important:** This closure does NOT mean no future refactor. It records that the Phase #1 foundation pass is complete.
+
+## Immediate sequence — operational validation (in order; do NOT reorder, do NOT skip ahead)
+
+1. **STAGING-SMOKE-AFTER-REFACTOR-1** 🔵 next — interactive HTTP/API smoke on staging mirroring the BL-162 INTERACTIVE-STAGING-SMOKE-1 protocol (auth/login + 13 reads + 5 entities CRUD + deals CSV + admin AI Finance + Telegram backend + AI balance). **Owner-gated.**
+2. **AVITO-INTEGRATION-SMOKE-1** 🔵 queued — real Avito integration smoke. Requires real Avito test account; OAuth connect + feed XML fetch + listing publish + incoming-message webhook ingest end-to-end against avito.ru. Do NOT start until staging smoke green.
+3. **BACKEND-LOAD-TEST-PLAN-1** 🔵 queued — planning-only block: target endpoint list, RPS targets, scenario matrix, harness selection, success criteria. 0 deps installed; no load-test tools chosen yet.
+4. **BACKEND-LOAD-TEST-HARNESS-1** 🔵 queued — implements the harness chosen in PLAN-1. Likely k6 or autocannon; selection happens during PLAN-1.
+5. **BACKEND-LOAD-TEST-RUN-1** 🔵 queued — execute the load-test scenarios against staging; collect metrics; produce report.
+6. **BACKEND-PERFORMANCE-FIXES-1** 🔵 conditional — only if RUN-1 reveals concrete bottlenecks. Otherwise skipped.
 
 **Deferred (NOT immediate next — do NOT mix into closure):**
 - **AVITO-TOKEN-ENCRYPT-AT-REST-1** — security hardening; owner-gated. Dedicated token + OAuth modules are ready; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates.

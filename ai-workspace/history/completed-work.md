@@ -12657,6 +12657,92 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## BACKEND-REFACTOR-CLOSURE-1 — Backend Refactor Phase #1 CLOSED ✅ 2026-06-07
+
+**Тип:** docs-only closure block — official record of Backend Refactor Phase #1 completion.
+**Приоритет:** P1 — closes the phase; hands off to operational validation (staging/real smoke + load test plan).
+**Связано:** BACKEND-REFACTOR-PLAN-1 (2026-06-05 planning) → BL-188..BL-211 (execution) → BACKEND-DOCS-SYNC-2 (docs sync) → **BACKEND-REFACTOR-CLOSURE-1 (this entry — official closure)** → STAGING-SMOKE-AFTER-REFACTOR-1 (next, owner-gated).
+
+**Standalone closure report:** [`ai-workspace/history/backend-refactor-phase-1-closure.md`](backend-refactor-phase-1-closure.md) — 9 sections: executive summary, full scope (28-row sequence table BL-188..BL-211 + BACKEND-DOCS-SYNC-2 + this closure), test count delta per block (753 → 1416, +663), major architecture before/after, deferred items, risks, handoff checklist, next execution sequence, closure statement.
+
+### Scope covered
+
+Phase #1 executed the foundation pass for backend service extraction, error handling, scheduler testability, Avito split, and architecture gating. Full sequence (chronological):
+
+- **BACKEND-REFACTOR-PLAN-1** ✅ 2026-06-05 — 10-block planning, tests-first per owner decision.
+- **BACKEND-TEST-GAPS-2** ✅ BL-188 2026-06-05 — tests-only behavior safety net. +88 tests (753 → 841).
+- **TASKS-SERVICE-EXTRACT-1** ✅ BL-189 2026-06-05 — first real backend refactor. `services/tasks.service.ts` 147 LOC. Controller thin (140 → 78 LOC, 0 Prisma, 0 ownership imports). +35 tests (841 → 876).
+- **TASKS-VALIDATOR-EXTRACT-1** ✅ BL-190 2026-06-05 — `validators/tasks.validator.ts` 70 LOC. Routes drop `validate()` middleware. Controller catches `TaskValidationError`. Wire format byte-for-byte. +25 tests (876 → 901).
+- **CONTROLLER-ERROR-ENVELOPE-1** ✅ BL-191 2026-06-05 — `utils/respond-error.ts` 70 LOC (`respondError` + `respondValidationError`). Adopted в tasks.controller только. +15 tests (901 → 916).
+- **GLOBAL-ERROR-MIDDLEWARE-1** ✅ BL-192 2026-06-05 — `middleware/error.middleware.ts` 50 LOC. `app.use(errorMiddleware)` mounted exactly once after static + SPA fallback. Defensive `headersSent → next(err)` guard. +18 tests (916 → 934).
+- **ERROR-CATCH-CLEANUP-1** ✅ BL-193 2026-06-05 — tasks.controller-only `handleUnexpectedTaskError` helper collapses 4 duplicated catch tails. Wire format byte-for-byte. +21 tests (934 → 955).
+- **ANALYTICS-SERVICE-AUDIT-1** ✅ BL-194 2026-06-05 — tests-only audit. Behavior + shape + ownership + graceful-degradation + controller + routes pins. Documented inconsistency (emptyAnalytics revenueChart 2-key vs 3-key) pinned not fixed → future EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1. +25 tests (955 → 980).
+- **SCHEDULER-UNIT-TESTABILITY-1** ✅ BL-195 2026-06-05 — `services/scheduler.service.ts` 140 LOC. 3 named async jobs extracted (`sendShowingRemindersJob`, `sendNoContactRemindersJob`, `sendPropertyMatchingJob`). `scheduler.ts` rewritten cron wiring-only (118 → 33 LOC). Cron literals preserved. +14 tests (980 → 994).
+- **AVITO-SERVICE-SPLIT-PLAN-1** ✅ BL-196 2026-06-05 — planning-only; 12-block split sequence + tests-first plan.
+- **AVITO-TEST-GAPS-1** ✅ BL-197 2026-06-05 — tests-only safety net. 5 new test files, +126 tests covering XML escape + feed XML shape + controller behavior + import mappers + stats helpers. 6 documented quirks pinned. (994 → 1120).
+- **AI-RUNTIME-QUEUE-READINESS-PLAN-1** ⬜ BL-198 — **queued; NOT executed в Phase #1.** Planning-only block queued separately from refactor closure. 0 deps; 0 Redis/Arq install; 0 schema change; 0 Coin policy change.
+- **AVITO-TOKEN-TEST-GAPS-1** ✅ BL-199 2026-06-06 — tests-only safety net. Single cohesive `test/avito-token.behavior.test.ts`, +57 tests (env accessors, fetchAvitoToken POST shape, refreshAccessToken contract incl. `new || old` rotation + in-place mutation, avitoFetch retry-once, OAuth connect URL shape, handleOAuthCallback positional sequence, token-leak prevention, security deferrals). (1120 → 1177).
+- **AVITO-INGEST-TEST-GAPS-1** ✅ BL-200 2026-06-06 — last queued tests-only Avito block. Single cohesive `test/avito-messages.behavior.test.ts` (~720 LOC, 11 sections), +74 tests. Avito tests-only safety net COMPLETE at 282 tests across 8 files. (1177 → 1251).
+- **AVITO-XML-EXTRACT-1** ✅ BL-201 2026-06-06 — first real Avito source extraction. `escapeXml` (8 LOC) → `services/avito/avito-xml.utils.ts` + NEW `services/avito/index.ts` barrel. +5 tests (1251 → 1256).
+- **AVITO-FEED-EXTRACT-1** ✅ BL-202 2026-06-06 — second extraction. `buildFeedXml` + private `getAccountByFeedToken` → `services/avito/avito-feed.service.ts` ~108 LOC. +8 tests (1256 → 1264).
+- **AVITO-IMPORT-MAPPER-EXTRACT-1** ✅ BL-203A 2026-06-06 — third extraction; pure mapper helpers only. 4 mappers → `services/avito/avito-import.mapper.ts` ~90 LOC. +7 tests (1264 → 1271).
+- **AVITO-IMPORT-SERVICE-EXTRACT-1** ✅ BL-203B 2026-06-06 — fourth extraction; completes import path split. NEW `services/avito/avito-shared.ts` ~30 LOC (5 helpers) + NEW `services/avito/avito-import.service.ts` ~140 LOC. DI factory pattern lands. +5 tests (1271 → 1276).
+- **AVITO-PUBLICATIONS-EXTRACT-1** ✅ BL-204 2026-06-06 — fifth extraction; publication-flow surfaces. NEW `services/avito/avito-publications.service.ts` ~110 LOC. +28 tests (1276 → 1304).
+- **AVITO-STATS-EXTRACT-1** ✅ BL-205 2026-06-06 — sixth extraction; stats sync. NEW `services/avito/avito-stats.service.ts` ~100 LOC. +11 tests (1304 → 1315).
+- **AVITO-MESSAGES-EXTRACT-1** ✅ BL-206 2026-06-06 — seventh extraction; incoming-message ingest. NEW `services/avito/avito-messages.service.ts` ~125 LOC. +10 tests (1315 → 1325).
+- **AVITO-ACCOUNT-EXTRACT-1** ✅ BL-207 2026-06-06 — eighth extraction; account status + disconnect. NEW `services/avito/avito-account.service.ts` ~45 LOC. +24 tests (1325 → 1349).
+- **AVITO-OAUTH-EXTRACT-1** ✅ BL-208 2026-06-06 — ninth extraction; OAuth connect/callback. Security-sensitive. 2-module split (`avito-oauth.config.ts` + `avito-oauth.service.ts`). +13 tests (1349 → 1362).
+- **AVITO-TOKEN-EXTRACT-1** ✅ BL-209 2026-06-06 — tenth and FINAL extraction; token exchange + refresh + avitoFetch chain. Most security-sensitive block. NEW `services/avito/avito-token.service.ts` ~95 LOC. +10 tests (1362 → 1372). **🎉 Avito split sequence COMPLETE: 10/10 extractions done.**
+- **AVITO-BARREL-CLEANUP-1** ✅ BL-210 2026-06-07 — mechanical cleanup. **DELETED `services/avito.service.ts`** (god-object). Widened `services/avito/index.ts` into canonical public surface. Consolidated `requireActiveAccount` + private `getAccountByUserId` в `avito-account.service.ts`. Controller import path → `'../services/avito'`. +3 tests (1372 → 1375). **🎉 Avito BL-196 split sequence FINALIZED.**
+- **BACKEND-ARCHITECTURE-GUARD-2** ✅ BL-211 2026-06-07 — final tests-only architecture gate. NEW `backend/test/backend-architecture-guard.contract.test.ts` ~470 LOC, +41 tests across 9 sections (Avito split anti-regression / Avito module boundaries / controller→service architecture / scheduler architecture / error handling architecture / no accidental security phase / no accidental queue/AI Runtime phase / no direct AI provider calls from controllers / Prisma+migration sanity). (1375 → 1416). **Backend refactor architecture work CLOSED.**
+- **BACKEND-DOCS-SYNC-2** ✅ 2026-06-07 — docs-only sync after BL-211. 6 ai-workspace docs updated.
+- **BACKEND-REFACTOR-CLOSURE-1** ✅ 2026-06-07 — **this entry; official Phase #1 closure.**
+
+### Test count delta
+
+- **Pre-refactor baseline:** 753/753 (Block 3 close).
+- **Final baseline after BL-211 + closure:** **1416/1416**.
+- **Net delta:** **+663 tests.**
+- **Gateway tests:** 31/31 throughout the phase (unchanged).
+
+### Major architecture results
+
+- `services/avito.service.ts` (846-LOC god-object) → **DELETED**; replaced by canonical barrel + 12 single-responsibility modules.
+- `tasks.controller.ts` (140 LOC with Prisma + ownership logic) → 78 LOC thin controller; service does Prisma; validator does Zod.
+- Per-controller inline 9-line catch-all → single `errorMiddleware` mounted once; `respondError` / `respondValidationError` helpers.
+- `scheduler.ts` 118 LOC inline cron callbacks → 33 LOC wiring; `scheduler.service.ts` ~140 LOC with 3 named jobs.
+- `PRISMA_ALLOWLIST` shrunk from `{auth, tasks}` to `{auth.controller.ts}`.
+- Central architecture gate installed (`backend-architecture-guard.contract.test.ts`, 41 tests, 9 sections) plus per-block guards (BL-188..BL-210).
+
+### Important — what this closure does NOT mean
+
+**This closure does NOT mean no future refactor.** It records that the Phase #1 foundation pass (service extraction + error-handling foundation + scheduler testability + Avito split + architecture gating) is complete. Future refactors (security hardening, AI Runtime, schema evolution, second-wave hardening for Telegram/Settings/Deals/Clients/Properties/Admin) are tracked separately и stay deferred.
+
+### Не трогаем (compliance with BACKEND-REFACTOR-CLOSURE-1 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files; tests.
+- ✅ Prisma schema, migrations, dependencies.
+- ✅ Auth; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No security phase started; no load testing started; no staging smoke started; no real Avito integration smoke started; no AI Runtime started; no second-wave Telegram/Settings/Deals/Clients/Properties/Admin hardening started.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1416/1416 pass** (unchanged) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Next
+
+- **STAGING-SMOKE-AFTER-REFACTOR-1** — interactive HTTP/API smoke on staging (owner-gated).
+- Then in order: **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN → PERF-FIXES (conditional).
+- **NOT immediate next (stay deferred):** AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1; Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-DOCS-SYNC-2 — docs synchronization after architecture-guard installation ✅ 2026-06-07
 
 **Тип:** docs-only synchronization block — keeps ai-workspace documentation honest after BL-211.
