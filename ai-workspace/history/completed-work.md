@@ -12657,6 +12657,90 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## RATE-LIMIT-TUNING-1 — env-driven IP bypass for staging load-test windows ✅ 2026-06-08
+
+**Тип:** scoped fix-block. Adds an env-driven, production-safe bypass to the global rate-limiter so single-IP staging load tests can run; production protection unchanged. **0 schema / migration / dependency changes; 0 frontend changes; 0 Telegram/AI ledger/EU gateway/Redis-Arq/property thumbnail changes; 0 deps added.**
+**Приоритет:** P1 — unblocks BL-219 (BACKEND-LOAD-TEST-RUN-1) re-run.
+**Связано:** BACKEND-LOAD-TEST-RUN-1 (2026-06-08; F1 — `express-rate-limit` 429 storm) → **RATE-LIMIT-TUNING-1 (this entry)** → re-run BACKEND-LOAD-TEST-RUN-1 (smoke → baseline → spike → soak) → BACKEND-PERFORMANCE-FIXES-1 (conditional) → AI Runtime planning unlock.
+
+### Diagnosis (verbatim from prompt §1.3 table)
+
+| Current rate-limit surface | Current behavior | Load-test problem | Proposed safe change | Production impact |
+|---|---|---|---|---|
+| Global `app.use(rateLimit({ windowMs: 15*60*1000, max: 300 }))` (`app.ts:112`) | 300 reqs / 15 min per IP across ALL routes incl. `/api/health` + SPA; `trust proxy 1` → `req.ip` normalized | k6 single-IP smoke exhausts 300 in ~30 s → 429 storm | Add `skip` callback: `skip: (req) => isLoadTestBypassIp(req.ip, loadTestBypassIps)`; env-driven, default empty | **None when LOAD_TEST_BYPASS_IPS unset (default).** |
+| `authLimiter` (max 5) on `/api/auth/{login,signup,telegram-miniapp}` | 5 attempts / 15 min per IP — credential stuffing protection | Not on critical path | **Bypass intentionally NOT applied.** | None. |
+| `uploadLimiter` (max 20) on `/api/settings/profile` | 20 uploads / 15 min per IP | Not exercised | **Bypass intentionally NOT applied.** | None. |
+| `/api/telegram` mounted before global limiter | BL-154 design lock — Telegram IPs bypass global | Unchanged | No change | None. |
+| `trust proxy 1` | `req.ip` reflects real client | OK | No change | None. |
+
+### Chosen option
+
+**Env-driven IP bypass on the global limiter only.** Preferred over a staging-wide higher limit because: precise (only the runner IP exempts; other staging traffic still gets the full 300/window protection); easy to revert (unset env, redeploy); auditable (29 contract tests pin invariants).
+
+### Files changed
+
+- **NEW `backend/src/utils/load-test-bypass.ts`** (~30 LOC, pure helpers).
+  - `parseLoadTestBypassIps(raw: string | undefined): Set<string>` — comma-separated; trims whitespace; drops empty entries; non-string → empty set.
+  - `isLoadTestBypassIp(ip, set): boolean` — exact match only; **no substring matching**; **no CIDR / range**; case-sensitive (matches lower-case IPv6 form).
+  - Module has no I/O, no logger, no Prisma, no `fetch`, no `process.env` access. All env reads happen in `app.ts`.
+- **MOD `backend/src/app.ts`** (+~12 LOC):
+  - 1-line import: `import { parseLoadTestBypassIps, isLoadTestBypassIp } from './utils/load-test-bypass'`.
+  - At startup, parse `process.env.LOAD_TEST_BYPASS_IPS` once into `const loadTestBypassIps`.
+  - If `size > 0`, emit one `logger.warn` that includes **count only**, not raw IPs.
+  - Wire `skip: (req) => isLoadTestBypassIp(req.ip, loadTestBypassIps)` into the GLOBAL `rateLimit({ windowMs: ..., max: 300, ... })` call.
+  - `authLimiter` and `uploadLimiter` definitions are byte-for-byte unchanged.
+- **NEW `backend/test/rate-limit-loadtest.contract.test.ts`** (~200 LOC, **+29 tests** across 5 sections; see "Tests delta" below).
+- **MOD `backend/.env.example`** (+10 LOC `LOAD_TEST_BYPASS_IPS` block with production-safety warnings).
+- **MOD `load-tests/k6/README.md`** — new "Rate-limit bypass for staging load-test windows" section: how to determine runner IP (`curl https://api.ipify.org`); how to set on Coolify; verification via startup log; how to disable after window; hard rules (global limiter only; no authLimiter/uploadLimiter touch; exact match; no CIDR; no production unless owner approves).
+- **MOD ai-workspace docs (5)** + **MOD QA reports (2)**.
+
+### Behaviour preservation
+
+- When `LOAD_TEST_BYPASS_IPS` is unset (default everywhere — `.env.example`, all current deploys), `parseLoadTestBypassIps` returns an empty `Set`. The `skip` callback then always returns `false`. The global limiter behaves byte-for-byte as before.
+- **Production global limit stays 300/15 min.** Pinned by test.
+- **`authLimiter` max stays 5.** Pinned by test.
+- **`uploadLimiter` max stays 20.** Pinned by test.
+- No new dependency.
+
+### Tests delta
+
+| Section | Tests added | Pins |
+|---|---|---|
+| §1 `parseLoadTestBypassIps` pure helper | 8 | undefined/empty/whitespace/single/comma-separated/trim/drop-empty/non-string |
+| §2 `isLoadTestBypassIp` exact-match | 6 | empty set; undefined / empty `req.ip`; exact match; **NO substring matching** (critical security pin); **NO CIDR / range**; case-sensitive |
+| §3 `app.ts` source-scan | 11 | imports both helpers; reads env exactly once; global `rateLimit({ max: 300 })` has `skip` wired to `isLoadTestBypassIp(req.ip, …)`; skip body has no `req.headers[`/`x-forwarded-for`; `authLimiter` has NO `skip` and NO `isLoadTestBypassIp`; `uploadLimiter` has NO `skip` / `isLoadTestBypassIp`; production defaults 300/5/20 preserved; no `DISABLE_RATE_LIMIT` / `RATE_LIMIT_DISABLED` / `SKIP_RATE_LIMIT` env backdoor; no `req.path.startsWith('/api/')` skip; no `skip: () => true`; `trust proxy 1` preserved; startup log uses `loadTestBypassIps.size` only |
+| §4 module-boundary | 2 | file exists with exactly the 2 exports; no Prisma/logger/supabase/fetch/`process.env` |
+| §5 `package.json` | 1 | `express-rate-limit` still present; no new IP/CIDR dep |
+| **TOTAL** | **+29 tests** | **1477 → 1506/1506** |
+
+Existing `security-hardening.contract.test.ts` line-224 assertion (`>=3 rateLimit configurations`) continues to hold — my change adds a `skip` callback but the 3 `rateLimit({})` calls + their `windowMs` + `max:NNN` patterns are preserved.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1477 → 1506/1506 (+29)** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Не трогаем (compliance with RATE-LIMIT-TUNING-1 constraints)
+
+- ✅ Rate limiting NOT disabled globally; NOT raised in production silently; NOT exempt all `/api/`; NOT bypassed auth.
+- ✅ Prisma schema; migrations; deps; frontend; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No real Avito operations performed. No baseline/spike/soak run in this block. No AI Runtime started.
+- ✅ No "while-I'm-here" refactors.
+
+### Next
+
+- **Owner sets `LOAD_TEST_BYPASS_IPS=<runner-public-IP>`** on the staging Coolify deploy (after determining via `curl https://api.ipify.org`), redeploys staging, verifies the `[rate-limit] LOAD_TEST_BYPASS_IPS active: 1 IP(s) exempt …` startup log.
+- **Re-run BACKEND-LOAD-TEST-RUN-1**: smoke → baseline → spike → soak against staging. Owner-gated per profile. Owner approval required before the 30-min soak.
+- After all four profiles green, AI Runtime planning unlocks.
+- After the window, unset `LOAD_TEST_BYPASS_IPS` on Coolify and redeploy.
+- **Stay deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-LOAD-TEST-RUN-1 — smoke FAILED at the gate (rate-limit) 🔴 2026-06-08
 
 **Тип:** staged load-test execution against staging only. **0 production traffic; 0 real Avito ops; 0 staging writes; 0 runtime source / test / schema / dependency changes; 0 npm deps added; 0 credentials committed.**

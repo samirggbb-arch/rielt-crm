@@ -8,6 +8,7 @@ import { validateProductionEnv } from './config/env'
 import { logger } from './utils/logger'
 import { resolveFrontendDistPath } from './utils/frontend-dist'
 import { errorMiddleware } from './middleware/error.middleware'
+import { parseLoadTestBypassIps, isLoadTestBypassIp } from './utils/load-test-bypass'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
 import analyticsRoutes from './routes/analytics.routes'
@@ -108,11 +109,23 @@ app.use(express.json({ limit: '10mb' }))
 app.use('/api/telegram', telegramRoutes)
 
 // ── Global rate limit ─────────────────────────────────────────────────────────
-// 300/15min: SPA makes 3-5 requests per page load; 100 was too tight for normal usage
+// 300/15min: SPA makes 3-5 requests per page load; 100 was too tight for normal usage.
+//
+// LOAD_TEST_BYPASS_IPS (default empty) exempts specific runner IPs from THIS limiter
+// only — credential-stuffing protection (authLimiter) and upload-flood protection
+// (uploadLimiter) are NEVER bypassed. See utils/load-test-bypass.ts.
+const loadTestBypassIps = parseLoadTestBypassIps(process.env.LOAD_TEST_BYPASS_IPS)
+if (loadTestBypassIps.size > 0) {
+  logger.warn(
+    `[rate-limit] LOAD_TEST_BYPASS_IPS active: ${loadTestBypassIps.size} IP(s) exempt from the global limiter. ` +
+    `Auth + upload limiters unaffected. Unset after the load-test window.`,
+  )
+}
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
   message: { error: 'Слишком много запросов, попробуйте позже' },
+  skip: (req) => isLoadTestBypassIp(req.ip, loadTestBypassIps),
 }))
 
 // ── Auth rate limit (stricter) ────────────────────────────────────────────────

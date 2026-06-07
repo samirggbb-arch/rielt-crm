@@ -98,6 +98,52 @@ k6 run load-tests/k6/smoke.js
 
 ---
 
+## ⚠ Rate-limit bypass for staging load-test windows (RATE-LIMIT-TUNING-1)
+
+The backend's global rate-limiter caps a single client IP at **300 requests / 15 minutes**.
+A k6 smoke profile (5 VUs / 1 min) makes ~690 requests / minute from the runner IP and
+will trigger 429 responses for ~60 % of requests after ~30 s. This is correct
+production behaviour; it is an obstacle to staging load tests.
+
+To run baseline / spike / soak from a single runner IP, the runner IP must be added
+to the **`LOAD_TEST_BYPASS_IPS`** env var on the staging deploy. Defaults are empty
+so production and any staging deploy without the env set behave exactly as before.
+
+**How to enable for a staging load-test window:**
+
+1. Determine the public IP of your load-test runner:
+   ```bash
+   curl -sS https://api.ipify.org && echo
+   ```
+2. Set the env var on the staging Coolify service:
+   ```
+   LOAD_TEST_BYPASS_IPS=203.0.113.10
+   ```
+   Multiple IPs are comma-separated, e.g. `203.0.113.10,198.51.100.7`.
+3. Redeploy staging; check the backend startup log for the line
+   `[rate-limit] LOAD_TEST_BYPASS_IPS active: 1 IP(s) exempt …` (count only, no raw IPs).
+4. Run the desired k6 profile against staging.
+
+**How to disable after the window:**
+
+- Remove the env var (or set it to empty) on the staging Coolify service.
+- Redeploy. The startup log line will no longer appear; behaviour returns to today's default.
+
+**Hard rules:**
+
+- The bypass affects **only the global limiter** (300/15 min across all routes).
+  `authLimiter` (5/15 min on `/api/auth/{login,signup,telegram-miniapp}`) and
+  `uploadLimiter` (20/15 min on `/api/settings/profile`) are **never** bypassed.
+- Exact IP match only — **no CIDR ranges, no substring matching**.
+- Matched via `req.ip` (which Express normalizes through `trust proxy 1` →
+  Coolify/Nginx → the real client IP). No raw `x-forwarded-for` header is read.
+- Do **not** set `LOAD_TEST_BYPASS_IPS` in production unless owner has explicitly
+  approved and understands the risk. Default is empty everywhere.
+- The harness contract test (`backend/test/rate-limit-loadtest.contract.test.ts`)
+  pins these invariants — any future change that disables them will fail tests.
+
+---
+
 ## ⚠ Production warning
 
 **Do not run baseline / spike / soak against production.** The harness will refuse to run them on
