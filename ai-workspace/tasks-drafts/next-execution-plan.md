@@ -23,6 +23,32 @@
 
 ---
 
+## Backend refactor phase #1 closure — immediate sequence (2026-06-07)
+
+**Status:** architecture-complete after BL-211. Backend tests baseline **1416/1416**. Avito split finalized (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules). Architecture guard tests installed (`backend/test/backend-architecture-guard.contract.test.ts`, 41 tests). Docs synchronized via BACKEND-DOCS-SYNC-2 ✅ 2026-06-07.
+
+**Immediate sequence (in order; do NOT reorder, do NOT skip ahead):**
+
+1. **BACKEND-REFACTOR-CLOSURE-1** 🔵 next — the closure report for backend refactor phase #1. Docs-only artifact: 1-page summary of the BL-188..BL-211 sequence, test count delta (753 → 1416, +663), architecture surfaces gated by guards, deferred items, owner-facing handoff to staging smoke. 0 source/test/schema/dep changes.
+2. **STAGING-SMOKE-AFTER-REFACTOR-1** 🔵 queued — interactive HTTP/API smoke on staging after closure, mirroring the BL-162 INTERACTIVE-STAGING-SMOKE-1 protocol (auth/login + 13 reads + 5 entities CRUD + deals CSV + admin AI Finance + Telegram backend + AI balance). Do NOT start until closure done.
+3. **AVITO-INTEGRATION-SMOKE-1** 🔵 queued — real Avito integration smoke after staging smoke confirms green. Requires real Avito test account; OAuth connect + feed XML fetch + listing publish + incoming-message webhook ingest end-to-end against avito.ru. Do NOT start until staging smoke green.
+4. **BACKEND-LOAD-TEST-PLAN-1** 🔵 queued — planning-only block: target endpoint list, RPS targets, scenario matrix, harness selection, success criteria. 0 deps installed; no load-test tools chosen yet.
+5. **BACKEND-LOAD-TEST-HARNESS-1** 🔵 queued — implements the harness chosen in PLAN-1. Likely k6 or autocannon; selection happens during PLAN-1.
+6. **BACKEND-LOAD-TEST-RUN-1** 🔵 queued — execute the load-test scenarios against staging; collect metrics; produce report.
+7. **BACKEND-PERFORMANCE-FIXES-1** 🔵 conditional — only if RUN-1 reveals concrete bottlenecks. Otherwise skipped.
+
+**Deferred (NOT immediate next — do NOT mix into closure):**
+- **AVITO-TOKEN-ENCRYPT-AT-REST-1** — security hardening; owner-gated. Dedicated token + OAuth modules are ready; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates.
+- **APIKEY-HASH-AT-REST-1** — settings API-key hashing migration.
+- **AI-RUNTIME-QUEUE-READINESS-PLAN-1** (BL-198) — planning-only; queued separately from refactor closure.
+- **Redis / Arq / worker runtime** — full AI Runtime implementation; out of scope for refactor closure.
+- **AI Runtime** — out of scope for refactor closure.
+- **Prisma schema changes** including BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1.
+- **Telegram / Settings / Deals / Clients / Properties / Admin second-wave hardening** — separate blocks, do NOT mix into closure.
+- **EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1** — frontend audit + owner approval.
+
+---
+
 ## Блок 3 — Backend foundation hardening (started 2026-06-03)
 
 **Старт:** BACKEND-ARCHITECTURE-AUDIT-1 ✅ done 2026-06-03 (audit-only).

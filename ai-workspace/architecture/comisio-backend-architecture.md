@@ -576,18 +576,35 @@ R3 (audit) — **settings.service.ts без dedicated test file**. Закрыв�
 
 ### Avito
 
-**Components:**
-- Avito service (`services/avito.service.ts`, 846 строк) — OAuth + feed XML + listing publication + incoming messages
-- 3 public routes + ~6 authenticated routes
+**Components (post-BL-210, current 2026-06-07):**
+- **`services/avito.service.ts` — DELETED** (god-object gone after BL-210 AVITO-BARREL-CLEANUP-1).
+- **`services/avito/index.ts` — canonical Avito public surface** (composition-only barrel). Used by `avito.controller.ts` via `import * as avitoService from '../services/avito'`.
+- **12 modules under `services/avito/`:**
+  - `avito-account.service.ts` — `getAccountStatus`, `disconnectAccount`, `requireActiveAccount`, private `getAccountByUserId`.
+  - `avito-feed.service.ts` — `buildFeedXml`, private `getAccountByFeedToken`.
+  - `avito-import.mapper.ts` — pure mappers `propertyTypeFromAvito`/`listingCategoryFromAvito`/`collectImageUrls`/`normalizeAvitoItem`.
+  - `avito-import.service.ts` — `importItems` (DI factory), `upsertPublication`, private `replacePropertyPhotos`, `ImportDeps` type.
+  - `avito-messages.service.ts` — `ingestIncomingMessage`, `AvitoIncomingMessageInput` type, private `findOrCreateClientForIncomingMessage`.
+  - `avito-oauth.config.ts` — pure config: `AVITO_OAUTH_URL` + `getClientId`/`getClientSecret`/`getOAuthRedirectUri` env accessors.
+  - `avito-oauth.service.ts` — `getOAuthConnectUrl`, `handleOAuthCallback` (DI factory), `OAuthDeps` type.
+  - `avito-publications.service.ts` — `publishProperty` (DI), `syncPropertyPrice` (DI), `getPropertyPublication`, `PublicationsDeps` type.
+  - `avito-shared.ts` — shared helpers `supabase`/`text`/`numberOrZero`/`toIsoOrNow`/`toArray`.
+  - `avito-stats.service.ts` — `syncPropertyStats` (DI), `StatsSummary` + `StatsDeps` types.
+  - `avito-token.service.ts` — `fetchAvitoToken`, `refreshAccessToken`, `avitoFetch` (retry-once).
+  - `avito-xml.utils.ts` — `escapeXml`.
+- 3 public routes + ~6 authenticated routes (unchanged).
+
+**Architecture gate:** `backend/test/backend-architecture-guard.contract.test.ts` (BL-211, 41 tests across 9 sections) pins this layout: avito.service.ts MUST NOT exist; services/avito/index.ts is the canonical surface; controller imports from `'../services/avito'` only; each of the 12 modules owns its declared exports; barrel is composition-only.
 
 **Rules:**
-- **OAuth flow** — `state` параметр для CSRF protection; verify в `oauth/callback` controller
-- **Feed XML** — token в URL (`/feed/:token.xml`) валидируется как `AvitoAccount.feedToken` → resolves userId
-- **Incoming message** — `AVITO_WEBHOOK_SECRET` header check
-- **Listing publication** — ownership via `propertyId` belongs to user
-- **Никаких secrets в логах** (token, OAuth secret, webhook secret)
+- **OAuth flow** — `state` параметр для CSRF protection; verify в `oauth/callback` controller.
+- **Feed XML** — token в URL (`/feed/:token.xml`) валидируется как `AvitoAccount.feedToken` → resolves userId.
+- **Incoming message** — `AVITO_WEBHOOK_SECRET` header check.
+- **Listing publication** — ownership via `propertyId` belongs to user.
+- **Никаких secrets в логах** (token, OAuth secret, webhook secret).
+- **Controller → barrel only** — avito.controller MUST NOT import from `services/avito/avito-*` per-module paths.
 
-**Current gap:** R1 — **846 lines + 3 public routes без unit tests**. Закрывается **AVITO-INTEGRATION-QA-1** (BL-152, P1).
+**Status:** R1 closed via BL-201..BL-210 source-extraction sequence + BL-197/199/200 tests-only safety net (282 Avito tests) + BL-211 architecture guard. Backend baseline **1416/1416**. Real Avito integration smoke (OAuth connect + feed XML + publication + webhook ingest) is queued as **AVITO-INTEGRATION-SMOKE-1** after **BACKEND-REFACTOR-CLOSURE-1** + **STAGING-SMOKE-AFTER-REFACTOR-1**; load testing queued after that as **BACKEND-LOAD-TEST-PLAN-1** → HARNESS → RUN. Security/AI/Redis/Arq остаются deferred (see Section 17 + Section 18).
 
 ### EU AI Gateway
 

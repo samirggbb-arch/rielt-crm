@@ -12654,5 +12654,68 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 
 ### Next
 
-- **AVITO-TOKEN-ENCRYPT-AT-REST-1** (security hardening; owner-gated). Dedicated token + OAuth modules are ready; the BL-211 §6 sweep will fail when encryption helpers appear — pinning the migration through this guard file in addition to the existing `security-hardening.contract.test.ts` PINNED DEFERRED.
-- Or per `next-execution-plan.md`: backend framework follow-ups (BL-194 EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 with owner approval; AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 planning).
+- **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
+- **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
+
+## BACKEND-DOCS-SYNC-2 — docs synchronization after architecture-guard installation ✅ 2026-06-07
+
+**Тип:** docs-only synchronization block — keeps ai-workspace documentation honest after BL-211.
+**Приоритет:** P1 — closes documentation gap; prepares for BACKEND-REFACTOR-CLOSURE-1.
+**Связано:** BL-210 (Avito split finalized) → BL-211 (architecture guards installed) → **BACKEND-DOCS-SYNC-2 (this entry)** → BACKEND-REFACTOR-CLOSURE-1 (next) → STAGING-SMOKE-AFTER-REFACTOR-1 → AVITO-INTEGRATION-SMOKE-1 → BACKEND-LOAD-TEST-PLAN-1.
+
+### Goal
+
+Synchronize all ai-workspace documentation so the project state honestly reflects:
+- Backend refactor phase #1 is **architecture-complete**.
+- Avito split is finalized.
+- Architecture guard tests are installed.
+- Remaining current-phase item is **BACKEND-REFACTOR-CLOSURE-1**.
+- After closure: **STAGING-SMOKE-AFTER-REFACTOR-1 → AVITO-INTEGRATION-SMOKE-1 → BACKEND-LOAD-TEST-PLAN-1**.
+- Security/AI/schema phases remain deferred and **must not be mixed** into current refactor closure.
+
+### Files changed
+
+**Source / tests / schema / deps:** none (docs-only block).
+
+**Docs (6):**
+- `ai-workspace/current-status.md` — added prominent post-BL-211 status block at top of TL;DR section; bumped snapshot date to 2026-06-07.
+- `ai-workspace/history/completed-work.md` — updated BL-211 "Next" section to point at BACKEND-REFACTOR-CLOSURE-1 (was pointing at AVITO-TOKEN-ENCRYPT-AT-REST-1); added this BACKEND-DOCS-SYNC-2 entry.
+- `ai-workspace/tasks-drafts/backlog.md` — added BACKEND-DOCS-SYNC-2 (done) + BACKEND-REFACTOR-CLOSURE-1 (next) + STAGING-SMOKE-AFTER-REFACTOR-1 (queued) + AVITO-INTEGRATION-SMOKE-1 (queued) + BACKEND-LOAD-TEST-PLAN-1 (queued) rows; deferred list reaffirmed (AVITO-TOKEN-ENCRYPT-AT-REST-1, APIKEY-HASH-AT-REST-1, AI-RUNTIME-QUEUE-READINESS-PLAN-1, Redis/Arq, BL-174, Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening).
+- `ai-workspace/tasks-drafts/next-execution-plan.md` — rewrote immediate sequence to: BACKEND-REFACTOR-CLOSURE-1 → STAGING-SMOKE-AFTER-REFACTOR-1 → AVITO-INTEGRATION-SMOKE-1 → BACKEND-LOAD-TEST-PLAN-1 → BACKEND-LOAD-TEST-HARNESS-1 → BACKEND-LOAD-TEST-RUN-1 → BACKEND-PERFORMANCE-FIXES-1 (if needed). Removed AVITO-TOKEN-ENCRYPT-AT-REST-1 from immediate-next slot.
+- `ai-workspace/tasks-drafts/product-roadmap.md` — added "Backend refactor phase #1 architecture-complete" milestone in TL;DR; next milestone = closure + staging/real smoke + load test plan; security/AI/schema phases stay later milestones.
+- `ai-workspace/architecture/comisio-backend-architecture.md` — updated Avito integration components section (Section 12) so it accurately reflects: `services/avito.service.ts` **deleted**; `services/avito/index.ts` canonical surface; 12 modules listed; controllers use barrel; scheduler wiring-only done; error middleware foundation done; security/AI/Redis/Arq deferred; load testing queued after smoke. BL-211 entry already lists the guard file.
+
+### Behaviour preservation
+
+- 0 runtime changes.
+- 0 test changes.
+- 0 Prisma schema / migration / dependency changes.
+- 0 source-scan test changes (no doc path metadata required updates).
+
+### Tests delta
+
+- Backend test count unchanged: **1416/1416**.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1416/1416 pass** (unchanged) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 (untouched) |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Не трогаем (compliance with BACKEND-DOCS-SYNC-2 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files; tests.
+- ✅ Prisma schema, migrations, dependencies.
+- ✅ Auth; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No security phase started; no load testing started; no real Avito integration smoke started; no AI Runtime started.
+- ✅ No "while-I'm-here" refactors.
+
+### Next
+
+- **BACKEND-REFACTOR-CLOSURE-1** — the closure report (current-phase final item).
+- Then in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
