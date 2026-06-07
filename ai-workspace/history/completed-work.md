@@ -12657,6 +12657,106 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## BACKEND-LOAD-TEST-PLAN-1 — staged load-testing plan ✅ 2026-06-07
+
+**Тип:** planning-only block (no runtime / test / schema / dependency changes; no scripts; no k6 install; no load tests run).
+**Приоритет:** P1 — gates BACKEND-LOAD-TEST-HARNESS-1.
+**Связано:** BACKEND-REFACTOR-CLOSURE-1 (2026-06-07, Phase #1 CLOSED) → STAGING-SMOKE-AFTER-REFACTOR-1 (2026-06-07, green) → **BACKEND-LOAD-TEST-PLAN-1 (this entry)** → BACKEND-LOAD-TEST-HARNESS-1 (next) → BACKEND-LOAD-TEST-DRY-RUN-1 → BACKEND-LOAD-TEST-RUN-1 → BACKEND-PERFORMANCE-FIXES-1 (conditional) → optional PROD-TINY-READONLY-SMOKE-1 (owner-approved).
+
+**Plan doc:** [`ai-workspace/qa/backend-load-test-plan-1.md`](../qa/backend-load-test-plan-1.md) — 13 sections (executive summary; scope; environments; test-data requirements; 8 scenario groups; 5 load profiles; metrics; pass/fail thresholds; risk controls; proposed k6 harness structure; execution order; reporting template; deferred items).
+
+### Scope (included)
+
+- Backend API under normal CRM usage.
+- Frontend SPA shell route availability (`/`, `/app/dashboard`, `/app/integrations`, `/tg/auth`).
+- Authenticated CRM reads (clients / deals / tasks / properties / analytics / settings / AI balance).
+- Authenticated CRM writes — **staging only** (create-client; create-task; optional create-deal; optional create-property with no Avito chain). Payloads tagged `[loadtest]` + `RUN_ID`.
+- Avito read-only endpoint smoke — **only `GET /api/avito/account`**. Proves canonical-barrel resolution under load.
+- Telegram / Mini App shell — **only `GET /tg/auth`** (SPA fallback).
+
+### Scope (excluded; hard exclusions)
+
+- Real Avito OAuth/import/publish/sync/webhook → reserved for AVITO-INTEGRATION-SMOKE-1.
+- Destructive production writes; massive production traffic.
+- AI Runtime / Redis / Arq paths (don't exist in runtime yet).
+- Token encryption / security migration surfaces (AVITO-TOKEN-ENCRYPT-AT-REST-1, APIKEY-HASH-AT-REST-1).
+- Admin mutating endpoints (Coin grants/revokes, plan grants, AI block/unblock, etc.) — never load-tested.
+- Telegram bot endpoints (`/api/telegram/bot/*` × 18 + `/webhook` + `/webhook/test`) — never load-tested.
+- Auth `forgot-password`/`reset-password`/`telegram-miniapp`; Properties `/import` (Avito chain); Deals `rent-action`; Settings writes; deals/properties delete.
+
+### Environments
+
+- **Staging primary:** `https://staging.evometr.ru` (frontend + `/api`).
+- **Production:** off by default; only §6 "Production tiny smoke" (1–5 VUs / 1–2 min / read-only / owner-approved per run).
+- **Local:** dry-run only.
+
+### Load profiles
+
+| Profile | VUs | Duration | Use |
+|---|---|---|---|
+| Smoke | 5–10 | 1–2 min | sanity-check scripts |
+| Baseline | 25–50 | 5–10 min | normal-load characterisation |
+| Spike | ramp 10 → 100 | 1–3 min | burst behaviour |
+| Soak | 25–50 | 30–60 min | memory / connection leak detection |
+| Production tiny smoke | 1–5 | 1–2 min | post-deploy sanity (read-only, owner-approved) |
+
+### Pass/fail thresholds (initial)
+
+- `/api/health` p95 < 300 ms.
+- Common CRM reads p95 < 800 ms.
+- Heavier reads (`/api/analytics`, `/api/deals/export.csv`) p95 < 2500 ms (target < 1500 ms).
+- Write operations p95 < 1500 ms.
+- 5xx rate: =0 smoke / <1% baseline / <0.1% soak.
+- `PrismaClientInitializationError` = 0. No crash loop. No DB connection exhaustion. <5% RSS growth per 30 min in soak. Event-loop p99 < 200 ms (target < 50 ms).
+
+### Risk controls
+
+- Do NOT load test production except tiny owner-approved read-only smoke.
+- Do NOT run destructive writes without test-data tagging + cleanup plan.
+- Do NOT touch real Avito account (`GET /api/avito/account` only; everything else reserved for AVITO-INTEGRATION-SMOKE-1).
+- 7 abort triggers documented (5xx spike / DB pool exhaustion / CPU-RAM runaway / auth failure loop / write amplification / external 429 / Anthropic 429).
+- Coordinate with Coolify lifecycle; never two test profiles in parallel against the same target.
+
+### Proposed k6 harness structure (for BACKEND-LOAD-TEST-HARNESS-1; NOT created in this block)
+
+```
+load-tests/k6/
+├── README.md
+├── config.js
+├── smoke.js / baseline.js / spike.js / soak.js
+├── scenarios/{public-smoke, auth, crm-read, crm-write-staging-only, avito-readonly, tg-shell}.js
+└── utils/{auth, http}.js
+```
+
+Constraints on the future harness: refuse write scenarios against production hosts; refuse anything beyond `public-smoke.js` + `crm-read.js` against production; tag write payloads with `[loadtest]` + `RUN_ID`; per-scenario k6 `thresholds` aligned with the plan.
+
+### Не трогаем (compliance with BACKEND-LOAD-TEST-PLAN-1 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files; tests.
+- ✅ Prisma schema, migrations, dependencies.
+- ✅ No k6 install. No load test scripts created. No load tests run.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No real Avito operations (no OAuth connect/callback, no import-items, no publish/feed-ready, no price sync, no stats sync, no webhook simulation).
+- ✅ No security phase started; no AI Runtime started; no Redis/Arq started.
+- ✅ No "while-I'm-here" refactors.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1416/1416 pass** (unchanged) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+
+### Next
+
+- **BACKEND-LOAD-TEST-HARNESS-1** — create the `load-tests/k6/` files per §10 of the plan; compile-check only; no runs.
+- Then in order: BACKEND-LOAD-TEST-DRY-RUN-1 → BACKEND-LOAD-TEST-RUN-1 → BACKEND-PERFORMANCE-FIXES-1 (conditional) → optional PROD-TINY-READONLY-SMOKE-1 (owner-approved).
+- **Stay deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## STAGING-SMOKE-AFTER-REFACTOR-1 — operational smoke after Phase #1 closure ✅ 2026-06-07
 
 **Тип:** docs-only operational smoke (no runtime / test / schema / dependency changes).
