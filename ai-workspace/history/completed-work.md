@@ -12657,6 +12657,65 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## BACKEND-LOAD-TEST-DRY-RUN-1 — safe dry-run (partial; k6 install pending) ✅ 2026-06-08
+
+**Тип:** docs-only safe dry-run block (no runtime / test / schema / dependency changes; **0 load tests run; 0 production traffic; 0 real Avito ops; 0 credentials used; 0 k6 install**).
+**Приоритет:** P1 — gates BACKEND-LOAD-TEST-RUN-1.
+**Связано:** BACKEND-LOAD-TEST-PLAN-1 (2026-06-07) → BACKEND-LOAD-TEST-HARNESS-1 (2026-06-08) → **BACKEND-LOAD-TEST-DRY-RUN-1 (this entry — partial)** → BACKEND-LOAD-TEST-RUN-1 (queued; owner-gated per profile) → BACKEND-PERFORMANCE-FIXES-1 (conditional) → optional PROD-TINY-READONLY-SMOKE-1.
+
+**QA report:** [`ai-workspace/qa/backend-load-test-dry-run-1-report.md`](../qa/backend-load-test-dry-run-1-report.md) — 9 sections (scope + safety; k6 availability; static validation; `k6 inspect` results; tiny staging smoke results; logs/monitoring; findings; whether RUN-1 is approved; next step).
+
+### Scope
+
+- ✅ Local repo validation (tests + builds + predeploy).
+- ✅ Static harness invariants — covered by the existing `backend/test/load-test-harness.contract.test.ts` (61/61 source-scan guards still pass).
+- 🟡 k6 availability — `which k6` / `k6 version` → not found. Per block constraint `Do NOT install it`, no install was attempted.
+- ⏸ `k6 inspect` × 4 — not run (depends on k6 install).
+- ⏸ Tiny safe staging smoke (1 VU / 30 s, public-only against `https://staging.evometr.ru`) — not run (depends on k6 install).
+- 🟡 Staging log inspection — owner/manual (no Coolify access from CLI).
+
+### Static validation
+
+| Check | Result |
+|---|---|
+| `git status --short` | clean (only `.DS_Store` + 2 docx outside scope) |
+| `git diff --check` | clean |
+| `npm test --workspace backend` | **1477/1477 pass** (baseline after BACKEND-LOAD-TEST-HARNESS-1) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 674ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+
+### Findings
+
+| # | Surface | Severity | Status |
+|---|---|---|---|
+| F1 | Local validation | — | ✅ Green |
+| F2 | Harness contract test (61 guards) | — | ✅ Green |
+| F3 | k6 availability on CLI | — | 🟡 Owner / manual — not installed |
+| F4 | `k6 inspect` × 4 | — | ⏸ Not tested by design (depends on F3) |
+| F5 | Tiny staging smoke (1 VU / 30 s) | — | ⏸ Not tested by design (depends on F3) |
+| F6 | Staging log inspection | — | 🟡 Owner / manual — no Coolify access |
+| F7 | Production traffic | — | ⏸ Not tested by design — forbidden by block |
+| F8 | Real Avito operations | — | ⏸ Not tested by design — forbidden by block |
+| F9 | `smoke.js` internal `vus:5/duration:1m` vs intended dry-run `--vus 1 --duration 30s` | low | ⚠ pre-emptive note; CLI flags should override; if not, open `LOAD-TEST-HARNESS-FIX-1` to add `__ENV.VUS`/`__ENV.DURATION` knobs |
+
+**0 🔴 bugs in the harness itself.** **0 fix-blocks proposed.** F9 is a pre-emptive note, not a confirmed bug — re-evaluate after the first real smoke run.
+
+### Не трогаем (compliance with BACKEND-LOAD-TEST-DRY-RUN-1 constraints)
+
+- ✅ Runtime source code; backend/src files; frontend files; tests; Prisma; migrations; dependencies. **No k6 install.**
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ **No baseline / spike / soak run.** **No production traffic.** **No real Avito operations.** **No credentials used.** `ALLOW_STAGING_WRITES` and `ALLOW_PRODUCTION_READONLY` stayed unset.
+- ✅ No "while-I'm-here" refactors.
+
+### Next
+
+- Owner installs k6 externally (`brew install k6` on macOS or per [grafana.com/docs/k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) on Linux/CI). **Do NOT add k6 to `package.json` — the harness contract test will fail.**
+- Owner / next agent: run `k6 inspect` × 4 (smoke / baseline / spike / soak) + the tiny 1 VU / 30 s public-only smoke (`BASE_URL=https://staging.evometr.ru k6 run --vus 1 --duration 30s load-tests/k6/smoke.js`).
+- If green, open **BACKEND-LOAD-TEST-RUN-1** (Baseline → Spike → Soak against staging; owner-gated per profile).
+- **Stay deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; AI Runtime; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-LOAD-TEST-HARNESS-1 — k6 harness scaffolding ✅ 2026-06-08
 
 **Тип:** harness scaffolding block — creates the k6 source files only. **No npm dependency added; no k6 install; no load tests run.**
