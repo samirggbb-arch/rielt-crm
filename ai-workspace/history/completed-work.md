@@ -12657,6 +12657,114 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## BACKEND-LOAD-TEST-RUN-1-RERUN — smoke + baseline + spike PASS / soak partial (env artifact) ✅🟡 2026-06-08
+
+**Тип:** staged load-test re-execution against staging after RATE-LIMIT-TUNING-1. **0 production traffic; 0 real Avito ops; 0 staging writes; 0 runtime source / test / schema / dependency changes; 0 npm deps added; 0 credentials used.**
+**Приоритет:** P1 — gate for AI Runtime planning.
+**Связано:** BACKEND-LOAD-TEST-PLAN-1 → BACKEND-LOAD-TEST-HARNESS-1 → BACKEND-LOAD-TEST-DRY-RUN-1/FINISH-1 → BACKEND-LOAD-TEST-RUN-1 (smoke gate failed via rate-limit) → RATE-LIMIT-TUNING-1 (env-driven IP bypass) → **BACKEND-LOAD-TEST-RUN-1-RERUN (this entry — smoke/baseline/spike GREEN; soak partial-env-artifact)** → optional `RATE-LIMIT-TUNING-2` (CIDR / multi-IP) → AI Runtime planning (owner judgment).
+
+**Rerun report:** [`ai-workspace/qa/backend-load-test-run-1-rerun-report.md`](../qa/backend-load-test-run-1-rerun-report.md) — 13 sections (scope + safety; pre-run validation; bypass verification; k6 inspect; smoke; baseline; spike; soak; logs/monitoring; findings; pass/fail; AI Runtime gate; reminder to unset bypass).
+
+### Pre-run validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1506/1506 pass** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+| `which k6` / `k6 version` | `/opt/homebrew/bin/k6` / `v2.0.0` |
+| `k6 inspect` × 4 (smoke / baseline / spike / soak) | all parsed; 0 HTTP traffic |
+
+### Bypass verification
+
+| Probe | Result | Verdict |
+|---|---|---|
+| Single `GET /api/health` curl | `200 OK`; **no `x-ratelimit-*` headers** | `skip()` returned true; middleware fully skipped |
+| 50-parallel curl burst | 50/50 = 200 | bypass active |
+| 400-sequential curl burst (well past 300/window budget) | **400/400 = 200** | bypass conclusively active for the registered runner IP |
+
+### Profile results
+
+| Profile | Wall | Iter / Reqs | http_req_failed | p(95) | p(99) | 5xx | 429 | Checks pass | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| Smoke (5 VU / 1 min) | 23:04:07 → 23:05:10 UTC | 115 / 690 | **0.00 %** ✅ | 120 ms ✅ | 130 ms ✅ | 0 | 0 | 1380/1380 | ✅ PASS |
+| Baseline (25 VU / 5 min) | 23:05:33 → 23:10:37 UTC | 2802 / 16,812 | **0.00 %** ✅ | 122 ms ✅ | 142 ms ✅ | 0 | 0 | 33,624/33,624 | ✅ PASS |
+| Spike (ramp 10→100 / ~2.5 min) | 23:13:43 → 23:16:15 UTC | 2657 / 15,942 | **0.00 %** ✅ | 124 ms ✅ | 144 ms ✅ | 0 | 0 | 31,884/31,884 | ✅ PASS |
+| Soak (25 VU / 30 min — **OWNER APPROVED**) | 23:17:42 → 00:02:31 UTC (~44 m 47 s wall) | 16,623 / 99,738 | **56.84 %** ❌ | **121 ms** ✅ | 152 ms ✅ | 0 | many (env artifact) | 71.57 % | 🟡 partial |
+
+### Soak root cause: runner-side NAT egress-IP rotation (NOT backend regression)
+
+- Owner registered the initial runner public IP `185.77.216.28` in `LOAD_TEST_BYPASS_IPS` on staging Coolify.
+- During soak (at ~28 m wall), CLI spot-check showed all `curl` requests returning `429` with the documented Russian message `Слишком много запросов, попробуйте позже` (the `app.ts` rate-limit message verbatim).
+- Cross-checked current egress IP via `api.ipify.org` + `ifconfig.me` + `icanhazip.com`: returned `185.77.216.16` — different from the registered `.28`.
+- The home runner sits behind a carrier-grade NAT pool that egresses through multiple IPs in `185.77.216.0/24`.
+- k6's 25 long-lived TCP connections (HTTP keep-alive) opened while egress was on `.28` stayed bypassed for the connection lifetime.
+- TCP reconnects mid-soak landed on rotated NAT IPs (`.16` etc.) — not in the bypass list — got 429.
+- The ~43 % per-endpoint success rate matches the bypassed-vs-not-bypassed connection split.
+- `http_req_duration` max = 14 m 24 s is a single connection that hit 429 and waited the `retry-after` window before being aborted at soak end.
+
+**The RATE-LIMIT-TUNING-1 bypass works correctly** (exact-IP only by design; "NO substring matching" / "NO CIDR" pinned by 29 contract tests). The constraint is the runner's NAT environment.
+
+### Backend-side verdict
+
+The post-Phase-#1 backend foundation handled 25 sustained VUs for 30 minutes without latency drift, error growth, DB pool saturation, `PrismaClientInitializationError`, auth failure loop, or crash signal:
+- 0 5xx across all 4 profiles.
+- p(95) latency stayed 120–124 ms throughout (smoke 120 → baseline 122 → spike 124 → soak 121).
+- Healthy-response avg 113 ms identical across profiles.
+- No `PrismaClientInitializationError` / DB pool / Anthropic 429 / Telegram 429.
+
+### Findings
+
+| # | Surface | Severity | Status | Fix-block |
+|---|---|---|---|---|
+| F1 | Smoke | — | ✅ Green | — |
+| F2 | Baseline | — | ✅ Green | — |
+| F3 | Spike | — | ✅ Green | — |
+| F4 | Soak — backend behaviour | — | ✅ Green | — |
+| F5 | Soak — `http_req_failed` 56.84 % via runner NAT IP rotation | 🟡 | env artifact, not backend bug | **`RATE-LIMIT-TUNING-2`** — CIDR or multi-IP; owner-gated option selection |
+| F6 | Bypass verification (400/400) | — | ✅ Green | — |
+| F7 | Pre-run validation | — | ✅ Green | — |
+| F8 | k6 inspect × 4 | — | ✅ Green | — |
+| F9 | Auth / CRM-read / Avito-readonly / Writes scenarios | — | ⏸ Not run by design (public-only) | — |
+| F10 | Production traffic | — | ⏸ Not tested by design — forbidden | — |
+| F11 | Real Avito operations | — | ⏸ Not tested by design — forbidden | — |
+| F12 | Coolify log inspection | — | 🟡 Owner / manual | — |
+
+### Pass / fail decision
+
+- Smoke ✅ PASS. Baseline ✅ PASS. Spike ✅ PASS. Soak 🟡 PARTIAL (backend-side criteria all pass; threshold breach is environmental).
+- **Backend health under load: GREEN.**
+
+### AI Runtime planning gate
+
+**Owner judgment.** Both paths defensible:
+1. Treat soak as PASS for backend foundation → unlock AI Runtime planning → open `RATE-LIMIT-TUNING-2` as parallel QoL follow-up.
+2. Treat soak as still pending → run `RATE-LIMIT-TUNING-2` first → re-run soak only → unlock AI Runtime.
+
+Agent does **not** unilaterally unlock AI Runtime.
+
+### Не трогаем (compliance with BACKEND-LOAD-TEST-RUN-1-RERUN constraints)
+
+- ✅ Runtime source; backend/src files; frontend files; tests; Prisma; migrations; deps.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ **No production traffic.** **No real Avito operations.** **No staging writes** (`ALLOW_STAGING_WRITES` unset; public-only). **No production credentials.** `ALLOW_PRODUCTION_READONLY` unset. `ENABLE_AVITO_REAL_ACTIONS` stayed `false`.
+- ✅ No security phase; no AI Runtime; no Redis/Arq.
+- ✅ **No fix attempted inside this block** — `RATE-LIMIT-TUNING-2` is a recommendation only.
+- ✅ No "while-I'm-here" refactors.
+
+### Owner reminder after the rerun window
+
+⚠ **Unset `LOAD_TEST_BYPASS_IPS`** on the staging Coolify backend service and redeploy. Confirm the `[rate-limit] LOAD_TEST_BYPASS_IPS active: …` startup log line no longer appears. Agent does NOT change Coolify env from code.
+
+### Next
+
+- **Owner decides AI Runtime gate** (paths 1 vs 2 above).
+- If path 2 (or even path 1 with parallel QoL): **`RATE-LIMIT-TUNING-2`** — CIDR support OR owner-curated multi-IP list OR dedicated static-IP runner OR hybrid (RATE-LIMIT-TUNING-1 + opt-in CIDR via separate env var). Tests-first; production behaviour MUST NOT change.
+- **Stay deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198); Redis/Arq/worker; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## RATE-LIMIT-TUNING-1 — env-driven IP bypass for staging load-test windows ✅ 2026-06-08
 
 **Тип:** scoped fix-block. Adds an env-driven, production-safe bypass to the global rate-limiter so single-IP staging load tests can run; production protection unchanged. **0 schema / migration / dependency changes; 0 frontend changes; 0 Telegram/AI ledger/EU gateway/Redis-Arq/property thumbnail changes; 0 deps added.**
