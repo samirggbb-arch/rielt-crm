@@ -12657,6 +12657,65 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-SCHEMA-1 / BL-198a — AI Runtime DB schema foundation ✅ 2026-06-09
+
+**Тип:** first AI Runtime implementation block — **additive Prisma schema + migration only**. No worker / API / queue adapter / provider calls / ledger runtime wiring; no dependencies; no production DB touched; `lead_parsing` stays synchronous; AI Runtime not started.
+**Приоритет:** P1 — DB foundation for the DB-backed AI job queue (Option B).
+**Связано:** AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 (plan) → **AI-RUNTIME-SCHEMA-1 (this entry)** → AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b (next).
+
+### Schema changes (additive, +101 lines, 0 deletions)
+
+- **NEW enums (the schema's first Prisma enums — deliberate owner decision for the job state machine; the project otherwise uses `String` status):**
+  - `AiJobStatus { QUEUED RUNNING RETRYING SUCCEEDED FAILED CANCELLED EXPIRED }`
+  - `AiJobAttemptStatus { RUNNING SUCCEEDED FAILED CANCELLED }`
+- **NEW model `AiJob` → `ai_jobs`** — 24 MVP fields: `id`, `userId`, `taskType`(String, open/extensible), `status`(AiJobStatus @default QUEUED), `inputHash`, `idempotencyKey` @unique, `payload` Json?, `result` Json?, `errorCode`?, `errorMessage`?, `attemptsCount`=0, `maxAttempts`=3, `priority`=0, `runAfter`=now(), `leasedUntil`?, `lockedBy`?, `startedAt`?, `finishedAt`?, `cancelledAt`?, `cancelRequestedAt`?, `expiredAt`?, `chargedLedgerId`?(plain String), `createdAt`, `updatedAt`. Relation `user User @relation(... onDelete: Cascade)` + `User.aiJobs AiJob[]` back-ref. Indexes: `(status,runAfter,priority,createdAt)` worker-claim, `(status,leasedUntil)` lease-reclaim, `(userId,createdAt)` list, `(taskType,createdAt)` filter, `(chargedLedgerId)` correlation.
+- **NEW model `AiJobAttempt` → `ai_job_attempts`** — 16 fields: `id`, `jobId`, `attemptNo`, `status`(AiJobAttemptStatus @default RUNNING), `startedAt`?, `finishedAt`?, `provider`?, `providerRequestId`?, `promptTokens`?, `completionTokens`?, `totalTokens`?, `estimatedCost`? Decimal(10,6), `actualCost`? Decimal(10,6), `errorCode`?, `errorMessage`?, `createdAt`. Relation `job AiJob @relation(... onDelete: Cascade)`; `@@unique([jobId, attemptNo])`.
+- **User model:** single additive back-ref line `aiJobs AiJob[]` (no `users` table column change).
+
+### Migration
+
+- **NEW `prisma/migrations/20260609103430_add_ai_runtime_jobs/migration.sql`** generated via `prisma migrate diff --from-schema-datamodel <HEAD schema> --to-schema-datamodel <new schema> --script` — **no live DB connection used** (datamodel-to-datamodel diff). Content: `CREATE TYPE "AiJobStatus"/"AiJobAttemptStatus"`, `CREATE TABLE "ai_jobs"/"ai_job_attempts"`, 7 `CREATE [UNIQUE] INDEX`, 2 `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY` (ai_jobs→users, ai_job_attempts→ai_jobs, both `ON DELETE CASCADE`). **0 DROP / 0 TRUNCATE / 0 DELETE / 0 ALTER on existing tables** (the only ALTERs target the new tables to add their FKs). No backfill, no NOT-NULL on existing columns, no table rewrite. Owner applies on staging/prod via `prisma migrate deploy` (same flow as prior migrations); **this block did NOT apply it anywhere**.
+
+### Ledger compatibility decision
+
+`AiUsageLedger` already has `relatedEntityType String?` + `relatedEntityId String?` → **left 100% unchanged.** Job↔ledger correlation is `relatedEntityType='ai_job'` + `relatedEntityId=jobId`; `chargedLedgerId` on `AiJob` is a plain nullable `String` (no FK/relation to the ledger) so ledger table semantics are not touched. **No `AI-RUNTIME-LEDGER-SCHEMA-DECISION-1` needed.**
+
+### Privacy
+
+No raw prompt text and no full provider payloads are stored. Only sanitized `payload`/`result` JSON, token counts, and enumerated error codes. Pinned by the contract test.
+
+### Tests
+
+- **NEW `backend/test/ai-runtime-schema.contract.test.ts`** — +20 source-scan tests (no live DB, same pattern as `ai-ledger.contract.test.ts`): enum value sets; AiJob fields/defaults/`@unique`/5 indexes/User relation+back-ref; AiJobAttempt fields/relation/`@@unique`/Decimal precision; **no raw-prompt/payload columns**; **AiUsageLedger unchanged + not coupled to AiJob**; **migration additive-safety** (no DROP/TRUNCATE; ALTER only on new tables; FKs cascade); no queue dependency added.
+- `prisma validate` ✅; `prisma generate` ✅ (client regenerated locally; not committed). Existing AI ledger + all backend tests stay green.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1506 → 1526/1526 (+20)** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean; no secrets in diff |
+| `prisma validate` | valid |
+
+### Runtime behavior confirmation
+
+**No runtime behavior changed.** No `backend/src` runtime code added/modified; no API routes; no worker; no queue adapter; no provider calls; no AI-ledger implementation change; EU gateway / Telegram bot / Avito / auth / frontend / property thumbnails untouched; no Redis/BullMQ/Arq; no dependencies; no production DB hit. `lead_parsing` continues to run synchronously exactly as before.
+
+### Не трогаем (compliance)
+
+- ✅ Additive Prisma schema/migration only; existing table semantics unchanged; AI ledger tables unchanged.
+- ✅ No runtime code, no API routes, no worker, no queue adapter, no provider calls, no Redis/BullMQ/Arq, no dependencies.
+- ✅ EU gateway / Telegram / Avito / auth / frontend / thumbnails untouched; no production; no real Avito; no security phase; no AI Runtime started; no "while-I'm-here" refactors (reverted the `prisma format` whitespace churn so the diff is purely additive).
+
+### Next
+
+- **AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b** — storage-agnostic adapter (`enqueueAiJob`/`getAiTaskStatus`/`cancelAiJob`) over `ai_jobs` (Option B), interface ready for Option C; intentionally updates the BL-211 §7 guard to allow `backend/src/ai/`. Owner-gated.
+- Owner action: apply `20260609103430_add_ai_runtime_jobs` on staging (then prod) via `prisma migrate deploy` when ready (additive; safe).
+
 ## AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 — AI Runtime architecture plan ✅ planning 2026-06-09
 
 **Тип:** planning / design only — docs-only (no runtime / backend-src / frontend / schema / migration / dependency / test changes; no Redis/Arq/BullMQ; no provider calls; no AI-ledger implementation change).

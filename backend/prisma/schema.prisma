@@ -29,6 +29,7 @@ model User {
   dealActivities       DealActivity[]
   dealShowings         DealShowing[]
   telegramLinkTokens   TelegramLinkToken[]
+  aiJobs               AiJob[]
 
   @@map("users")
 }
@@ -340,4 +341,104 @@ model AiCreditPurchase {
 
   @@index([userId, createdAt])
   @@map("ai_credit_purchases")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Runtime jobs (AI-RUNTIME-SCHEMA-1 / BL-198a)
+//
+// Schema foundation ONLY for the DB-backed AI job queue (Option B in
+// ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md). No worker, no API,
+// no provider calls, no ledger runtime wiring exist yet — those are later,
+// owner-gated blocks (BL-198b..j). `lead_parsing` stays synchronous.
+//
+// Ledger correlation uses the EXISTING AiUsageLedger.relatedEntityType
+// ('ai_job') + relatedEntityId (jobId) columns — AiUsageLedger is unchanged.
+// `chargedLedgerId` is a plain nullable String (not a relation) so the ledger
+// table semantics are not touched. Charge happens on SUCCEEDED only, exactly
+// once (chargedLedgerId latch) — wired in a later block, not here.
+//
+// Privacy: no raw prompt text and no full provider payloads are stored. Only
+// sanitized payload/result JSON, token counts, and enumerated error codes.
+
+enum AiJobStatus {
+  QUEUED
+  RUNNING
+  RETRYING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum AiJobAttemptStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model AiJob {
+  id                String      @id @default(cuid())
+  userId            String
+  taskType          String
+  status            AiJobStatus @default(QUEUED)
+  inputHash         String
+  idempotencyKey    String      @unique
+  payload           Json?
+  result            Json?
+  errorCode         String?
+  errorMessage      String?
+  attemptsCount     Int         @default(0)
+  maxAttempts       Int         @default(3)
+  priority          Int         @default(0)
+  runAfter          DateTime    @default(now())
+  leasedUntil       DateTime?
+  lockedBy          String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  cancelledAt       DateTime?
+  cancelRequestedAt DateTime?
+  expiredAt         DateTime?
+  chargedLedgerId   String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts AiJobAttempt[]
+
+  // Worker claim query: next runnable job by priority then age
+  @@index([status, runAfter, priority, createdAt])
+  // Stale lease reclaim: RUNNING jobs whose lease expired
+  @@index([status, leasedUntil])
+  // User job list
+  @@index([userId, createdAt])
+  // Task-type filtering / metrics
+  @@index([taskType, createdAt])
+  // Ledger correlation (chargedLedgerId -> ai_usage_ledger.id)
+  @@index([chargedLedgerId])
+  @@map("ai_jobs")
+}
+
+model AiJobAttempt {
+  id                String             @id @default(cuid())
+  jobId             String
+  attemptNo         Int
+  status            AiJobAttemptStatus @default(RUNNING)
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  provider          String?
+  providerRequestId String?
+  promptTokens      Int?
+  completionTokens  Int?
+  totalTokens       Int?
+  estimatedCost     Decimal?           @db.Decimal(10, 6)
+  actualCost        Decimal?           @db.Decimal(10, 6)
+  errorCode         String?
+  errorMessage      String?
+  createdAt         DateTime           @default(now())
+
+  job AiJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, attemptNo])
+  @@map("ai_job_attempts")
 }

@@ -304,6 +304,10 @@ Suggested order: **SCHEMA-1 → QUEUE-ADAPTER-1 → WORKER-SKELETON-1 → JOB-AP
 - ❌ No AI ledger implementation change (jobs *use* `spendAiCredits`/`refundAiCredits`; they do not reimplement charging).
 - ❌ No security-phase work (token encryption at rest etc. remain separately deferred).
 
+### Related follow-up (owner note 2026-06-09) — AI page bars / summaries
+
+`AiInsight` / `AiSummary` surfaces (InsightBanner, dashboard AI strips, etc.) are **out of scope for the core AI Runtime sequence** and get a **dedicated follow-up block `AI-INSIGHTS-LAZY-CACHED-1` (BL-198k)**. Required properties when they are built: **lazy** (never auto-run on page load), **explicit** (user-triggered only), **cached** (repeat views reuse a stored result — no re-charge for the same input), **charge-on-success only**. Implementation route: through `runAiTask` + `ai_jobs` once the adapter/worker exist; cache via `idempotencyKey` (`sha256(userId+taskType+inputHash)`) + the existing `result` JSON + the `chargedLedgerId` latch so a cached summary never double-charges. **Do NOT** auto-trigger AI on render; **do NOT** charge on a cache hit.
+
 ---
 
 ## 14. Owner decisions (answered 2026-06-09)
@@ -327,3 +331,4 @@ Suggested order: **SCHEMA-1 → QUEUE-ADAPTER-1 → WORKER-SKELETON-1 → JOB-AP
 
 - **2026-06-09** — plan created (BL-198, planning-only). Primary architecture = DB-backed `ai_jobs` queue + in-process SKIP-LOCKED worker; fallback = Redis/BullMQ behind the same adapter. 10-block implementation sequence defined (AI-RUNTIME-SCHEMA-1 … AI-RUNTIME-DOCS-1), each owner-gated. 0 runtime/schema/dependency changes. Gates the first implementation block, `AI-RUNTIME-SCHEMA-1`.
 - **2026-06-09 (owner decisions)** — §14 answered: **Option B accepted as primary, Option C as fallback**; **`lead_parsing` stays synchronous**; **`weekly_report` = first async taskType candidate**; AI Runtime implementation remains owner-gated; next block = **AI-RUNTIME-SCHEMA-1 / BL-198a**. Decisions 3–6 (reservation / input-PII / kill-switch timing / retention) carried into SCHEMA-1 for confirmation.
+- **2026-06-09 (AI-RUNTIME-SCHEMA-1 / BL-198a done — schema foundation only)** — additive Prisma models `AiJob` (`ai_jobs`) + `AiJobAttempt` (`ai_job_attempts`) + enums `AiJobStatus` (7) / `AiJobAttemptStatus` (4) + migration `20260609103430_add_ai_runtime_jobs` (fully additive: `CREATE TYPE`×2 + `CREATE TABLE`×2 + indexes + 2 FKs; **no DROP, no ALTER on existing tables**). Ledger compatibility confirmed: `AiUsageLedger` **unchanged** (already has `relatedEntityType`/`relatedEntityId`); `chargedLedgerId` is a plain nullable `String` (no ledger relation). Charge-on-success-only + `chargedLedgerId` latch are schema-ready but **not wired** (no worker/API/provider/ledger runtime yet). NEW `backend/test/ai-runtime-schema.contract.test.ts` (+20 source-scan tests). Backend **1506 → 1526/1526**. **`lead_parsing` remains synchronous.** Next: **AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b**.
