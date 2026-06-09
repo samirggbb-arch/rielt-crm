@@ -1,0 +1,329 @@
+# AI Runtime / Queue Readiness Plan — AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198)
+
+**Block:** AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198
+**Date:** 2026-06-09
+**Type:** planning / design only — **no implementation, no runtime/schema/dependency changes.**
+**Gate status:** AI Runtime planning gate OPEN (AUTH-ENABLED-CRM-LOAD-TEST-1 PASS, commit c43046c) — still owner-gated for each implementation block below.
+
+> **This document designs an architecture. It does not build it.** Every implementation block named in §11 is a separate, owner-gated future task. Nothing here installs Redis/Arq/BullMQ, calls an AI provider, changes the Prisma schema, or touches the AI ledger implementation.
+
+---
+
+## 0. Current-state inventory (verified from source 2026-06-09)
+
+| Surface | File(s) | Reality today |
+|---|---|---|
+| AI entry point (only live AI task) | `services/telegram.service.ts` → `services/ai-intake.service.ts:parseIntakeMessage` → `services/claude.service.ts:parseLeadText` | **Synchronous, in-request.** Telegram webhook handler awaits the provider call inline. |
+| Provider call | `claude.service.ts:parseLeadText` | Blocking `fetch` with `AbortSignal.timeout(25_000)`. EU gateway primary (HMAC `sha256(timestamp + "." + body)`), direct Anthropic fallback (transitional `ANTHROPIC_API_KEY`), local non-AI fallback when neither configured. Returns `aiUsed: boolean`. |
+| Model routing | `services/aiModelRouter.service.ts:resolveModel({actionType, plan})` | Pure; returns `{model, maxTokens}`. |
+| Provider cost | `services/aiProviderCost.service.ts:computeProviderCost` | Pure; USD + RUB estimate from tokens. |
+| Rate/usage log | `services/ai-limits.service.ts:checkAiLimit / logAiCall` | `logAiCall` is fire-and-forget (Supabase optional). |
+| Credit ledger | `services/ai-credits.service.ts` | `checkAiBalance` (pre-flight), `spendAiCredits` (charge + write ledger row, conditional `updateMany` anti-double-spend), `refundAiCredits`, `updateLedgerProviderUsage`, `grantMonthlyCredits`, `grantPurchasedCredits`, `getAiBalance`, `ensureAiCreditAccount`. **Coin charged only on provider success.** |
+| taskType registry (cost) | `ai-credits.service.ts:ACTION_CREDIT_COSTS` | 10 taskTypes defined (`lead_parsing`=1, `screenshot_lead_parse`=3, `voice_lead_parse`=2, `document_lead_parse`=5, `next_action`=1, `message_draft`=2, `daily_summary`=3, `object_matching`=3, `pipeline_analysis`=5, `weekly_report`=5). **Only `lead_parsing` is wired live.** |
+| Schema (AI) | `prisma/schema.prisma` | `AiCreditAccount`, `AiUsageLedger` (rich: `type`/`actionType`/`creditsDelta`/`provider`/`model`/tokens/cost/`durationMs`/`callStatus`/`metadata`/`relatedEntityType`/`relatedEntityId`), `AiCreditPurchase`. **No `ai_jobs` / queue / worker model.** |
+| Admin visibility | `services/adminAiFinance.service.ts` + `routes/admin.routes.ts` | `/api/admin/ai-finance/{summary,usage,export.csv}` + `/api/admin/users/:id/ledger`, over `ai_usage_ledger`. |
+| User-facing AI | `routes/ai.routes.ts` + `controllers/ai.controller.ts` | **Only** `GET /api/ai/balance`. No job APIs. |
+| Queue infra | — | **None.** No `redis`/`ioredis`/`bull`/`bullmq`/`arq`/`kue`/`bee-queue` deps; no `workers/` dir; no `backend/src/ai/` dir. |
+| Architecture guards | `backend/test/backend-architecture-guard.contract.test.ts` (BL-211) | §7 pins **absent**: 8 queue libs, `workers/` dir, `runAiTask`/`promptRegistry`/`schemaRegistry`/`getAiTaskStatus` definitions. §8 pins controllers must not import AI provider symbols. **These guards must be intentionally updated in the implementing block that introduces each surface.** |
+| Load posture | `qa/auth-enabled-crm-load-test-1-report.md` | Authenticated CRM data path green to 100-VU burst + 30-min soak (0 5xx, p95 ≤194 ms). AI path was **not** in those scenarios (read-only). |
+
+**Key insight:** the existing `ai_usage_ledger` already carries `relatedEntityType` + `relatedEntityId` + `metadata` JSON, so a future job can be correlated to its ledger row(s) via `relatedEntityType='ai_job'`, `relatedEntityId=<jobId>` **without changing the ledger schema**. Only an additive `ai_jobs` table is needed.
+
+---
+
+## 1. Diagnosis table — Area / Current state / Risk / Required decision
+
+| Area | Current state | Risk | Required decision before implementation |
+|---|---|---|---|
+| AI provider calls / EU Gateway | Sync `fetch` in request; HMAC-signed gateway primary + Anthropic fallback; 25 s timeout | A slow/failing provider blocks the request thread; Telegram webhook can time out; no retry/backoff beyond a single attempt | Keep `parseLeadText` callable both sync (today) and from a worker; do NOT change HMAC contract; decide whether the worker reuses `parseLeadText` as-is (recommended) |
+| AI usage ledger | `spendAiCredits` charges 1 coin only on provider success; rich ledger row; refund + update helpers exist | Async jobs must charge exactly once and never double-charge on retry; partial provider responses | Define "charge on first success only; persist `chargedLedgerId` on the job; retries before success are free, refunds explicit" |
+| Sync vs async execution | 100% sync, in-request | Heavier taskTypes (screenshot/voice/document/report) will block requests and exceed HTTP timeouts | Adopt async job model for non-trivial taskTypes; keep `lead_parsing` sync-capable for backward compat |
+| Queue storage | None | Choosing Redis now adds infra/ops cost prematurely; choosing nothing loses durability across Coolify redeploys | **Primary = DB-backed (`ai_jobs` table + SKIP LOCKED poller). Fallback = Redis/BullMQ** behind the same adapter interface |
+| Worker deployment | None | A separate worker container adds ops surface; an in-process worker competes with HTTP for CPU | Start **in-process worker** (same container, bounded concurrency, env-gated) → escalate to a separate worker process only when load demands |
+| Idempotency | None (sync path is naturally one-shot) | At-least-once delivery could double-execute / double-charge | `idempotencyKey = sha256(userId + taskType + inputHash)` (or client-supplied); unique constraint; duplicate enqueue returns existing job |
+| Retries | Single attempt, then local fallback | Transient provider/network errors fail permanently or silently fall back | Per-taskType `maxAttempts` + backoff; classify retryable vs terminal errors; each attempt is its own `ai_job_attempts` row |
+| Job cancellation | N/A | Long jobs (future) can't be stopped; user can't cancel | Cooperative cancellation: `cancelRequestedAt` flag checked at attempt boundaries; running provider call may finish but result is discarded uncharged |
+| User-facing status | Only `GET /api/ai/balance` | No way to poll a job; frontend can't show "processing" | Add `POST /api/ai/jobs` + `GET /api/ai/jobs/:id` + `GET /api/ai/jobs` + `DELETE /api/ai/jobs/:id` (later block) |
+| Admin visibility | AI Finance over ledger | Admin can't see job queue depth / stuck jobs / retry storms | Extend admin to list `ai_jobs` (status, attempts, age) + a retry action (later block) |
+| Cost limits | Per-user monthly + purchased balance; `isAiBlocked` kill flag; pre-flight `checkAiBalance` | No global concurrency / provider-budget guard; a runaway taskType could burn provider budget | Add global concurrency cap + provider-budget guard + per-job max-cost ceiling (config, not new pricing) |
+| Rate limits | HTTP `authLimiter`/global limiter only | Job creation endpoint could be spammed; provider QPS could spike | Per-user job-create rate limit + global in-flight cap; never bypass `ai_credit` balance checks |
+| Failure recovery | Sync fallback to local parse | Jobs stuck in `running` after a crash/redeploy are orphaned | Lease/heartbeat (`leasedUntil`) reclaim of stale `running` jobs by the poller |
+| Schema/migration impact | No job table | Adding `ai_jobs` is additive but still a migration (owner-gated) | One additive migration (`ai_jobs` + `ai_job_attempts`); **no change to existing tables**; ledger correlation via existing `relatedEntity*` fields |
+| Frontend impact | None | A job UI is new surface | Out of scope until `AI-RUNTIME-FRONTEND-STATUS-1`; sync taskTypes keep working without UI change |
+| Telegram impact | Telegram is the only live AI caller | Moving `lead_parsing` to async would change bot UX (instant vs "processing…") | **Keep `lead_parsing` sync by default**; async is opt-in per taskType; no Telegram runtime change in any planning/early block |
+| Avito impact | None (Avito has no AI path) | — | No Avito interaction in any AI Runtime block; reaffirm exclusion |
+
+---
+
+## 2 (§1 of brief). Architecture options compared
+
+### Option A — In-process async job runner (fire-and-forget Promise / queue in memory)
+
+- **Pros:** zero infra; trivial to prototype; no migration.
+- **Cons:** **no durability** — in-flight jobs are lost on every Coolify redeploy/crash (Comisio redeploys frequently); no cross-instance coordination; no retry persistence; no status after restart; back-pressure is ad hoc.
+- **Complexity:** lowest. **Reliability:** poor. **Ops risk:** low infra, high data-loss risk. **Stage fit:** only acceptable for the very first `AI-RUNTIME-WORKER-SKELETON-1` scaffold, never for real jobs.
+
+### Option B — DB-backed job queue (Postgres `ai_jobs` table + `SELECT … FOR UPDATE SKIP LOCKED` poller, in-process worker)
+
+- **Pros:** **durable** (survives redeploys); reuses Prisma + Postgres (already the single source of truth); transactional charge+status in the same DB; idempotency via a unique constraint; retries + attempts persisted; status pollable; **no new infra, no Redis**; naturally satisfies the BL-198 "sync now, async later" requirement; admin/ledger correlation trivial (same DB).
+- **Cons:** polling latency (mitigated by short interval + `NOTIFY`/`LISTEN` later); not ideal at very high throughput (thousands of jobs/sec — far beyond Comisio's stage); a single busy worker shares CPU with HTTP.
+- **Complexity:** moderate. **Reliability:** good (Postgres durability + SKIP LOCKED is a well-worn pattern, e.g. pg-boss/graphile-worker). **Ops risk:** low (no new service). **Stage fit:** **best for Comisio now** — single Coolify container, modest AI volume, Postgres already present.
+
+### Option C — Redis-backed queue / BullMQ-style worker
+
+- **Pros:** purpose-built; low-latency; mature retry/backoff/concurrency primitives; scales horizontally; good observability tooling.
+- **Cons:** **requires Redis** (new managed service / container on Coolify → ops + cost + a second durability story); job state split between Redis and Postgres (ledger) → consistency burden; HMAC/EU-gateway unaffected but more moving parts; over-provisioned for current volume.
+- **Complexity:** higher (infra + adapter). **Reliability:** very good once operated correctly. **Ops risk:** new stateful dependency. **Stage fit:** **the escalation target** — adopt when DB-backed polling becomes a bottleneck or when horizontal worker scaling is required.
+
+### Option D — External worker service (separate deployable, pulls from B or C)
+
+- **Pros:** isolates AI CPU/timeout from the API container; independent scaling/restart; failure isolation.
+- **Cons:** a whole new deployable (Coolify service, env, secrets, monitoring); premature for one live taskType; duplicates the gateway/secret surface.
+- **Complexity:** highest. **Reliability:** good. **Ops risk:** highest. **Stage fit:** **deferred** — revisit only after C, when AI is a material, separately-scaled workload.
+
+### Recommendation
+
+- **Primary path: Option B (DB-backed `ai_jobs` queue + in-process worker, SKIP LOCKED).** No new infra, durable, reuses Prisma + the ledger, and is the cleanest "queue-ready without starting Redis" design — exactly the BL-198 requirement.
+- **Fallback / escalation path: Option C (Redis/BullMQ)** behind the **same `runAiTask` / queue-adapter interface**, so swapping storage is a contained change (the adapter, not the callers). Option D only if/when AI becomes a separately-scaled workload.
+- **A** is used only as the throwaway skeleton in `AI-RUNTIME-WORKER-SKELETON-1` and is replaced by B before any real job runs.
+
+**Interface that makes the swap cheap (design contract, not code):**
+
+```
+enqueueAiJob(taskType, input, opts) -> { jobId, status }      // persists an ai_jobs row (B) or pushes to Redis (C)
+getAiTaskStatus(jobId)              -> { status, result?, error?, attempts }
+runAiTask(taskType, input, opts)    -> Promise<result>          // sync convenience: enqueue + await terminal (for lead_parsing back-compat)
+cancelAiJob(jobId)                  -> { status }
+```
+
+The worker loop and the providers (`parseLeadText` etc.) are storage-agnostic; only the queue adapter knows B vs C.
+
+---
+
+## 3 (§2 of brief). Job lifecycle
+
+### Statuses
+
+`queued → running → succeeded` (happy path); `running → retrying → running` (transient failure within `maxAttempts`); `running/retrying → failed` (terminal); `queued/running → cancelled` (user/admin); `queued/running → expired` (TTL exceeded before terminal).
+
+| Status | When set | Who sets it | User sees | Admin sees | Ledger written | Retry behavior |
+|---|---|---|---|---|---|---|
+| `queued` | On `enqueueAiJob` (or duplicate-idempotent return) | API (job-create) | "Queued" + jobId | row with attempts=0, age | **none yet** (no charge at enqueue) | n/a |
+| `running` | Worker leases the job (`leasedUntil` set) | Worker | "Processing…" | leased worker + attempt n | none | attempt n in `ai_job_attempts` |
+| `retrying` | Attempt failed with a **retryable** error and `attempts < maxAttempts` | Worker | "Retrying…" | attempt n failed + next-run-at | **none** (no charge for failed attempts) | backoff, then back to `running` |
+| `succeeded` | Provider returned a valid, schema-validated result | Worker | result payload | success + cost | **exactly one** `spendAiCredits` row (charge), correlated `relatedEntityId=jobId`; `chargedLedgerId` saved on job | none |
+| `failed` | Terminal error, or retryable error with `attempts == maxAttempts` | Worker | "Failed" + safe error class | failure + last error class | **no charge** (and refund any prior reservation if reservations are added later) | none |
+| `cancelled` | `cancelRequestedAt` observed at an attempt boundary, or cancelled while `queued` | User/Admin → Worker | "Cancelled" | cancelled-by + when | **no charge** | none |
+| `expired` | `now > expiresAt` and not yet terminal | Worker (sweep) | "Expired" | expired + age | **no charge** | none |
+
+**Charge invariant (preserves the existing ai-credits policy):** a Coin is spent **only on `succeeded`**, **exactly once per job** (guarded by `ai_jobs.chargedLedgerId IS NULL`). Failed/cancelled/expired/retrying never charge. This is the same "charge only on provider success" rule as the current sync path, lifted to the job level.
+
+---
+
+## 4 (§3 of brief). Data model requirements (PROPOSED — not implemented in this block)
+
+> Additive only. **No change to `AiCreditAccount` / `AiUsageLedger` / `AiCreditPurchase`.** Migration lands in `AI-RUNTIME-SCHEMA-1` (owner-gated), not here.
+
+### `ai_jobs` (proposed)
+
+| Field | Type | MVP? | Notes |
+|---|---|---|---|
+| `id` | String cuid PK | ✅ | jobId |
+| `userId` | String (indexed) | ✅ | tenant/owner; every read/write ownership-checked |
+| `taskType` | String | ✅ | one of `ACTION_CREDIT_COSTS` keys |
+| `status` | String | ✅ | queued/running/retrying/succeeded/failed/cancelled/expired |
+| `idempotencyKey` | String @unique | ✅ | `sha256(userId + taskType + inputHash)` or client-supplied; duplicate enqueue returns existing job |
+| `inputHash` | String | ✅ | sha256 of canonical input (for idempotency + dedup; not the raw input) |
+| `inputRef` | String? / Json? | ✅ | where the input lives (sanitized JSON or a reference; see §9 privacy) |
+| `resultRef` | Json? | ✅ | sanitized result (or reference); null until success |
+| `attempts` | Int @default(0) | ✅ | incremented per attempt |
+| `maxAttempts` | Int | ✅ | per-taskType config snapshot |
+| `costEstimateCoins` | Int | ✅ | `getActionCreditCost(taskType)` snapshot |
+| `chargedLedgerId` | String? | ✅ | set once on success → double-charge guard |
+| `provider` | String? | later | filled on success |
+| `model` | String? | later | filled on success |
+| `providerRequestId` | String? | later | if gateway/provider returns one |
+| `errorClass` | String? | ✅ | safe, enumerated (e.g. `provider_timeout`, `provider_5xx`, `insufficient_credits`, `schema_invalid`, `cancelled`) — never raw provider text |
+| `leasedUntil` | DateTime? | ✅ | lease for stale-`running` reclaim |
+| `cancelRequestedAt` | DateTime? | ✅ | cooperative cancellation |
+| `priority` | Int @default(0) | later | future scheduling |
+| `availableAt` | DateTime @default(now()) | ✅ | backoff/next-run-at gate |
+| `expiresAt` | DateTime? | ✅ | TTL → `expired` |
+| `createdAt` / `updatedAt` | DateTime | ✅ | timestamps |
+
+Indexes: `(status, availableAt)` (poller), `(userId, createdAt)` (user list), `@unique(idempotencyKey)`.
+
+### `ai_job_attempts` (proposed)
+
+| Field | Type | MVP? | Notes |
+|---|---|---|---|
+| `id` | String cuid PK | ✅ | |
+| `jobId` | String (indexed, FK→ai_jobs) | ✅ | |
+| `attemptNo` | Int | ✅ | 1-based |
+| `startedAt` / `finishedAt` | DateTime | ✅ | |
+| `status` | String | ✅ | running/succeeded/failed/timeout/cancelled |
+| `errorClass` | String? | ✅ | enumerated |
+| `durationMs` | Int? | ✅ | |
+| `model` | String? | later | |
+| `inputTokens` / `outputTokens` | Int? | later | for cost reconciliation |
+| `providerCostUsd` | Decimal? | later | mirrors ledger precision |
+
+**Ledger correlation needs no new column:** on charge, `spendAiCredits(..., { relatedEntityType: 'ai_job', relatedEntityId: jobId, ... })` ties the existing `ai_usage_ledger` row to the job.
+
+---
+
+## 5 (§4 of brief). API contract requirements (PROPOSED — not implemented in this block)
+
+All under `/api/ai`, all `authMiddleware` (user JWT) except worker health. Ownership-scoped to `req.userId`. Rate-limited.
+
+| Endpoint | Method | Auth | Input | Output | Error classes | Rate-limit |
+|---|---|---|---|---|---|---|
+| Create AI job | `POST /api/ai/jobs` | user | `{ taskType, input, idempotencyKey? }` | `201 { jobId, status, costEstimateCoins }` | `400 invalid_task_type`, `400 invalid_input`, `402 insufficient_credits` (pre-flight), `403 ai_blocked`, `409 duplicate` (returns existing jobId), `429 rate_limited` | new per-user job-create limiter (e.g. N/min); never bypass `checkAiBalance` |
+| Get job status | `GET /api/ai/jobs/:id` | user (owner) | — | `200 { id, taskType, status, result?, errorClass?, attempts, createdAt }` | `404 not_found` (or not owner) | cheap; standard global limiter |
+| List user jobs | `GET /api/ai/jobs?status=&limit=` | user | query | `200 { jobs: [...], nextCursor? }` | `400 invalid_query` | standard |
+| Cancel job | `DELETE /api/ai/jobs/:id` | user (owner) | — | `200 { id, status }` (cooperative) | `404 not_found`, `409 already_terminal` | standard |
+| Admin list jobs | `GET /api/admin/ai/jobs?status=&userId=` | admin (`isAdminMiddleware`) | query | `200 { jobs, summary }` | `403` | admin-only |
+| Admin retry job | `POST /api/admin/ai/jobs/:id/retry` | admin | — | `200 { id, status }` (re-queue if terminal-failed and policy allows) | `403`, `409 not_retryable` | admin-only; never re-charges a job that already has `chargedLedgerId` |
+| Worker readiness | `GET /api/ai/worker/health` | internal/admin | — | `200 { workerEnabled, inFlight, queueDepth, oldestQueuedAgeMs }` | — | unauthenticated-safe shape (no secrets), or admin-gated |
+
+**Sync convenience (back-compat):** `lead_parsing` keeps its current synchronous path. `runAiTask('lead_parsing', …)` may internally enqueue + await a terminal status with a short deadline, but the existing Telegram flow can continue calling `parseIntakeMessage` directly until `AI-RUNTIME-UNIFIED-INTERFACE-1` migrates it.
+
+---
+
+## 6 (§5 of brief). AI ledger integration
+
+The existing `ai-credits.service` is the **single source of truth for charging** and must not be reimplemented. Jobs interact with it as follows:
+
+- **Pre-flight (at enqueue):** call `checkAiBalance(userId, taskType)`. If `ai_blocked` → `403`; if insufficient → `402`. **No charge, no ledger row at enqueue** (mirrors today: balance is checked before the provider call).
+- **No reservation in MVP.** Charging stays "on success only," matching the current policy and avoiding reserve/settle complexity. (A future `AI-RUNTIME-LEDGER-EXTENSION-1` *may* add an optional reservation model for expensive taskTypes; not in MVP.)
+- **On `succeeded`:** the worker calls `spendAiCredits(userId, taskType, { provider, model, inputTokens, outputTokens, providerCostUsd, providerCostRub, durationMs, callStatus:'success', relatedEntityType:'ai_job', relatedEntityId: jobId })` **exactly once**, then stores `chargedLedgerId` on the job. The existing conditional `updateMany` already prevents balance double-spend; the `chargedLedgerId IS NULL` guard prevents job-level double-charge on a re-run.
+- **On failed / cancelled / expired:** **no charge** (no `spendAiCredits` call). Nothing to refund because nothing was charged.
+- **Partial provider response:** treated as a failed attempt (schema-invalid / truncated → `errorClass='schema_invalid'`); not charged; retried if attempts remain, else `failed`.
+- **Avoiding double-charge on retry:** failed attempts never charge; only the first successful attempt charges; `chargedLedgerId` is the idempotency latch.
+- **Correlation:** `ai_usage_ledger.relatedEntityType='ai_job'` + `relatedEntityId=jobId` (existing columns — no schema change).
+- **Admin export:** `adminAiFinance` CSV/summary already reads `ai_usage_ledger`; job-charged rows appear automatically. `AI-RUNTIME-ADMIN-VISIBILITY-1` adds the **jobs** view (queue health) on top, and may join ledger rows by `relatedEntityId`.
+- **Refund path:** if a future policy decides to refund (e.g. admin retry of a wrongly-charged job), use the existing `refundAiCredits(userId, amount, reason)` — no new ledger mechanics.
+
+---
+
+## 7 (§6 of brief). Cost controls
+
+- **Per-user limits:** unchanged — monthly (`monthlyCreditsLimit/Used`) + purchased balance, enforced by `checkAiBalance` before enqueue and by `spendAiCredits`'s conditional update at charge. **No pricing change.**
+- **Per-tenant/org limits:** Comisio is per-user today (no org model); reaffirm per-user is the unit. (Org-level limits deferred until an org model exists.)
+- **Per-job max cost ceiling:** config map `maxCoinsPerJob[taskType]` (snapshot into `ai_jobs.costEstimateCoins`); a job whose estimate exceeds the ceiling is rejected at enqueue (`400`). Prevents a mis-specified expensive task from draining a balance.
+- **Global concurrency:** worker config `AI_WORKER_CONCURRENCY` (e.g. 2–4) caps simultaneous provider calls in-process; protects the API container's CPU and the provider QPS.
+- **Provider budget guard:** a soft global daily provider-cost ceiling (sum of `providerCostUsd` in `ai_usage_ledger` for the day); when exceeded, the worker stops dequeuing new provider calls and new jobs queue (or are rejected) until reset — an **observability + safety** guard, configured by env, not a pricing change.
+- **Kill switch:** `AI_RUNTIME_ENABLED=false` (env) → worker does not lease jobs; `POST /api/ai/jobs` returns `503 ai_runtime_disabled` (or still queues but nothing runs, per `AI-RUNTIME-KILL-SWITCH-1` decision). Per-user `isAiBlocked` already exists and is honored.
+- **Admin override:** existing `block-ai`/`unblock-ai` admin endpoints remain the per-user control; a global pause is the kill switch.
+- **Behavior when a limit is exceeded:** balance → `402` at enqueue; per-job ceiling → `400`; global budget guard → jobs queue/`503`; concurrency → jobs wait in `queued`. Never silently charge or silently drop.
+
+---
+
+## 8 (§7 of brief). Idempotency & retries
+
+- **Idempotency key:** `idempotencyKey = client-supplied OR sha256(userId + ':' + taskType + ':' + inputHash)`; `@unique` on `ai_jobs.idempotencyKey`. A duplicate enqueue returns the existing job (`409`/`200` with the original `jobId`) — **at-least-once enqueue, exactly-once execution**.
+- **Retryable vs non-retryable:**
+  - Retryable: `provider_timeout`, `provider_5xx`, `network_error`, `gateway_unavailable`.
+  - Terminal (no retry): `insufficient_credits`, `ai_blocked`, `invalid_input`, `schema_invalid` (after the configured schema-retry budget), `cancelled`.
+- **Backoff:** per-taskType `backoffStrategy` ('exponential' default) with base + cap (e.g. 2 s, 8 s, 30 s; jitter); `availableAt = now + backoff` gates re-lease.
+- **Max attempts:** per-taskType `maxAttempts` (e.g. 3 for provider calls). Each attempt is an `ai_job_attempts` row.
+- **Duplicate job handling:** the unique idempotency key + transactional enqueue prevents two identical concurrent enqueues from creating two jobs.
+- **Provider timeout handling:** the existing 25 s `AbortSignal.timeout` becomes the attempt timeout; a timeout is a retryable `provider_timeout` attempt.
+- **Network / gateway error handling:** retryable; respects the same backoff.
+- **EU Gateway error handling:** HMAC stays identical; a 401/timeout from the gateway is a retryable transport error (not a charge); never log the signature/secret.
+- **Exactly-once vs at-least-once:** **at-least-once execution attempts, exactly-once charge** (guarded by `chargedLedgerId`). The provider call itself is not transactional, so a successful provider response whose charge write fails leaves a chargeable-but-uncharged success — handled exactly like the current sync path's `coins_spend_failed` warning: the job is `succeeded`, charge is reconciled on a follow-up sweep using `chargedLedgerId IS NULL AND status='succeeded'`.
+
+---
+
+## 9 (§8 of brief). Observability
+
+- **Structured logs:** every job transition logs `{ jobId, userId(hashed?), taskType, status, attemptNo, durationMs, errorClass }` via the existing `logger`. No prompt bodies, no PII, no tokens.
+- **Correlation IDs:** `jobId` is the primary correlation id; carry it through worker logs and into the ledger row (`relatedEntityId`). If the EU gateway returns a `providerRequestId`, store it on the attempt for support.
+- **Metrics to track (logged counters / future `/metrics`):** queue depth, oldest-queued age, in-flight count, attempts/job, success rate, retry rate, terminal-failure rate by `errorClass`, provider p95 latency, daily provider-cost sum vs budget.
+- **Admin dashboard fields:** queue depth, stuck/`running`-too-long jobs (lease expired), retry storms (high retry rate), failure breakdown by `errorClass`, per-user job counts.
+- **Alert triggers (later):** queue depth or oldest-queued age over threshold; terminal-failure rate spike; provider-budget guard tripped; worker heartbeat missing.
+- **Do NOT log:** raw prompts / lead text (PII), provider secrets / `ANTHROPIC_API_KEY` / `AI_GATEWAY_SHARED_SECRET`, HMAC signatures, full provider payloads (store only sanitized/required fields), user passwords/tokens. (Consistent with existing BL-211 §6/§8 + security-hardening pins and the current `claude.service` which already avoids logging the body.)
+
+---
+
+## 10 (§9 of brief). Security / privacy (planning only)
+
+- **Prompt-data boundaries:** lead text contains PII (names, phones). The job's stored `inputRef` must be either (a) sanitized/minimized, or (b) a reference to data already stored under the user's tenant (e.g. the conversation), not a second uncontrolled copy. Decide in `AI-RUNTIME-SCHEMA-1`.
+- **PII handling / what is stored / redaction:** store `inputHash` (for idempotency) always; store raw input only if necessary and only under tenant ownership; redact phones/emails in any log line; results stored sanitized.
+- **Tenant ownership checks:** every `GET/DELETE /api/ai/jobs/:id` checks `job.userId === req.userId` (mirrors the ownership pattern proven under load in AUTH-ENABLED-CRM-LOAD-TEST-1). Admin endpoints behind `isAdminMiddleware`.
+- **Admin access boundaries:** admin can list/inspect/retry jobs but the result payloads shown to admin should be sanitized (no full PII dumps beyond what AI Finance already exposes).
+- **Token/secret handling:** unchanged — `AI_GATEWAY_SHARED_SECRET` / `ANTHROPIC_API_KEY` stay server-only; never in jobs, logs, or API responses.
+- **EU Gateway HMAC compatibility:** the worker reuses `computeGatewaySignature` (sha256(timestamp + "." + body)) byte-for-byte; `gateway-signing.test` (31 cross-side tests) must stay green; no change to the gateway.
+- **Data retention:** define a TTL/cleanup for terminal `ai_jobs` + `ai_job_attempts` (e.g. purge after N days; ledger rows are retained per finance policy). Cleanup is a scheduled job (reuse the `scheduler.service` pattern from BL-195), added in a later block.
+
+---
+
+## 11 (§10 of brief). Rollback plan
+
+- **Feature flag:** `AI_RUNTIME_ENABLED` (default `false` until rollout). When false: no worker leasing; job-create endpoint disabled or returns `503`. The **existing sync `lead_parsing` path is completely independent** of the flag and keeps working.
+- **Kill switch:** flip `AI_RUNTIME_ENABLED=false` on Coolify → redeploy (or hot-read at poll boundary) → worker stops dequeuing; in-flight attempts finish or are abandoned at the next boundary; queued jobs simply wait.
+- **Disable worker / drain queue:** worker stops leasing; queued jobs remain durable in `ai_jobs` for later processing or admin cancellation; no data loss.
+- **Pause new jobs:** job-create endpoint gate (`503`) while the worker drains.
+- **Preserve ledger consistency:** because charging is "on success only + `chargedLedgerId` latch," pausing/rolling back never produces an orphan charge; un-run jobs were never charged.
+- **Revert migration strategy:** the `ai_jobs`/`ai_job_attempts` tables are additive and unreferenced by existing code paths; a rollback can leave the (empty/unused) tables in place safely, or a dedicated down-migration drops them. **No existing table is altered**, so the sync AI path is unaffected by any AI-Runtime migration.
+- **Keep sync endpoint working:** `lead_parsing` via `parseIntakeMessage` remains the supported path throughout; AI Runtime is additive until `AI-RUNTIME-UNIFIED-INTERFACE-1` *optionally* routes it through `runAiTask` (still owner-gated, still reversible).
+
+---
+
+## 12 (§11 of brief). Implementation sequence (future, each owner-gated)
+
+> Each block is small, tests-first where it touches code, and updates the BL-211 architecture guard **intentionally** for the surface it introduces (the guard currently pins these absent).
+
+| Block | Goal | Files likely affected | Risks | Tests required | Deploy notes | Rollback notes |
+|---|---|---|---|---|---|---|
+| **AI-RUNTIME-SCHEMA-1** | Additive `ai_jobs` + `ai_job_attempts` Prisma models + one migration | `prisma/schema.prisma`, new migration | migration on prod (owner-gated); index choices | migration applies cleanly; contract test for new models; existing 1506 stay green | additive migration; run `migrate deploy` on prod after merge | tables additive + unused → safe to leave; or drop in down-migration |
+| **AI-RUNTIME-QUEUE-ADAPTER-1** | Storage-agnostic adapter (`enqueueAiJob`/`getAiTaskStatus`/`cancelAiJob`) over `ai_jobs` (Option B), interface ready for Option C later | `backend/src/ai/queue/*` (new dir) | SKIP-LOCKED correctness; idempotency uniqueness | unit tests for enqueue/idempotency/dedup; update BL-211 §7 guard to allow the new dir | none (no worker yet) | revert dir; guard revert |
+| **AI-RUNTIME-WORKER-SKELETON-1** | In-process poller (env-gated, default off) that leases + transitions jobs; **no provider call yet** (echo/no-op task) | `backend/src/ai/worker/*`, `app.ts` boot wire (guarded) | competing CPU with HTTP; lease/reclaim correctness | worker lease/heartbeat/reclaim tests; `AI_RUNTIME_ENABLED=false` default pinned | deploy with flag off | flag off = inert |
+| **AI-RUNTIME-JOB-API-1** | `POST /api/ai/jobs`, `GET /api/ai/jobs[/:id]`, `DELETE /api/ai/jobs/:id` (thin controllers → service) | `routes/ai.routes.ts`, `controllers/ai.controller.ts`, `validators/*` | ownership checks; rate-limit; envelope consistency | contract tests (ownership, 402/403/409/429, envelopes); no direct AI import in controller (BL-211 §8) | flag-gated | endpoints 503 when flag off |
+| **AI-RUNTIME-LEDGER-INTEGRATION-1** | Worker charges via `spendAiCredits` on success with `relatedEntityId=jobId` + `chargedLedgerId` latch; wire `parseLeadText` as the first real task | worker, `ai-credits.service` callers (no policy change) | double-charge; partial-response handling | charge-once tests; no-charge-on-fail tests; reconciliation sweep test; **ai-ledger.contract stays green** | flag-gated rollout to a test user first | latch guarantees no orphan charge |
+| **AI-RUNTIME-ADMIN-VISIBILITY-1** | Admin jobs list + retry + queue-health, joined to ledger by `relatedEntityId` | `adminAiFinance.service`/new admin AI service, `admin.routes.ts`, `admin.controller.ts` | admin data exposure (sanitize) | admin auth + sanitization tests | additive | additive |
+| **AI-RUNTIME-FRONTEND-STATUS-1** | Frontend job-status polling UI (processing/queued/failed), opt-in per taskType | `frontend/src/**` (new feature) | bundle size; UX | frontend source-scan guard (per FRONTEND-ARCHITECTURE-GUARD pattern) | additive lazy route | feature-flag UI |
+| **AI-RUNTIME-LOAD-SMOKE-1** | Auth-enabled k6 scenario exercising `POST /api/ai/jobs` + status polling against staging (echo task, **no real provider**), reuse bearer + `LOAD_TEST_BYPASS_IPS` | `load-tests/k6/scenarios/*`, harness contract test | provider cost if not echo; rate-limit interaction | harness contract test update; report | staging only; bearer mode; no real provider | flag off |
+| **AI-RUNTIME-KILL-SWITCH-1** | Formalize `AI_RUNTIME_ENABLED` global flag + per-user `isAiBlocked` interplay + `503` semantics + provider-budget guard | worker, job-create, config | flag precedence clarity | flag-state tests | env doc update | flip flag |
+| **AI-RUNTIME-DOCS-1** | Update `comisio-backend-architecture.md` + developer handbook with the AI Runtime section; finalize ADR | docs only | none | n/a | n/a | n/a |
+
+Suggested order: **SCHEMA-1 → QUEUE-ADAPTER-1 → WORKER-SKELETON-1 → JOB-API-1 → LEDGER-INTEGRATION-1 → ADMIN-VISIBILITY-1 → KILL-SWITCH-1 → LOAD-SMOKE-1 → FRONTEND-STATUS-1 → DOCS-1.** (KILL-SWITCH can move earlier if owner wants the flag in place before any real charge.)
+
+---
+
+## 13 (§12 of brief). Explicit non-goals (this block and a reminder for the series)
+
+- ❌ No real Avito operations (Avito has no AI path; reaffirmed excluded).
+- ❌ No provider-call changes yet (`parseLeadText` / EU gateway / HMAC untouched in this planning block).
+- ❌ No production rollout of AI Runtime.
+- ❌ No schema changes in this block (proposed models only; migration is `AI-RUNTIME-SCHEMA-1`).
+- ❌ No worker implementation in this block.
+- ❌ No AI prompt redesign in this block (the lead-parsing prompt stays as-is).
+- ❌ No Telegram AI runtime change in this block (and not in any early block unless explicitly owner-approved later — `lead_parsing` stays sync by default).
+- ❌ No Redis / Arq / BullMQ install. No `workers/` runtime started.
+- ❌ No AI ledger implementation change (jobs *use* `spendAiCredits`/`refundAiCredits`; they do not reimplement charging).
+- ❌ No security-phase work (token encryption at rest etc. remain separately deferred).
+
+---
+
+## 14. Owner decisions (answered 2026-06-09)
+
+| # | Decision | Owner answer (2026-06-09) |
+|---|---|---|
+| 1 | Primary / fallback architecture | ✅ **Accepted: Option B primary** (DB-backed `ai_jobs` queue + in-process SKIP-LOCKED worker); **Option C fallback** (Redis/BullMQ behind the same adapter interface, later). |
+| 2 | First async taskType | ✅ **`weekly_report`** is the first async-job candidate. **`lead_parsing` stays synchronous** for now (no Telegram UX change). |
+| 3 | Reservation model | ⏳ MVP = **charge-on-success-only** (no reservation) — implicitly accepted by accepting the plan; revisit only if `weekly_report` cost warrants a pre-reservation. To be confirmed in `AI-RUNTIME-LEDGER-INTEGRATION-1`. |
+| 4 | Input storage / PII | ⏳ Decide in `AI-RUNTIME-SCHEMA-1`: `weekly_report` input is derived from the user's own CRM data (already tenant-owned), so store a **reference/minimal params**, not a second PII copy. |
+| 5 | Kill-switch timing | ⏳ Land `AI_RUNTIME_ENABLED` (default off) early — recommended **before** the first real charge (KILL-SWITCH-1 can move ahead of LEDGER-INTEGRATION-1). To confirm at SCHEMA-1. |
+| 6 | Retention | ⏳ Default purge window for terminal jobs/attempts — propose at `AI-RUNTIME-SCHEMA-1` (e.g. 30 days), owner to confirm. |
+
+**Status:** decisions 1–2 locked; 3–6 carried into `AI-RUNTIME-SCHEMA-1` for confirmation. AI Runtime implementation remains **owner-gated** per block.
+
+**First-async-task note (`weekly_report`):** cost = 5 coins (`ACTION_CREDIT_COSTS.weekly_report`), currently unimplemented, derived from the user's own CRM data (clients/deals/tasks/analytics — the exact read paths validated under load in AUTH-ENABLED-CRM-LOAD-TEST-1). Being a heavier, non-interactive, batch-style task makes it the ideal first async job: it benefits most from background execution and has no Telegram-UX latency expectation.
+
+---
+
+## Update log
+
+- **2026-06-09** — plan created (BL-198, planning-only). Primary architecture = DB-backed `ai_jobs` queue + in-process SKIP-LOCKED worker; fallback = Redis/BullMQ behind the same adapter. 10-block implementation sequence defined (AI-RUNTIME-SCHEMA-1 … AI-RUNTIME-DOCS-1), each owner-gated. 0 runtime/schema/dependency changes. Gates the first implementation block, `AI-RUNTIME-SCHEMA-1`.
+- **2026-06-09 (owner decisions)** — §14 answered: **Option B accepted as primary, Option C as fallback**; **`lead_parsing` stays synchronous**; **`weekly_report` = first async taskType candidate**; AI Runtime implementation remains owner-gated; next block = **AI-RUNTIME-SCHEMA-1 / BL-198a**. Decisions 3–6 (reservation / input-PII / kill-switch timing / retention) carried into SCHEMA-1 for confirmation.

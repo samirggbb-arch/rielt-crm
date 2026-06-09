@@ -12657,6 +12657,72 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-QUEUE-READINESS-PLAN-1 / BL-198 — AI Runtime architecture plan ✅ planning 2026-06-09
+
+**Тип:** planning / design only — docs-only (no runtime / backend-src / frontend / schema / migration / dependency / test changes; no Redis/Arq/BullMQ; no provider calls; no AI-ledger implementation change).
+**Приоритет:** P1 — gates the AI Runtime implementation series.
+**Связано:** AUTH-ENABLED-CRM-LOAD-TEST-1 PASS (gate open) → **AI-RUNTIME-QUEUE-READINESS-PLAN-1 (this entry — plan)** → AI-RUNTIME-SCHEMA-1 (first implementation block, owner-gated).
+
+**Plan doc:** [`ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`](../plans/ai-runtime-queue-readiness-plan-1.md) — 15 sections + current-state inventory + diagnosis table + architecture comparison + 10-block sequence + 6 open owner decisions.
+
+### Current-state verified from source (2026-06-09)
+
+- AI execution is **100% synchronous / in-request**: Telegram webhook → `services/telegram.service.ts` → `services/ai-intake.service.ts:parseIntakeMessage` → `services/claude.service.ts:parseLeadText` (blocking `fetch`, 25 s `AbortSignal.timeout`; EU gateway HMAC `sha256(timestamp+"."+body)` primary + Anthropic fallback + local non-AI fallback).
+- Ledger: `checkAiBalance` pre-flight → provider → `spendAiCredits` **only on provider success** (one `ai_usage_ledger` row, conditional `updateMany` anti-double-spend; `refundAiCredits` + `updateLedgerProviderUsage` exist). **Coin charged only on success.**
+- 10 taskTypes in `ACTION_CREDIT_COSTS`; **only `lead_parsing` wired live**.
+- Schema: `AiCreditAccount`, `AiUsageLedger` (rich, with `relatedEntityType`/`relatedEntityId`/`metadata`), `AiCreditPurchase`. **No job/queue/worker model.** No queue deps; no `workers/` or `backend/src/ai/` dirs. BL-211 §7/§8 guards pin these absent.
+- Admin AI Finance reads `ai_usage_ledger`; user-facing AI = only `GET /api/ai/balance`.
+
+### Recommended architecture
+
+- **PRIMARY = Option B: DB-backed `ai_jobs` queue + in-process `SELECT … FOR UPDATE SKIP LOCKED` worker.** Durable across Coolify redeploys, reuses Prisma + the existing ledger, no new infra — the cleanest "queue-ready without starting Redis" (exactly the BL-198 requirement).
+- **FALLBACK/escalation = Option C: Redis/BullMQ** behind the same `enqueueAiJob`/`getAiTaskStatus`/`runAiTask`/`cancelAiJob` adapter interface (storage swap contained to the adapter). Option A (in-memory) = throwaway skeleton only; Option D (external worker service) = deferred.
+
+### Key design pins
+
+- **Charge on `succeeded` only, exactly once**, via an `ai_jobs.chargedLedgerId` latch → preserves the existing "charge on provider success" policy, no double-charge on retry; failed/cancelled/expired never charge.
+- **Ledger correlation needs no schema change** — reuse `ai_usage_ledger.relatedEntityType='ai_job'` + `relatedEntityId=jobId`. Only an **additive** `ai_jobs` + `ai_job_attempts` table is needed.
+- Idempotency `sha256(userId + taskType + inputHash)` `@unique`; **at-least-once execution attempts, exactly-once charge**.
+- Per-taskType `maxAttempts` + backoff; retryable (`provider_timeout`/`5xx`/`network`/`gateway_unavailable`) vs terminal (`insufficient_credits`/`ai_blocked`/`invalid_input`/`schema_invalid`/`cancelled`).
+- HMAC gateway contract **untouched** (`computeGatewaySignature` reused byte-for-byte; gateway-signing 31 tests stay green).
+- Kill switch `AI_RUNTIME_ENABLED` (default off) + existing per-user `isAiBlocked`; the sync `lead_parsing` path stays fully working independent of the flag.
+- Logging: never prompts/PII/secrets/HMAC/full payloads.
+
+### Job lifecycle
+
+`queued → running → succeeded` / `running ↔ retrying` / `→ failed`/`cancelled`/`expired`. Charge only on `succeeded`. Cooperative cancellation via `cancelRequestedAt`; stale-`running` reclaim via `leasedUntil`.
+
+### 10-block implementation sequence (each owner-gated)
+
+AI-RUNTIME-SCHEMA-1 (additive `ai_jobs`+`ai_job_attempts` migration) → QUEUE-ADAPTER-1 (storage-agnostic adapter) → WORKER-SKELETON-1 (in-process poller, flag-off, no provider) → JOB-API-1 (`POST/GET/DELETE /api/ai/jobs`) → LEDGER-INTEGRATION-1 (charge-once on success + first real task) → ADMIN-VISIBILITY-1 → KILL-SWITCH-1 → LOAD-SMOKE-1 (k6 against staging, echo task, no real provider) → FRONTEND-STATUS-1 → DOCS-1. Each block intentionally updates the BL-211 architecture guard for the surface it introduces.
+
+### 6 open owner decisions (plan §14)
+
+(1) confirm B-primary / C-fallback; (2) first async taskType (keep `lead_parsing` sync; pick a heavier currently-unimplemented one); (3) reservation model (MVP = charge-on-success-only); (4) input/PII storage strategy; (5) kill-switch timing; (6) retention window for terminal jobs.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1506/1506** (unchanged) |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean; no secrets in diff |
+
+### Не трогаем (compliance)
+
+- ✅ Runtime source; backend/src; frontend; tests; Prisma schema; migrations; dependencies.
+- ✅ No Redis started; no Arq/BullMQ/worker runtime; no AI provider calls; no AI-ledger implementation change.
+- ✅ Telegram bot runtime; EU gateway runtime; Avito runtime; auth; property thumbnails — untouched.
+- ✅ No security phase; no production traffic; no real Avito operations; no "while-I'm-here" refactors.
+
+### Next
+
+- Owner reviews the plan + answers the 6 §14 decisions → **AI-RUNTIME-SCHEMA-1** (additive migration; owner-gated).
+- Still deferred: AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; RATE-LIMIT-TUNING-2; LOAD-TEST-AUTH-FIX-1; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## AUTH-ENABLED-CRM-LOAD-TEST-1 (bearer / Option B) — ✅ PASS; AI Runtime gate OPEN 2026-06-09
 
 **Тип:** authenticated CRM load-test gate, completed via Option B (`AUTH_TOKEN` bearer). **Docs-only this pass** (no runtime / test / schema / dependency changes; k6 ran against staging only). **No secrets printed, logged, or committed.**
