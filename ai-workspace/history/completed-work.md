@@ -12657,6 +12657,216 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AUTH-ENABLED-CRM-LOAD-TEST-1 (bearer / Option B) — ✅ PASS; AI Runtime gate OPEN 2026-06-09
+
+**Тип:** authenticated CRM load-test gate, completed via Option B (`AUTH_TOKEN` bearer). **Docs-only this pass** (no runtime / test / schema / dependency changes; k6 ran against staging only). **No secrets printed, logged, or committed.**
+**Приоритет:** P1 — required gate before AI Runtime. **PASSED → gate OPEN.**
+**Связано:** AUTH-ENABLED-CRM-LOAD-TEST-1 first attempt (blocked on creds) → re-entry email/password (sanity RED on authLimiter) → **bearer / Option B (this entry — PASS)** → AI Runtime planning (`AI-RUNTIME-QUEUE-READINESS-PLAN-1` / BL-198) may now proceed, owner-gated.
+
+### What ran
+
+Owner supplied a staging-only JWT as `AUTH_TOKEN` via the external env file (`$HOME/.comisio-loadtest.env`, outside repo, **sourced inline only**; value never printed/logged/committed). `hasStaticToken()` precedence → `ensureSession()` returns `{mode:'bearer'}` with **no `POST /api/auth/login`** → `authLimiter` never touched (resolves the F10/F11 login-429 problem from the email/password attempt).
+
+Presence: `AUTH_TOKEN` yes; `LOADTEST_EMAIL`/`LOADTEST_PASSWORD` no. `canAuth()` true; auth mode **bearer**.
+
+### Profile results — all GREEN
+
+| Profile | VUs | Iter | Reqs | http_req_failed | p(95) | p(99) | 5xx | 429 | Checks |
+|---|---|---|---|---|---|---|---|---|---|
+| Sanity (1 VU / 30 s) | 1 | 5 | 75 | **0.00 %** | 159.19 ms | — | 0 | 0 | 150/150 |
+| Baseline (25 VU / 5 m) | 25 | 1107 | 16,605 | **0.00 %** | 141.83 ms | — | 0 | 0 | 33,210/33,210 |
+| Spike (ramp 10→100) | 100 | 1233 | 17,262 | **0.00 %** | 194.41 ms | — | 0 | 0 | 34,524/34,524 |
+| Soak (25 VU / 30 m, owner-approved) | 25 | 6582 | 98,730 | **0.00 %** | 140.58 ms | 205.02 ms | 0 | 0 | 197,460/197,460 |
+
+**Combined: 132,672 requests, 265,344 checks, 0 failures, 0 5xx, 0 429, 0 login calls.**
+
+### Authenticated CRM endpoints (every profile, all 200)
+
+`GET /api/auth/me` · `/api/clients?limit=10` · `/api/deals?limit=10` · `/api/tasks` · `/api/properties?limit=10` · `/api/analytics` · `/api/settings` · `/api/ai/balance` · `/api/avito/account` (read-only) + public/shell.
+
+- **No `POST /api/auth/login`** (bearer mode; honors the "no login when AUTH_TOKEN present" constraint).
+- **No writes** (`ALLOW_STAGING_WRITES` unset); **no real Avito** (`/api/avito/account` read-only; `ENABLE_AVITO_REAL_ACTIONS` hard-off).
+- **No token-expiry 401 loop** — `/api/auth/me` 200 across the full ~42-min window; JWT TTL outlasted the run. No `TOKEN-TTL/AUTH-TOKEN-FIX` blocker.
+
+### Stability
+
+- Latency flat/healthy: p(95) 159 → 142 → 194 → 141 ms (194 ms is the 100-VU spike peak; ~50 ms above baseline). Soak p(95) 141 ms / p(99) 205 ms over 30 min with **no drift** — no leak signature.
+- **0 5xx** across 132,672 reqs; no `PrismaClientInitializationError`, no DB-pool exhaustion, no crash loop, no auth failure loop.
+- Authenticated CRM data path (Prisma list reads + ownership checks + analytics aggregation) holds at 25-VU sustained and 100-VU burst.
+
+### Findings
+
+| # | Surface | Severity | Status |
+|---|---|---|---|
+| F14 | Bearer mode (Option B) — no login call, authLimiter untouched, CRM reads run under load | — | ✅ Resolves F10/F11 |
+| F15 | Authenticated CRM data path under sanity+baseline+spike+soak | — | ✅ Green (0 5xx; stable p95; no token expiry; no DB signals) |
+| F16 | `LOAD-TEST-AUTH-FIX-1` (BL-227, email/pw per-VU session cache) | — | ⏸ optional/backlog — Option B made it unnecessary |
+
+**0 🔴.**
+
+### Pass / fail
+
+✅ **AUTH-ENABLED-CRM-LOAD-TEST-1 PASSES.** Authenticated CRM API path exercised under staged load (sanity → baseline → spike → owner-approved 30-min soak); all green.
+
+### AI Runtime gate
+
+✅ **OPEN (owner-gated).** The required gate is satisfied. `AI-RUNTIME-QUEUE-READINESS-PLAN-1` (BL-198) may proceed when owner chooses. This block did NOT start AI Runtime.
+
+### Не трогаем (compliance)
+
+- ✅ Runtime source; backend/src; frontend; tests; Prisma; migrations; deps.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No production traffic; no staging writes; no real Avito ops; no login calls (bearer); no AI Runtime started.
+- ✅ **No secrets printed, logged, or committed.** Env file sourced inline only; presence-only reporting.
+- ✅ No "while-I'm-here" refactors.
+
+### Owner actions after the window
+
+1. ⚠ Unset `LOAD_TEST_BYPASS_IPS` on staging Coolify + redeploy (restore production-shape 300/15 min limiter). Agent does NOT change Coolify env from code.
+2. ⚠ Rotate/remove the staging token in `$HOME/.comisio-loadtest.env` (live session token).
+
+### Next
+
+- **AI Runtime planning** (`AI-RUNTIME-QUEUE-READINESS-PLAN-1` / BL-198) — now unblocked; owner-gated start.
+- Optional/backlog: `LOAD-TEST-AUTH-FIX-1` (BL-227); `RATE-LIMIT-TUNING-2` (BL-224).
+- Still deferred: AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; Redis/Arq/worker; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
+## AUTH-ENABLED-CRM-LOAD-TEST-1 (re-entry) — creds supplied; sanity probe RED on authLimiter; STOP ⏸ 2026-06-09
+
+**Тип:** authenticated CRM load-test gate, re-entered with credentials. Sanity probe red → STOP. **Docs-only this pass** (no runtime / test / schema / dependency changes; no fix attempted; no baseline/spike/soak run). **No secrets printed, logged, or committed.**
+**Приоритет:** P1 — required gate before AI Runtime (still closed).
+**Связано:** AUTH-ENABLED-CRM-LOAD-TEST-1 first attempt (blocked on creds) → **re-entry (this entry — sanity RED on authLimiter)** → `LOAD-TEST-AUTH-FIX-1` and/or Option B `AUTH_TOKEN` → re-run → AI Runtime gate.
+
+### What ran
+
+Owner supplied a staging-only test user via external env file (`$HOME/.comisio-loadtest.env`, outside repo, **sourced inline only**; values never printed/logged/committed). Presence confirmed (`LOADTEST_EMAIL` yes, `LOADTEST_PASSWORD` yes); **`canAuth()` true**; auth scenario ran.
+
+**Auth sanity probe** (`BASE_URL=https://staging.evometr.ru k6 run --vus 1 --duration 30s load-tests/k6/smoke.js`, 1 VU / 30 s, 10 iter, 70 reqs):
+
+| Check / metric | Result | Verdict |
+|---|---|---|
+| public/shell (`/`, `/app/dashboard`, `/app/integrations`, `/tg/auth`) + `/api/health` | 10/10 each, 200 | ✅ |
+| all `no 5xx` checks | 70/70 | ✅ (0 5xx) |
+| `POST /api/auth/login status is 200` | **0/10 (all 429)** | ❌ |
+| `http_req_failed` | 14.28 % (the 10 login 429s) | ❌ crossed `rate<0.05` |
+| p(95) / p(99) | 125 ms / 781 ms | ✅ |
+| error surfaced | `[loadtest-auth] login failed with status 429` | authLimiter |
+
+`crmReads` + `avitoReadonly` did NOT run — `authFlow()` throws on the login 429 before reaching them → **authenticated CRM data path still not exercised.**
+
+### Root cause (harness/runner-environment, NOT a backend defect)
+
+1. **Harness logs in every iteration.** `scenarios/auth.js → authFlow()` calls `utils/auth.js → ensureSession()` each iteration; in email/password mode that does a fresh `POST /api/auth/login` every time (no per-VU session cache).
+2. **`authLimiter` (5/15 min per IP) intentionally NOT bypassed.** RATE-LIMIT-TUNING-1 scoped `LOAD_TEST_BYPASS_IPS` to the global limiter only; credential-stuffing protection on `/api/auth/login` stays active (pinned by `rate-limit-loadtest.contract.test.ts`). So even a 1-VU probe exhausts the 5-login budget.
+3. **CGNAT-shared runner IP** — the `0/10` (vs `5/10`) indicates the per-IP login budget was already consumed by unrelated tenants behind the same carrier-grade NAT (same environment as BACKEND-LOAD-TEST-RUN-1-RERUN F5).
+
+Backend behaved correctly: SPA shell + `/api/health` all 200, 0 5xx; the login 429s are `authLimiter` working as designed.
+
+### Decision
+
+**STOPPED** — sanity not green → did NOT run baseline/spike/soak (at 25 VU the login-429 storm would be far worse and exercise nothing). No fix attempted in this block (hard constraint).
+
+### Findings (re-entry)
+
+| # | Surface | Severity | Status | Fix-block |
+|---|---|---|---|---|
+| F10 | Harness login-every-iteration + authLimiter (5/15min/IP, not bypassed) → login 429 before CRM reads | 🔴 (harness/env) | confirmed | `LOAD-TEST-AUTH-FIX-1` and/or Option B `AUTH_TOKEN` |
+| F11 | Per-IP authLimiter saturated on CGNAT-shared runner IP | 🟡 | environmental | static-IP runner, or Option B (no login calls) |
+| F12 | Public/shell + `/api/health` under probe | — | ✅ Green (0 5xx; p95 125 ms) | — |
+| F13 | Backend auth correctness | — | ✅ authLimiter working as designed | — |
+
+**0 backend bugs.** The 🔴 is a harness/runner-environment limitation.
+
+### Recommended unblock (owner choice)
+
+- **Immediate, no code change — Option B (`AUTH_TOKEN` bearer):** harness already supports it. `hasStaticToken()` precedence → `ensureSession()` returns `{mode:'bearer'}` with **no login call** → `authLimiter` never touched → authenticated CRM reads run under load. Owner extracts a staging JWT (login once, copy `token` cookie), sets `export AUTH_TOKEN='<staging JWT>'` in the env file, re-enters. JWT TTL must outlast the run (a 30-min soak needs ≥30 min validity, else token-expiry 401 loop).
+- **Structural QoL — `LOAD-TEST-AUTH-FIX-1` (NOT done here):** per-VU session cache for email/password mode (login once per VU + cookie reuse). Helps ≤5 VU; still authLimiter-bound at higher VU unless combined with Option B or a security-reviewed runner-IP authLimiter exemption (out of scope).
+
+### Не трогаем (compliance)
+
+- ✅ Runtime source; backend/src; frontend; tests; Prisma; migrations; deps.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No production traffic; no real Avito ops; no staging writes; no fix attempted; no baseline/spike/soak run.
+- ✅ **No secrets printed in terminal, written to docs, or committed.** Env file sourced inline only; presence-only reporting.
+- ✅ No security phase; no AI Runtime; no "while-I'm-here" refactors.
+
+### Next
+
+- Owner picks the unblock: **Option B `AUTH_TOKEN`** (immediate) or **`LOAD-TEST-AUTH-FIX-1`** (harness change), then re-enter AUTH-ENABLED-CRM-LOAD-TEST-1: auth sanity probe → baseline → spike → owner-approved soak.
+- ⚠ If the auth run is not imminent, unset `LOAD_TEST_BYPASS_IPS` on staging Coolify and redeploy (agent does NOT change Coolify env from code).
+- **AI Runtime planning gate remains CLOSED.**
+
+## AUTH-ENABLED-CRM-LOAD-TEST-1 — blocked on staging credentials (owner/manual prerequisite) ⏸ 2026-06-09
+
+**Тип:** authenticated CRM load-test gate (required before AI Runtime) — **blocked; docs-only this pass** (no runtime / test / schema / dependency changes; no auth-enabled load run).
+**Приоритет:** P1 — required gate before AI Runtime.
+**Связано:** LOAD-TEST-FOUNDATION-DECISION-1 (2026-06-09; new required gate) → **AUTH-ENABLED-CRM-LOAD-TEST-1 (this entry — blocked on creds)** → AI Runtime (gated behind a green run).
+
+**QA report:** [`ai-workspace/qa/auth-enabled-crm-load-test-1-report.md`](../qa/auth-enabled-crm-load-test-1-report.md) — 13 sections.
+
+### Outcome
+
+⏸ **BLOCKED — owner/manual prerequisite.** No staging auth credentials present in the local environment, so `canAuth()` is definitively false. Per the block's credential safety check, **STOP** — no auth sanity probe / baseline / spike / soak was run.
+
+### Credential check (presence only; no values read or printed)
+
+| Method | Presence |
+|---|---|
+| `LOADTEST_EMAIL` + `LOADTEST_PASSWORD` | NOT present |
+| `AUTH_TOKEN` | NOT present |
+
+### canAuth() confirmation (from harness source)
+
+`canAuth() = hasStaticToken() || hasLoginCredentials()`; `hasStaticToken() = Boolean(AUTH_TOKEN && AUTH_TOKEN.length > 0)` → false; `hasLoginCredentials() = Boolean(__ENV.LOADTEST_EMAIL && __ENV.LOADTEST_PASSWORD)` → false. → **canAuth() definitively false.** Running baseline/spike/soak now would reproduce the already-accepted public-only foundation (no new info; would consume staging rate-limit budget) — so they were NOT run.
+
+### Credential-independent readiness (all green)
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1506/1506 pass** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean in 630ms (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean |
+| `which k6` / `k6 version` | `/opt/homebrew/bin/k6` / `v2.0.0` |
+| `k6 inspect baseline/spike/soak` | all parsed; 0 HTTP traffic |
+| staging bypass status | active for current runner IP (`/api/health` 200; no `x-ratelimit-*` headers) |
+
+### Findings
+
+| # | Surface | Severity | Status | Prereq / fix-block |
+|---|---|---|---|---|
+| F1 | No staging auth creds in env | ⏸ / 🟡 | owner/manual prerequisite (blocks the gate) | owner provides creds via local env; `AUTH-CREDS-STAGING-FIX-1` if provisioning needed |
+| F2 | Pre-run validation | — | ✅ Green | — |
+| F3 | k6 availability + inspect | — | ✅ Green | — |
+| F4 | canAuth() logic | — | ✅ Confirmed false (expected) | — |
+| F5 | Staging bypass status | — | ✅ Active at probe time | NAT-rotation caveat (rerun F5) |
+| F6 | Auth sanity / baseline / spike / soak | — | ⏸ Not run (blocked on F1) | — |
+| F7 | Test-user data sufficiency | — | 🟡 Unverifiable without creds | `AUTH-LOAD-TEST-DATA-SEED-1` if reads return empty under load |
+| F8 | Production traffic | — | ⏸ Forbidden | — |
+| F9 | Real Avito operations | — | ⏸ Forbidden | — |
+
+**0 🔴 bugs.** F1 is a missing prerequisite, not a defect.
+
+### Pass / fail
+
+⏸ **INCONCLUSIVE — gate not exercised (blocked, not failed).** AI Runtime planning gate remains **CLOSED**.
+
+### Не трогаем (compliance)
+
+- ✅ Runtime source; backend/src; frontend; tests; Prisma; migrations; deps.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No production traffic; no real Avito ops; no staging writes; no auth-enabled load run.
+- ✅ **No secrets printed in terminal, written to docs, or committed.** Presence-only credential check.
+- ✅ No security phase; no AI Runtime; no "while-I'm-here" refactors.
+
+### Next
+
+- **Owner provides staging test-user credentials via local env** (Option A `LOADTEST_EMAIL`+`LOADTEST_PASSWORD`, or Option B `AUTH_TOKEN`; staging only; never committed), then re-enter AUTH-ENABLED-CRM-LOAD-TEST-1: auth sanity probe (1 VU / 30 s) → baseline → spike → (owner-approved) soak.
+- ⚠ If the auth run is not imminent, unset `LOAD_TEST_BYPASS_IPS` on staging Coolify and redeploy (agent does NOT change Coolify env from code).
+- **AI Runtime planning unlocks only after this gate runs green.**
+
 ## LOAD-TEST-FOUNDATION-DECISION-1 — public/shell foundation accepted; next gate = auth-enabled CRM load test ✅ 2026-06-09
 
 **Тип:** owner-decision recording block — docs-only (no runtime / test / schema / dependency changes).
