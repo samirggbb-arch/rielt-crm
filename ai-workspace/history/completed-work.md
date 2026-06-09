@@ -12657,6 +12657,47 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## LOAD-TEST-FOUNDATION-DECISION-1 — public/shell foundation accepted; next gate = auth-enabled CRM load test ✅ 2026-06-09
+
+**Тип:** owner-decision recording block — docs-only (no runtime / test / schema / dependency changes).
+**Приоритет:** P1 — sets the required gate before AI Runtime.
+**Связано:** BACKEND-LOAD-TEST-RUN-1-RERUN (2026-06-08; smoke/baseline/spike green, soak partial-env-artifact) → **LOAD-TEST-FOUNDATION-DECISION-1 (this entry)** → AUTH-ENABLED-CRM-LOAD-TEST-1 (new required gate) → AI Runtime (gated behind it).
+
+### Decision (owner, 2026-06-09)
+
+Owner chose **path 1** from the rerun report §11: **the public / SPA-shell load-test foundation is ACCEPTED.**
+
+Rationale (empirical, from BACKEND-LOAD-TEST-RUN-1-RERUN):
+- Smoke + baseline + spike fully green: `http_req_failed = 0.00 %`; p(95) 120 / 122 / 124 ms; 0 5xx; 0 429 across 33,444 requests.
+- Soak backend-side green: 0 5xx; p(95) **121 ms**; healthy-response avg **113 ms** (identical to the other three profiles) across 99,738 requests / 25 VU / 30 min.
+- The soak `http_req_failed = 56.84 %` breach was a **runner-side NAT egress-IP rotation artifact** (carrier-grade NAT pool; the registered runner IP rotated mid-soak), **not a backend regression**. The RATE-LIMIT-TUNING-1 bypass worked correctly as designed (exact-IP only).
+- Backend latency curve was essentially flat across all four profiles; no DB pool / Prisma / auth-loop / external-provider signals.
+
+### Decision consequences
+
+1. **`RATE-LIMIT-TUNING-2` → OPTIONAL / backlog (P2 / Later).** CIDR support / owner-curated multi-IP list / dedicated static-IP VPS runner / hybrid. Only needed if a future soak must be threshold-clean from a carrier-grade-NAT runner. **Removed from the critical path.**
+
+2. **AI Runtime is NOT yet unlocked.** All load tests so far ran **public-only** — no `LOADTEST_EMAIL` / `LOADTEST_PASSWORD` / `AUTH_TOKEN` were set, so `canAuth()` returned false and the auth / CRM-read / Avito-readonly / write scenarios were all skipped. Only the public + SPA-shell + `/api/health` surface has been exercised under load. The authenticated CRM data path (Prisma queries, ownership checks, analytics aggregation) has **not** been load-tested.
+
+3. **New required gate before AI Runtime: `AUTH-ENABLED-CRM-LOAD-TEST-1`.** Load-test the authenticated CRM surface (clients / deals / tasks / properties / analytics / settings reads; optional staging-only writes with explicit owner approval) using a dedicated staging test user, so the data-path / Prisma / ownership-check surface is exercised under realistic load before any AI Runtime work begins.
+
+### Why this gate matters (recorded for the future block)
+
+The public/shell load test proved the Express + middleware + static-serving + rate-limit layers hold under load. It did **not** prove the Prisma data layer holds: connection-pool behaviour under concurrent authenticated reads, analytics aggregation cost at scale, ownership-check overhead, and N+1 risks on list endpoints are all untested. AI Runtime will add DB-backed ledger writes per task, so the DB layer must be characterised under authenticated load first.
+
+### Не трогаем (compliance)
+
+- ✅ Runtime source; backend/src; frontend; tests; Prisma; migrations; dependencies.
+- ✅ Auth implementation; AI ledger; Telegram bot runtime; EU gateway; Redis/Arq/AI runtime; property thumbnails.
+- ✅ No real Avito operations; no production traffic; no staging writes; no load tests run in this block.
+- ✅ No "while-I'm-here" refactors. Docs-only.
+
+### Next
+
+- **AUTH-ENABLED-CRM-LOAD-TEST-1** (required gate before AI Runtime) — define + run an authenticated CRM load test against staging using a dedicated test user. Plan it via the existing harness's `crm-read.js` (+ optionally `crm-write-staging-only.js` with owner approval). Reuse the RATE-LIMIT-TUNING-1 bypass for the runner IP; mind the NAT-rotation caveat (prefer a short profile or a static-IP runner).
+- **Optional / backlog:** `RATE-LIMIT-TUNING-2`.
+- **Still deferred:** AVITO-INTEGRATION-SMOKE-1; AVITO-TOKEN-ENCRYPT-AT-REST-1; APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198) + AI Runtime (now gated behind AUTH-ENABLED-CRM-LOAD-TEST-1); Redis/Arq/worker; BL-174; second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1.
+
 ## BACKEND-LOAD-TEST-RUN-1-RERUN — smoke + baseline + spike PASS / soak partial (env artifact) ✅🟡 2026-06-08
 
 **Тип:** staged load-test re-execution against staging after RATE-LIMIT-TUNING-1. **0 production traffic; 0 real Avito ops; 0 staging writes; 0 runtime source / test / schema / dependency changes; 0 npm deps added; 0 credentials used.**
