@@ -1,0 +1,37 @@
+// AI Runtime — public surface (AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b)
+//
+// Storage-agnostic AI job queue adapter over ai_jobs / ai_job_attempts.
+// Adapter-only: no worker loop, no AI provider calls, no credit-ledger writes
+// (those are later, owner-gated blocks BL-198c..e). `lead_parsing` stays
+// synchronous and does NOT use this surface yet — there are no callers.
+
+import prisma from '../../utils/prisma'
+import { createDbAiJobAdapter } from './db-ai-job-adapter'
+
+export type { AiJobQueueAdapter } from './queue-adapter'
+export * from './types'
+export * from './errors'
+export {
+  JOB_TRANSITIONS,
+  canTransition,
+  isTerminal,
+  OPEN_STATUSES,
+  TERMINAL_STATUSES,
+  CLAIMABLE_STATUSES,
+  CANCELLABLE_STATUSES,
+  CLAIM_ORDER_BY,
+  DEFAULT_RETRY_POLICY,
+  RETRYABLE_ERROR_CODES,
+  isRetryableErrorCode,
+  computeBackoffMs,
+  nextRunAfter,
+  shouldRetry,
+  deriveInputHash,
+  deriveIdempotencyKey,
+  canonicalJson,
+  toJobStatusDto,
+} from './policy'
+export { createDbAiJobAdapter } from './db-ai-job-adapter'
+
+/** Default DB-backed adapter bound to the shared Prisma singleton. */
+export const aiJobQueue = createDbAiJobAdapter(prisma)

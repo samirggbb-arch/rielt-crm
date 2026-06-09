@@ -12657,6 +12657,71 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b — storage-agnostic AI job queue adapter ✅ 2026-06-09
+
+**Тип:** second AI Runtime implementation block — **adapter/service only**. No worker loop, no AI provider calls, no EU gateway, no credit-ledger writes, no public API routes, no frontend, no dependencies, no Redis/BullMQ. `lead_parsing` stays synchronous (the adapter has no callers yet).
+**Приоритет:** P1 — clean boundary for the future worker + API.
+**Связано:** AI-RUNTIME-SCHEMA-1 / BL-198a (schema) → **AI-RUNTIME-QUEUE-ADAPTER-1 (this entry)** → AI-RUNTIME-WORKER-SKELETON-1 / BL-198c (or JOB-API-1 / BL-198d) next, owner choice.
+
+### Files created — `backend/src/services/ai-runtime/` (matches `services/avito/` subdir precedent)
+
+- `types.ts` — DTOs/inputs: `AiTaskType`, `EnqueueAiJobInput`/`EnqueueAiJobResult`, `AiJobStatusDto`, `GetAiTaskStatusInput`, `ListUserAiJobsInput`, `CancelAiJobInput`, `ClaimNextAiJobInput`/`ClaimedAiJob`, `MarkJobSucceededInput`/`MarkJobFailedInput`, `RetryPolicy`, attempt inputs. Re-exports Prisma enums `AiJobStatus`/`AiJobAttemptStatus`.
+- `errors.ts` — 6 typed errors (`AiJobNotFoundError`, `AiJobForbiddenError`, `AiJobInvalidInputError`, `AiJobInvalidTransitionError`, `AiJobAlreadyTerminalError`, `AiJobClaimConflictError`).
+- `policy.ts` — **pure helpers (unit-tested, no DB):** `JOB_TRANSITIONS` matrix + `canTransition`; status sets `OPEN/TERMINAL/CLAIMABLE/CANCELLABLE_STATUSES` + `isTerminal`; `CLAIM_ORDER_BY` (priority desc, runAfter asc, createdAt asc); `deriveInputHash` + `deriveIdempotencyKey` (sha256, order-independent via `canonicalJson`); `computeBackoffMs` (exponential, capped at 30 s) + `nextRunAfter` + `shouldRetry`; `RETRYABLE_ERROR_CODES` + `isRetryableErrorCode`; `toJobStatusDto` (safe projection — strips leasedUntil/lockedBy/idempotencyKey/inputHash/chargedLedgerId/userId; surfaces `result` only when SUCCEEDED).
+- `queue-adapter.ts` — `AiJobQueueAdapter` interface (the storage boundary; Option C BullMQ implements the same later).
+- `db-ai-job-adapter.ts` — `createDbAiJobAdapter(prisma: PrismaLike)` DI factory implementing the interface over Prisma.
+- `index.ts` — public surface re-exports + default `aiJobQueue = createDbAiJobAdapter(prisma)` bound to the shared `utils/prisma` singleton.
+
+### Adapter functions + state transitions
+
+| Function | DB op | Transition | Notes |
+|---|---|---|---|
+| `enqueueAiJob` | `findUnique(idempotencyKey)`→`create` | →QUEUED | idempotent (dup → existing, `deduped:true`); race-safe on unique key; **no charge, no provider** |
+| `getAiTaskStatus` / `listUserAiJobs` | `findUnique`/`findMany` | — | ownership-enforced; safe DTOs only; page capped ≤100 |
+| `cancelAiJob` | `update` | QUEUED→CANCELLED; RUNNING/RETRYING→set `cancelRequestedAt` | **no process killed** (no worker exists); guards terminal |
+| `claimNextAiJob` | `$transaction(findFirst ordered → updateMany guard)` | QUEUED/RETRYING→RUNNING | atomic; ignores future `runAfter`; lease-free only; `attemptsCount++`; lost race → `null` (no throw). Conservative anti-race (matches `spendAiCredits`); SKIP-LOCKED upgrade deferred to BL-198c. |
+| `markJobSucceeded` | `update` (guard RUNNING) | RUNNING→SUCCEEDED | sets result+finishedAt, clears lease; **`chargedLedgerId` stays null (charging is BL-198e)** |
+| `markJobFailedOrRetrying` | `update` (guard RUNNING) | RUNNING→RETRYING (retryable & attempts<max) or →FAILED | RETRYING sets backoff `runAfter`, clears lease |
+| `markJobExpired` | `updateMany` (guard open) | open→EXPIRED | TTL sweep |
+| `createAiJobAttempt`/`finishAiJobAttempt` | `create`/`update` | attempt RUNNING→terminal | audit rows; no provider |
+
+### Architecture guard update (BL-211 §7, intentional + narrow)
+
+- `§7 no runAiTask / promptRegistry / schemaRegistry implementations` — **removed `getAiTaskStatus`** from the banned-definitions sweep (it is now a legitimate adapter function); `runAiTask` (unified interface) + the prompt/schema registries stay forbidden.
+- **NEW `§7b` (4 tests)** — the AI Runtime adapter directory is allowed but stays adapter-only: it must NOT import a provider SDK / `claude.service` / `aiModelRouter` / `aiProviderCost` / EU-gateway, must NOT call `fetch()`, must NOT write the credit ledger (`spendAiCredits`/`refundAiCredits`/no `chargedLedgerId:` assignment), and must NOT run a worker loop (`setInterval` / `while(true)`). `workers/` dir + 8 queue libs remain forbidden project-wide.
+
+### Tests
+
+- **NEW `backend/test/ai-runtime-policy.test.ts`** (pure-unit, ~18): transition matrix, status sets, claim ordering, idempotency/hash determinism, backoff (exponential cap + linear + floors), retryable classification, `shouldRetry`, safe-DTO projection (no internal-field leak; result-only-when-SUCCEEDED).
+- **NEW `backend/test/ai-runtime-adapter.contract.test.ts`** (source-scan, ~17): module surface, DI factory, idempotent enqueue shape, ownership enforcement, cancel branching (+ no kill), claim guarded-transaction shape (ordered, future-runAfter ignored, count-0→null), success/fail/retry/expire transition guards, attempt helpers, **no provider/ledger/queue imports**, typed errors, no new dep.
+- (No live-DB test infra exists — same source-scan + pure-unit boundary as `ai-ledger.contract.test.ts`; behavioural math fully unit-tested.)
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1526 → 1563/1563 (+37)** |
+| `npm run build --workspace backend` | clean (`tsc` — typechecks against the BL-198a-generated Prisma client) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean; no secrets in diff; 0 deps |
+
+### Runtime behavior confirmation
+
+**No runtime behavior changed for any live path.** The adapter has **no callers** — nothing in controllers/services/scheduler/telegram imports it yet. `lead_parsing` runs synchronously exactly as before. No worker is started, no provider is called, no credits are spent/reserved, the EU gateway / Telegram bot / Avito / auth / frontend / property thumbnails are untouched, no dependency added, no production hit.
+
+### Не трогаем (compliance)
+
+- ✅ No worker loop; no AI provider / EU gateway / Anthropic calls; no `weekly_report` logic; no page AI bars / AiInsight; no frontend; no public API routes; no credit spend/reserve; no AI-ledger runtime change; no `lead_parsing` change; Telegram/Avito/EU-gateway/auth/thumbnails untouched.
+- ✅ No Redis/BullMQ/Arq; no dependencies; no Prisma schema/migration change (schema from BL-198a sufficient).
+- ✅ No production; no real Avito; no security phase; no "while-I'm-here" refactors.
+
+### Next
+
+- **Owner choice:** **AI-RUNTIME-WORKER-SKELETON-1 / BL-198c** (in-process poller, env-gated `AI_RUNTIME_ENABLED` default-off, echo task, no provider; may upgrade `claimNextAiJob` to SKIP LOCKED) **or AI-RUNTIME-JOB-API-1 / BL-198d** (`POST/GET/DELETE /api/ai/jobs`, thin controllers, ownership + rate-limit).
+- **AI page bars / AiInsight/AiSummary** stay the lazy/cached charge-on-success follow-up (BL-198k) — no auto-generation on page render.
+
 ## AI-RUNTIME-SCHEMA-1 / BL-198a — AI Runtime DB schema foundation ✅ 2026-06-09
 
 **Тип:** first AI Runtime implementation block — **additive Prisma schema + migration only**. No worker / API / queue adapter / provider calls / ledger runtime wiring; no dependencies; no production DB touched; `lead_parsing` stays synchronous; AI Runtime not started.

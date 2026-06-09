@@ -605,10 +605,15 @@ test('§7 no workers/ directory introduced under backend/src', () => {
 })
 
 test('§7 no runAiTask / promptRegistry / schemaRegistry implementations introduced', () => {
+  // NOTE (BL-198b): `getAiTaskStatus` was removed from this ban — it is now a
+  // legitimate function of the AI Runtime queue adapter (services/ai-runtime/).
+  // The adapter's safety is enforced by the dedicated §7b guard below.
+  // `runAiTask` (the unified sync/async interface) + the prompt/schema
+  // registries belong to LATER, owner-gated blocks and stay forbidden here.
   const offenders: { file: string; symbol: string }[] = []
   for (const file of walkTs(SRC)) {
     const src = fs.readFileSync(file, 'utf8')
-    for (const symbol of ['runAiTask', 'promptRegistry', 'schemaRegistry', 'getAiTaskStatus']) {
+    for (const symbol of ['runAiTask', 'promptRegistry', 'schemaRegistry']) {
       // We only flag definitions, not references — `function` / `const`
       // declarations.
       if (new RegExp(`(?:function|const)\\s+${symbol}\\b`).test(src)) {
@@ -619,8 +624,66 @@ test('§7 no runAiTask / promptRegistry / schemaRegistry implementations introdu
   assert.equal(
     offenders.length,
     0,
-    `BL-198 AI runtime stays planning-only. Offenders: ${offenders.map((o) => `${o.file}: ${o.symbol}`).join('; ')}`,
+    `runAiTask / prompt-registry / schema-registry stay planning-only. Offenders: ${offenders.map((o) => `${o.file}: ${o.symbol}`).join('; ')}`,
   )
+})
+
+// ─── §7b. AI Runtime queue adapter (BL-198b) is allowed, but stays adapter-only ─
+// The adapter directory may exist and expose the queue surface, but it must NOT
+// call AI providers / the EU gateway, must NOT write the credit ledger, must NOT
+// run a worker loop, and must NOT import a queue library. (The worker loop +
+// provider calls + ledger charge land in later, owner-gated blocks BL-198c/e.)
+
+const AI_RUNTIME_DIR = path.join(SRC, 'services', 'ai-runtime')
+
+test('§7b AI Runtime adapter directory exists (queue adapter is allowed)', () => {
+  assert.ok(
+    fs.existsSync(AI_RUNTIME_DIR),
+    'backend/src/services/ai-runtime/ should exist after AI-RUNTIME-QUEUE-ADAPTER-1',
+  )
+})
+
+test('§7b adapter makes NO AI provider / EU-gateway calls', () => {
+  const bannedImports = [
+    '@anthropic-ai/sdk', 'anthropic', 'openai',
+    './claude.service', '../claude.service',
+    'aiModelRouter', 'aiProviderCost',
+  ]
+  for (const file of walkTs(AI_RUNTIME_DIR)) {
+    const src = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(BACKEND_ROOT, file)
+    for (const imp of bannedImports) {
+      assert.ok(
+        !new RegExp(`from\\s+['"][^'"]*${imp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+        `adapter ${rel} must not import a provider/router/cost surface (${imp}) — BL-198b is adapter-only`,
+      )
+    }
+    // No raw provider HTTP from the adapter.
+    assert.ok(!/\bfetch\s*\(/.test(src), `adapter ${rel} must not call fetch() — no provider HTTP in BL-198b`)
+    assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), `adapter ${rel} must not touch the EU gateway`)
+  }
+})
+
+test('§7b adapter does NOT write the credit ledger (charging is BL-198e)', () => {
+  const bannedLedger = ['spendAiCredits', 'refundAiCredits', 'grantMonthlyCredits', 'grantPurchasedCredits', 'updateLedgerProviderUsage']
+  for (const file of walkTs(AI_RUNTIME_DIR)) {
+    const src = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(BACKEND_ROOT, file)
+    for (const fn of bannedLedger) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `adapter ${rel} must not call ${fn}() — no charging in BL-198b`)
+    }
+    // chargedLedgerId must remain unset by the adapter (latch is wired in BL-198e).
+    assert.ok(!/chargedLedgerId\s*:/.test(src), `adapter ${rel} must not set chargedLedgerId yet — BL-198e wires the latch`)
+  }
+})
+
+test('§7b adapter runs NO worker loop (no setInterval / while-true polling)', () => {
+  for (const file of walkTs(AI_RUNTIME_DIR)) {
+    const src = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(BACKEND_ROOT, file)
+    assert.ok(!/\bsetInterval\s*\(/.test(src), `adapter ${rel} must not setInterval — no worker loop in BL-198b`)
+    assert.ok(!/while\s*\(\s*true\s*\)/.test(src), `adapter ${rel} must not while(true) — no worker loop in BL-198b`)
+  }
 })
 
 // ─── §8. No direct AI provider calls from controllers ───────────────────
