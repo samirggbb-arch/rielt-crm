@@ -12657,6 +12657,62 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-WORKER-SKELETON-1 / BL-198c — env-gated in-process worker skeleton ✅ 2026-06-09
+
+**Тип:** third AI Runtime implementation block — **worker skeleton only, inert by default**. No AI provider/EU-gateway/Anthropic/claude.service calls; no ledger write; no credit charge; no `chargedLedgerId`; no `weekly_report`/CRM logic; no public API; no frontend; no dependencies; no Redis/BullMQ. `lead_parsing` stays synchronous.
+**Приоритет:** P1 — proves the internal job lifecycle over the BL-198b adapter before exposing public job API.
+**Связано:** AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b (adapter) → **AI-RUNTIME-WORKER-SKELETON-1 (this entry)** → AI-RUNTIME-JOB-API-1 / BL-198d (next, owner choice).
+
+### Files created — `backend/src/services/ai-runtime/`
+
+- `worker-config.ts` — env gating (pure reads, no secrets): `isAiRuntimeEnabled()` (master, default false), `isAiRuntimeWorkerEnabled()` (**requires BOTH `AI_RUNTIME_ENABLED` + `AI_RUNTIME_WORKER_ENABLED` true** — inert by default), `getWorkerPollMs()` (default 2000, clamp [250,60000]), `getWorkerLeaseMs()` (default 60000, clamp [5000,600000]), `getWorkerId()` (host:pid), `getMaxConcurrency()` (default 1, clamp [1,8]).
+- `worker-skeleton.ts`:
+  - `executeClaimedAiJobSkeleton(job)` — **pure**. `worker_skeleton_echo` → echoes **sanitized metadata only** (`{skeleton:true, echoedTaskType, attemptNo, payloadKeys}` — top-level key names, never values/prompts). Any other taskType → `{ok:false, errorCode:'AI_TASK_UNSUPPORTED', retryable:false}` (terminal, no retry — the skeleton runs no real business logic).
+  - `runOneAiRuntimeTick(adapter, {lockedBy, leaseMs})` — claims ≤1 job → `createAiJobAttempt` (provider `'skeleton'`) → exec → `finishAiJobAttempt(SUCCEEDED|FAILED)` → `markJobSucceeded(result)` or `markJobFailedOrRetrying`. Never throws to the caller; on mid-tick error best-effort marks the job retryable (else lease expiry reclaims it). No provider, no ledger, no charge.
+  - `createAiRuntimeWorker(options)` — stoppable poller: gated `setInterval` started only when `enabled` (default `isAiRuntimeWorkerEnabled()`), `unref`'d, in-flight guard against overlapping ticks, `clearInterval` on `stop()`, `isRunning()`. `start()` early-returns + logs when disabled.
+  - `startAiRuntimeWorker()` / `stopAiRuntimeWorker()` / `maybeStartAiRuntimeWorker()` — module singleton over a default adapter built from the shared prisma (avoids an index↔worker import cycle). `maybeStart` gates on env + logs disabled/enabled (no secrets); returns `null` when disabled.
+- `index.ts` — re-exports the worker-config + worker-skeleton public surface.
+
+### Startup wiring — DEFERRED (safest path)
+
+`maybeStartAiRuntimeWorker()` is exposed but **NOT wired into `app.ts`** (no touch to the boot file). Nothing auto-starts; the worker has **no callers**. A later block wires `maybeStartAiRuntimeWorker()` into boot + adds a worker stop to the SIGTERM/SIGINT shutdown hook. Until then the worker exists, is fully DI-tested, and is completely inert.
+
+### Architecture guard update (BL-211, intentional + narrow)
+
+- **§7b** no-timer ban now **excludes `worker-skeleton.ts`** (the only module allowed a gated `setInterval`); `while(true)` stays banned for every ai-runtime file (worker included); the provider-import / `fetch` / EU-gateway / ledger-write / `chargedLedgerId:` bans stay dir-wide (cover the worker automatically).
+- **NEW §7c (3 tests):** worker skeleton lives in `services/ai-runtime/` (the broad top-level `backend/src/workers/` dir stays banned by §7); is **env-gated** (`isAiRuntimeWorkerEnabled()` consulted + `if(!enabled)` early-return); is **stoppable** (`setInterval` paired with `clearInterval`); no `while(true)`; makes no provider/EU-gateway/`fetch` call and writes no ledger.
+
+### Tests
+
+- **NEW `backend/test/ai-runtime-worker.test.ts`** (~13): env defaults (disabled when unset; worker needs both switches; truthy parsing; poll/lease/concurrency clamps); pure echo sanitization (no payload value leak); DI fake-adapter lifecycle (idle / echo→succeeded with sanitized result / unsupported→failed-no-retry / never-charges); poller start↔stop (toggle, idempotent stop, disabled→inert never claims, enabled tick runs lifecycle); `maybeStart` returns null when disabled.
+- **+3 §7c guard tests.** Backend **1563 → 1580/1580 (+17)**.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| `npm test --workspace backend` | **1563 → 1580/1580 (+17)** |
+| `npm run build --workspace backend` | clean (`tsc`) |
+| `npm run build --workspace frontend` | clean (untouched) |
+| `npm --prefix eu-gateway test` | 31/31 |
+| `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` | passed |
+| `git diff --check` | clean; no secrets; 0 deps |
+
+### Runtime behavior confirmation
+
+**No runtime behavior changed.** The worker is inert by default and has no callers (not wired into `app.ts`). No provider call, no ledger write, no credit spend/reserve, no `chargedLedgerId`, no `lead_parsing` change; Telegram/Avito/EU-gateway/auth/frontend/thumbnails untouched; no dependency; no production hit. Even if `app.ts` later calls `maybeStartAiRuntimeWorker()`, it stays inert unless `AI_RUNTIME_ENABLED` + `AI_RUNTIME_WORKER_ENABLED` are both explicitly set.
+
+### Не трогаем (compliance)
+
+- ✅ No AI provider / EU gateway / Anthropic / claude.service / aiModelRouter / provider-cost calls; no `weekly_report` logic; no page AI bars / AiInsight; no frontend; no public API routes; no ledger runtime change; no credit spend/reserve; no `chargedLedgerId`; no `lead_parsing` change; Telegram/Avito/EU-gateway/auth/thumbnails untouched.
+- ✅ Worker default-off; gated `setInterval` only when enabled; stoppable (`clearInterval`); no `while(true)`; in-flight guard against overlap.
+- ✅ No Redis/BullMQ/Arq; no dependencies; no Prisma schema/migration change; no broad `workers/` dir; no production; no real Avito; no security phase; no "while-I'm-here" refactors.
+
+### Next
+
+- **Owner choice:** **AI-RUNTIME-JOB-API-1 / BL-198d** (`POST/GET/DELETE /api/ai/jobs` thin controllers, ownership + rate-limit) then **AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e** (charge-on-success + first real task + worker boot wiring).
+- **AI page bars / AiInsight/AiSummary** remain the lazy/cached charge-on-success follow-up (BL-198k) — no auto-generation on page render.
+
 ## AI-RUNTIME-QUEUE-ADAPTER-1 / BL-198b — storage-agnostic AI job queue adapter ✅ 2026-06-09
 
 **Тип:** second AI Runtime implementation block — **adapter/service only**. No worker loop, no AI provider calls, no EU gateway, no credit-ledger writes, no public API routes, no frontend, no dependencies, no Redis/BullMQ. `lead_parsing` stays synchronous (the adapter has no callers yet).

@@ -677,13 +677,59 @@ test('§7b adapter does NOT write the credit ledger (charging is BL-198e)', () =
   }
 })
 
-test('§7b adapter runs NO worker loop (no setInterval / while-true polling)', () => {
+test('§7b adapter modules (excl. worker-skeleton) run NO timer/loop', () => {
+  // Only the env-gated worker skeleton (BL-198c) may use a stoppable setInterval;
+  // every other ai-runtime module stays loop-free. while(true) is banned EVERYWHERE.
   for (const file of walkTs(AI_RUNTIME_DIR)) {
     const src = fs.readFileSync(file, 'utf8')
     const rel = path.relative(BACKEND_ROOT, file)
-    assert.ok(!/\bsetInterval\s*\(/.test(src), `adapter ${rel} must not setInterval — no worker loop in BL-198b`)
-    assert.ok(!/while\s*\(\s*true\s*\)/.test(src), `adapter ${rel} must not while(true) — no worker loop in BL-198b`)
+    const isWorker = path.basename(file) === 'worker-skeleton.ts'
+    if (!isWorker) {
+      assert.ok(!/\bsetInterval\s*\(/.test(src), `${rel} must not setInterval — only worker-skeleton.ts may`)
+    }
+    assert.ok(!/while\s*\(\s*true\s*\)/.test(src), `${rel} must not while(true) — no unbounded loops`)
   }
+})
+
+// ─── §7c. AI Runtime worker SKELETON (BL-198c) is allowed, env-gated, stoppable ─
+// The worker skeleton may exist and may poll, but ONLY when env-enabled, must be
+// stoppable (clearInterval), must call no provider / write no ledger (already
+// covered dir-wide by §7b), and must run no unbounded loop.
+
+const WORKER_FILE = path.join(AI_RUNTIME_DIR, 'worker-skeleton.ts')
+
+test('§7c worker skeleton exists in services/ai-runtime (NOT a broad workers/ dir)', () => {
+  assert.ok(fs.existsSync(WORKER_FILE), 'worker-skeleton.ts should exist after BL-198c')
+  // The blanket ban on a top-level backend/src/workers/ directory still holds
+  // (asserted separately in §7) — the worker lives beside the adapter instead.
+  assert.ok(!fs.existsSync(path.join(SRC, 'workers')), 'no broad workers/ directory')
+})
+
+test('§7c worker is env-gated (default off) and its setInterval is stoppable', () => {
+  const src = fs.readFileSync(WORKER_FILE, 'utf8')
+  assert.ok(/isAiRuntimeWorkerEnabled\s*\(/.test(src), 'worker must consult isAiRuntimeWorkerEnabled()')
+  // setInterval must be paired with a clearInterval (stop lifecycle).
+  assert.ok(/\bsetInterval\s*\(/.test(src), 'worker may poll via setInterval')
+  assert.ok(/\bclearInterval\s*\(/.test(src), 'worker must clearInterval on stop (stoppable)')
+  assert.ok(!/while\s*\(\s*true\s*\)/.test(src), 'no while(true)')
+  // start() must early-return when disabled (no interval created while off).
+  assert.ok(/if\s*\(\s*!enabled\s*\)/.test(src), 'start() must early-return when disabled')
+})
+
+test('§7c worker makes NO provider/EU-gateway/fetch and writes NO ledger', () => {
+  const src = fs.readFileSync(WORKER_FILE, 'utf8')
+  for (const banned of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+      `worker must not import ${banned}`,
+    )
+  }
+  assert.ok(!/\bfetch\s*\(/.test(src), 'worker must not call fetch()')
+  assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'worker must not touch the EU gateway')
+  for (const fn of ['spendAiCredits', 'refundAiCredits', 'grantMonthlyCredits', 'grantPurchasedCredits']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `worker must not call ${fn}() — no charging in BL-198c`)
+  }
+  assert.ok(!/chargedLedgerId\s*:/.test(src), 'worker must not set chargedLedgerId')
 })
 
 // ─── §8. No direct AI provider calls from controllers ───────────────────

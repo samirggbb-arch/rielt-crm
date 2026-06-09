@@ -33,5 +33,28 @@ export {
 } from './policy'
 export { createDbAiJobAdapter } from './db-ai-job-adapter'
 
+// ── Worker config + skeleton (BL-198c) — inert by default, no provider/ledger ──
+export {
+  isAiRuntimeEnabled,
+  isAiRuntimeWorkerEnabled,
+  getWorkerPollMs,
+  getWorkerLeaseMs,
+  getWorkerId,
+  getMaxConcurrency,
+} from './worker-config'
+export {
+  WORKER_SKELETON_ECHO,
+  SKELETON_SUPPORTED_TASK_TYPES,
+  AI_TASK_UNSUPPORTED,
+  executeClaimedAiJobSkeleton,
+  runOneAiRuntimeTick,
+  createAiRuntimeWorker,
+  startAiRuntimeWorker,
+  stopAiRuntimeWorker,
+  maybeStartAiRuntimeWorker,
+  type AiRuntimeWorker,
+  type TickResult,
+} from './worker-skeleton'
+
 /** Default DB-backed adapter bound to the shared Prisma singleton. */
 export const aiJobQueue = createDbAiJobAdapter(prisma)
