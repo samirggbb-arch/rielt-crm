@@ -11,7 +11,6 @@ import DealQuickView from '@/features/deals/components/DealQuickView'
 import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
-import { AiIcon } from '@/components/comisio'
 import { WeeklyReportWidget } from '@/features/dashboard/components/WeeklyReportWidget'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
@@ -215,10 +214,14 @@ function AiCommandStrip({ tasks, deals, showings, onRefresh, onCreateDeal }: {
 
   return (
     <div className="ai-command-strip">
-      {/* Left: icon + label */}
+      {/* Left: icon + label.
+          DASHBOARD-AI-WIDGET-POLISH-1: this strip is a NON-AI, locally-computed
+          "what matters" summary — fully de-AI'd. The decorative AiIcon star was
+          replaced with a neutral overview glyph so nothing implies AI analysis
+          (the genuine AI surface is <WeeklyReportWidget /> below). */}
       <div className="ai-cs-left">
         <div className={`ai-cs-dot${hasAlerts ? ' has-alerts' : ''}`}>
-          <AiIcon className="h-3.5 w-3.5" />
+          <Icon><path d="M3 3v18h18" /><path d="M7 13l3-3 3 3 5-6" /></Icon>
         </div>
         <div className="ai-cs-label">Сводка · что важно</div>
       </div>

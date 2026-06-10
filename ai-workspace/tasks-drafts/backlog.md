@@ -3590,4 +3590,12 @@ BL-176 was built on a **wrong root-cause theory** — assumed identical Safari `
 
 ---
 
+---
+
+## DASHBOARD-AI-WIDGET-POLISH-1 ✅ done 2026-06-10
+
+Demo-ready UI/UX polish on the cached dashboard `weekly_report` widget — **visual only; no backend/provider/billing behaviour changed.** Premium indigo/purple direction; persuasive future-tense empty state + coverage chips + value-led CTA «Получить AI-анализ недели — 5 кредитов»; calm GENERATING (spinner/skeleton); non-technical FAILED preserving «Кредиты не списаны»; softened DISABLED (cached report readable). **Old «Сводка · что важно» strip fully de-AI'd** (AiIcon star → neutral glyph; import dropped). Page load stays read-only (no POST/enqueue/charge/provider on render); real provider smoke already passed. No schema/migration/deps/secret changes. Backend 1779/1779; frontend build clean; gateway 31/31. See `next-execution-plan.md` §8s.
+
+---
+
 *Обновляй этот файл когда берёшь задачу в работу или добавляешь новую идею.*

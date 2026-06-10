@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AiIcon } from '@/components/comisio'
 import { aiApi, WEEKLY_REPORT_COST, type DashboardWeeklyReportInsight } from '@/api/ai'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/errors'
 import { normalizeWeeklyReportContent } from './weeklyReportContent'
 
 // DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 — the dashboard's first GENUINE AI surface.
+// DASHBOARD-AI-WIDGET-POLISH-1 — premium, client-demo-ready visual polish only:
+// no backend / provider / billing / polling behaviour changed.
 //
 // Contract (enforced here + on the backend):
 //   - Page load READS the cached insight only — it NEVER enqueues a job, calls a
@@ -18,16 +20,36 @@ const POLL_INTERVAL_MS = 2000
 const POLL_FIRST_DELAY_MS = 1200
 const MAX_POLLS = 40 // ~80s ceiling — bounded, never polls forever
 
+// What the AI report will analyse — shown ONLY in the pre-generation empty state
+// as a value preview (future intent), never as a claim that analysis happened.
+const COVERAGE: { label: string; icon: ReactNode }[] = [
+  { label: 'Сделки и воронка', icon: <CoverageIcon><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></CoverageIcon> },
+  { label: 'Клиенты и лиды', icon: <CoverageIcon><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /></CoverageIcon> },
+  { label: 'Показы', icon: <CoverageIcon><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></CoverageIcon> },
+  { label: 'Просроченные задачи', icon: <CoverageIcon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></CoverageIcon> },
+  { label: 'Риски', icon: <CoverageIcon><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></CoverageIcon> },
+  { label: 'Следующие шаги', icon: <CoverageIcon><path d="M5 12h14M13 6l6 6-6 6" /></CoverageIcon> },
+]
+
+function CoverageIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" className="dash-air-chip-ic" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
 function formatWhen(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function List({ title, items }: { title: string; items?: string[] }) {
+function List({ title, items, tone }: { title: string; items?: string[]; tone?: 'risk' | 'action' }) {
   if (!items || items.length === 0) return null
   return (
-    <div className="dash-air-block">
+    <div className={`dash-air-block${tone ? ` dash-air-block-${tone}` : ''}`}>
       <div className="dash-air-block-title">{title}</div>
       <ul className="dash-air-list">
         {items.slice(0, 12).map((it, i) => (
@@ -147,10 +169,15 @@ export function WeeklyReportWidget() {
   // user must never see raw JSON braces for a parseable report.
   const report = normalizeWeeklyReportContent(insight?.content ?? null, insight?.summaryText ?? null)
   const state = insight?.state ?? 'MISSING'
+  const isReady = (state === 'READY' || state === 'STALE') && !!report
 
-  const generateLabel = (state === 'READY' || state === 'STALE')
+  // CTA copy is state-aware: a strong value-led label before first generation, a
+  // calm "refresh" once a report exists, a recovery label after a failure.
+  const generateLabel = isReady
     ? `Обновить отчёт — ${WEEKLY_REPORT_COST} кредитов`
-    : `Сгенерировать отчёт — ${WEEKLY_REPORT_COST} кредитов`
+    : state === 'FAILED'
+      ? `Попробовать снова — ${WEEKLY_REPORT_COST} кредитов`
+      : `Получить AI-анализ недели — ${WEEKLY_REPORT_COST} кредитов`
 
   const generateBtn = (
     <button
@@ -160,48 +187,86 @@ export function WeeklyReportWidget() {
       disabled={isGeneratingView || runtimeOff}
       title={runtimeOff ? 'AI-отчёты временно отключены' : undefined}
     >
+      <AiIcon className="dash-air-btn-ic" />
       {generateLabel}
     </button>
   )
 
   return (
-    <section className="dash-air-card" aria-label="AI-отчёт за неделю">
+    <section className={`dash-air-card${runtimeOff ? ' is-off' : ''}`} aria-label="AI-отчёт за неделю">
       <header className="dash-air-head">
         <span className="dash-air-mark" aria-hidden="true"><AiIcon /></span>
         <div className="dash-air-title">
-          <strong>AI · Отчёт за неделю</strong>
+          <div className="dash-air-title-row">
+            <strong>Отчёт за неделю</strong>
+            <span className="dash-air-pill">AI</span>
+          </div>
           {insight?.isAiGenerated && insight.generatedAt ? (
             <span className="dash-air-meta">сгенерировано ИИ · {formatWhen(insight.generatedAt)}</span>
-          ) : null}
+          ) : (
+            <span className="dash-air-meta">AI-сводка по активности вашей CRM</span>
+          )}
         </div>
       </header>
 
       {/* KILL-SWITCH-1: runtime disabled — cached report still shows, Generate disabled. */}
-      {runtimeOff ? <div className="dash-air-stale">AI-отчёты временно отключены администратором. Кэшированный отчёт доступен только для чтения.</div> : null}
+      {runtimeOff ? <div className="dash-air-soft">AI-отчёты временно отключены администратором. Сохранённый отчёт доступен для чтения.</div> : null}
 
       {error ? <div className="dash-air-error" role="alert">{error}</div> : null}
 
       {loading ? (
-        <div className="dash-air-body dash-air-muted">Загрузка…</div>
+        <div className="dash-air-body">
+          <div className="dash-air-skeleton" aria-hidden="true">
+            <span className="dash-air-skel-line w-3/4" />
+            <span className="dash-air-skel-line w-full" />
+            <span className="dash-air-skel-line w-2/3" />
+          </div>
+        </div>
       ) : isGeneratingView ? (
         <div className="dash-air-body">
-          <div className="dash-air-muted">Отчёт создаётся… это занимает несколько секунд.</div>
+          <div className="dash-air-generating">
+            <span className="dash-air-spinner" aria-hidden="true" />
+            <div className="dash-air-gen-copy">
+              <div className="dash-air-gen-title">AI формирует отчёт…</div>
+              <div className="dash-air-muted">Анализируем активность за неделю — это занимает несколько секунд.</div>
+            </div>
+          </div>
+          <div className="dash-air-skeleton" aria-hidden="true">
+            <span className="dash-air-skel-line w-full" />
+            <span className="dash-air-skel-line w-5/6" />
+            <span className="dash-air-skel-line w-2/3" />
+          </div>
         </div>
       ) : state === 'FAILED' ? (
         <div className="dash-air-body">
-          <div className="dash-air-muted">Не удалось создать отчёт. Кредиты не списаны.</div>
+          <div className="dash-air-failed">
+            <span className="dash-air-fail-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" />
+              </svg>
+            </span>
+            <div className="dash-air-fail-copy">
+              <div className="dash-air-fail-title">Не удалось создать отчёт</div>
+              <div className="dash-air-muted">Кредиты не списаны — можно попробовать ещё раз.</div>
+            </div>
+          </div>
           <div className="dash-air-actions">{generateBtn}</div>
         </div>
-      ) : (state === 'READY' || state === 'STALE') && report ? (
+      ) : isReady ? (
         <div className="dash-air-body">
           {state === 'STALE' ? (
-            <div className="dash-air-stale">Данные изменились — отчёт может быть устаревшим.</div>
+            <div className="dash-air-stale">Данные изменились — отчёт может быть устаревшим. Обновите, чтобы пересчитать.</div>
           ) : null}
           {report.title ? <div className="dash-air-report-title">{report.title}</div> : null}
-          {report.summary ? <p className="dash-air-summary">{report.summary}</p> : null}
+          {report.summary ? (
+            <div className="dash-air-summary-card">
+              <span className="dash-air-summary-tag">AI-сводка</span>
+              <p className="dash-air-summary">{report.summary}</p>
+            </div>
+          ) : null}
           <List title="Что важно" items={report.highlights} />
-          <List title="Риски" items={report.risks} />
-          <List title="Что сделать дальше" items={report.nextActions} />
+          <List title="Риски" items={report.risks} tone="risk" />
+          <List title="Что сделать дальше" items={report.nextActions} tone="action" />
           <Metrics items={report.metrics} />
           {report.summary && !report.hasStructuredSections ? (
             <div className="dash-air-note">Детальные пункты появятся после следующего обновления отчёта.</div>
@@ -210,10 +275,31 @@ export function WeeklyReportWidget() {
         </div>
       ) : (
         // MISSING / INVALIDATED — explicitly NOT an AI claim; nothing was analysed yet.
+        // Persuasive pre-generation state: describes (in future tense) what the
+        // report WILL cover, drawn from the user's own CRM activity.
         <div className="dash-air-body">
-          <div className="dash-air-muted">ИИ-отчёт ещё не создан.</div>
+          <div className="dash-air-empty">
+            <div className="dash-air-empty-head">
+              <strong>ИИ-отчёт ещё не создан</strong>
+              <span className="dash-air-muted">
+                AI проанализирует активность вашей CRM за неделю и соберёт сводку с рисками и следующими шагами.
+              </span>
+            </div>
+            <div className="dash-air-coverage">
+              {COVERAGE.map((c) => (
+                <span key={c.label} className="dash-air-chip">
+                  {c.icon}
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          </div>
           <div className="dash-air-actions">{generateBtn}</div>
-          {runtimeOff ? <div className="dash-air-note">AI-отчёты временно отключены администратором.</div> : null}
+          <div className="dash-air-cost-hint">
+            {runtimeOff
+              ? 'AI-отчёты сейчас на паузе администратором.'
+              : `${WEEKLY_REPORT_COST} кредитов списываются только при успешной генерации.`}
+          </div>
         </div>
       )}
     </section>

@@ -787,3 +787,148 @@
 }
 .dash-air-btn:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
 .dash-air-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── DASHBOARD-AI-WIDGET-POLISH-1 — premium, demo-ready AI widget ────────────
+   Visual polish only: no backend / provider / billing / polling behaviour
+   changed. Indigo/purple AI direction layered over the existing glass card. */
+.dash-air-card {
+  gap: 13px;
+  padding: 18px 20px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, #818CF8 14%, transparent), transparent 55%),
+    var(--c-glass);
+}
+.dash-air-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--c-accent), #818CF8 55%, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.dash-air-card.is-off::before { opacity: 0.25; }
+
+.dash-air-mark {
+  width: 30px; height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(150deg, var(--c-accent-soft), color-mix(in srgb, #818CF8 22%, transparent));
+  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent);
+  color: var(--c-accent);
+}
+.dash-air-mark svg { width: 16px; height: 16px; }
+.dash-air-title-row { display: flex; align-items: center; gap: 7px; }
+.dash-air-title strong { font-size: 14.5px; letter-spacing: -0.01em; }
+.dash-air-pill {
+  font-size: 9px; font-weight: 800; line-height: 1;
+  letter-spacing: 0.10em;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: #fff;
+  background: linear-gradient(180deg, var(--c-accent), #6366F1);
+  box-shadow: 0 1px 4px -1px var(--c-accent-glow);
+}
+
+/* Softened admin-off message (less alarming than the amber stale stripe). */
+.dash-air-soft {
+  color: var(--c-muted);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+/* READY: summary lifted into a subtle card with an AI tag. */
+.dash-air-summary-card {
+  position: relative;
+  border-radius: 11px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--c-accent-soft) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 16%, transparent);
+}
+.dash-air-summary-tag {
+  display: inline-block;
+  margin-bottom: 5px;
+  font-size: 9.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--c-accent);
+}
+.dash-air-summary-card .dash-air-summary { font-size: 13px; }
+
+/* Section accents for risks / next actions. */
+.dash-air-block-risk .dash-air-block-title { color: var(--c-amber); }
+.dash-air-block-action .dash-air-block-title { color: var(--c-accent); }
+.dash-air-block-risk .dash-air-list li::marker { color: var(--c-amber); }
+.dash-air-block-action .dash-air-list li::marker { color: var(--c-accent); }
+
+.dash-air-btn-ic { width: 14px; height: 14px; }
+
+/* Empty (pre-generation) — persuasive value preview, future-tense only. */
+.dash-air-empty { display: flex; flex-direction: column; gap: 12px; }
+.dash-air-empty-head { display: flex; flex-direction: column; gap: 4px; }
+.dash-air-empty-head strong { color: var(--c-ink); font-size: 13.5px; font-weight: 600; }
+.dash-air-coverage { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-air-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 11.5px; font-weight: 500;
+  color: var(--c-ink-2);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-line);
+  max-width: 100%;
+}
+.dash-air-chip-ic { width: 13px; height: 13px; color: var(--c-accent); flex: none; }
+.dash-air-cost-hint { color: var(--c-muted); font-size: 11px; }
+
+/* GENERATING — calm spinner + skeleton, no scary language. */
+.dash-air-generating { display: flex; align-items: flex-start; gap: 11px; }
+.dash-air-gen-copy { display: flex; flex-direction: column; gap: 2px; }
+.dash-air-gen-title { color: var(--c-ink); font-size: 13px; font-weight: 600; }
+.dash-air-spinner {
+  width: 18px; height: 18px; flex: none; margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--c-accent) 25%, transparent);
+  border-top-color: var(--c-accent);
+  animation: dash-air-spin 0.7s linear infinite;
+}
+@keyframes dash-air-spin { to { transform: rotate(360deg); } }
+
+.dash-air-skeleton { display: flex; flex-direction: column; gap: 8px; }
+.dash-air-skel-line {
+  height: 11px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--c-surface-2) 25%, var(--c-line) 37%, var(--c-surface-2) 63%);
+  background-size: 400% 100%;
+  animation: dash-air-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes dash-air-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+/* FAILED — useful, non-technical recovery card. */
+.dash-air-failed {
+  display: flex; align-items: flex-start; gap: 11px;
+  border-radius: 11px;
+  padding: 12px 14px;
+  background: var(--c-rose-soft);
+  border: 1px solid color-mix(in srgb, var(--c-rose) 18%, transparent);
+}
+.dash-air-fail-ic { color: var(--c-rose); flex: none; }
+.dash-air-fail-ic svg { width: 20px; height: 20px; }
+.dash-air-fail-copy { display: flex; flex-direction: column; gap: 2px; }
+.dash-air-fail-title { color: var(--c-ink); font-size: 13px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-air-spinner { animation: none; }
+  .dash-air-skel-line { animation: none; }
+}
+
+@media (max-width: 767px) {
+  .dash-air-card { padding: 15px 16px; }
+  .dash-air-btn { width: 100%; justify-content: center; }
+  .dash-air-actions { flex-wrap: wrap; }
+}

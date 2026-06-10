@@ -148,6 +148,45 @@ test('widget renders via the normalizer (structured sections), never raw JSON', 
   assert.ok(/dash-air-metrics|<Metrics\b/.test(src), 'metrics render as badges/cards')
 })
 
+// ── DASHBOARD-AI-WIDGET-POLISH-1: premium UI polish, no behaviour change ──────
+
+test('polish: empty state is value-led and future-tense (no pre-generation AI claim)', () => {
+  const src = readF(WIDGET)
+  // Stronger, value-led CTA for the pre-generation state.
+  assert.ok(/Получить AI-анализ недели/.test(src), 'empty CTA is value-led ("Получить AI-анализ недели")')
+  // Future tense only — must NOT claim AI already analysed anything.
+  assert.ok(/проанализирует/.test(src), 'empty copy uses future tense (AI "проанализирует", not past)')
+  assert.ok(!/проанализировал|AI проанализировал|уже проанализир/.test(src), 'empty state must NOT claim analysis already happened')
+  assert.ok(/ИИ-отчёт ещё не создан/.test(src), 'keeps the honest "not created yet" headline')
+  // Cost is shown but only charged on success.
+  assert.ok(/списываются только при успешной генерации/.test(src), 'reassures credits are charged only on success')
+})
+
+test('polish: GENERATING state is calm (spinner/skeleton, no scary language)', () => {
+  const src = readF(WIDGET)
+  assert.ok(/AI формирует отчёт/.test(src), 'GENERATING uses calm "AI формирует отчёт…" copy')
+  assert.ok(/dash-air-spinner/.test(src) && /dash-air-skel/.test(src), 'GENERATING shows a spinner + skeleton')
+})
+
+test('polish: FAILED stays non-technical and preserves "Кредиты не списаны"', () => {
+  const src = readF(WIDGET)
+  assert.ok(/Кредиты не списаны/.test(src), 'FAILED still states credits were not charged')
+  assert.ok(!/stack|stacktrace|console\.|errorMessage\}/.test(src), 'FAILED must not leak raw technical detail')
+})
+
+test('polish: cost label stays 5 credits and the widget never JSON-dumps content', () => {
+  const src = readF(WIDGET)
+  assert.ok(/\$\{WEEKLY_REPORT_COST\} кредитов/.test(src), 'cost rendered via WEEKLY_REPORT_COST (no hardcoded number)')
+  assert.ok(!/JSON\.stringify/.test(src), 'never JSON.stringifies content for display')
+})
+
+test('polish: dashboard strip fully de-AI\'d — no AiIcon left in DashboardPage', () => {
+  const page = readF('src/features/dashboard/DashboardPage.tsx')
+  assert.ok(!/<AiIcon\b/.test(page), 'strip no longer renders <AiIcon /> (neutral glyph)')
+  assert.ok(!/import\s*\{\s*AiIcon\s*\}/.test(page), 'unused AiIcon import dropped')
+  assert.ok(/Сводка · что важно/.test(page) && !/AI · что важно/.test(page), 'strip label stays non-AI')
+})
+
 test('ai api: dashboard read is GET, generate is POST /ai/jobs weekly_report', () => {
   const src = readF('src/api/ai.ts')
   assert.ok(/api\.get<DashboardWeeklyReportInsight>\('\/ai\/insights\/dashboard\/weekly-report'\)/.test(src), 'read is a GET')

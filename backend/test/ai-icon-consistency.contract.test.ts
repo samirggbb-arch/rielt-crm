@@ -124,25 +124,35 @@ test('InsightBanner сохраняет .dk-ai-mark / .dk-ai-text / .dk-ai-pills 
   )
 })
 
-// ── C. Dashboard AI Command Strip uses AiIcon (no lightning bolt polygon) ──
+// ── C. Dashboard "Сводка" strip is FULLY de-AI'd (no AiIcon, neutral glyph) ──
+// DASHBOARD-AI-WIDGET-POLISH-1: the command strip is a NON-AI, locally-computed
+// "what matters" summary. It was already relabelled "Сводка · что важно"; the
+// polish step removed the last AI implication — the decorative AiIcon star was
+// replaced with a neutral overview glyph (and the now-unused AiIcon import
+// dropped from DashboardPage). The single genuine AI surface is the clearly
+// labelled, AI-generated + dated <WeeklyReportWidget />.
 
-test('DashboardPage AI Command Strip использует AiIcon (no lightning bolt polygon)', () => {
+test('DashboardPage "Сводка" strip больше НЕ использует AiIcon (fully de-AI\'d)', () => {
   const src = readFrontend('src/features/dashboard/DashboardPage.tsx')
   assert.ok(
-    /import\s*\{\s*AiIcon\s*\}\s*from\s*'@\/components\/comisio'/.test(src),
-    'DashboardPage.tsx должен импортировать AiIcon из @/components/comisio',
+    !/import\s*\{\s*AiIcon\s*\}\s*from\s*'@\/components\/comisio'/.test(src),
+    'DashboardPage.tsx больше не должен импортировать AiIcon (strip de-AI\'d)',
   )
-  // Capture .ai-cs-dot block to verify the icon inside is AiIcon.
+  // Capture .ai-cs-dot block to verify the decorative icon is no longer AiIcon.
   const dotBlock = src.match(/className=\{`ai-cs-dot[\s\S]{0,400}?<\/div>/)
   assert.ok(dotBlock, 'Could not locate .ai-cs-dot block in DashboardPage.tsx')
   assert.ok(
-    /<AiIcon\s+className="h-3\.5\s+w-3\.5"\s*\/>/.test(dotBlock![0]),
-    '.ai-cs-dot должен рендерить <AiIcon className="h-3.5 w-3.5" /> (size preserved)',
+    !/<AiIcon\b/.test(dotBlock![0]),
+    '.ai-cs-dot больше не должен рендерить <AiIcon /> (de-AI\'d to a neutral glyph)',
   )
-  // Regression: lightning-bolt polygon must be gone (this was the inconsistency).
+  assert.ok(
+    !/<AiIcon\b/.test(src),
+    'DashboardPage.tsx больше не должен рендерить <AiIcon /> нигде (AI surface = WeeklyReportWidget)',
+  )
+  // Regression: lightning-bolt polygon must stay gone too.
   assert.ok(
     !/<polygon\s+points="13\s+2\s+3\s+14/.test(src),
-    'DashboardPage.tsx больше не должен содержать lightning-bolt polygon (полный путь начинался с "13 2 3 14") — заменено на AiIcon',
+    'DashboardPage.tsx не должен содержать старый lightning-bolt polygon',
   )
 })
 
@@ -152,11 +162,6 @@ test('AI Command Strip сохраняет .ai-cs-dot контейнер + has-al
     /className=\{`ai-cs-dot\$\{hasAlerts\s*\?\s*'\s+has-alerts'\s*:\s*''\}`\}/.test(src),
     '.ai-cs-dot должен сохранить hasAlerts class toggle (animated pulse preserved)',
   )
-  // DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1: the command strip is a NON-AI computed
-  // "what matters" summary — its label was de-AI'd from "AI · что важно" to
-  // "Сводка · что важно" so it no longer implies AI analysis happened. The genuine
-  // AI surface is the new WeeklyReportWidget (clearly labelled AI-generated + dated).
-  // The strip keeps the shared AiIcon as a decorative mark (icon unification intact).
   assert.ok(
     /className="ai-cs-label"/.test(src) && /Сводка · что важно/.test(src),
     'Command Strip должен использовать честный non-AI label "Сводка · что важно"',
