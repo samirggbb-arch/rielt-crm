@@ -1012,6 +1012,30 @@ test('§8c dashboard insight read controller is read-only — no enqueue/charge/
   assert.ok(!/chargedLedgerId\s*:/.test(src), 'read controller must not set the charge latch')
 })
 
+// ─── §8d. Admin AI Runtime surface (ADMIN-VISIBILITY-1) is observe-only ─────────
+// The admin AI controller + service give read views + two guarded controls
+// (cancel via the adapter; retry = guarded re-queue of a terminal UNCHARGED
+// failure). They must NOT import a provider, NOT charge/spend, and NOT enqueue a
+// NEW job. Full contract: admin-ai-runtime.contract.test.ts.
+
+test('§8d admin AI controller + service make no provider / charge / enqueue call', () => {
+  for (const rel of ['controllers/admin-ai.controller.ts', 'services/adminAiRuntime.service.ts']) {
+    const file = path.join(SRC, rel)
+    assert.ok(fs.existsSync(file), `${rel} should exist after ADMIN-VISIBILITY-1`)
+    const src = fs.readFileSync(file, 'utf8')
+    for (const imp of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+      assert.ok(
+        !new RegExp(`from\\s+['"][^'"]*${imp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+        `${rel} must not import ${imp}`,
+      )
+    }
+    for (const fn of ['spendAiCredits', 'refundAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'enqueueAiJob', 'requestClaudeJson']) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not call ${fn}()`)
+    }
+    assert.ok(!/\bfetch\s*\(/.test(src), `${rel} must not call fetch()`)
+  }
+})
+
 // ─── §9. Prisma / migration sanity ──────────────────────────────────────
 
 test('§9 schema.prisma does NOT introduce a model whose name contains "Encrypt" or "Cipher"', () => {

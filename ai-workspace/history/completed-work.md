@@ -12657,6 +12657,57 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## ADMIN-VISIBILITY-1 — admin AI Runtime observability/control ✅ 2026-06-10
+
+**Тип:** frontend + backend — first admin operational surface for the AI queue. Read paths + both controls make NO provider call, NO charge, NO new-enqueue. No schema/migration/deps change; `lead_parsing` synchronous.
+
+### Existing admin surface inspected
+
+Admin auth = `isAdminMiddleware`; admin routes in `admin.routes.ts` (mounted `/api/admin`). Admin UI = section-based `AdminPage.tsx` (`Section` type + `AdminNavItem` + render switch) with self-contained section components (`AdminAiFinanceSection`) using `adminApi` (`api/admin.ts`) + Tailwind. The adapter has user-scoped `listUserAiJobs`/`getAiTaskStatus` + admin-capable `cancelAiJob({jobId})` (userId optional) but **no retry** and **no admin-all list** → admin list/health use an admin-scoped service over prisma.
+
+### Backend endpoints (5, under `isAdminMiddleware`)
+
+`GET /api/admin/ai/jobs` (filters status/taskType/userId/from-to/hasCharge/hasInsight/failedOnly/stuckOnly + page/pageSize), `GET .../jobs/:id`, `GET .../queue-health`, `POST .../jobs/:id/retry`, `POST .../jobs/:id/cancel`. Logic in NEW `services/adminAiRuntime.service.ts` (DI factory + pure helpers, unit-testable); thin `controllers/admin-ai.controller.ts`.
+
+### Safe DTO fields
+
+List/detail expose scalars + derived ONLY: id, taskType, status, userId, createdAt, updatedAt, availableAt, startedAt, finishedAt, attemptsCount, maxAttempts, lastErrorCode, lastErrorMessage (truncated 280), hasCharge, **chargedLedgerIdShort** (8 chars), hasInsight, durationMs, cancelRequested, isStuck, canRetry, canCancel. A `SAFE_JOB_SELECT` whitelist at the prisma query guarantees **payload/result/inputHash/idempotencyKey/lockedBy are never read**; the DTO never carries leasedUntil/sourceHash/full chargedLedgerId. Detail adds an attempts timeline (attemptNo/status/provider/timing/totalTokens/safe error — **no providerRequestId / raw response**) + `billing` (ledgerIdShort, creditsCharged, chargedAt) + `insight` (insightIdShort, status, generatedAt). Queue health: countsByStatus, countsByTaskType, stuckCount (RUNNING past lease+grace), failedLast24h, chargedCount, latestErrors (grouped errorCode + count, top 10), runtimeEnabled, workerEnabled, generatedAt.
+
+### Retry/cancel semantics
+
+**Cancel** reuses the adapter `cancelAiJob({ jobId })` (no userId → admin; QUEUED→CANCELLED, RUNNING/RETRYING→cancelRequestedAt; terminal→409). **Retry** is a guarded RE-QUEUE in the service: only `FAILED`/`EXPIRED` **and `chargedLedgerId == null`** are re-queued via a guarded `updateMany(where status∈{FAILED,EXPIRED} + chargedLedgerId:null → status QUEUED, attemptsCount 0, lease/error/finished/expired/cancel cleared)`. It re-enters the normal worker → billing path, so a weekly_report retry **charges exactly-once only on the next success and never double-charges**. A charged / running / succeeded / queued / cancelled job is rejected (409, `AI_JOB_NOT_RETRYABLE`); a charged job never reaches `updateMany` (asserted). No new transition was invented in the worker lifecycle — this is an out-of-band admin reset, kept in the admin service (so it stays clear of the adapter's `chargedLedgerId:` §7b ban).
+
+### Provider/charge/enqueue confirmation
+
+The admin controller + service import no provider SDK / claude.service; call no spendAiCredits/refundAiCredits/chargeAiJobOnSuccess/maybeChargeAiJobOnSuccess; never `enqueueAiJob` (no NEW job); no `fetch`. Cancel/retry are status-transition controls only. Frontend loads read-only (health + jobs) and never POSTs `/api/ai/jobs`.
+
+### Frontend admin UI
+
+NEW `features/admin/AdminAiRuntimeSection.tsx`: queue-health cards (Queued/Running/Succeeded/Failed/Stuck/Charged + a runtime-off warning banner), jobs table (status badge, taskType, userId-short, attempts, created, duration, charge ✓, insight ✓, actions), filters (status/taskType/userId/failedOnly/stuckOnly/hasCharge + Refresh), a right-side detail drawer (attempts timeline + ledger/insight linkage), retry/cancel via **`ConfirmDialog`** (the app's sanctioned confirm — **no native `window.confirm`**), token-disciplined (slate/emerald/rose/amber/**indigo**, no raw `blue-`). Read-only on render (loads health + jobs only). Wired into `AdminPage` as the "AI Runtime" nav section; `api/admin.ts` extended with the 5 endpoints + DTO types.
+
+### Tests / guard
+
+NEW `admin-ai-runtime.contract.test.ts` (~16): pure helpers (buildWhere/isStuck/canRetry/canCancel/toDto-safe/clampPageSize); DI service (queue-health counts + gates; retry FAILED+uncharged→QUEUED with attemptsCount 0; retry charged→409 with **no updateMany**; retry SUCCEEDED/RUNNING/QUEUED/CANCELLED→409 no-requeue; not-found→404; cancel delegates to adapter); source-scan (5 routes behind isAdminMiddleware; controller+service no provider/charge/enqueue/fetch; SAFE_JOB_SELECT excludes payload/result/secret; frontend read-only + ConfirmDialog + no provider keys; AdminPage mounts the section). BL-211 NEW **§8d** (admin AI controller + service no provider/charge/enqueue).
+
+### Validation
+
+Backend **1702 → 1719/1719 (+17)**; frontend build clean (`tsc -b && vite build`); gateway **31/31**; `predeploy:local` ✅; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
+### Файлы (8)
+
+NEW `backend/src/services/adminAiRuntime.service.ts`, `backend/src/controllers/admin-ai.controller.ts`, `backend/test/admin-ai-runtime.contract.test.ts`, `frontend/src/features/admin/AdminAiRuntimeSection.tsx`. M `backend/src/routes/admin.routes.ts`, `backend/test/backend-architecture-guard.contract.test.ts` (§8d), `frontend/src/api/admin.ts`, `frontend/src/features/admin/AdminPage.tsx`. (+ docs)
+
+### Remaining caveats
+
+- Retry is an out-of-band admin re-queue (not a worker-lifecycle transition); it intentionally resets `attemptsCount` to 0 so a re-queued job gets a fresh retry budget. Only uncharged FAILED/EXPIRED qualify.
+- Detail exposes `payloadKeys`-free output — raw payload/result values are NOT shown (key-level redaction was deemed unnecessary since list/detail expose neither). A future redacted-payload view can be added if ops needs it.
+- "Stuck" is derived (RUNNING + lease elapsed + 5s grace); an actual stale-lease reclaim sweep remains a separate worker concern.
+
+### Next
+
+- **Owner choice:** **KILL-SWITCH-1** (formalize `AI_RUNTIME_ENABLED` + `isAiBlocked` interplay + provider-budget guard) or **FRONTEND-STATUS-1**.
+- A tiny real `weekly_report` provider smoke (1–3 jobs) remains owner-gated.
+
 ## DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 — first user-facing AI surface ✅ 2026-06-10
 
 **Тип:** frontend + thin backend — the dashboard's first GENUINE AI surface (cached weekly_report widget) over the BL-198k/l foundation. No provider call from the frontend or the read path; no ledger write from the controller; no second sync-Claude endpoint; no schema/migration/deps change; `lead_parsing` synchronous.

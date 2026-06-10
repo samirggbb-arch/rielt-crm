@@ -93,4 +93,88 @@ export const adminApi = {
     a.click()
     URL.revokeObjectURL(url)
   },
+
+  // ── AI Runtime observability/control (ADMIN-VISIBILITY-1) ────────────────────
+  aiJobs: (filters: AdminAiJobsFilters) =>
+    api.get<AdminAiJobsResponse>('/admin/ai/jobs', { params: filters }),
+  aiJobDetail: (id: string) => api.get<AdminAiJobDetail>(`/admin/ai/jobs/${id}`),
+  aiQueueHealth: () => api.get<AdminAiQueueHealth>('/admin/ai/queue-health'),
+  retryAiJob: (id: string) => api.post<AdminAiJobDetail>(`/admin/ai/jobs/${id}/retry`),
+  cancelAiJob: (id: string) => api.post<AdminAiJobDetail>(`/admin/ai/jobs/${id}/cancel`),
+}
+
+// ── Admin AI Runtime types (DTOs from the admin AI endpoints) ──────────────────
+
+export interface AdminAiJobsFilters {
+  status?: string
+  taskType?: string
+  userId?: string
+  from?: string
+  to?: string
+  hasCharge?: boolean
+  hasInsight?: boolean
+  failedOnly?: boolean
+  stuckOnly?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export interface AdminAiJobRow {
+  id: string
+  taskType: string
+  status: string
+  userId: string
+  createdAt: string
+  updatedAt: string
+  availableAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  attemptsCount: number
+  maxAttempts: number
+  lastErrorCode: string | null
+  lastErrorMessage: string | null
+  hasCharge: boolean
+  chargedLedgerIdShort: string | null
+  hasInsight: boolean
+  durationMs: number | null
+  cancelRequested: boolean
+  isStuck: boolean
+  canRetry: boolean
+  canCancel: boolean
+}
+
+export interface AdminAiJobsResponse {
+  jobs: AdminAiJobRow[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface AdminAiJobAttempt {
+  attemptNo: number
+  status: string
+  provider: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  totalTokens: number | null
+  errorCode: string | null
+  errorMessage: string | null
+}
+
+export interface AdminAiJobDetail extends AdminAiJobRow {
+  attempts: AdminAiJobAttempt[]
+  billing: { ledgerIdShort: string | null; creditsCharged: number; chargedAt: string } | null
+  insight: { insightIdShort: string | null; status: string; generatedAt: string | null } | null
+}
+
+export interface AdminAiQueueHealth {
+  countsByStatus: Record<string, number>
+  countsByTaskType: Record<string, number>
+  stuckCount: number
+  failedLast24h: number
+  chargedCount: number
+  latestErrors: Array<{ errorCode: string; count: number }>
+  runtimeEnabled: boolean
+  workerEnabled: boolean
+  generatedAt: string
 }

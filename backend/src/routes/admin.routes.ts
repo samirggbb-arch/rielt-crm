@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { authMiddleware } from '../middleware/auth.middleware'
 import { isAdminMiddleware } from '../middleware/isAdmin.middleware'
 import * as adminController from '../controllers/admin.controller'
+import * as adminAiController from '../controllers/admin-ai.controller'
 
 const router = Router()
 
@@ -32,5 +33,14 @@ router.get('/users/:id/audit-log', isAdminMiddleware, adminController.getUserAud
 router.get('/ai-finance/summary', isAdminMiddleware, adminController.getAiFinanceSummary)
 router.get('/ai-finance/usage', isAdminMiddleware, adminController.getAiFinanceUsage)
 router.get('/ai-finance/export.csv', isAdminMiddleware, adminController.exportAiFinanceCsv)
+
+// ── AI Runtime observability/control (ADMIN-VISIBILITY-1) ─────────────────────
+// Admin-only. Read paths call no provider / no charge / no enqueue. Retry is a
+// guarded re-queue of a terminal UNCHARGED failure; cancel reuses the adapter.
+router.get('/ai/jobs', isAdminMiddleware, adminAiController.listJobs)
+router.get('/ai/queue-health', isAdminMiddleware, adminAiController.queueHealth)
+router.get('/ai/jobs/:id', isAdminMiddleware, adminAiController.jobDetail)
+router.post('/ai/jobs/:id/retry', isAdminMiddleware, adminAiController.retryJob)
+router.post('/ai/jobs/:id/cancel', isAdminMiddleware, adminAiController.cancelJob)
 
 export default router

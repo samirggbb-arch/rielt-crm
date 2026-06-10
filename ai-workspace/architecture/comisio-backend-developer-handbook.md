@@ -160,9 +160,17 @@ runbook `ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md`. Лимитер с�
 
 **Dashboard AI widget (готово, DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1):** первый user-facing AI surface — `frontend/.../dashboard/components/WeeklyReportWidget.tsx`. Читает кэш через `GET /api/ai/insights/dashboard/weekly-report` (authed, **НЕ runtime-gated** — read всегда безопасен; safe DTO + `runtimeEnabled`; **рендер НИКОГДА не генерит/не списывает**). Generate/Refresh = explicit `POST /api/ai/jobs` taskType=weekly_report (gated + billed on success). `createJob` помечает insight GENERATING на enqueue. Старый "AI · что важно" strip был non-AI heuristic mislabelled AI → переименован в "Сводка · что важно" (honest). Контракт: `dashboard-weekly-report-widget.contract.test.ts` + guard §8c.
 
-**Безопасные следующие шаги:** ADMIN-VISIBILITY (список AI job для админа),
-ADMIN-VISIBILITY (список AI job для админа), KILL-SWITCH формализация, тонкий реальный
-weekly_report smoke — только после owner-approval.
+**Admin AI Runtime (готово, ADMIN-VISIBILITY-1):** админ-наблюдаемость очереди —
+`services/adminAiRuntime.service.ts` + `controllers/admin-ai.controller.ts` + 5 роутов под
+`isAdminMiddleware` (`/api/admin/ai/jobs`, `/jobs/:id`, `/queue-health`, `/jobs/:id/retry`,
+`/jobs/:id/cancel`). Read paths + контролы **не зовут провайдера, не списывают, не создают
+новых job**. Safe DTO = только скаляры+derived (без payload/result/секретов). Cancel = адаптер
+`cancelAiJob`; **retry = guarded re-queue** FAILED/EXPIRED+**uncharged**→QUEUED (через worker→billing,
+без двойного списания). Фронт: `features/admin/AdminAiRuntimeSection.tsx` (read-only на рендере;
+действия через `ConfirmDialog`). Контракт: `admin-ai-runtime.contract.test.ts` + guard §8d.
+
+**Безопасные следующие шаги:** KILL-SWITCH формализация (`AI_RUNTIME_ENABLED` + provider-budget guard),
+FRONTEND-STATUS, тонкий реальный weekly_report smoke — только после owner-approval.
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

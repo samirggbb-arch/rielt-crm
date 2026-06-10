@@ -11,8 +11,9 @@ import type {
 import { AiIcon } from '@/components/comisio'
 import AdminUserBillingDrawer from './AdminUserBillingDrawer'
 import AdminAiFinanceSection from './AdminAiFinanceSection'
+import AdminAiRuntimeSection from './AdminAiRuntimeSection'
 
-type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-finance' | 'support'
+type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-finance' | 'ai-runtime' | 'support'
 
 const sectionLabels: Record<Section, string> = {
   overview: 'Обзор',
@@ -21,6 +22,7 @@ const sectionLabels: Record<Section, string> = {
   access: 'Доступ к панели',
   billing: 'Биллинг',
   'ai-finance': 'AI Финансы',
+  'ai-runtime': 'AI Runtime',
   support: 'Тикеты поддержки',
 }
 
@@ -365,6 +367,9 @@ export default function AdminPage() {
         <AdminNavItem active={section === 'ai-finance'} label="AI Финансы" onClick={() => setSection('ai-finance')}>
           <AiIcon className="h-4 w-4" />
         </AdminNavItem>
+        <AdminNavItem active={section === 'ai-runtime'} label="AI Runtime" onClick={() => setSection('ai-runtime')}>
+          <AiIcon className="h-4 w-4" />
+        </AdminNavItem>
 
         <div className="px-2 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">Поддержка</div>
         <AdminNavItem active={section === 'support'} label="Тикеты поддержки" count="0" warn onClick={() => setSection('support')}>
@@ -567,6 +572,9 @@ export default function AdminPage() {
 
           {/* ── AI Finance ──────────────────────────────────────────────────── */}
           {section === 'ai-finance' ? <AdminAiFinanceSection onOpenUser={(id) => setSelectedUserId(id)} /> : null}
+
+          {/* ── AI Runtime (observability/control) ──────────────────────────── */}
+          {section === 'ai-runtime' ? <AdminAiRuntimeSection /> : null}
 
           {/* ── Support ─────────────────────────────────────────────────────── */}
           {section === 'support' ? (
