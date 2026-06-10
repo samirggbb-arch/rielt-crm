@@ -866,6 +866,37 @@ test('§7f runner builds context from COUNT aggregates only (no findMany / raw C
   }
 })
 
+// ─── §7g. AI Runtime worker BOOT wiring (WORKER-BOOT-WIRING-1) — default-off ─────
+// app.ts is the ONLY place allowed to wire the worker into boot, via
+// maybeStartAiRuntimeWorker() (self-gating, default-off) + stopAiRuntimeWorker()
+// in the shutdown handler. The boot file must itself make NO provider/charge call
+// and run NO direct worker loop — it only delegates to the gated start/stop.
+
+test('§7g app.ts wires the AI worker boot (maybeStart on startup, stop on shutdown)', () => {
+  const app = read('src/app.ts')
+  assert.ok(/\bmaybeStartAiRuntimeWorker\s*\(/.test(app), 'app.ts must start the worker via maybeStartAiRuntimeWorker()')
+  assert.ok(/\bstopAiRuntimeWorker\s*\(/.test(app), 'app.ts must stop the worker on shutdown')
+  // Stop must live inside the graceful-shutdown handler (alongside server.close + signals).
+  assert.ok(/server\.close/.test(app) && /SIGTERM/.test(app) && /SIGINT/.test(app), 'graceful shutdown handler exists')
+})
+
+test('§7g app.ts boot makes NO provider/charge call and runs no direct worker loop', () => {
+  const app = read('src/app.ts')
+  for (const banned of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(app),
+      `app.ts must not import ${banned}`,
+    )
+  }
+  for (const fn of ['spendAiCredits', 'refundAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'runOneAiRuntimeTick', 'createAiRuntimeWorker', 'startAiRuntimeWorker']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(app), `app.ts must not call ${fn}() — boot only delegates to maybeStart/stop`)
+  }
+  assert.ok(!/\bfetch\s*\(/.test(app), 'app.ts must not call fetch()')
+  assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(app), 'app.ts must not touch the EU gateway')
+  assert.ok(!/\bsetInterval\s*\(/.test(app), 'app.ts must run no direct worker loop — the worker owns its interval')
+  assert.ok(!/while\s*\(\s*true\s*\)/.test(app), 'no while(true) in boot')
+})
+
 // ─── §8. No direct AI provider calls from controllers ───────────────────
 
 test('§8 controllers must not import AI provider SDKs or AI-router/cost services directly', () => {

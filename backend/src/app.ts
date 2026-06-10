@@ -20,6 +20,7 @@ import telegramRoutes from './routes/telegram.routes'
 import avitoRoutes from './routes/avito.routes'
 import tasksRoutes from './routes/tasks.routes'
 import aiRoutes from './routes/ai.routes'
+import { maybeStartAiRuntimeWorker, stopAiRuntimeWorker } from './services/ai-runtime'
 import './scheduler'
 
 dotenv.config()
@@ -195,9 +196,26 @@ const server = app.listen(Number(PORT), HOST, () => {
 
 server.keepAliveTimeout = 65_000
 
+// ── AI Runtime worker (AI-RUNTIME-WORKER-BOOT-WIRING-1) — DEFAULT-OFF ──────────
+// Start the in-process AI job worker ONLY when AI_RUNTIME_ENABLED +
+// AI_RUNTIME_WORKER_ENABLED are both set. maybeStartAiRuntimeWorker() self-gates,
+// logs the disabled state, and returns null when off — so this is inert by default
+// (no polling / no claim / no provider call / no charge). The provider call and
+// charging live in the runner/billing, never here. Wrapped defensively so a
+// worker startup problem can never break HTTP boot.
+try {
+  maybeStartAiRuntimeWorker()
+} catch (err) {
+  logger.error('[ai-runtime] worker startup failed — continuing without the worker', err)
+}
+
 // ── Graceful shutdown ─────────────────────────────────────────────────────────
 const shutdown = (signal: string) => {
   logger.info(`[${signal}] Shutting down gracefully...`)
+
+  // Stop the AI Runtime worker first — clears its (unref'd) poll interval; a no-op
+  // when the worker was never started (default-off).
+  stopAiRuntimeWorker()
 
   server.close(() => {
     logger.info('HTTP server closed')

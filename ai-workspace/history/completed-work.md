@@ -12657,6 +12657,55 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-WORKER-BOOT-WIRING-1 / BL-198m — worker wired into backend boot (default-off) ✅ 2026-06-10
+
+**Тип:** first intentional AI-Runtime backend-boot integration — minimal `app.ts` wiring only. No provider/charge/ledger logic in the boot layer; no env values changed; no worker-config default change; no schema/migration/deps/frontend change; AI Runtime stays default-off. `lead_parsing` synchronous.
+**Приоритет:** P1 — the step that lets queued `weekly_report` jobs actually run, but ONLY behind both env gates.
+**Связано:** AI-RUNTIME-WEEKLY-REPORT-RUNNER-1 / BL-198l (runner) → **AI-RUNTIME-WORKER-BOOT-WIRING-1 (this entry)** → AI Runtime load smoke / dashboard cached AI widget — next, owner-gated.
+
+### Boot wiring design table
+
+| File | Boot action | Enabled when | Shutdown action | Provider? | Charge? | Tests |
+|---|---|---|---|---|---|---|
+| `backend/src/app.ts` | `maybeStartAiRuntimeWorker()` after `listen` (in try/catch) | `AI_RUNTIME_ENABLED` **and** `AI_RUNTIME_WORKER_ENABLED` both true | `stopAiRuntimeWorker()` at top of `shutdown(signal)` (before `server.close`) | ❌ | ❌ | source-scan §7g + existing worker default-off tests |
+
+### Boot location decision
+
+Inspected first: `app.ts` is the real entrypoint (`package.json` `main`=`dist/src/app.js`, `start`=`node dist/src/app.js`, `dev`=`ts-node src/app.ts`). It owns `app.listen()` (the `server`), `server.keepAliveTimeout`, the `shutdown(signal)` helper, `server.close()`, and the `SIGTERM`/`SIGINT` handlers — there is **no separate `server.ts`/bootstrap**. Per the owner preference ("if app.ts is the actual existing boot path, use app.ts minimally"), the wiring lands in `app.ts` alongside the existing side-effect `import './scheduler'`.
+
+### Startup behavior
+
+After `app.listen` + `keepAliveTimeout`, `maybeStartAiRuntimeWorker()` is called inside a defensive `try/catch` (logs + continues on any error, so a worker problem can never break HTTP boot). It does not block startup. The function self-gates and returns `null` (logging the disabled state) unless both env switches are set; the worker singleton prevents duplicate intervals. No secrets logged.
+
+### Shutdown behavior
+
+`stopAiRuntimeWorker()` is called at the top of `shutdown(signal)`, before `server.close()`, so the worker's `unref`'d poll interval is cleared on `SIGTERM`/`SIGINT` ahead of HTTP-server close + exit. It is a no-op when the worker was never started, and reuses the existing single `shutdown` helper (no duplicate signal handlers; existing graceful shutdown unchanged). There is no Prisma `$disconnect` in this entrypoint's shutdown — it closes the HTTP server then exits — so "stop worker before exit" is satisfied.
+
+### Runtime gate behavior
+
+`AI_RUNTIME_ENABLED` unset/false → worker not started. `AI_RUNTIME_WORKER_ENABLED` unset/false → worker not started. Both true → worker starts once. `worker-config` defaults untouched. No env value changed in this block.
+
+### Architecture guard (BL-211)
+
+**NEW §7g** (2 tests): `app.ts` wires `maybeStartAiRuntimeWorker()` + `stopAiRuntimeWorker()` (and a `server.close`/`SIGTERM`/`SIGINT` shutdown handler exists); AND the boot file imports no provider SDK/`claude.service`/router/cost, calls no `spendAiCredits`/`refundAiCredits`/`chargeAiJobOnSuccess`/`maybeChargeAiJobOnSuccess`/`createAiRuntimeWorker`/`runOneAiRuntimeTick`/`startAiRuntimeWorker`, makes no `fetch`/EU-gateway call, and contains no `setInterval`/`while(true)`. No other guard relaxation was needed — there was never an app.ts worker-boot ban (the bans are scoped to the controller §8b and insights §7e, which stay intact).
+
+### Tests
+
+§7g guard (above). The existing `ai-runtime-worker.test.ts` already proves the default-off contract: AI Runtime + worker disabled when env unset, master-gate-alone insufficient, both-set → enabled, worker-gate-alone insufficient, disabled `start()` inert (never claims), `maybeStart` → null when disabled — so no duplication was added. All existing API/weekly_report/billing/insights/worker tests stay green.
+
+### Validation
+
+Backend **1678 → 1680/1680 (+2)**; gateway **31/31**; backend build clean; frontend build clean; `predeploy:local` ✅; `git diff --check` clean; no secrets in diff; **0 deps**; **no schema/migration change**; **no env value changed**; **only `app.ts` + the architecture-guard test changed**. AI Runtime still default-off.
+
+### Файлы (2)
+
+`backend/src/app.ts` (M — import + `maybeStartAiRuntimeWorker()` at startup + `stopAiRuntimeWorker()` in shutdown), `backend/test/backend-architecture-guard.contract.test.ts` (M — §7g).
+
+### Next
+
+- **Owner choice:** **AI Runtime load smoke** (k6 echo task against staging with both gates enabled — no real provider), OR the **dashboard cached AI widget** (generate/refresh API `POST .../refresh` that enqueues + `markAiInsightGenerating`, plus the frontend cached-insight bar reading the lazy cache).
+- **Before enabling in any non-local env:** apply `20260609103430_add_ai_runtime_jobs` + `20260610090000_add_ai_insights` via `prisma migrate deploy`, then set `AI_RUNTIME_ENABLED=true` + `AI_RUNTIME_WORKER_ENABLED=true`.
+
 ## AI-RUNTIME-WEEKLY-REPORT-RUNNER-1 / BL-198l — first real async AI task ✅ 2026-06-10
 
 **Тип:** first real async AI task — wires the AI Runtime foundation end-to-end. The ONLY new provider-call carve-out is the weekly_report runner. No app.ts/worker-boot wiring; no auto-start; no frontend; no page AI bars; no schema/migration change; no dependencies; AI Runtime stays default-off. `lead_parsing` synchronous; `parseLeadText` untouched.
