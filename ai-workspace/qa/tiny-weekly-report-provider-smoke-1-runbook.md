@@ -1,10 +1,12 @@
 # TINY-WEEKLY-REPORT-PROVIDER-SMOKE-1 — runbook + results
 
-**Status of this document:** **EXECUTED ×2 (2026-06-10) — both reached provider, FAILED SAFELY** (no charge).
-Run #1 → `invalid_provider_output` (JSON wrapping) → fixed by `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1`.
-Run #2 → `invalid_provider_output — no_json_object` (model returned **plain text**, not JSON) → fixed by
-`WEEKLY-REPORT-PLAINTEXT-FALLBACK-1` (safe plaintext fallback). A **repeat tiny smoke remains owner-gated**.
-See §10 for both real recorded results. **No metrics are fabricated.**
+**Status of this document:** ✅ **PASS on Run #3 (2026-06-10)** — the real paid `weekly_report` provider path
+works end-to-end on staging. Earlier runs failed safely and drove two fixes:
+Run #1 → `invalid_provider_output` (JSON wrapping) → `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1`;
+Run #2 → `no_json_object` (model returned **plain text**) → `WEEKLY-REPORT-PLAINTEXT-FALLBACK-1`;
+**Run #3 → SUCCEEDED, 5 credits charged, `providerCostUsd` stored, insight READY, dashboard cached.**
+Follow-up logged: **WEEKLY-REPORT-RESULT-RENDERING-1** (dashboard shows the report as raw JSON text).
+See §10 / §10b / §10c for all three real recorded results. **No metrics are fabricated.**
 
 This is the **real, paid provider path** (`weekly_report` → claude.service → EU gateway / Anthropic). The
 agent itself has no staging/Coolify/provider/token access — the §10 results are **owner-supplied/observed**.
@@ -239,7 +241,33 @@ Second real owner-observed run, after `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1
 - **Rotate/invalidate** any auth token that appeared in a screenshot/log during the smoke.
 
 ### Next
-- **Repeat tiny `weekly_report` provider smoke (1 job) remains owner-gated** — rerun after redeploying dev with the plaintext fallback to confirm a real plain-text response now **SUCCEEDS** → charge once → `providerCostUsd` stored → insight READY → dashboard shows the summary.
+- Run #3 (below) confirmed SUCCESS. Remaining follow-up: **WEEKLY-REPORT-RESULT-RENDERING-1** (dashboard renders the structured report as raw JSON instead of polished sections).
+
+## 10c. Results — Run #3 (2026-06-10, after plaintext-fallback deploy) — ✅ PASS end-to-end
+
+Third real owner-observed run, after `WEEKLY-REPORT-PLAINTEXT-FALLBACK-1` was deployed. The real paid
+`weekly_report` provider path now works end-to-end.
+
+- Staging host: `https://staging.evometr.ru`
+- Path used: **UI** (dashboard Generate).
+- Jobs run: **1** (exactly one `weekly_report` job).
+- Job id (shortened): `cmq7w2r5…`
+- Final status: **SUCCEEDED**. Attempts: **1 / 3**. Duration: **~8.0 s** (AI job detail).
+- Credits charged: **5**. `ai_usage_ledger` row: **present**. `chargedLedgerId`: **set** on the job.
+- Provider/finance row (admin): action `weekly_report`, model `sonnet-4-6`, input tokens **326**, output tokens **300**, **`providerCostUsd` = $0.0055**, `providerCostRub` ≈ 0.49 ₽, coins 5, latency ~7.9 s, status `success`.
+- `ai_insights`: **READY**, `generatedByJobId` matches the job.
+- Dashboard: cached `weekly_report` visible after success; **no duplicate job/charge from render**; reload created no new job.
+- Admin: job/attempt/ledger/insight linkage all present; provider-cost ledger **PASS** (`providerCostUsd` stored + visible in admin finance).
+
+**Conclusion:** PASS — dashboard Generate → `ai_job weekly_report` → worker → Claude/provider → `ai_insights` READY → 5 credits charged → `AiUsageLedger` row → `providerCostUsd` stored → dashboard cached result → admin visibility/finance verified. The full AI Runtime billable loop is validated against the real provider.
+
+### Follow-up logged
+- **WEEKLY-REPORT-RESULT-RENDERING-1** — the dashboard currently displays the structured report as **raw JSON text** instead of polished report sections (summary / highlights / risks / next actions). Cosmetic/frontend; the data + billing + safety are correct.
+
+### ⚠️ Cleanup reminders (owner — STILL OUTSTANDING after the smoke window)
+- Set **`AI_RUNTIME_ENABLED=false`** and **`AI_RUNTIME_WORKER_ENABLED=false`** now that the smoke passed.
+- **Remove `LOAD_TEST_BYPASS_IPS`** from staging.
+- **Rotate/invalidate** any auth token that appeared in a screenshot/log.
 
 ## 11. Redaction rules (always)
 

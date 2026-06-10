@@ -236,10 +236,21 @@ safe `errorMessage` и показываются в admin **обрезанным�
 активным — снять; вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED` в `false`; ротировать любой
 засветившийся токен.
 
-**Безопасные следующие шаги:** повторный owner-gated тонкий `weekly_report` provider smoke (1 job) после
-редеплоя dev с фоллбэком (real plain-text должен теперь **SUCCEEDED** → charge once → `providerCostUsd` →
-insight READY → дашборд показывает summary) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально
-admin-finance UI с `providerCostUsd` (округлённо; raw usage/prompt не показывать).
+**Real provider smoke ✅ PASS (TINY-WEEKLY-REPORT-PROVIDER-SMOKE-1, Run #3, 2026-06-10):** реальный платный
+путь `weekly_report` подтверждён end-to-end на staging (`https://staging.evometr.ru`), dashboard UI, **1 job**
+(id `cmq7w2r5…`): **SUCCEEDED, 1/3 attempts, ~8.0s** → `ai_insights` READY (`generatedByJobId` совпал) →
+**списано 5 кредитов** → строка `AiUsageLedger` есть → `chargedLedgerId` установлен → **`providerCostUsd` =
+$0.0055 сохранён и виден в admin-finance** (model `sonnet-4-6`, in 326 / out 300 токенов, ≈0.49 ₽, latency
+~7.9s) → дашборд показал кэш, без дубликата job/charge от рендера → admin job/attempt/ledger/insight linkage
+корректны. Полный billable-цикл AI Runtime доказан на реальном провайдере. **Follow-up:**
+WEEKLY-REPORT-RESULT-RENDERING-1 (дашборд рендерит отчёт как сырой JSON вместо аккуратных секций — косметика).
+
+**⚠️ Cleanup (owner, OUTSTANDING после smoke-PASS):** вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED`
+в `false`; снять `LOAD_TEST_BYPASS_IPS`; ротировать любой засветившийся токен.
+
+**Безопасные следующие шаги:** WEEKLY-REPORT-RESULT-RENDERING-1 (отрендерить структурированный отчёт секциями
+вместо сырого JSON — только фронт) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI
+с `providerCostUsd` (округлённо; raw usage/prompt не показывать).
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

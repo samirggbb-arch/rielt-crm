@@ -12657,6 +12657,33 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## TINY-WEEKLY-REPORT-PROVIDER-SMOKE-1 — real paid weekly_report provider path ✅ PASS 2026-06-10
+
+**Тип:** QA execution (owner-run on staging) — **docs-only recording, no code change.** Records the third and final run of the tiny real-provider `weekly_report` smoke as a **PASS**. The full billable AI Runtime loop is now validated against the real provider.
+
+### Execution (real, owner-observed)
+- Staging host: `https://staging.evometr.ru`; path: **dashboard UI**; jobs: **exactly 1**.
+- Job id (shortened): `cmq7w2r5…` — **SUCCEEDED**, **1/3 attempts**, duration **~8.0 s**.
+- Credits charged: **5**; `AiUsageLedger` row **present**; `chargedLedgerId` **set**.
+- Finance row (admin): action `weekly_report`, model `sonnet-4-6`, input **326** / output **300** tokens, **`providerCostUsd` = $0.0055**, `providerCostRub` ≈ 0.49 ₽, coins 5, latency ~7.9 s, status `success`.
+- `ai_insights`: **READY**, `generatedByJobId` matches the job.
+- Dashboard: cached `weekly_report` visible after success; **no duplicate job/charge from render**.
+- Admin: job/attempt/ledger/insight linkage all present; provider-cost ledger **PASS** (`providerCostUsd` stored + visible in admin finance).
+
+### What this validates (end-to-end, real provider)
+dashboard Generate → `ai_job weekly_report` → worker claim/attempt → Claude/provider call (sole carve-out) → output parse (+ plaintext fallback rail) → `ai_insights` READY → **charge exactly once = 5 credits** → `AiUsageLedger` row → **`providerCostUsd` stored** (AI-PROVIDER-COST-LEDGER-1, dollar-accurate) → dashboard cached read → admin observability + finance. Kill switches + provider budget guard remained in force. The three smoke runs together exercised: safe-failure (Run #1/#2, uncharged) and full success+charge (Run #3).
+
+### Follow-up logged
+- **WEEKLY-REPORT-RESULT-RENDERING-1** — the dashboard currently displays the structured report as **raw JSON text** instead of polished sections (summary / highlights / risks / next actions). Cosmetic/frontend only; the data, billing, and safety are all correct.
+
+### Cleanup reminders (owner — STILL OUTSTANDING)
+- Set `AI_RUNTIME_ENABLED=false` + `AI_RUNTIME_WORKER_ENABLED=false` now that the smoke passed.
+- Remove `LOAD_TEST_BYPASS_IPS` from staging.
+- Rotate/invalidate any exposed token.
+
+### Validation (docs-only)
+No code change. `git diff --check` clean; backend 1771/1771, frontend build, gateway 31/31 all unaffected (re-confirmed). No secrets; no schema/migration/deps change.
+
 ## WEEKLY-REPORT-PLAINTEXT-FALLBACK-1 — safe plaintext fallback after the second safe-failure smoke ✅ 2026-06-10
 
 **Тип:** backend — fixes the second real `weekly_report` provider smoke failure. No schema/migration/deps change; `lead_parsing` synchronous; no real provider call in tests; no raw provider output exposed; backend-only (no frontend change — the dashboard already renders empty detail arrays gracefully).
