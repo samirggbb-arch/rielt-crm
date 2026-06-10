@@ -776,6 +776,42 @@ test('§7d worker/adapter do NOT call the billing charge functions (integration 
   }
 })
 
+// ─── §7e. AI Insights cache (BL-198k) — lazy/cached; a read never generates ─────
+// insights.ts may read/write the ai_insights cache, but a read must NOT call a
+// provider/EU-gateway, must NOT charge/write the ledger, must NOT enqueue a job,
+// and must NOT boot the worker (generation is an explicit, deferred action). Its
+// DTO must not leak internal/secret fields.
+
+const INSIGHTS_FILE = path.join(AI_RUNTIME_DIR, 'insights.ts')
+
+test('§7e insights.ts is read/cache only — no provider, no ledger, no enqueue, no worker boot', () => {
+  assert.ok(fs.existsSync(INSIGHTS_FILE), 'insights.ts should exist after BL-198k')
+  const src = fs.readFileSync(INSIGHTS_FILE, 'utf8')
+  for (const banned of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+      `insights must not import ${banned}`,
+    )
+  }
+  assert.ok(!/\bfetch\s*\(/.test(src), 'insights must not call fetch()')
+  assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'insights must not touch the EU gateway')
+  for (const fn of ['spendAiCredits', 'refundAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `insights read/cache must not call ${fn}() — reads never charge`)
+  }
+  for (const fn of ['enqueueAiJob', 'startAiRuntimeWorker', 'maybeStartAiRuntimeWorker', 'createAiRuntimeWorker']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `insights must not ${fn}() — generation is explicit + deferred`)
+  }
+})
+
+test('§7e AiInsightDto does not expose internal/secret fields', () => {
+  const src = fs.readFileSync(INSIGHTS_FILE, 'utf8')
+  const dtoBlock = src.match(/export interface AiInsightDto \{([\s\S]*?)\n\}/)
+  assert.ok(dtoBlock, 'AiInsightDto interface must exist')
+  for (const leak of ['sourceHash', 'idempotencyKey', 'lockedBy', 'inputHash', 'chargedLedgerId', 'leasedUntil']) {
+    assert.ok(!new RegExp(`\\b${leak}\\b`).test(dtoBlock![1]), `AiInsightDto must not expose ${leak}`)
+  }
+})
+
 // ─── §8. No direct AI provider calls from controllers ───────────────────
 
 test('§8 controllers must not import AI provider SDKs or AI-router/cost services directly', () => {

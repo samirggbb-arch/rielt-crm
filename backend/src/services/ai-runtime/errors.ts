@@ -94,3 +94,21 @@ export class AiJobBillingInvalidStateError extends Error {
     this.name = 'AiJobBillingInvalidStateError'
   }
 }
+
+// ─── AI Insight cache errors (AI-INSIGHTS-LAZY-CACHED-1 / BL-198k) ──────────────
+// Thrown by the insight cache service on an invalid scope/type at the boundary.
+// A future API layer maps these to 400.
+
+export class AiInsightInvalidScopeError extends Error {
+  constructor(public readonly scopeType: string) {
+    super(`Invalid AI insight scope type: ${scopeType}`)
+    this.name = 'AiInsightInvalidScopeError'
+  }
+}
+
+export class AiInsightInvalidTypeError extends Error {
+  constructor(public readonly insightType: string) {
+    super(`Invalid AI insight type: ${insightType}`)
+    this.name = 'AiInsightInvalidTypeError'
+  }
+}

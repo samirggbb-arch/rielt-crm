@@ -12657,6 +12657,63 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-INSIGHTS-LAZY-CACHED-1 / BL-198k — AI insight cache contract/schema foundation ✅ 2026-06-10
+
+**Тип:** AI insight product-contract/cache block — **backend contract + cache service + additive schema ONLY**. No AI provider/EU-gateway/Anthropic/claude.service call; **no real `weekly_report` generation**; **no Generate/Refresh API routes**; **no frontend AI bars**; no charge / ledger write / `chargeAiJobOnSuccess` / `enqueueAiJob`; no worker boot; no `AI_RUNTIME_ENABLED` default change; no dependencies; no Redis/BullMQ. `lead_parsing` stays synchronous; `ai-credits.service`/billing/`AiUsageLedger`/`ai_jobs` untouched.
+**Приоритет:** P1 — locks the lazy/explicit/cached insight contract so future pages never burn tokens on render and cached summaries never double-charge.
+**Связано:** AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e (billing) → **AI-INSIGHTS-LAZY-CACHED-1 (this entry)** → generate/refresh API + frontend AI bar / first `weekly_report` runner / worker boot wiring — next, owner-gated.
+
+### AI insight design table
+
+| Component | Purpose | Persistent? | Generates AI? | Charges? | Page-load behavior |
+|---|---|---|---|---|---|
+| `ai_insights` model + 2 enums | durable cache of AI insights | ✅ (additive table) | ❌ | ❌ | n/a (storage) |
+| `getAiInsightReadState` / `getCachedAiInsight` | read path → derived state + safe DTO | reads only | ❌ | ❌ | single `findUnique`; returns MISSING/READY/STALE/GENERATING/FAILED/INVALIDATED |
+| `computeInsightSourceHash` / `deriveReadState` / `toAiInsightDto` | pure freshness + safe projection | ❌ | ❌ | ❌ | pure |
+| `buildPlaceholderInsightDto` / `buildSystemHintInsightDto` | non-AI hints | ❌ | ❌ | ❌ | `isAiGenerated:false`, not cached-AI |
+| `upsertAiInsightFromSucceededJob` / `markGenerating` / `markFailed` / `invalidate` | cache writes (future generate flow) | ✅ | ❌ | ❌ (charging is BL-198e) | not on render |
+
+### Schema / migration decision
+
+**Added an additive `ai_insights` model** (durable cached summaries need persistence). **Prisma enums** `AiInsightStatus` (GENERATING/READY/STALE/FAILED/INVALIDATED) + `AiInsightSource` (AI_GENERATED/SYSTEM/PLACEHOLDER) — closed state machines, same rationale as BL-198a's `AiJobStatus` (DB integrity, especially for the AI-vs-placeholder distinction). **`MISSING` is a derived (no-row) state, not a DB status.** `scopeType`/`insightType` stay **String** (evolving product taxonomy validated by a service allow-list — new scopes/types need no migration). **`scopeId String @default("")`** — a non-null `""` sentinel (= global/no-entity scope) so `@@unique([userId, scopeType, scopeId, insightType])` is enforceable in Postgres, where NULLs are distinct in a unique index (a nullable scopeId would let duplicate dashboard insights slip past). **Deviation flagged:** the brief suggested `scopeId nullable`; the sentinel is the deliberate alternative for a working per-scope unique — trivially adjustable (additive) if a different history model is wanted. `generatedByJobId` is a plain nullable String → `ai_jobs.id` (no FK, so `ai_jobs` is untouched). Migration `20260610090000_add_ai_insights` is **purely additive** (2 CREATE TYPE + 1 CREATE TABLE + 2 indexes + per-scope unique + cascade FK; 0 DROP/ALTER on existing tables) — generated via datamodel-to-datamodel `prisma migrate diff` (no live DB). `AiUsageLedger` + `ai_jobs` unchanged.
+
+### Cache / read contract
+
+`getAiInsightReadState` loads the row (or null) and returns a safe DTO with the derived state. **It never enqueues a job, never calls a provider, never charges** — proven by a test asserting the read path issues exactly one `findUnique` and zero upserts/updates. A cache hit (READY/STALE) returns stored content; a cache miss returns a `MISSING` placeholder DTO (`canGenerate:true`). Generation stays an explicit Generate/Refresh action (later block) that runs through an ai_job and charges only on success via BL-198e.
+
+### Staleness / sourceHash
+
+`computeInsightSourceHash(input)` = sha256 of key-sorted canonical JSON of a **caller-supplied** context (no CRM dataset scan in this block). Same scope+type+sourceHash → READY/fresh; changed sourceHash (or a past `staleAt`) → STALE; no row → MISSING; status GENERATING/FAILED/INVALIDATED pass through.
+
+### Placeholder vs AI-generated
+
+`source` (enum) + the DTO's `isAiGenerated` boolean (`= source === AI_GENERATED`) make the distinction reliable. `buildPlaceholderInsightDto` (MISSING, `isAiGenerated:false`, source `placeholder`) and `buildSystemHintInsightDto` (`isAiGenerated:false`, source `system`, with a non-AI `summaryText`) are never labelled AI-generated or cached-AI. Tests assert this.
+
+### DTO safety
+
+`toAiInsightDto` exposes only safe fields and **never** `sourceHash` (internal freshness key), nor any `idempotencyKey`/`lockedBy`/`inputHash`/`chargedLedgerId`/`leasedUntil` (none live on this model). content/summaryText surface only for READY/STALE; error only for FAILED. A runtime test checks `Object.keys(dto)` excludes the internal keys; §7e additionally scans the `AiInsightDto` interface.
+
+### Architecture guard (BL-211)
+
+NEW **§7e** (2 tests): `insights.ts` is read/cache only — no provider/EU-gateway/`fetch`, no `spendAiCredits`/`refundAiCredits`/`chargeAiJobOnSuccess`/`maybeChargeAiJobOnSuccess`, no `enqueueAiJob`/`startAiRuntimeWorker`/`maybeStartAiRuntimeWorker`/`createAiRuntimeWorker`; and the `AiInsightDto` interface exposes none of `sourceHash`/`idempotencyKey`/`lockedBy`/`inputHash`/`chargedLedgerId`/`leasedUntil`. (insights.ts also stays under the dir-wide §7b ledger/timer bans — only `billing.ts` may charge.)
+
+### Tests
+
+**NEW `backend/test/ai-insights-schema.contract.test.ts`** (~8): enums (incl. MISSING-not-a-status), model fields/defaults/`""`-sentinel/per-scope-unique/indexes, plain `generatedByJobId` (no FK), no raw-prompt columns, additive-migration safety, `AiUsageLedger`+`ai_jobs` unchanged. **NEW `backend/test/ai-insights.test.ts`** (~17): scope/type validation; sourceHash determinism + key-order independence; full `deriveReadState` matrix; `toAiInsightDto` READY/FAILED + non-leak; placeholder/system not-AI; DI-fake cache — read MISSING (read-only findUnique, 0 writes) / READY+STALE-by-hash / staleAt / GENERATING / FAILED / upsert-from-succeeded-job stores generatedByJobId+generatedAt / invalidate existing→null-absent / invalid scope+type throw. + 2 §7e guard tests.
+
+### Validation
+
+Backend **1636 → 1663/1663 (+27)**; gateway **31/31**; backend build clean (`tsc`); frontend build clean; `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅; `git diff --check` clean; no secrets in diff; **0 deps**; **additive migration only** (schema diff has no deletions; `ai-credits.service`/billing/`AiUsageLedger`/`ai_jobs` untouched). AI Runtime still default-off.
+
+### Файлы (8)
+
+`backend/src/services/ai-runtime/insights.ts` (new), `backend/prisma/migrations/20260610090000_add_ai_insights/migration.sql` (new), `backend/test/ai-insights-schema.contract.test.ts` (new), `backend/test/ai-insights.test.ts` (new), `backend/prisma/schema.prisma` (M — 2 enums + AiInsight model + User.aiInsights backref), `backend/src/services/ai-runtime/errors.ts` (M — 2 insight errors), `backend/src/services/ai-runtime/index.ts` (M — insight exports), `backend/test/backend-architecture-guard.contract.test.ts` (M — §7e).
+
+### Next
+
+- **Owner choice:** (a) **generate/refresh API + frontend AI bar** — `POST` an explicit refresh that enqueues an ai_job + marks the scope GENERATING; on job success the worker calls `upsertAiInsightFromSucceededJob` and billing charges once; the page reads the cache lazily; (b) first real **`weekly_report` runner**; (c) **worker boot wiring** into `app.ts`.
+- Owner still needs to apply migrations on prod via `prisma migrate deploy` (`20260609103430_add_ai_runtime_jobs` + `20260610090000_add_ai_insights`) before anything real runs there.
+
 ## AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e — billing/ledger layer (charge-on-success exactly-once) ✅ 2026-06-10
 
 **Тип:** fifth AI Runtime implementation block — **billing/ledger layer ONLY**. No AI provider/EU-gateway/Anthropic/claude.service call; **no real task** (`parseLeadText`/`weekly_report` not implemented); **no worker boot wiring**; no API charge; no `AI_RUNTIME_ENABLED` default change; no frontend; no dependencies; no Redis/BullMQ; **no Prisma schema/migration change**; `ai-credits.service.ts` unchanged. `lead_parsing` stays synchronous.

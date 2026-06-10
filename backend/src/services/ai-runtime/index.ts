@@ -75,3 +75,32 @@ export {
   type AiJobChargeOutcome,
   type AiJobMaybeChargeOutcome,
 } from './billing'
+
+// ── AI Insights cache (BL-198k) — lazy/explicit/cached; read never charges ──────
+// Page read returns a derived MISSING/READY/STALE/GENERATING/FAILED state without
+// enqueuing a job, calling a provider, or charging. Generate/Refresh + API/worker
+// wiring are later blocks. Placeholder/system DTOs are isAiGenerated: false.
+export {
+  AI_INSIGHT_SCOPE_TYPES,
+  AI_INSIGHT_TYPES,
+  isValidInsightScopeType,
+  isValidInsightType,
+  normalizeScopeId,
+  computeInsightSourceHash,
+  isInsightFresh,
+  deriveReadState,
+  toAiInsightDto,
+  buildPlaceholderInsightDto,
+  buildSystemHintInsightDto,
+  createAiInsightCache,
+  aiInsightCache,
+  type AiInsightScopeType,
+  type AiInsightType,
+  type AiInsightReadState,
+  type AiInsightSourceLabel,
+  type AiInsightRow,
+  type AiInsightDto,
+  type AiInsightCache,
+  type AiInsightCacheDeps,
+  type AiInsightPrismaLike,
+} from './insights'
