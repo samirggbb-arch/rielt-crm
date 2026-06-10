@@ -12657,6 +12657,22 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-LOAD-SMOKE-EXECUTION-1 — echo smoke execution attempt ⛔ BLOCKED 2026-06-10 (no metrics fabricated)
+
+**Тип:** execution/verification block — attempt to run the prepared echo smoke and collect real metrics. **Outcome: BLOCKED** — the agent environment has no auth credentials, so the script failed closed in `setup()` before issuing any request. No backend/src/schema/deps change; no staging traffic; no metrics fabricated.
+
+**Pre-flight (real checks):** git clean; smoke files present; k6 v2.0.0 installed; **`$HOME/.comisio-loadtest.env` absent**; `AUTH_TOKEN`/`LOADTEST_EMAIL`/`LOADTEST_PASSWORD` all unset; staging reachable (`GET /api/health` → 200); unauthenticated `POST /api/ai/jobs` → **401** (auth precedes the runtime gate); **no local backend** (:3000/:8080/:4000 dead); **no `DATABASE_URL`** (psql present but no target); no Coolify/container access to apply migrations or set the staging gates.
+
+**Attempt:** `BASE_URL=https://staging.evometr.ru ALLOW_STAGING_WRITES=true RUN_ID=ai-smoke-attempt-… k6 run load-tests/k6/ai-runtime-smoke.js` → k6 aborted in `setup()`: `Error: [ai-smoke] auth required — set AUTH_TOKEN or LOADTEST_EMAIL/LOADTEST_PASSWORD` (ai-runtime-smoke.js:79). **0 iterations / 0 http_reqs** — no job created, no staging write, no charge, no provider call. This positively confirms the script **fails closed** (refuses to run without auth, before any traffic).
+
+**Blockers (owner-controlled):** (1) no auth token/login; (2) cannot confirm/set the two staging gates; (3) cannot confirm/apply the two migrations; (4) no DB connection for §7 verification. All recorded in runbook **§9 Attempt 1**; **§9 Attempt 2** is the owner fill-in template.
+
+**Pass/Fail:** BLOCKED — not run. **No metrics fabricated** (hard rule honoured).
+
+**Docs:** runbook §9 (Attempt 1 record + Attempt 2 template) + top status header; `current-status.md`; this entry; `next-execution-plan.md`. **Validation after docs:** backend 1691/1691; gateway 31/31; builds clean; predeploy ✅; `git diff --check` clean.
+
+**Next (owner):** run the smoke on staging/local per the runbook (creds + gates + migrations), fill §9 Attempt 2, then DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 or ADMIN-VISIBILITY-1.
+
 ## AI-RUNTIME-LOAD-SMOKE-1 / BL-198h — AI Runtime engine smoke (echo-only) ✅ script/runbook 2026-06-10 (execution owner-gated)
 
 **Тип:** QA load smoke — scripts + runbook + harness guard + agent docs. **Provider-free, charge-free, echo-only.** No backend `src`/schema/migration/deps change. AI Runtime stays default-off (the smoke flips gates only for its window, on staging/local — never production).

@@ -1,8 +1,10 @@
 # AI-RUNTIME-LOAD-SMOKE-1 — runbook + results
 
 **Status of this document:** runbook + scripts are ready and statically validated.
-**Execution status: NOT YET RUN — blocked on owner env (see §9).** No metrics in
-this file are fabricated; the results table is a template to fill after a real run.
+**Execution status: Attempt 1 (2026-06-10) BLOCKED** — the script failed closed in
+`setup()` because no auth credentials were available in the agent environment (0
+requests sent to staging). Real run is still owner-gated. See §9 Attempt 1 for the
+exact blockers and Attempt 2 for the owner fill-in. **No metrics are fabricated.**
 
 Branch/commit at authoring: `dev` (AI Runtime complete through AI-RUNTIME-WORKER-BOOT-WIRING-1).
 
@@ -133,24 +135,49 @@ No mass concurrency. Max 1–3 jobs.
 
 ## 9. Results
 
+### Attempt 1 — AI-RUNTIME-LOAD-SMOKE-EXECUTION-1, 2026-06-10 — BLOCKED (no metrics; not fabricated)
+
 | Field | Value |
 |---|---|
-| Executed? | **NO — blocked on owner env** |
-| Environment | _(staging/local — fill in)_ |
-| Commit / branch | _(fill in)_ |
-| Gates state | _(AI_RUNTIME_ENABLED / AI_RUNTIME_WORKER_ENABLED — fill in)_ |
-| Scenario params | functional 2 VUs/1m + concurrency ramp→15 VUs/3m |
-| ai_smoke_5xx / runtime_disabled / unexpected | _(fill in — must be 0/0/0)_ |
+| Executed? | **NO — fail-closed in `setup()` (auth missing); 0 requests sent to staging** |
+| Attempt date | 2026-06-10 ~06:21 +03:00 |
+| Target | `https://staging.evometr.ru` (reachable — `GET /api/health` → **200**); production NOT targeted |
+| Commit / branch | `dev` @ 599e01e |
+| k6 | v2.0.0 (installed) |
+| Command | `BASE_URL=https://staging.evometr.ru ALLOW_STAGING_WRITES=true RUN_ID=ai-smoke-attempt-… k6 run load-tests/k6/ai-runtime-smoke.js` |
+| Result | k6 aborted in `setup()` with `Error: [ai-smoke] auth required — set AUTH_TOKEN or LOADTEST_EMAIL/LOADTEST_PASSWORD` (ai-runtime-smoke.js:79). **0 iterations, 0 `http_reqs`** — no job created, no staging write. |
+| ai_smoke_5xx / runtime_disabled / unexpected | n/a — no requests issued (NOT fabricated) |
+| created / rate_limited / deduped | n/a |
+| POST p95 | n/a |
+| DB verification (§7) | **not run** — no `DATABASE_URL` / DB connection available in the execution env |
+| Provider/charge observed | none possible — no requests issued |
+| Pass/Fail | **BLOCKED — not run** |
+| Cleanup performed | none required — nothing was enabled, written, or charged |
+
+**Exact blocking prerequisites (all owner-controlled / absent in the agent env):**
+1. **Auth credentials** — `$HOME/.comisio-loadtest.env` absent; `AUTH_TOKEN` / `LOADTEST_EMAIL` / `LOADTEST_PASSWORD` all unset. Unauthenticated `POST /api/ai/jobs` → **401** (auth runs before the runtime gate), so a token/login is mandatory.
+2. **Staging gates** — cannot confirm/set `AI_RUNTIME_ENABLED` / `AI_RUNTIME_WORKER_ENABLED` (no Coolify/container access; gate state not probeable without auth).
+3. **Migrations** — cannot run `prisma migrate status`/`deploy` on the staging container (no access).
+4. **DB connection** — no `DATABASE_URL` for the §7 verification SQL (psql client is present, but no target/creds).
+
+**What was positively verified:** the script **fails closed** — with no auth it refuses to run *before* sending any request to staging (no traffic, no writes, no jobs). Staging is up (health 200). Static validation (`k6 inspect`, harness §8 guard, backend tests) all green.
+
+**To complete (owner):** on staging/local, apply both migrations, set both gates for the window, `ALLOW_STAGING_WRITES=true`, source a token into `$HOME/.comisio-loadtest.env`, run the command in §5, run §7 SQL, then fill **Attempt 2** below and do §10 cleanup.
+
+### Attempt 2 — _(owner run — fill in)_
+
+| Field | Value |
+|---|---|
+| Executed? | _(yes/no)_ |
+| Environment / commit / RUN_ID | _(fill in)_ |
+| Gates state | _(both true for the window?)_ |
+| ai_smoke_5xx / runtime_disabled / unexpected | _(must be 0 / 0 / 0)_ |
 | created / rate_limited / deduped | _(fill in)_ |
 | POST p95 | _(fill in)_ |
-| DB verification (§7) | _(fill in — all expectations met?)_ |
+| DB verification (§7) | _(SUCCEEDED; chargedLedgerId null; 0 ledger rows for echo; no stuck RUNNING)_ |
 | Provider/charge observed | _(must be: none / none)_ |
 | Pass/Fail | _(fill in)_ |
 | Cleanup performed | _(see §10)_ |
-
-**Missing prerequisites blocking execution here:** no running backend with the two
-gates enabled, no auth token in the agent environment, and no migrated target DB.
-The agent will not fabricate metrics — fill §9 after a real owner-run.
 
 ## 10. Cleanup (owner — after the smoke window)
 
