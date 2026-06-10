@@ -260,8 +260,24 @@ label/value-бейджи (вложенные объекты пропускают
 **⚠️ Cleanup (owner, OUTSTANDING после smoke-PASS):** вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED`
 в `false`; снять `LOAD_TEST_BYPASS_IPS`; ротировать любой засветившийся токен.
 
-**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI
-с `providerCostUsd` (округлённо; raw usage/prompt не показывать).
+**Job-status UX (готово, FRONTEND-STATUS-1):** дашборд-виджет `weekly_report` показывает понятный статус задачи —
+NEW pure `frontend/.../components/aiJobStatus.ts` (маппинг всех 7 значений `AiJobStatus` → label/тон/polling/canRetry;
+`mapAiJobErrorCopy` для безопасных кодов вкл. `invalid_provider_output`/`AI_PROVIDER_BUDGET_EXCEEDED`;
+`formatAttemptText` «Попытка N из M») + `AiJobStatusBadge` + `AiJobProgressNotice` (таймлайн «Создано → В очереди →
+Обработка» + attempt + timeout-копия). Терминальные не-успехи маппятся в безопасную копию; **job `result` никогда не
+читается/не показывается**; bounded polling / no-POST-on-render / one-job-per-click сохранены. Только фронт; +10 тестов;
+backend 1789/1789.
+
+**Production rollout (готово как DOCS, AI-RUNTIME-ROLLOUT-CHECKLIST-1 / DOCS-1):** операционный runbook
+[`ai-workspace/qa/ai-runtime-production-rollout-checklist.md`](../qa/ai-runtime-production-rollout-checklist.md) —
+proven status / safety model / staging cleanup / prod preflight / пошаговое включение (сначала **1 job**) / rollback
+(только конфиг-гейты) / monitoring / demo-script / caveats / next backlog. **AI Runtime staging-validated end-to-end;
+production rollout НЕ выполнен — prod-гейты остаются OFF до owner-controlled §E; production-трафик провайдера не
+запускался.** Откат = только переключение гейтов в `false` (без schema/data). Рекомендуемый следующий блок:
+**AI-RUNTIME-PROD-ROLLOUT-1**.
+
+**Безопасные следующие шаги:** AI-RUNTIME-PROD-ROLLOUT-1 (по чеклисту, owner-driven); опционально admin-finance UI
+с `providerCostUsd` (округлённо; raw usage/prompt не показывать); AI-WEEKLY-REPORT-V2-PROMPT-QUALITY-1.
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

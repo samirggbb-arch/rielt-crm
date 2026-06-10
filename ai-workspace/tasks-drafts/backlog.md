@@ -3592,6 +3592,19 @@ BL-176 was built on a **wrong root-cause theory** — assumed identical Safari `
 
 ---
 
+## AI-RUNTIME-ROLLOUT-CHECKLIST-1 / DOCS-1 ✅ done 2026-06-10
+
+Docs-only operating runbook for production enablement of AI Runtime. NEW `ai-workspace/qa/ai-runtime-production-rollout-checklist.md` — proven staging status, safety model, staging cleanup, production preflight, step-by-step enablement (1 job first), rollback (config-only gates), monitoring, owner/client demo script, caveats, next backlog. **Staging-validated end-to-end (real paid weekly_report smoke PASS); production rollout NOT done; prod gates stay OFF until owner-controlled rollout; no prod provider traffic run.** No code/schema/provider/billing change; tests/builds/gateway green. Owner commits/pushes manually after review. See `next-execution-plan.md` §8u.
+
+### Recommended next blocks (AI Runtime)
+- **AI-RUNTIME-PROD-ROLLOUT-1** — execute the rollout checklist §D→§E on production (owner-driven); record results.
+- **ADMIN-FINANCE-PROVIDER-COST-VIEW-1** — richer admin `providerCostUsd` display (rounded; no raw usage/prompt).
+- **AI-WEEKLY-REPORT-V2-PROMPT-QUALITY-1** — improve weekly_report prompt for more reliable structured output.
+- **FRONTEND-STATUS/CANCEL** — optional cancel-from-UI button (DTO + DELETE route already exist).
+- Later AI surfaces — lead analysis / follow-up suggestions, reusing the gated charge-on-success cached pattern.
+
+---
+
 ## FRONTEND-STATUS-1 ✅ done 2026-06-10
 
 User-facing AI job status UX for the dashboard weekly_report widget — **frontend-only; no backend/provider/billing behaviour changed.** NEW pure `aiJobStatus.ts` (all 7 `AiJobStatus` enum values → label/tone/polling/canRetry; `mapAiJobErrorCopy` safe codes incl. `invalid_provider_output`/`AI_PROVIDER_BUDGET_EXCEEDED`; `formatAttemptText`), NEW `AiJobStatusBadge` + `AiJobProgressNotice` (timeline + attempt + «Обычно занимает до 10–20 секунд.» + timeout copy). Widget shows queued/processing status, maps terminal non-success safely, keeps an existing report on a failed refresh; **job `result` never read/exposed**. Bounded polling / no-POST-on-render / one-job-per-click / runtime-off / STALE / 5-credit / normalizer-only preserved. Real provider smoke already passed. No schema/migration/deps/secret changes. NEW `ai-job-status.contract.test.ts` (+10); backend 1789/1789; frontend build clean; gateway 31/31. Owner commits/pushes manually after review. See `next-execution-plan.md` §8t.
