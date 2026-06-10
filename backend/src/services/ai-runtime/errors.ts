@@ -51,3 +51,46 @@ export class AiJobClaimConflictError extends Error {
     this.name = 'AiJobClaimConflictError'
   }
 }
+
+// ─── Billing / ledger errors (AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e) ────────
+// Thrown by the billing layer. A future API/worker caller maps them to HTTP:
+// AiJobInsufficientCreditsError → 402, AiJobBillingBlockedError → 403,
+// AiJobBillingInvalidStateError → 409, AiJobNotBillableError → 400/no-op.
+
+export class AiJobInsufficientCreditsError extends Error {
+  constructor(
+    public readonly jobId: string | null,
+    public readonly cost: number,
+    public readonly balance: number,
+  ) {
+    super(`Insufficient AI credits for ${jobId ? `job ${jobId}` : 'preflight'}: need ${cost}, have ${balance}`)
+    this.name = 'AiJobInsufficientCreditsError'
+  }
+}
+
+export class AiJobBillingBlockedError extends Error {
+  constructor(
+    public readonly userId: string,
+    public readonly jobId?: string,
+  ) {
+    super(`AI billing blocked for user ${userId}${jobId ? ` (job ${jobId})` : ''}`)
+    this.name = 'AiJobBillingBlockedError'
+  }
+}
+
+export class AiJobNotBillableError extends Error {
+  constructor(public readonly taskType: string) {
+    super(`AI task type is not billable: ${taskType}`)
+    this.name = 'AiJobNotBillableError'
+  }
+}
+
+export class AiJobBillingInvalidStateError extends Error {
+  constructor(
+    public readonly jobId: string,
+    public readonly status: string,
+  ) {
+    super(`Cannot charge AI job ${jobId} in state ${status} — only SUCCEEDED jobs are billable`)
+    this.name = 'AiJobBillingInvalidStateError'
+  }
+}

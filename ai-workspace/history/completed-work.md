@@ -12657,6 +12657,63 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e — billing/ledger layer (charge-on-success exactly-once) ✅ 2026-06-10
+
+**Тип:** fifth AI Runtime implementation block — **billing/ledger layer ONLY**. No AI provider/EU-gateway/Anthropic/claude.service call; **no real task** (`parseLeadText`/`weekly_report` not implemented); **no worker boot wiring**; no API charge; no `AI_RUNTIME_ENABLED` default change; no frontend; no dependencies; no Redis/BullMQ; **no Prisma schema/migration change**; `ai-credits.service.ts` unchanged. `lead_parsing` stays synchronous.
+**Приоритет:** P1 — the reusable charge layer every future paid AI task needs, landed before any real billable task is exposed.
+**Связано:** AI-RUNTIME-JOB-API-1 / BL-198d (job API) → **AI-RUNTIME-LEDGER-INTEGRATION-1 (this entry)** → first real `weekly_report` runner / worker boot wiring / AI-INSIGHTS-LAZY-CACHED (BL-198k) — next, owner-gated.
+
+### Critical pre-finding (no STOP needed)
+
+The existing `spendAiCredits` (in `ai-credits.service.ts`) **already** (a) decrements balance + inserts the `AiUsageLedger` row in a single `$transaction` with a guarded `updateMany` (anti-double-spend), (b) **returns `{ ledgerId }`**, and (c) accepts `relatedEntityType`/`relatedEntityId`. So the `chargedLedgerId` latch is achievable **without modifying `ai-credits.service` or the `AiUsageLedger` schema** — the billing layer wraps it. (Spend and the job latch are separate aggregates and cannot share one transaction; the design is therefore "never double-charge" rather than a single atomic write — see Exactly-once below.)
+
+### Billing design table
+
+| Function | Purpose | Ledger op | Job op | Double-charge protection | Failure behavior |
+|---|---|---|---|---|---|
+| `getAiJobCreditCost(taskType)` | cost (0 if non-billable) | none | none | n/a | pure |
+| `isAiJobBillable(taskType)` | explicit billable allow-list (default **false**) | none | none | n/a | pure |
+| `checkAiJobBillingPreflight({userId,taskType})` | pre-flight balance/block (no charge) | `checkAiBalance` (read) | none | n/a (no charge) | non-billable→ok (no balance check); blocked→`AiJobBillingBlockedError` (403); insufficient→`AiJobInsufficientCreditsError` (402) |
+| `chargeAiJobOnSuccess({jobId})` | charge once for a SUCCEEDED billable job | `spendAiCredits` (atomic) + `findFirst` (recovery) + `refundAiCredits` (lost race) | guarded `updateMany(chargedLedgerId: null → id)` | latch guard + existing-ledger-row recovery + refund-on-lost-race | non-billable→`skipped`; not SUCCEEDED→`AiJobBillingInvalidStateError`; block/insufficient mapped |
+| `maybeChargeAiJobOnSuccess({jobId})` | best-effort wrapper (never throws) | via `chargeAiJobOnSuccess` | via `chargeAiJobOnSuccess` | same | catches → `{status:'error'}` |
+
+### Pricing / pre-flight
+
+Single source of pricing — reuses the canonical `ACTION_CREDIT_COSTS` (`getActionCreditCost`) for billable tasks; no competing pricing table. `AI_RUNTIME_BILLABLE_TASKS` is an explicit allow-list whose **default is false**: `worker_skeleton_echo`=non-billable/0, `weekly_report`=billable/5, anything else=non-billable/0 (an unknown/mistyped taskType can never be charged). Pre-flight charges nothing; non-billable tasks are never balance-gated.
+
+### Charge-on-success, exactly-once
+
+`chargeAiJobOnSuccess` order: skip non-billable (no ledger, no latch) → require `SUCCEEDED` (else invalid-state; failed/cancelled/expired never charge) → short-circuit if `chargedLedgerId` set → **crash-recovery**: if a `usage` row already correlates to the job (`relatedEntityType='ai_job'`, `relatedEntityId=jobId`) finalize the latch from it (no re-charge) → else `spendAiCredits(relatedEntityType='ai_job', relatedEntityId=jobId)` then guarded `updateMany(chargedLedgerId: null → ledgerId)` → if the latch was lost to a concurrent charger, `refundAiCredits` the duplicate so the NET charge stays exactly one. **Never double-charges**; worst case on a mid-charge process crash is a reconcilable under-charge (the usage row remains correlated via `relatedEntityId=jobId`).
+
+### Ledger compatibility
+
+Reuses `AiUsageLedger`/`AiCreditAccount` via the existing `spendAiCredits`/`refundAiCredits`/`checkAiBalance`. **No `AiUsageLedger` schema change, no second ledger, no duplicated charge logic.** `ai-ledger.contract.test.ts` and `adminAiFinance.service.test.ts` stay green (source-scanned `spendAiCredits` body unchanged).
+
+### Integration boundary (deferred, by owner decision)
+
+`billing.ts` is the **sole** AI-Runtime charge site. The Job API still exposes only the non-billable `worker_skeleton_echo` and does NOT charge; the worker is NOT wired to billing (so it cannot charge fake jobs); the first real task and worker-boot wiring are separate later blocks.
+
+### Architecture guard (BL-211)
+
+§7b now skips `billing.ts` in the dir-wide ledger ban (every other ai-runtime module stays charge-free / `chargedLedgerId`-free). **NEW §7d** (3 tests): `billing.ts` exists, charges via `spendAiCredits`, latches `chargedLedgerId` guarded on `: null` (exactly-once), correlates to `ai_job`; makes no provider/EU-gateway/`fetch` call; and the worker/adapter/queue-interface do NOT call `chargeAiJobOnSuccess`/`maybeChargeAiJobOnSuccess`/`spendAiCredits` (integration deferred). §8b (BL-198d) keeps the controller/routes charge-free.
+
+### Tests
+
+**NEW `backend/test/ai-runtime-billing.test.ts`** (~23): pure pricing (echo non-billable/0; weekly_report billable/5 = canonical; unknown→non-billable); DI-fake pre-flight (non-billable no balance check / sufficient / insufficient→402 / blocked→403); DI-fake charge (non-billable no-ledger-no-latch / 6 non-SUCCEEDED states no-charge / billable charges once + correlates `ai_job`/`jobId` / repeat no double-charge / crash-recovery finalizes from existing row / concurrent latch-lost refunds duplicate / `AiBlockedError`→blocked, `InsufficientCreditsError`→insufficient); `maybeCharge` never throws; source-scan (charge fn + guarded latch + ai_job + no provider; integration deferred). + 3 §7d guard tests.
+
+### Validation
+
+Backend **1610 → 1636/1636 (+26)**; gateway **31/31**; backend build clean (`tsc`); frontend build clean; `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅; `git diff --check` clean; no secrets in diff; **0 deps**; **no schema/migration change**; `ai-credits.service` untouched. AI Runtime still default-off.
+
+### Файлы (5)
+
+`backend/src/services/ai-runtime/billing.ts` (new), `backend/test/ai-runtime-billing.test.ts` (new), `backend/src/services/ai-runtime/errors.ts` (M — 4 billing errors), `backend/src/services/ai-runtime/index.ts` (M — billing exports), `backend/test/backend-architecture-guard.contract.test.ts` (M — §7b carve-out + §7d).
+
+### Next
+
+- **Owner choice:** (a) first real **`weekly_report` runner** (executes the task + charges via `chargeAiJobOnSuccess`; first time the worker calls billing), (b) **worker boot wiring** into `app.ts` (+ shutdown stop hook), or (c) **AI-INSIGHTS-LAZY-CACHED** contract/schema (BL-198k) before any page AI bars.
+- **AI page bars / `AiInsight`/`AiSummary` remain BL-198k** — lazy/explicit/cache-safe, charge-on-success only; no auto-generation on page render; cached summaries do not charge.
+
 ## AI-RUNTIME-JOB-API-1 / BL-198d — thin authenticated AI job API (runtime-gated) ✅ 2026-06-10
 
 **Тип:** fourth AI Runtime implementation block — **thin authenticated job API over the BL-198b adapter, runtime-gated**. No AI provider/EU-gateway/Anthropic/claude.service calls; no credit spend/reserve; no `AiUsageLedger` write; no `chargedLedgerId`; no worker boot/wiring; no `weekly_report` business logic; no page AI bars/`AiInsight`; no frontend; no dependencies; no Redis/BullMQ; no schema/migration change. `lead_parsing` stays synchronous; `app.ts` untouched.

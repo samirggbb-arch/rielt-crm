@@ -58,3 +58,20 @@ export {
 
 /** Default DB-backed adapter bound to the shared Prisma singleton. */
 export const aiJobQueue = createDbAiJobAdapter(prisma)
+
+// ── Billing / ledger integration (BL-198e) — the sole AI Runtime charge site ──
+// Charge-on-success, exactly-once via the chargedLedgerId latch. Not wired into
+// the Job API or worker yet (integration deferred to the first real task block).
+export {
+  AI_RUNTIME_BILLABLE_TASKS,
+  isAiJobBillable,
+  getAiJobCreditCost,
+  createAiJobBilling,
+  aiJobBilling,
+  type AiJobBilling,
+  type AiJobBillingDeps,
+  type AiJobBillingPrismaLike,
+  type AiJobBillingPreflightResult,
+  type AiJobChargeOutcome,
+  type AiJobMaybeChargeOutcome,
+} from './billing'

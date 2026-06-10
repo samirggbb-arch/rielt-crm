@@ -664,16 +664,20 @@ test('§7b adapter makes NO AI provider / EU-gateway calls', () => {
   }
 })
 
-test('§7b adapter does NOT write the credit ledger (charging is BL-198e)', () => {
+test('§7b ai-runtime (excl. billing.ts) does NOT write the credit ledger — billing.ts is the sole charge site (BL-198e)', () => {
   const bannedLedger = ['spendAiCredits', 'refundAiCredits', 'grantMonthlyCredits', 'grantPurchasedCredits', 'updateLedgerProviderUsage']
   for (const file of walkTs(AI_RUNTIME_DIR)) {
+    // billing.ts (BL-198e) is the ONE sanctioned place that charges + latches
+    // chargedLedgerId; asserted separately in §7d. Every other module stays
+    // charge-free.
+    if (path.basename(file) === 'billing.ts') continue
     const src = fs.readFileSync(file, 'utf8')
     const rel = path.relative(BACKEND_ROOT, file)
     for (const fn of bannedLedger) {
-      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `adapter ${rel} must not call ${fn}() — no charging in BL-198b`)
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not call ${fn}() — only billing.ts may charge`)
     }
-    // chargedLedgerId must remain unset by the adapter (latch is wired in BL-198e).
-    assert.ok(!/chargedLedgerId\s*:/.test(src), `adapter ${rel} must not set chargedLedgerId yet — BL-198e wires the latch`)
+    // chargedLedgerId must be set ONLY by billing.ts (the latch).
+    assert.ok(!/chargedLedgerId\s*:/.test(src), `${rel} must not set chargedLedgerId — only billing.ts latches it`)
   }
 })
 
@@ -730,6 +734,46 @@ test('§7c worker makes NO provider/EU-gateway/fetch and writes NO ledger', () =
     assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `worker must not call ${fn}() — no charging in BL-198c`)
   }
   assert.ok(!/chargedLedgerId\s*:/.test(src), 'worker must not set chargedLedgerId')
+})
+
+// ─── §7d. AI Runtime billing layer (BL-198e) is the SOLE charge site ────────────
+// billing.ts may charge (spendAiCredits/refund) + latch chargedLedgerId, but it
+// must make NO provider/EU-gateway call, must correlate the ledger to ai_job, and
+// must use the guarded exactly-once latch. No other ai-runtime module — and not
+// the Job API controller/routes — may charge.
+
+const BILLING_FILE = path.join(AI_RUNTIME_DIR, 'billing.ts')
+
+test('§7d billing.ts exists, charges via spendAiCredits, and latches chargedLedgerId exactly-once', () => {
+  assert.ok(fs.existsSync(BILLING_FILE), 'billing.ts should exist after BL-198e')
+  const src = fs.readFileSync(BILLING_FILE, 'utf8')
+  assert.ok(/\bspendAiCredits\s*\(/.test(src), 'billing must charge via spendAiCredits')
+  assert.ok(/chargedLedgerId/.test(src), 'billing must latch chargedLedgerId')
+  // Exactly-once: the latch update is guarded on chargedLedgerId: null.
+  assert.ok(/chargedLedgerId:\s*null/.test(src), 'billing latch must guard on chargedLedgerId: null')
+  // Ledger correlation to the job.
+  assert.ok(/relatedEntityType[\s\S]{0,60}ai_job|ai_job[\s\S]{0,60}relatedEntity/.test(src), 'billing must correlate ledger to ai_job')
+})
+
+test('§7d billing.ts makes NO provider / EU-gateway / fetch call', () => {
+  const src = fs.readFileSync(BILLING_FILE, 'utf8')
+  for (const banned of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+      `billing must not import ${banned}`,
+    )
+  }
+  assert.ok(!/\bfetch\s*\(/.test(src), 'billing must not call fetch()')
+  assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'billing must not touch the EU gateway')
+})
+
+test('§7d worker/adapter do NOT call the billing charge functions (integration deferred)', () => {
+  for (const other of ['worker-skeleton.ts', 'db-ai-job-adapter.ts', 'queue-adapter.ts']) {
+    const src = fs.readFileSync(path.join(AI_RUNTIME_DIR, other), 'utf8')
+    for (const fn of ['chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'spendAiCredits']) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${other} must not call ${fn}() — billing wiring is deferred`)
+    }
+  }
 })
 
 // ─── §8. No direct AI provider calls from controllers ───────────────────
