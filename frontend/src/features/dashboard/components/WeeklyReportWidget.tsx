@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AiIcon } from '@/components/comisio'
 import { aiApi, WEEKLY_REPORT_COST, type DashboardWeeklyReportInsight } from '@/api/ai'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/errors'
+import { normalizeWeeklyReportContent } from './weeklyReportContent'
 
 // DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 — the dashboard's first GENUINE AI surface.
 //
@@ -29,10 +30,24 @@ function List({ title, items }: { title: string; items?: string[] }) {
     <div className="dash-air-block">
       <div className="dash-air-block-title">{title}</div>
       <ul className="dash-air-list">
-        {items.slice(0, 10).map((it, i) => (
+        {items.slice(0, 12).map((it, i) => (
           <li key={i}>{it}</li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+function Metrics({ items }: { items: { label: string; value: string }[] }) {
+  if (!items.length) return null
+  return (
+    <div className="dash-air-metrics">
+      {items.map((m, i) => (
+        <span key={i} className="dash-air-badge">
+          <span className="dash-air-badge-label">{m.label}</span>
+          <span className="dash-air-badge-value">{m.value}</span>
+        </span>
+      ))}
     </div>
   )
 }
@@ -128,7 +143,9 @@ export function WeeklyReportWidget() {
 
   const isGeneratingView = generating || insight?.state === 'GENERATING' || insight?.isGenerating === true
   const runtimeOff = insight?.runtimeEnabled === false
-  const content = insight?.content ?? null
+  // Normalize object | JSON-string | plain-text content into clean sections — the
+  // user must never see raw JSON braces for a parseable report.
+  const report = normalizeWeeklyReportContent(insight?.content ?? null, insight?.summaryText ?? null)
   const state = insight?.state ?? 'MISSING'
 
   const generateLabel = (state === 'READY' || state === 'STALE')
@@ -175,16 +192,20 @@ export function WeeklyReportWidget() {
           <div className="dash-air-muted">Не удалось создать отчёт. Кредиты не списаны.</div>
           <div className="dash-air-actions">{generateBtn}</div>
         </div>
-      ) : (state === 'READY' || state === 'STALE') && content ? (
+      ) : (state === 'READY' || state === 'STALE') && report ? (
         <div className="dash-air-body">
           {state === 'STALE' ? (
             <div className="dash-air-stale">Данные изменились — отчёт может быть устаревшим.</div>
           ) : null}
-          {content.title ? <div className="dash-air-report-title">{content.title}</div> : null}
-          {content.summary ? <p className="dash-air-summary">{content.summary}</p> : null}
-          <List title="Главное" items={content.highlights} />
-          <List title="Риски" items={content.risks} />
-          <List title="Следующие шаги" items={content.nextActions} />
+          {report.title ? <div className="dash-air-report-title">{report.title}</div> : null}
+          {report.summary ? <p className="dash-air-summary">{report.summary}</p> : null}
+          <List title="Что важно" items={report.highlights} />
+          <List title="Риски" items={report.risks} />
+          <List title="Что сделать дальше" items={report.nextActions} />
+          <Metrics items={report.metrics} />
+          {report.summary && !report.hasStructuredSections ? (
+            <div className="dash-air-note">Детальные пункты появятся после следующего обновления отчёта.</div>
+          ) : null}
           <div className="dash-air-actions">{generateBtn}</div>
         </div>
       ) : (

@@ -12657,6 +12657,32 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## WEEKLY-REPORT-RESULT-RENDERING-1 — dashboard renders the weekly AI report as clean sections ✅ 2026-06-10
+
+**Тип:** frontend — the follow-up from the smoke PASS. The data, billing, and safety were already correct; this fixes only the dashboard rendering. No backend/schema/migration/deps change; no provider/charge/generation on render.
+
+### Root cause
+`WeeklyReportWidget` rendered `insight.content` fields directly. A successful report's `content` (a Prisma `Json?` value) — or its `summary` field — can reach the widget as a **JSON string** (the object serialized, or double-encoded with the whole report inside `summary`), so the user saw raw braces, e.g. `{"title":"…","summary":"…","highlights":[…],…}`.
+
+### Fix (frontend-only)
+- **NEW `frontend/src/features/dashboard/components/weeklyReportContent.ts`** — a pure, dependency-free normalizer `normalizeWeeklyReportContent(content, fallbackSummary)`:
+  - accepts an already-structured object, a **JSON string** of that object, a **double-encoded** object (`summary` holds the JSON report — unwrapped up to depth 3), or **plain text**;
+  - parses strings **via `JSON.parse` only** (no dynamic code execution); **never throws** — malformed JSON degrades to a plain-text summary; **never returns raw JSON braces** for parseable input;
+  - normalizes lists that are `string[]` **or** `Array<{title/label/name, text/value/description}>` → display strings (`"T — B"`); caps list/item lengths;
+  - converts `metrics` → safe `{label,value}` badges (primitive values only; nested objects/arrays skipped — never JSON-dumped);
+  - returns `hasStructuredSections` so the widget can show a soft hint for summary-only reports.
+- **`WeeklyReportWidget.tsx`** renders the normalized report: title, summary, **«Что важно» / «Риски» / «Что сделать дальше»** lists, and a **metrics badge row**; shows "Детальные пункты появятся после следующего обновления отчёта." when only a summary exists. The raw `insight.content.*` access is gone; no `JSON.stringify` for display.
+- **`dashboard.css`** — readable report styling: line-height, `white-space: pre-wrap`, `overflow-wrap: anywhere`, `max-width`, and `.dash-air-metrics`/`.dash-air-badge` badges. Premium dark direction kept; no horizontal overflow.
+
+### No regressions
+MISSING / GENERATING / READY / STALE / FAILED / DISABLED states, the runtime-off banner, the 5-credit CTA, **no generation/charge/provider call on render**, one-job-per-click, and bounded polling are all unchanged (existing contract tests still pass).
+
+### Tests
++3 source-scan contract assertions in `dashboard-weekly-report-widget.contract.test.ts`: the normalizer exists, is pure, uses `JSON.parse` with a try/catch (no eval/Function), supports the plaintext fallback + double-encoded unwrap, and references no provider/secret; the widget renders via `normalizeWeeklyReportContent` (`report.*`, not raw `content.*`), never `JSON.stringify`s for display, and renders metrics badges. (The repo has no frontend unit-test runner and deps are frozen, so frontend behavior is pinned by source-scan — the repo's established pattern.) The pure normalizer was additionally verified out-of-band across 9 cases (JSON-string→sections, object→sections, plaintext→summary, malformed→text, double-encoded→unwrap, array-of-objects→strings, null+fallback→summary, metrics-nested-skip, empty→null).
+
+### Validation
+backend **1771 → 1774/1774 (+3)**; backend `tsc --noEmit` clean; frontend `tsc -b && vite build` clean; gateway 31/31; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
 ## TINY-WEEKLY-REPORT-PROVIDER-SMOKE-1 — real paid weekly_report provider path ✅ PASS 2026-06-10
 
 **Тип:** QA execution (owner-run on staging) — **docs-only recording, no code change.** Records the third and final run of the tiny real-provider `weekly_report` smoke as a **PASS**. The full billable AI Runtime loop is now validated against the real provider.

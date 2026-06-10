@@ -113,6 +113,41 @@ test('widget references no provider URL / key / gateway', () => {
   }
 })
 
+// ── WEEKLY-REPORT-RESULT-RENDERING-1: structured rendering, never raw JSON ───────
+
+const NORMALIZER = 'src/features/dashboard/components/weeklyReportContent.ts'
+
+test('weekly_report content normalizer exists, is pure, and parses safely (no eval)', () => {
+  const src = readF(NORMALIZER)
+  assert.ok(/export function normalizeWeeklyReportContent\b/.test(src), 'exports normalizeWeeklyReportContent')
+  assert.ok(/JSON\.parse\s*\(/.test(src), 'parses JSON strings via JSON.parse')
+  assert.ok(!/\beval\s*\(/.test(src) && !/new Function\s*\(/.test(src), 'never eval / new Function')
+  assert.ok(/try\s*\{[\s\S]*?\}\s*catch/.test(src), 'malformed JSON is caught (degrades to text, never crashes)')
+  // Plain-text + double-encoded handling present.
+  assert.ok(/fallbackSummary/.test(src), 'supports a plain-text fallback summary')
+  assert.ok(/looksLikeJsonObject/.test(src), 'detects/unwraps a JSON-object string (incl. double-encoded summary)')
+})
+
+test('weekly_report normalizer introduces no provider/secret references', () => {
+  const src = readF(NORMALIZER)
+  for (const banned of ['anthropic', 'claude', 'AI_GATEWAY', 'api-key', 'x-api-key', 'api\\.anthropic\\.com', 'sk-ant']) {
+    assert.ok(!new RegExp(banned, 'i').test(src), `normalizer must not reference ${banned}`)
+  }
+  assert.ok(!/\bfetch\s*\(/.test(src), 'normalizer must not call fetch()')
+})
+
+test('widget renders via the normalizer (structured sections), never raw JSON', () => {
+  const src = readF(WIDGET)
+  assert.ok(/normalizeWeeklyReportContent\s*\(/.test(src), 'widget normalizes content before rendering')
+  // The READY branch renders the normalized `report.*`, NOT the raw `content.*`.
+  assert.ok(/report\.summary/.test(src) && /report\.highlights/.test(src), 'renders normalized report fields')
+  assert.ok(!/content\.(title|summary|highlights|risks|nextActions)/.test(src), 'no longer renders raw insight.content fields directly')
+  // Never dump JSON to the user.
+  assert.ok(!/JSON\.stringify/.test(src), 'widget never JSON.stringifies content for display')
+  // metrics are rendered as safe badges.
+  assert.ok(/dash-air-metrics|<Metrics\b/.test(src), 'metrics render as badges/cards')
+})
+
 test('ai api: dashboard read is GET, generate is POST /ai/jobs weekly_report', () => {
   const src = readF('src/api/ai.ts')
   assert.ok(/api\.get<DashboardWeeklyReportInsight>\('\/ai\/insights\/dashboard\/weekly-report'\)/.test(src), 'read is a GET')

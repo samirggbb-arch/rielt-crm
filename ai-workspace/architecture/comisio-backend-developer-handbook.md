@@ -242,14 +242,25 @@ safe `errorMessage` и показываются в admin **обрезанным�
 **списано 5 кредитов** → строка `AiUsageLedger` есть → `chargedLedgerId` установлен → **`providerCostUsd` =
 $0.0055 сохранён и виден в admin-finance** (model `sonnet-4-6`, in 326 / out 300 токенов, ≈0.49 ₽, latency
 ~7.9s) → дашборд показал кэш, без дубликата job/charge от рендера → admin job/attempt/ledger/insight linkage
-корректны. Полный billable-цикл AI Runtime доказан на реальном провайдере. **Follow-up:**
-WEEKLY-REPORT-RESULT-RENDERING-1 (дашборд рендерит отчёт как сырой JSON вместо аккуратных секций — косметика).
+корректны. Полный billable-цикл AI Runtime доказан на реальном провайдере.
+
+**Report rendering (готово, WEEKLY-REPORT-RESULT-RENDERING-1):** дашборд теперь рендерит недельный AI-отчёт
+аккуратными секциями, **никогда не сырым JSON**. Причина: виджет рендерил `insight.content` напрямую, а у
+успешного отчёта `content` (или его `summary`) может прийти как **JSON-строка** (объект или double-encoded) →
+пользователь видел `{"title":…}`. Фикс (только фронт): NEW pure-модуль
+`frontend/.../components/weeklyReportContent.ts` — `normalizeWeeklyReportContent(content, fallbackSummary)`
+принимает структурированный объект / JSON-строку / double-encoded summary / plain-text; парсит строки **только
+через `JSON.parse`** (без eval), **никогда не бросает** (битый JSON → текст), **никогда не возвращает сырые
+скобки** для парсящегося входа; нормализует списки `string[]` и `{title,text}[]`; metrics → безопасные
+label/value-бейджи (вложенные объекты пропускаются). Виджет рендерит title/summary/«Что важно»/«Риски»/«Что
+сделать дальше»/metrics + мягкий хинт для summary-only; CSS переносит длинный текст (без overflow), премиум-дарк
+сохранён. Без регрессий состояний/баннеров/CTA/no-render-generation/bounded-polling. Без backend/schema/deps.
++3 source-scan контракта + проверка нормалайзера на 9 кейсах; backend 1774/1774.
 
 **⚠️ Cleanup (owner, OUTSTANDING после smoke-PASS):** вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED`
 в `false`; снять `LOAD_TEST_BYPASS_IPS`; ротировать любой засветившийся токен.
 
-**Безопасные следующие шаги:** WEEKLY-REPORT-RESULT-RENDERING-1 (отрендерить структурированный отчёт секциями
-вместо сырого JSON — только фронт) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI
+**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI
 с `providerCostUsd` (округлённо; raw usage/prompt не показывать).
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
