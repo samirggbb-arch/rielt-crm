@@ -113,9 +113,35 @@ test('widget references no provider URL / key / gateway', () => {
   }
 })
 
-// ── WEEKLY-REPORT-RESULT-RENDERING-1: structured rendering, never raw JSON ───────
+// ── WEEKLY-REPORT-V2-PROMPT-QUALITY-1: richer business sections, backward-compatible ──
 
 const NORMALIZER = 'src/features/dashboard/components/weeklyReportContent.ts'
+
+test('V2: normalizer reads the richer business keys (backward-compatible)', () => {
+  const src = readF(NORMALIZER)
+  for (const key of ['opportunities', 'followUpNeeded', 'tomorrowActions', 'weekActions', 'weekScore', 'insufficientData']) {
+    assert.ok(new RegExp(`\\b${key}\\b`).test(src), `normalizer maps ${key}`)
+  }
+  // Aliases tolerated + score clamped; V1 fields still read.
+  assert.ok(/keyFindings/.test(src) && /forgottenClients/.test(src), 'tolerates V2/V1 key aliases')
+  assert.ok(/asScore|weekScore/.test(src), 'normalizes/clamps the week score')
+  assert.ok(/asList\(obj\.risks\)/.test(src), 'still reads the V1 risks field (back-compat)')
+})
+
+test('V2: widget renders the business sections via the normalizer (report.*), legacy fallback gated', () => {
+  const src = readF(WIDGET)
+  for (const field of ['report.opportunities', 'report.followUpNeeded', 'report.tomorrowActions', 'report.weekActions', 'report.weekScore']) {
+    assert.ok(src.includes(field), `widget renders ${field}`)
+  }
+  for (const label of ['Возможности', 'Кого не забыть', 'Что сделать завтра', 'План на неделю']) {
+    assert.ok(src.includes(label), `widget shows the "${label}" section`)
+  }
+  // Legacy V1 "Что сделать дальше" only when the V2 action lists are empty (old cached reports).
+  assert.ok(/report\.tomorrowActions\.length === 0 && report\.weekActions\.length === 0/.test(src), 'legacy nextActions fallback is gated on empty V2 lists')
+  // Still normalizer-only, never raw content / JSON dump.
+  assert.ok(!/content\.(title|summary|highlights|risks|nextActions|opportunities|tomorrowActions)/.test(src), 'no raw insight.content fields rendered')
+  assert.ok(!/JSON\.stringify/.test(src), 'never JSON.stringifies content')
+})
 
 test('weekly_report content normalizer exists, is pure, and parses safely (no eval)', () => {
   const src = readF(NORMALIZER)

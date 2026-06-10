@@ -471,3 +471,100 @@ test('worker: echo unchanged — succeeds; charge finalizer invoked with NO prov
   assert.equal(charged[0].id, 'j4') // finalizer called; real billing no-ops for non-billable echo
   assert.equal(charged[0].usage, undefined) // echo carries no provider cost
 })
+
+// ── WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer business structure (backward-compatible) ──
+
+test('V2: parses the richer business fields (opportunities/followUp/tomorrow/week/score/note)', () => {
+  const v2 = JSON.stringify({
+    title: 'Неделя', summary: 'Итог: 1 сделка закрыта, 2 в работе.',
+    weekScore: 72,
+    highlights: ['2 сделки созданы'], risks: ['1 задача просрочена'],
+    opportunities: ['6 показов — дожать до офферов'],
+    followUpNeeded: ['5 клиентов без обновления'],
+    tomorrowActions: ['Закрыть просроченную задачу'], weekActions: ['Прозвонить тёплых клиентов'],
+    metrics: { deals: 2 }, insufficientData: false, note: '',
+  })
+  const out = parseWeeklyReportProviderOutput(v2)
+  assert.equal(out.weekScore, 72)
+  assert.deepEqual(out.opportunities, ['6 показов — дожать до офферов'])
+  assert.deepEqual(out.followUpNeeded, ['5 клиентов без обновления'])
+  assert.deepEqual(out.tomorrowActions, ['Закрыть просроченную задачу'])
+  assert.deepEqual(out.weekActions, ['Прозвонить тёплых клиентов'])
+  // Legacy nextActions is derived from tomorrow+week when the model omits it.
+  assert.deepEqual(out.nextActions, ['Закрыть просроченную задачу', 'Прозвонить тёплых клиентов'])
+  assert.equal(out.insufficientData, false)
+})
+
+test('V2: tolerates aliases (keyFindings→highlights, forgottenClients→followUp, activityScore→weekScore)', () => {
+  const aliased = JSON.stringify({
+    title: 'T', summary: 'S настоящий отчёт',
+    keyFindings: ['важное'], forgottenClients: ['3 клиента'], activityScore: 40,
+  })
+  const out = parseWeeklyReportProviderOutput(aliased)
+  assert.deepEqual(out.highlights, ['важное'])
+  assert.deepEqual(out.followUpNeeded, ['3 клиента'])
+  assert.equal(out.weekScore, 40)
+})
+
+test('V2: weekScore is clamped to 0–100 (or null when not a number)', () => {
+  const mk = (score: unknown) => parseWeeklyReportProviderOutput(JSON.stringify({ title: 'T', summary: 'достаточно длинный текст итога недели', weekScore: score }))
+  assert.equal(mk(150).weekScore, 100)
+  assert.equal(mk(-5).weekScore, 0)
+  assert.equal(mk(73.6).weekScore, 74)
+  assert.equal(mk('не число').weekScore, null)
+  assert.equal(mk(undefined).weekScore, null)
+})
+
+test('V2: insufficient-data response is accepted (flag + note, empty lists)', () => {
+  const out = parseWeeklyReportProviderOutput(JSON.stringify({
+    title: 'Мало данных', summary: 'За неделю активности почти не было.',
+    insufficientData: true, note: 'Недостаточно данных для выводов.',
+    highlights: [], risks: [], opportunities: [], followUpNeeded: [], tomorrowActions: [], weekActions: [], metrics: {},
+  }))
+  assert.equal(out.insufficientData, true)
+  assert.equal(out.note, 'Недостаточно данных для выводов.')
+  assert.deepEqual(out.tomorrowActions, [])
+})
+
+test('V1 BACK-COMPAT: old structured report still parses; V2 fields default empty/null', () => {
+  const v1 = '{"title":"Неделя","summary":"Итоги","highlights":["x"],"risks":[],"nextActions":["y"],"metrics":{"clients":3}}'
+  const out = parseWeeklyReportProviderOutput(v1)
+  assert.deepEqual(out.highlights, ['x'])
+  assert.deepEqual(out.nextActions, ['y']) // model's own nextActions preserved (not overwritten by derivation)
+  assert.deepEqual(out.opportunities, [])
+  assert.deepEqual(out.followUpNeeded, [])
+  assert.deepEqual(out.tomorrowActions, [])
+  assert.deepEqual(out.weekActions, [])
+  assert.equal(out.weekScore, null)
+  assert.equal(out.insufficientData, false)
+})
+
+test('V2: plaintext fallback still works and yields empty V2 arrays', () => {
+  const text = 'Итоги недели: закрыта одна сделка, две в работе, одна задача просрочена — стоит дожать клиентов.'
+  const out = parseWeeklyReportProviderOutput(text)
+  assert.ok(out.summary.includes('Итоги недели'))
+  assert.deepEqual(out.highlights, [])
+  assert.deepEqual(out.opportunities, [])
+  assert.deepEqual(out.tomorrowActions, [])
+  assert.equal(out.weekScore, null)
+})
+
+test('V2 prompt: instructs realtor-specific, JSON-only, no-invention, action-oriented; counts only (no PII)', () => {
+  const ctx: WeeklyReportContext = {
+    rangeStart: '2026-06-03', rangeEnd: '2026-06-10', days: 7,
+    clients: { created: 3, updated: 5 }, tasks: { created: 4, completed: 2, overdue: 1 },
+    properties: { created: 1, updated: 0 }, deals: { created: 2, closed: 1 }, showings: { scheduled: 6 },
+  }
+  const { systemPrompt, userPrompt } = buildWeeklyReportPrompt(ctx)
+  assert.match(userPrompt, /"created":3/)
+  for (const pii of ['phone', 'email', 'fullName', 'notes', '@']) {
+    assert.ok(!userPrompt.includes(pii), `prompt must not carry ${pii}`)
+  }
+  // V2 schema keys + safety rules present in the system prompt.
+  for (const key of ['tomorrowActions', 'weekActions', 'opportunities', 'followUpNeeded', 'weekScore', 'insufficientData']) {
+    assert.ok(systemPrompt.includes(key), `system prompt declares ${key}`)
+  }
+  assert.match(systemPrompt, /НЕ придумывай/)
+  assert.match(systemPrompt, /ТОЛЬКО ОДИН JSON-ОБЪЕКТ/)
+  assert.match(systemPrompt, /Используй ТОЛЬКО предоставленные числа/)
+})

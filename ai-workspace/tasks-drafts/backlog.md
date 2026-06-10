@@ -3641,7 +3641,7 @@ Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller
 |---|---|---|---|---|
 | — | STAGING-AI-CONTROLS-SMOKE-1 — staging smoke для soft-контролей | qa | P1 | 🟡 prepared (owner-run) |
 | — | ADMIN-AI-CONTROLLER-SHELL-1 — единая admin-секция "AI Controller" + Overview; перенос существующих под-секций | feature | P1 | ✅ done 2026-06-10 (shell: nav + tabs reuse Runtime/Finance; Overview + Roadmap placeholders; +6 tests; backend 1814/1814) |
-| — | WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — качество/надёжность структурированного отчёта | feature | P1 | 📋 planned |
+| — | WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — качество/надёжность структурированного отчёта | feature | P1 | ✅ done 2026-06-10 (prompt V2 + V2-структура + рендерер; back-compat V1; +9 тестов; backend 1823/1823) |
 | — | AI-MODEL-POLICY-1 — модель per taskType/tariff/user | feature | P1 | 📋 planned |
 | — | USER-AI-POLICY-1 — per-user AI enable/limits/blocks | feature | P1 | 📋 planned |
 | — | AI-FINANCE-MARGIN-1 — cost vs credit-revenue маржа | feature | P2 | 📋 planned |

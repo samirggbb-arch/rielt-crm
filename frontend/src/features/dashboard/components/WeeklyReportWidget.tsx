@@ -289,13 +289,32 @@ export function WeeklyReportWidget() {
           {report.title ? <div className="dash-air-report-title">{report.title}</div> : null}
           {report.summary ? (
             <div className="dash-air-summary-card">
-              <span className="dash-air-summary-tag">AI-сводка</span>
+              <span className="dash-air-summary-tag">Итог недели</span>
               <p className="dash-air-summary">{report.summary}</p>
             </div>
           ) : null}
+          {/* WEEKLY-REPORT-V2: week score chip (reuses the metric-badge styling). */}
+          {report.weekScore !== null ? (
+            <div className="dash-air-metrics">
+              <span className="dash-air-badge">
+                <span className="dash-air-badge-label">Оценка недели</span>
+                <span className="dash-air-badge-value">{report.weekScore}/100</span>
+              </span>
+            </div>
+          ) : null}
+          {report.insufficientData && report.note ? (
+            <div className="dash-air-note">{report.note}</div>
+          ) : null}
           <List title="Что важно" items={report.highlights} />
-          <List title="Риски" items={report.risks} tone="risk" />
-          <List title="Что сделать дальше" items={report.nextActions} tone="action" />
+          <List title="Главные риски" items={report.risks} tone="risk" />
+          <List title="Возможности" items={report.opportunities} tone="action" />
+          <List title="Кого не забыть" items={report.followUpNeeded} tone="action" />
+          <List title="Что сделать завтра" items={report.tomorrowActions} tone="action" />
+          <List title="План на неделю" items={report.weekActions} tone="action" />
+          {/* Legacy V1 fallback: only when the V2 action lists are absent (old cached reports). */}
+          {report.tomorrowActions.length === 0 && report.weekActions.length === 0 ? (
+            <List title="Что сделать дальше" items={report.nextActions} tone="action" />
+          ) : null}
           <Metrics items={report.metrics} />
           {report.summary && !report.hasStructuredSections ? (
             <div className="dash-air-note">Детальные пункты появятся после следующего обновления отчёта.</div>

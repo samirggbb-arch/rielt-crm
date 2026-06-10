@@ -27,6 +27,19 @@ export interface NormalizedWeeklyReport {
   risks: string[]
   nextActions: string[]
   metrics: NormalizedWeeklyReportMetric[]
+  // WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer business sections. Backward-
+  // compatible: V1 cached reports leave these empty/null and the widget falls
+  // back to the V1 fields (highlights/risks/nextActions).
+  opportunities: string[]
+  followUpNeeded: string[]
+  tomorrowActions: string[]
+  weekActions: string[]
+  /** 0–100 week activity score, or null when not present. */
+  weekScore: number | null
+  /** true when the report flagged insufficient data. */
+  insufficientData: boolean
+  /** Short safe note / disclaimer, or '' . */
+  note: string
   /** true when at least one structured section (lists/metrics) is non-empty. */
   hasStructuredSections: boolean
 }
@@ -77,6 +90,22 @@ function asMetrics(value: unknown): NormalizedWeeklyReportMetric[] {
   return out
 }
 
+/** First non-empty asList among aliases (V2/V1 keys). */
+function firstList(...values: unknown[]): string[] {
+  for (const v of values) {
+    const list = asList(v)
+    if (list.length > 0) return list
+  }
+  return []
+}
+
+/** Clamp an optional 0–100 score; null when absent/invalid. */
+function asScore(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return null
+  return Math.max(0, Math.min(100, Math.round(n)))
+}
+
 function fromObject(obj: Record<string, unknown>, depth: number): NormalizedWeeklyReport | null {
   // Double-encoded: the whole report serialized into `summary` (a JSON object string).
   if (depth < 3 && typeof obj.summary === 'string' && looksLikeJsonObject(obj.summary)) {
@@ -85,13 +114,28 @@ function fromObject(obj: Record<string, unknown>, depth: number): NormalizedWeek
   }
   const title = asString(obj.title, 200) || DEFAULT_TITLE
   const summary = asString(obj.summary)
-  const highlights = asList(obj.highlights)
+  const highlights = firstList(obj.highlights, obj.keyFindings)
   const risks = asList(obj.risks)
-  const nextActions = asList(obj.nextActions)
+  // V2 business sections (empty for V1 cached reports → widget uses nextActions).
+  const opportunities = asList(obj.opportunities)
+  const followUpNeeded = firstList(obj.followUpNeeded, obj.forgottenClients)
+  const tomorrowActions = asList(obj.tomorrowActions)
+  const weekActions = asList(obj.weekActions)
+  const nextActions = firstList(obj.nextActions, [...tomorrowActions, ...weekActions])
   const metrics = asMetrics(obj.metrics)
-  const hasStructuredSections = highlights.length + risks.length + nextActions.length + metrics.length > 0
+  const weekScore = asScore(obj.weekScore ?? obj.activityScore)
+  const insufficientData = obj.insufficientData === true
+  const note = asString(obj.note ?? obj.disclaimer, MAX_ITEM)
+  const hasStructuredSections =
+    highlights.length + risks.length + opportunities.length + followUpNeeded.length +
+    tomorrowActions.length + weekActions.length + nextActions.length + metrics.length > 0 ||
+    weekScore !== null
   if (!summary && !hasStructuredSections) return null
-  return { title, summary, highlights, risks, nextActions, metrics, hasStructuredSections }
+  return {
+    title, summary, highlights, risks, nextActions, metrics,
+    opportunities, followUpNeeded, tomorrowActions, weekActions, weekScore, insufficientData, note,
+    hasStructuredSections,
+  }
 }
 
 /**
@@ -129,5 +173,9 @@ export function normalizeWeeklyReportContent(
 }
 
 function plain(summary: string): NormalizedWeeklyReport {
-  return { title: DEFAULT_TITLE, summary, highlights: [], risks: [], nextActions: [], metrics: [], hasStructuredSections: false }
+  return {
+    title: DEFAULT_TITLE, summary, highlights: [], risks: [], nextActions: [], metrics: [],
+    opportunities: [], followUpNeeded: [], tomorrowActions: [], weekActions: [],
+    weekScore: null, insufficientData: false, note: '', hasStructuredSections: false,
+  }
 }

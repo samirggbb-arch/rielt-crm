@@ -29,6 +29,15 @@ export interface WeeklyReportContent {
   nextActions?: string[]
   metrics?: Record<string, unknown>
   range?: { start: string; end: string; days: number }
+  // WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer business fields (all optional;
+  // absent on V1 cached reports). The renderer falls back to the V1 fields.
+  opportunities?: string[]
+  followUpNeeded?: string[]
+  tomorrowActions?: string[]
+  weekActions?: string[]
+  weekScore?: number | null
+  insufficientData?: boolean
+  note?: string
 }
 
 /** Safe DTO from GET /ai/insights/dashboard/weekly-report — never carries internal fields. */

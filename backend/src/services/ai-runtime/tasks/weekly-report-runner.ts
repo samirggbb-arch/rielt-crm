@@ -82,6 +82,21 @@ export interface WeeklyReportContent {
   risks: string[]
   nextActions: string[]
   metrics: Record<string, unknown>
+  // ── WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer, realtor-specific business
+  // fields. All ADDITIVE and backward-compatible: V1 cached reports simply have
+  // empty arrays / undefined scalars here, and the frontend renderer falls back
+  // to the V1 fields. The legacy `nextActions` is kept (derived from tomorrow+week
+  // when the model only returned V2 keys) so old consumers still get actions.
+  opportunities: string[]
+  followUpNeeded: string[]
+  tomorrowActions: string[]
+  weekActions: string[]
+  /** 0–100 activity/week score derived by the model from the counts; null if not provided. */
+  weekScore: number | null
+  /** true when the model judged there was not enough data to report. */
+  insufficientData: boolean
+  /** Short safe note / disclaimer (e.g. when data is insufficient). */
+  note: string
 }
 
 // ─── Pure helpers ───────────────────────────────────────────────────────────────
@@ -106,10 +121,30 @@ function safeText(value: unknown, cap = MAX_TEXT): string {
   return typeof value === 'string' ? value.trim().slice(0, cap) : ''
 }
 
-/** Cap a string array (size + item length); drop non-strings. */
+/** Cap a string array (size + item length); drop non-strings + blanks. */
 function safeList(value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return value.filter((x) => typeof x === 'string').slice(0, MAX_LIST).map((x) => (x as string).trim().slice(0, MAX_LIST_ITEM))
+  return value
+    .filter((x) => typeof x === 'string')
+    .map((x) => (x as string).trim().slice(0, MAX_LIST_ITEM))
+    .filter((x) => x.length > 0)
+    .slice(0, MAX_LIST)
+}
+
+/** First non-empty safeList among the provided values (V2/V1 key aliases). */
+function firstList(...values: unknown[]): string[] {
+  for (const v of values) {
+    const list = safeList(v)
+    if (list.length > 0) return list
+  }
+  return []
+}
+
+/** Clamp an optional 0–100 score; null when absent/invalid (WEEKLY-REPORT-V2). */
+function safeScore(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return null
+  return Math.max(0, Math.min(100, Math.round(n)))
 }
 
 /** Strip a leading BOM (U+FEFF) and trim. */
@@ -264,6 +299,13 @@ export function buildWeeklyReportPlaintextFallback(raw: unknown): WeeklyReportCo
     risks: [],
     nextActions: [],
     metrics: {},
+    opportunities: [],
+    followUpNeeded: [],
+    tomorrowActions: [],
+    weekActions: [],
+    weekScore: null,
+    insufficientData: false,
+    note: '',
   }
 }
 
@@ -295,13 +337,29 @@ export function parseWeeklyReportProviderOutput(raw: unknown): WeeklyReportConte
   const metrics = obj['metrics'] && typeof obj['metrics'] === 'object' && !Array.isArray(obj['metrics'])
     ? (obj['metrics'] as Record<string, unknown>)
     : {}
+  // V2 (WEEKLY-REPORT-V2-PROMPT-QUALITY-1): accept the richer business keys while
+  // staying fully back-compatible with V1 (highlights/risks/nextActions). Aliases
+  // are tolerated (keyFindings → highlights, forgottenClients → followUpNeeded).
+  const highlights = firstList(obj['highlights'], obj['keyFindings'])
+  const tomorrowActions = safeList(obj['tomorrowActions'])
+  const weekActions = safeList(obj['weekActions'])
+  // Keep the legacy `nextActions` populated: prefer the model's own value, else
+  // derive it from the V2 action lists so old consumers/renderers still get items.
+  const nextActions = firstList(obj['nextActions'], [...tomorrowActions, ...weekActions])
   return {
     title,
     summary,
-    highlights: safeList(obj['highlights']),
+    highlights,
     risks: safeList(obj['risks']),
-    nextActions: safeList(obj['nextActions']),
+    nextActions,
     metrics,
+    opportunities: safeList(obj['opportunities']),
+    followUpNeeded: firstList(obj['followUpNeeded'], obj['forgottenClients']),
+    tomorrowActions,
+    weekActions,
+    weekScore: safeScore(obj['weekScore'] ?? obj['activityScore']),
+    insufficientData: obj['insufficientData'] === true,
+    note: safeText(obj['note'] ?? obj['disclaimer'], MAX_LIST_ITEM),
   }
 }
 
@@ -313,17 +371,38 @@ export function parseWeeklyReportResult(rawText: string): WeeklyReportContent {
   return parseWeeklyReportProviderOutput(rawText)
 }
 
-/** Build the (bounded, PII-free) prompt. Counts only — no names/notes/phones. */
+/**
+ * Build the (bounded, PII-free) weekly_report prompt — WEEKLY-REPORT-V2-PROMPT-QUALITY-1.
+ *
+ * The provider receives ONLY aggregate COUNTS (no client/deal names, notes,
+ * phones, prices, or raw rows), so it physically cannot name a client — the
+ * prompt makes that explicit and forbids inventing data. The report is framed
+ * as a realtor's action-oriented weekly digest answering: where am I losing
+ * deals, who did I forget, what should I do tomorrow, where is the money.
+ *
+ * Output stays a single JSON object. The schema is a SUPERSET of V1
+ * (title/summary/highlights/risks/nextActions/metrics still present), so the
+ * V1 parser/renderer and old cached reports remain valid.
+ */
 export function buildWeeklyReportPrompt(context: WeeklyReportContext): { systemPrompt: string; userPrompt: string } {
   const systemPrompt =
-    'Ты — ассистент риелторской CRM. На основе агрегированных числовых метрик за период составь краткий еженедельный отчёт. ' +
-    'ВЕРНИ ТОЛЬКО ОДИН JSON-ОБЪЕКТ и НИЧЕГО больше: ' +
-    'без markdown, без ``` код-блоков, без пояснений и текста до или после JSON. ' +
-    'Точная схема верхнего уровня (все ключи обязательны): ' +
-    '{"title":string,"summary":string,"highlights":string[],"risks":string[],"nextActions":string[],"metrics":object}. ' +
-    'Поля highlights, risks, nextActions — ВСЕГДА массивы строк (пустой массив [], если данных нет); ' +
-    'title и summary — ВСЕГДА непустые строки; metrics — объект. ' +
-    'Не придумывай персональные данные клиентов. Пиши по-русски, кратко и по делу.'
+    'Ты — ассистент риелтора в CRM. По агрегированным ЧИСЛОВЫМ метрикам за период составь краткий, ' +
+    'практичный еженедельный отчёт, который отвечает риелтору на вопросы: где теряются сделки, ' +
+    'кого забыли (нет follow-up), что просрочено, где деньги и что сделать завтра с наибольшим эффектом. ' +
+    'ВЕРНИ ТОЛЬКО ОДИН JSON-ОБЪЕКТ и НИЧЕГО больше: без markdown, без ``` код-блоков, без текста до или после JSON. ' +
+    'Точная схема верхнего уровня: ' +
+    '{"title":string,"summary":string,"weekScore":number,"highlights":string[],"risks":string[],' +
+    '"opportunities":string[],"followUpNeeded":string[],"tomorrowActions":string[],"weekActions":string[],' +
+    '"metrics":object,"insufficientData":boolean,"note":string}. ' +
+    'Правила: title и summary — непустые строки (summary: 1–2 предложения — итог недели и где деньги/риск). ' +
+    'highlights/risks/opportunities/followUpNeeded/tomorrowActions/weekActions — ВСЕГДА массивы строк (пустой [], если нечего сказать); ' +
+    'каждый пункт — короткое конкретное действие или наблюдение, без «воды» и мотивационных фраз. ' +
+    'weekScore — целое 0–100 (оценка активности недели по метрикам); metrics — объект с числами. ' +
+    'tomorrowActions — 1–5 действий с наибольшим эффектом на завтра; weekActions — план на неделю. ' +
+    'Используй ТОЛЬКО предоставленные числа. НЕ придумывай клиентов, объекты, цены, задачи или события и НЕ называй имён ' +
+    '(в данных их нет — пиши на основе чисел, например «N клиентов без обновления — проверьте их»). ' +
+    'Если данных почти нет (все метрики около нуля) — поставь insufficientData=true, кратко объясни в note и не выдумывай выводы. ' +
+    'Пиши по-русски, кратко и по делу.'
   // Only aggregate counts are sent — never raw CRM rows / PII.
   const userPrompt = `Метрики за период ${context.rangeStart}…${context.rangeEnd} (${context.days} дн.):\n${JSON.stringify({
     clients: context.clients,

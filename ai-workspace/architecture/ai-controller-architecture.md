@@ -44,7 +44,7 @@ package. It is the single source of truth for *where the AI block is going*; per
 - 🟡 STAGING-AI-CONTROLS-SMOKE-1 — runbook prepared (`qa/staging-ai-controls-smoke-1-runbook.md`); execution owner-gated (needs commit→deploy→owner run)
 - ✅ AI-CONTROLLER-DOCS-1 — **this document**
 - ✅ ADMIN-AI-CONTROLLER-SHELL-1 — the unified "AI Controller" admin section shell (nav + tabbed shell reusing Runtime/Queue/Budget + Finance; Overview + Roadmap placeholders; read-only on open)
-- ⬜ WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer/more reliable structured output
+- ✅ WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer realtor-specific structured output (prompt V2 + V2 content superset + renderer; back-compatible with V1 cached reports; no runtime/billing/schema change)
 - ⬜ AI-MODEL-POLICY-1 — per-taskType/tariff/user model selection
 - ⬜ USER-AI-POLICY-1 — per-user AI enable/limits/blocks
 - ⬜ AI-FINANCE-MARGIN-1 — cost vs. credit-revenue margin analytics
@@ -135,7 +135,7 @@ Before the AI story is used in sales/demo, this minimum must be in place:
 
 - ✅/🔧 **Polished weekly report** — done; raise to V2 quality (#4) for demos.
 - ⬜ **AI Controller visible** to the admin/internal team (#3) — the "we control & monitor AI" story.
-- ⬜ **Weekly Report V2 quality** (#4) — consistent, structured, impressive output.
+- ✅ **Weekly Report V2 quality** (#4) — realtor-specific action digest shipped (prompt V2 + structured sections; back-compatible). Tune wording with real provider output during rollout.
 - ⬜ **AI Lead Analysis** (#8) — visible per-lead intelligence.
 - ⬜ **AI Follow-up Suggestions** (#9) — actionable next steps that feel like an assistant.
 - ⬜ **Production rollout controlled & monitored** (#10) — gates, budget guard, soft controls, admin visibility.
