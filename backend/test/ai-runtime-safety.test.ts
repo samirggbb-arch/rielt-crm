@@ -8,8 +8,11 @@ import {
   readProviderBudgetConfig,
   evaluateProviderBudget,
   createAiRuntimeSafety,
+  createAiJobBilling,
   AiProviderBudgetExceededError,
   type ProviderBudgetConfig,
+  type AiJobBillingPrismaLike,
+  type AiJobBillingDeps,
 } from '../src/services/ai-runtime'
 
 const ENABLED: ProviderBudgetConfig = { enabled: true, dailyLimitCents: 1000, monthlyLimitCents: 20000, failClosed: true }
@@ -136,4 +139,83 @@ test('assertCanCreateAiJob delegates to billing pre-flight (no provider/charge h
   assert.equal(ok.calls.preflight, 1)
   const blocked = makeSafety({ config: ENABLED, preflightThrows: new Error('blocked') })
   await assert.rejects(() => blocked.safety.assertCanCreateAiJob({ userId: 'u1', taskType: 'weekly_report' }))
+})
+
+// ── AI-PROVIDER-COST-LEDGER-1: charged weekly_report provider cost feeds the guard ─
+// Proves the loop closes end-to-end with the REAL billing policy: a charged
+// weekly_report writes providerCostUsd to the shared ledger, and the budget guard
+// then sums it and blocks the next provider call (dollar-accurate, no schema change).
+
+interface LedgerRow { id: string; relatedEntityType: string; relatedEntityId: string; type: string; providerCostUsd: number | null }
+
+function makeWiredBillingAndSafety(config: ProviderBudgetConfig) {
+  const ledger: LedgerRow[] = []
+  const jobs = new Map<string, { id: string; userId: string; taskType: string; status: string; chargedLedgerId: string | null }>()
+  let seq = 0
+
+  const billingPrisma = {
+    aiJob: {
+      async findUnique({ where }: { where: { id: string } }) { const j = jobs.get(where.id); return j ? { ...j } : null },
+      async updateMany({ where, data }: { where: { id: string; chargedLedgerId: null }; data: { chargedLedgerId: string } }) {
+        const j = jobs.get(where.id)
+        if (j && j.chargedLedgerId === null) { j.chargedLedgerId = data.chargedLedgerId; return { count: 1 } }
+        return { count: 0 }
+      },
+    },
+    aiUsageLedger: {
+      async findFirst({ where }: { where: { relatedEntityType: string; relatedEntityId: string; type: string } }) {
+        const f = ledger.find((r) => r.relatedEntityType === where.relatedEntityType && r.relatedEntityId === where.relatedEntityId && r.type === where.type)
+        return f ? { id: f.id } : null
+      },
+    },
+  }
+  // Mirrors the real spendAiCredits: writes a type='usage' row carrying providerCostUsd.
+  const billing = createAiJobBilling({
+    prisma: billingPrisma as unknown as AiJobBillingPrismaLike,
+    spendAiCredits: (async (_userId: string, _actionType: string, options: Record<string, unknown> = {}) => {
+      const id = `L${++seq}`
+      ledger.push({ id, relatedEntityType: String(options.relatedEntityType), relatedEntityId: String(options.relatedEntityId), type: 'usage', providerCostUsd: (options.providerCostUsd as number) ?? null })
+      return { ledgerId: id, creditsSpent: 5, fromMonthly: 5, fromPurchased: 0, balanceAfter: 95 }
+    }) as unknown as AiJobBillingDeps['spendAiCredits'],
+    checkAiBalance: (async () => ({ allowed: true, balance: 100, cost: 5 })) as unknown as AiJobBillingDeps['checkAiBalance'],
+    refundAiCredits: (async () => undefined) as unknown as AiJobBillingDeps['refundAiCredits'],
+  })
+
+  const safety = createAiRuntimeSafety({
+    prisma: { aiUsageLedger: { aggregate: async ({ where }: { where: Record<string, unknown> }) => {
+      // Sum providerCostUsd over usage rows (the window filter is satisfied in-memory).
+      void where
+      const sum = ledger.filter((r) => r.type === 'usage').reduce((acc, r) => acc + (r.providerCostUsd ?? 0), 0)
+      return { _sum: { providerCostUsd: sum } }
+    } } } as never,
+    isAiRuntimeEnabled: () => true,
+    isAiRuntimeWorkerEnabled: () => true,
+    readConfig: () => config,
+    checkBillingPreflight: async () => undefined,
+  })
+
+  return { billing, safety, jobs }
+}
+
+test('guard is dollar-accurate: a charged weekly_report contributes providerCostUsd and then blocks the next call', async () => {
+  // Daily limit = 1000 cents ($10). One charged job at $6 stays under; a second at $6 trips it.
+  const config: ProviderBudgetConfig = { enabled: true, dailyLimitCents: 1000, monthlyLimitCents: 100000, failClosed: true }
+  const { billing, safety, jobs } = makeWiredBillingAndSafety(config)
+
+  // Before any spend, the guard is available.
+  await safety.assertProviderBudgetAvailable()
+
+  // Charge job #1 with $6 provider cost → ledger row written.
+  jobs.set('j1', { id: 'j1', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null })
+  const r1 = await billing.chargeAiJobOnSuccess({ jobId: 'j1', providerCostUsd: 6 })
+  assert.equal(r1.status, 'charged')
+  // $6 (600 cents) < $10 limit → still available.
+  await safety.assertProviderBudgetAvailable()
+  assert.equal((await safety.getProviderSpendCents()).dailyCents, 600)
+
+  // Charge job #2 with another $6 → cumulative $12 ≥ $10 → guard now blocks.
+  jobs.set('j2', { id: 'j2', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null })
+  await billing.chargeAiJobOnSuccess({ jobId: 'j2', providerCostUsd: 6 })
+  assert.equal((await safety.getProviderSpendCents()).dailyCents, 1200)
+  await assert.rejects(() => safety.assertProviderBudgetAvailable(), AiProviderBudgetExceededError)
 })

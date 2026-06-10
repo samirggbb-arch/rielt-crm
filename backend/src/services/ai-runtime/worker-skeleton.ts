@@ -32,7 +32,7 @@ import {
   getWorkerLeaseMs,
   getWorkerId,
 } from './worker-config'
-import { WEEKLY_REPORT_TASK_TYPE, weeklyReportRunner, type TaskExecResult } from './tasks/weekly-report-runner'
+import { WEEKLY_REPORT_TASK_TYPE, weeklyReportRunner, type TaskExecResult, type TaskProviderUsage } from './tasks/weekly-report-runner'
 import { aiJobBilling } from './billing'
 
 // The only taskType the SKELETON will execute. Real task types (weekly_report,
@@ -100,9 +100,12 @@ export interface RunTickOptions {
   /**
    * Post-success charge finalizer (billing, BL-198e). When omitted the tick never
    * charges. Called only AFTER markJobSucceeded; best-effort (errors are logged,
-   * never rethrown) and idempotent/exactly-once via the billing latch.
+   * never rethrown) and idempotent/exactly-once via the billing latch. The optional
+   * providerUsage carries infra cost metadata captured by the runner
+   * (AI-PROVIDER-COST-LEDGER-1) — the finalizer persists it on the ledger row; it
+   * is NOT the user credit charge.
    */
-  chargeOnSuccess?: (jobId: string) => Promise<unknown>
+  chargeOnSuccess?: (jobId: string, providerUsage?: TaskProviderUsage) => Promise<unknown>
 }
 
 /**
@@ -111,7 +114,7 @@ export interface RunTickOptions {
  * provider call lives there, never in this file. Any other taskType, or
  * weekly_report with no runner injected, is an unsupported terminal failure.
  */
-async function dispatchClaimedAiJob(job: ClaimedAiJob, opts: RunTickOptions): Promise<SkeletonExecResult> {
+async function dispatchClaimedAiJob(job: ClaimedAiJob, opts: RunTickOptions): Promise<TaskExecResult> {
   if (job.taskType === WORKER_SKELETON_ECHO) return executeClaimedAiJobSkeleton(job)
   if (job.taskType === WEEKLY_REPORT_TASK_TYPE && opts.runWeeklyReport) {
     return opts.runWeeklyReport(job)
@@ -156,7 +159,9 @@ export async function runOneAiRuntimeTick(adapter: WorkerAdapter, opts: RunTickO
       // so a later attempt reconciles).
       if (opts.chargeOnSuccess) {
         try {
-          await opts.chargeOnSuccess(claimed.id)
+          // Forward provider usage/cost (when the runner captured it) so billing
+          // persists it on the ledger row. Echo carries none → non-billable no-op.
+          await opts.chargeOnSuccess(claimed.id, exec.providerUsage)
         } catch (chargeErr) {
           logger.error('[ai-runtime] post-success charge finalizer failed', chargeErr)
         }
@@ -204,8 +209,8 @@ export interface CreateWorkerOptions {
   log?: (msg: string) => void
   /** Real weekly_report dispatch. Omitted → echo-only tick (no real task). */
   runWeeklyReport?: (job: ClaimedAiJob) => Promise<TaskExecResult>
-  /** Post-success charge finalizer. Omitted → tick never charges. */
-  chargeOnSuccess?: (jobId: string) => Promise<unknown>
+  /** Post-success charge finalizer (receives provider cost metadata). Omitted → tick never charges. */
+  chargeOnSuccess?: (jobId: string, providerUsage?: TaskProviderUsage) => Promise<unknown>
 }
 
 export interface AiRuntimeWorker {
@@ -286,7 +291,17 @@ export function startAiRuntimeWorker(): AiRuntimeWorker {
       // inside it) + the charge-on-success finalizer. Still inert unless the env
       // switches are set; boot wiring into app.ts remains deferred.
       runWeeklyReport: (job) => weeklyReportRunner.runWeeklyReportTask(job),
-      chargeOnSuccess: (jobId) => aiJobBilling.maybeChargeAiJobOnSuccess({ jobId }),
+      chargeOnSuccess: (jobId, providerUsage) => aiJobBilling.maybeChargeAiJobOnSuccess({
+        jobId,
+        // Infra cost metadata persisted on the ledger (AI-PROVIDER-COST-LEDGER-1);
+        // null/absent when the runner captured no cost. Not the credit charge.
+        providerCostUsd: providerUsage?.providerCostUsd ?? null,
+        providerCostRub: providerUsage?.providerCostRub ?? null,
+        model: providerUsage?.model,
+        inputTokens: providerUsage?.inputTokens,
+        outputTokens: providerUsage?.outputTokens,
+        durationMs: providerUsage?.durationMs,
+      }),
     })
   }
   singleton.start()

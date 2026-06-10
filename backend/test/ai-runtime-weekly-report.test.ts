@@ -61,7 +61,7 @@ test('buildWeeklyReportPrompt sends aggregate COUNTS only — no PII tokens', ()
 
 const VALID_JSON = '{"title":"Неделя","summary":"Итоги","highlights":["x"],"risks":[],"nextActions":["y"],"metrics":{"clients":3}}'
 
-function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error; budgetThrows?: Error } = {}) {
+function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error; budgetThrows?: Error; providerCostUsd?: number; omitCost?: boolean } = {}) {
   const calls = { provider: 0, upsert: [] as Array<Record<string, unknown>>, failed: [] as Array<Record<string, unknown>>, counts: 0, budget: 0 }
   const prisma = {
     client: { count: async () => { calls.counts++; return 3 } },
@@ -73,7 +73,17 @@ function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error; b
   const requestClaudeJson = async () => {
     calls.provider++
     if (opts.providerThrows) throw opts.providerThrows
-    return { text: opts.providerText ?? VALID_JSON, model: 'test-model' }
+    // omitCost mimics a legacy/minimal transport that returns only { text, model }.
+    if (opts.omitCost) return { text: opts.providerText ?? VALID_JSON, model: 'test-model' }
+    return {
+      text: opts.providerText ?? VALID_JSON,
+      model: 'test-model',
+      providerCostUsd: opts.providerCostUsd ?? 0.0042,
+      providerCostRub: 0.4,
+      inputTokens: 120,
+      outputTokens: 60,
+      durationMs: 90,
+    }
   }
   const insightCache = {
     upsertAiInsightFromSucceededJob: async (input: Record<string, unknown>) => {
@@ -107,6 +117,20 @@ test('runner success: provider called once, insight cached (dashboard/weekly_rep
   assert.equal(calls.upsert[0].generatedByJobId, 'job_1')
   assert.ok(typeof calls.upsert[0].sourceHash === 'string')
   assert.ok(calls.counts >= 5) // bounded aggregate counts only
+  // providerUsage rides the success result so the worker can persist provider cost.
+  const usage = (res as { providerUsage?: { providerCostUsd: number | null; model?: string } }).providerUsage
+  assert.ok(usage, 'success result carries providerUsage')
+  assert.equal(usage!.providerCostUsd, 0.0042)
+  assert.equal(usage!.model, 'test-model')
+})
+
+test('runner success with a minimal transport (no cost fields) → providerUsage cost is null, still ok', async () => {
+  const { runner } = makeRunnerDeps({ omitCost: true })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, true)
+  const usage = (res as { providerUsage?: { providerCostUsd: number | null } }).providerUsage
+  assert.ok(usage, 'providerUsage present even when the transport omits cost')
+  assert.equal(usage!.providerCostUsd, null)
 })
 
 test('runner provider failure: retryable, NO insight write (so nothing to charge)', async () => {
@@ -169,6 +193,24 @@ test('worker: weekly_report success → markJobSucceeded then charge finalizer c
   assert.deepEqual(charged, ['j1']) // charged exactly once, after success
 })
 
+test('worker: weekly_report success forwards providerUsage (provider cost) to the charge finalizer', async () => {
+  const adapter = makeFakeAdapter({ id: 'j1', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
+  const charged: Array<{ jobId: string; usage: unknown }> = []
+  const res = await runOneAiRuntimeTick(adapter as never, {
+    ...TICK,
+    runWeeklyReport: async () => ({
+      ok: true,
+      result: { weeklyReport: true },
+      providerUsage: { providerCostUsd: 0.0071, providerCostRub: 0.6, model: 'claude-x', inputTokens: 10, outputTokens: 5, durationMs: 12 },
+    }),
+    chargeOnSuccess: async (jobId, usage) => { charged.push({ jobId, usage }) },
+  })
+  assert.equal(res.status, 'succeeded')
+  assert.equal(charged.length, 1)
+  assert.equal(charged[0].jobId, 'j1')
+  assert.equal((charged[0].usage as { providerCostUsd: number }).providerCostUsd, 0.0071)
+})
+
 test('worker: weekly_report failure → markJobFailedOrRetrying and charge finalizer NEVER called', async () => {
   const adapter = makeFakeAdapter({ id: 'j2', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
   const charged: string[] = []
@@ -192,10 +234,12 @@ test('worker: weekly_report with NO runner injected stays unsupported (never suc
   assert.equal(charged.length, 0)
 })
 
-test('worker: echo unchanged — succeeds; charge finalizer is invoked (billing skips non-billable)', async () => {
+test('worker: echo unchanged — succeeds; charge finalizer invoked with NO provider cost (billing skips non-billable)', async () => {
   const adapter = makeFakeAdapter({ id: 'j4', userId: 'u1', taskType: WORKER_SKELETON_ECHO, payload: { a: 1 }, attemptsCount: 0 })
-  const charged: string[] = []
-  const res = await runOneAiRuntimeTick(adapter as never, { ...TICK, chargeOnSuccess: async (id) => { charged.push(id) } })
+  const charged: Array<{ id: string; usage: unknown }> = []
+  const res = await runOneAiRuntimeTick(adapter as never, { ...TICK, chargeOnSuccess: async (id, usage) => { charged.push({ id, usage }) } })
   assert.equal(res.status, 'succeeded')
-  assert.deepEqual(charged, ['j4']) // finalizer called; real billing no-ops for non-billable echo
+  assert.equal(charged.length, 1)
+  assert.equal(charged[0].id, 'j4') // finalizer called; real billing no-ops for non-billable echo
+  assert.equal(charged[0].usage, undefined) // echo carries no provider cost
 })

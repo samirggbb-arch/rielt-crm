@@ -202,6 +202,65 @@ test('charge: billable SUCCEEDED job charges exactly once + correlates ledger to
   assert.equal(jobs.get('j1')!.chargedLedgerId, 'LEDGER_1') // latched
 })
 
+// ── provider cost metadata (AI-PROVIDER-COST-LEDGER-1) ──────────────────────────
+
+test('charge: providerCostUsd is threaded into the single spendAiCredits call (persisted on the ledger row)', async () => {
+  const { billing, calls } = makeDeps({
+    jobs: [{ id: 'j1', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null }],
+    spendLedgerId: 'LEDGER_1',
+  })
+  const r = await billing.chargeAiJobOnSuccess({
+    jobId: 'j1',
+    providerCostUsd: 0.0123,
+    providerCostRub: 1.1,
+    model: 'claude-x',
+    inputTokens: 100,
+    outputTokens: 50,
+    durationMs: 1234,
+  })
+  assert.equal(r.status, 'charged')
+  assert.equal(calls.spend.length, 1)
+  // Infra cost metadata rides the charge-path spend — NOT a second ledger row.
+  assert.equal(calls.spend[0].options.providerCostUsd, 0.0123)
+  assert.equal(calls.spend[0].options.providerCostRub, 1.1)
+  assert.equal(calls.spend[0].options.model, 'claude-x')
+  assert.equal(calls.spend[0].options.inputTokens, 100)
+  assert.equal(calls.spend[0].options.outputTokens, 50)
+})
+
+test('charge: missing providerCostUsd still charges credits (cost stored as null/absent — no break)', async () => {
+  const { billing, calls } = makeDeps({
+    jobs: [{ id: 'j1', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null }],
+    spendLedgerId: 'LEDGER_1',
+  })
+  const r = await billing.chargeAiJobOnSuccess({ jobId: 'j1', providerCostUsd: null })
+  assert.equal(r.status, 'charged')
+  assert.equal(calls.spend.length, 1)
+  // null → undefined so SpendOptions persists a null ledger column (not 0).
+  assert.equal(calls.spend[0].options.providerCostUsd, undefined)
+})
+
+test('charge: already_charged no-op does NOT re-spend, so providerCostUsd is never double-counted', async () => {
+  const { billing, calls } = makeDeps({
+    jobs: [{ id: 'j1', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null }],
+    spendLedgerId: 'LEDGER_1',
+  })
+  await billing.chargeAiJobOnSuccess({ jobId: 'j1', providerCostUsd: 0.02 })
+  const second = await billing.chargeAiJobOnSuccess({ jobId: 'j1', providerCostUsd: 0.99 })
+  assert.equal(second.status, 'already_charged')
+  assert.equal(calls.spend.length, 1) // exactly one spend → one provider cost row
+  assert.equal(calls.spend[0].options.providerCostUsd, 0.02) // the second cost is ignored
+})
+
+test('charge: non-billable echo with providerCostUsd still writes NO ledger row / no cost', async () => {
+  const { billing, calls } = makeDeps({
+    jobs: [{ id: 'j1', userId: 'u1', taskType: 'worker_skeleton_echo', status: 'SUCCEEDED', chargedLedgerId: null }],
+  })
+  const r = await billing.chargeAiJobOnSuccess({ jobId: 'j1', providerCostUsd: 0.5 })
+  assert.equal(r.status, 'skipped_non_billable')
+  assert.equal(calls.spend.length, 0) // never spends → never persists provider cost for echo
+})
+
 test('charge: repeated call does NOT double-charge (idempotent already_charged)', async () => {
   const { billing, calls } = makeDeps({
     jobs: [{ id: 'j1', userId: 'u1', taskType: 'weekly_report', status: 'SUCCEEDED', chargedLedgerId: null }],
@@ -283,6 +342,19 @@ test('contract: billing charges via spendAiCredits, latches guarded on chargedLe
   assert.ok(/relatedEntityType/.test(BILLING_SRC) && /ai_job/.test(BILLING_SRC))
   assert.ok(!/\bfetch\s*\(/.test(BILLING_SRC), 'no provider HTTP')
   assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(BILLING_SRC), 'no EU gateway')
+})
+
+test('contract: charge path threads providerCostUsd into spendAiCredits (AI-PROVIDER-COST-LEDGER-1)', () => {
+  // The provider cost must be passed THROUGH the existing single spend call, not
+  // via a new ledger-write site (exactly-once preserved).
+  assert.ok(/providerCostUsd/.test(BILLING_SRC), 'billing must thread providerCostUsd')
+  // Target the real call site (deps.spendAiCredits) — not the header comment.
+  const spendCall = BILLING_SRC.match(/deps\.spendAiCredits\([\s\S]*?\n\s*\}\)/)
+  assert.ok(spendCall && /providerCostUsd/.test(spendCall[0]), 'providerCostUsd must be inside the spendAiCredits options')
+  // No new ledger create/update sites — only the existing spend writes.
+  for (const banned of ['aiUsageLedger.create', 'aiUsageLedger.update', 'updateLedgerProviderUsage']) {
+    assert.ok(!new RegExp(banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(BILLING_SRC), `billing must not ${banned} — cost rides the single spend`)
+  }
 })
 
 test('contract: only the worker calls the billing finalizer; controller/routes never charge', () => {

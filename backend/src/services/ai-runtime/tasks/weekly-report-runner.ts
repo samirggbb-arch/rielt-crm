@@ -32,9 +32,25 @@ const MAX_TEXT = 2_000
 const MAX_LIST = 10
 const MAX_LIST_ITEM = 280
 
+/**
+ * Provider usage/cost metadata captured from the provider response
+ * (AI-PROVIDER-COST-LEDGER-1). INFRASTRUCTURE cost — the worker forwards it to the
+ * billing finalizer, which persists it on the AiUsageLedger row. It is NOT the
+ * user credit charge (credits stay product pricing). `providerCostUsd` is null
+ * when the provider/pricing did not yield a cost.
+ */
+export interface TaskProviderUsage {
+  providerCostUsd: number | null
+  providerCostRub: number | null
+  model?: string
+  inputTokens?: number
+  outputTokens?: number
+  durationMs?: number
+}
+
 /** Worker-facing execution result — same shape the skeleton echo returns. */
 export type TaskExecResult =
-  | { ok: true; result: unknown }
+  | { ok: true; result: unknown; providerUsage?: TaskProviderUsage }
   | { ok: false; errorCode: string; retryable: boolean }
 
 export interface WeeklyReportRange {
@@ -166,7 +182,18 @@ export interface WeeklyReportPrismaLike {
 }
 
 export interface WeeklyReportRunnerDeps {
-  requestClaudeJson: (req: ClaudeJsonRequest) => Promise<{ text: string; model: string }>
+  // The cost fields are optional so a test fake may return just { text, model };
+  // the real claude.service requestClaudeJson always returns them (computed from
+  // model + token usage via the existing provider-cost pricing).
+  requestClaudeJson: (req: ClaudeJsonRequest) => Promise<{
+    text: string
+    model: string
+    providerCostUsd?: number
+    providerCostRub?: number
+    inputTokens?: number
+    outputTokens?: number
+    durationMs?: number
+  }>
   prisma: WeeklyReportPrismaLike
   insightCache: Pick<AiInsightCache, 'upsertAiInsightFromSucceededJob' | 'markAiInsightFailed'>
   /**
@@ -268,6 +295,7 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
 
     // 2) Provider call (the only carve-out — delegated to claude.service).
     let rawText: string
+    let providerUsage: TaskProviderUsage
     try {
       const { systemPrompt, userPrompt } = buildWeeklyReportPrompt(context)
       const res = await deps.requestClaudeJson({
@@ -278,6 +306,17 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
         userPrompt,
       })
       rawText = res.text
+      // Capture provider usage/cost so the worker can thread it into the charge
+      // finalizer (AI-PROVIDER-COST-LEDGER-1). Cost is infra metadata, not the
+      // user credit charge; null when the provider/pricing yielded none.
+      providerUsage = {
+        providerCostUsd: res.providerCostUsd ?? null,
+        providerCostRub: res.providerCostRub ?? null,
+        model: res.model,
+        inputTokens: res.inputTokens,
+        outputTokens: res.outputTokens,
+        durationMs: res.durationMs,
+      }
     } catch (err) {
       const code = err instanceof ProviderUnavailableError ? 'provider_unavailable' : 'provider_error'
       logger.error('[ai-runtime] weekly_report provider call failed', { jobId: job.id, code })
@@ -317,6 +356,8 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
     }
 
     // Small, sanitized job result (the full content lives in ai_insights).
+    // providerUsage rides along so the worker's post-success finalizer can persist
+    // the provider cost on the ledger row — the runner itself never charges.
     return {
       ok: true,
       result: {
@@ -325,6 +366,7 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
         insightType: WEEKLY_REPORT_INSIGHT_TYPE,
         range: { start: context.rangeStart, end: context.rangeEnd, days: context.days },
       },
+      providerUsage,
     }
   }
 

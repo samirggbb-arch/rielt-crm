@@ -185,11 +185,25 @@ DI `createAiRuntimeSafety`: `getProviderSpendCents` (сумма `ai_usage_ledger
 остаётся разрешён) + dashboard Generate disabled + **кэш всё ещё читается**; worker OFF → нет обработки;
 `isAiBlocked` → 403; нет кредитов → 402. Admin queue-health + `AdminAiRuntimeSection` показывают safety-бейджи.
 Контракт: `ai-runtime-safety.test.ts` + guard **§7f** (runner зовёт budget guard ДО провайдера). Без схемы/миграции/deps.
-**Caveat:** ai_job charges пока не пишут `providerCostUsd` в ledger → эффективный weekly_report spend = 0; рельс
-на месте + fail-closed; запись provider-cost в charge — небольшой follow-up для точности в долларах.
 
-**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI) или provider-cost-recording follow-up;
-тонкий реальный weekly_report smoke (1–3 job) — только после owner-approval, теперь с safety rail на месте.
+**Provider cost в ledger (готово, AI-PROVIDER-COST-LEDGER-1):** budget guard теперь **dollar-accurate** —
+реальная стоимость провайдера пишется в `ai_usage_ledger.providerCostUsd` и питает лимиты. `requestClaudeJson`
+уже возвращает `providerCostUsd`/`providerCostRub`/токены/модель (считает `computeProviderCost` из токенов);
+runner раньше **отбрасывал** их (узкий тип deps). Теперь: runner **захватывает** `providerUsage: TaskProviderUsage`
+и кладёт в success-результат → worker **прокидывает** его в финализатор (`chargeOnSuccess(jobId, providerUsage)`)
+→ `chargeAiJobOnSuccess({ jobId, providerCostUsd, … })` передаёт в **единственный существующий** вызов
+`spendAiCredits(…, { providerCostUsd, … })`, который уже пишет колонку. `providerCostUsd` — это **infra-метрика
+стоимости, НЕ списание кредитов** (кредиты = продуктовая цена, weekly_report = 5). **Exactly-once не затронут**:
+стоимость едет на единственном charge-spend; `already_charged`/crash-recovery/latch-lost не списывают повторно →
+не дублируют стоимость; echo non-billable (нет строки, нет стоимости); failed/cancelled/budget-blocked → нет
+charge, нет стоимости. Без схемы/миграции/deps (колонка + `SpendOptions.providerCostUsd` уже были). Guard §7d
+усилен (worker прокидывает `providerCostUsd`, но не трогает `aiUsageLedger` — billing единственный writer).
+Контракт: billing cost-threading + null + already-charged-no-recount + echo-no-cost + source-scan; runner/worker
+forwarding; **end-to-end** safety-тест (два charged $6 weekly_report → $12 → guard блокирует на $10/день).
+
+**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI с
+`providerCostUsd` (округлённо; raw usage/prompt не показывать); тонкий реальный weekly_report smoke (1–3 job) —
+только после owner-approval, теперь с safety rail + dollar-accurate budget guard на месте.
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

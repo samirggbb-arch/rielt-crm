@@ -98,6 +98,26 @@ export type AiJobMaybeChargeOutcome =
   | AiJobChargeOutcome
   | { status: 'error'; errorCode: string; message: string }
 
+/**
+ * Charge input. `jobId` is required; the optional provider-usage fields are
+ * INFRASTRUCTURE COST METADATA captured from the provider response
+ * (AI-PROVIDER-COST-LEDGER-1) — they are persisted on the AiUsageLedger row but
+ * are NOT the user-facing credit charge (credits stay product pricing, e.g.
+ * weekly_report = 5). All optional / nullable: a missing/unknown cost is stored
+ * as null. They are threaded only into the SINGLE charge-path `spendAiCredits`
+ * call, so exactly-once is unaffected and a no-op (already_charged / crash
+ * recovery / latch-lost) never rewrites or double-counts the cost.
+ */
+export interface AiJobChargeInput {
+  jobId: string
+  providerCostUsd?: number | null
+  providerCostRub?: number | null
+  model?: string
+  inputTokens?: number
+  outputTokens?: number
+  durationMs?: number
+}
+
 /** Minimal job row the billing layer reads — never the full DTO. */
 interface AiJobBillingRow {
   id: string
@@ -132,8 +152,8 @@ export interface AiJobBillingDeps {
 
 export interface AiJobBilling {
   checkAiJobBillingPreflight(input: { userId: string; taskType: string }): Promise<AiJobBillingPreflightResult>
-  chargeAiJobOnSuccess(input: { jobId: string }): Promise<AiJobChargeOutcome>
-  maybeChargeAiJobOnSuccess(input: { jobId: string }): Promise<AiJobMaybeChargeOutcome>
+  chargeAiJobOnSuccess(input: AiJobChargeInput): Promise<AiJobChargeOutcome>
+  maybeChargeAiJobOnSuccess(input: AiJobChargeInput): Promise<AiJobMaybeChargeOutcome>
 }
 
 const LEDGER_RELATED_ENTITY_TYPE = 'ai_job'
@@ -173,7 +193,7 @@ export function createAiJobBilling(deps: AiJobBillingDeps): AiJobBilling {
    * exactly-once / race-safety reasoning. Throws typed billing errors; never
    * charges a non-billable/zero-cost task.
    */
-  async function chargeAiJobOnSuccess(input: { jobId: string }): Promise<AiJobChargeOutcome> {
+  async function chargeAiJobOnSuccess(input: AiJobChargeInput): Promise<AiJobChargeOutcome> {
     const job = await deps.prisma.aiJob.findUnique({ where: { id: input.jobId } })
     if (!job) throw new AiJobNotFoundError(input.jobId)
 
@@ -213,6 +233,15 @@ export function createAiJobBilling(deps: AiJobBillingDeps): AiJobBilling {
         relatedEntityType: LEDGER_RELATED_ENTITY_TYPE,
         relatedEntityId: job.id,
         callStatus: 'success',
+        // Provider usage/cost metadata (AI-PROVIDER-COST-LEDGER-1) — persisted on
+        // the ledger row for the budget guard + admin finance; null when unknown.
+        // null → undefined so SpendOptions stores it as a null ledger column.
+        providerCostUsd: input.providerCostUsd ?? undefined,
+        providerCostRub: input.providerCostRub ?? undefined,
+        model: input.model,
+        inputTokens: input.inputTokens,
+        outputTokens: input.outputTokens,
+        durationMs: input.durationMs,
       })
       ledgerId = spend.ledgerId
     } catch (err) {
@@ -247,7 +276,7 @@ export function createAiJobBilling(deps: AiJobBillingDeps): AiJobBilling {
    * Best-effort wrapper for callers (a future worker) that must not crash on a
    * billing failure. Never throws — maps any error to an `error` outcome.
    */
-  async function maybeChargeAiJobOnSuccess(input: { jobId: string }): Promise<AiJobMaybeChargeOutcome> {
+  async function maybeChargeAiJobOnSuccess(input: AiJobChargeInput): Promise<AiJobMaybeChargeOutcome> {
     try {
       return await chargeAiJobOnSuccess(input)
     } catch (err) {

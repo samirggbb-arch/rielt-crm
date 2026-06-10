@@ -72,6 +72,7 @@ export {
   type AiJobBillingDeps,
   type AiJobBillingPrismaLike,
   type AiJobBillingPreflightResult,
+  type AiJobChargeInput,
   type AiJobChargeOutcome,
   type AiJobMaybeChargeOutcome,
 } from './billing'
@@ -125,6 +126,7 @@ export {
   type WeeklyReportContent,
   type WeeklyReportPrismaLike,
   type TaskExecResult,
+  type TaskProviderUsage,
 } from './tasks/weekly-report-runner'
 
 // ── Safety model (KILL-SWITCH-1) — kill switches + provider budget guard ───────

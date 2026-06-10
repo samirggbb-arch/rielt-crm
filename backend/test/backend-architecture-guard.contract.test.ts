@@ -788,6 +788,10 @@ test('§7d adapter/queue-interface never charge; worker only delegates via the b
   assert.ok(!/\bspendAiCredits\s*\(/.test(worker), 'worker must not spend directly — billing owns the ledger write')
   assert.ok(!/\brefundAiCredits\s*\(/.test(worker), 'worker must not refund directly')
   assert.ok(!/chargedLedgerId\s*:/.test(worker), 'worker must not set the charge latch')
+  // AI-PROVIDER-COST-LEDGER-1: the worker forwards provider cost to the billing
+  // finalizer (infra metadata), but never writes the ledger itself.
+  assert.ok(/providerCostUsd/.test(worker), 'worker must forward providerCostUsd into the billing finalizer')
+  assert.ok(!/aiUsageLedger\s*\./.test(worker), 'worker must not touch the ledger table — billing owns the write')
 })
 
 // ─── §7e. AI Insights cache (BL-198k) — lazy/cached; a read never generates ─────

@@ -12657,6 +12657,40 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-PROVIDER-COST-LEDGER-1 — provider budget guard made dollar-accurate ✅ 2026-06-10
+
+**Тип:** backend — threads real provider usage/cost from the weekly_report runner into the existing AiUsageLedger so the KILL-SWITCH-1 provider budget guard becomes dollar-accurate. **No schema/migration/deps change** (the `providerCostUsd` Decimal column + `SpendOptions.providerCostUsd` already existed); `lead_parsing` synchronous; no secrets; no provider calls in tests.
+
+### Caveat it closes
+KILL-SWITCH-1 left the guard structurally in place but reading **0** effective weekly_report spend, because ai_job charges did not write `providerCostUsd` to the ledger. This task wires that cost end-to-end.
+
+### Provider cost source
+`claude.service.requestClaudeJson` already returns a `ClaudeJsonResult` with `providerCostUsd`/`providerCostRub`/`inputTokens`/`outputTokens`/`model`/`durationMs` — the USD/RUB cost is computed by the existing `aiProviderCost.service.computeProviderCost(model, inputTokens, outputTokens)` from token usage. No new/hard-coded pricing was added. When the transport yields no cost the runner stores `null` (never a fabricated value).
+
+### What shipped
+- **Runner** (`tasks/weekly-report-runner.ts`): widened the deps `requestClaudeJson` return type to include the (optional) cost fields — backward compatible with `{ text, model }` test fakes, satisfied by the real `ClaudeJsonResult`. After the provider call the runner **captures** `providerUsage: TaskProviderUsage` (`{ providerCostUsd: number|null, providerCostRub: number|null, model?, inputTokens?, outputTokens?, durationMs? }`) and attaches it to the success result `{ ok: true; result; providerUsage }`. The runner still **never charges** (BL-211 §7f intact).
+- **Worker** (`worker-skeleton.ts`): `RunTickOptions.chargeOnSuccess` + `CreateWorkerOptions.chargeOnSuccess` now accept `(jobId, providerUsage?)`; after `markJobSucceeded` the tick forwards `exec.providerUsage` to the finalizer; the production `startAiRuntimeWorker` binding maps it into `maybeChargeAiJobOnSuccess({ jobId, providerCostUsd, … })`. The worker still **never** spends/refunds/latches or touches `aiUsageLedger`.
+- **Billing** (`billing.ts`): NEW `AiJobChargeInput` (`jobId` + optional `providerCostUsd`/`providerCostRub`/`model`/`inputTokens`/`outputTokens`/`durationMs`). `chargeAiJobOnSuccess`/`maybeChargeAiJobOnSuccess` thread these into the **single existing** `spendAiCredits(userId, taskType, { …, providerCostUsd, … })` call (null → undefined → null ledger column). No new ledger create/update site.
+- **Safety guard** (unchanged code): `getProviderSpendCents` already sums `ai_usage_ledger.providerCostUsd` (type `usage`) for day+month → cents. With cost now persisted on the charge, the guard's daily/monthly spend is real.
+- **Index**: re-exports `AiJobChargeInput` + `TaskProviderUsage`.
+
+### Billing/exactly-once behavior
+`providerCostUsd` is **infra cost metadata, not the user credit charge** — credits stay product pricing (weekly_report = 5). Exactly-once is untouched: cost rides the one charge-path spend; `already_charged` / crash-recovery (existing usage row) / concurrent-latch-lost paths never re-spend → never re-write or double-count cost; **echo is non-billable** → skipped before any spend → no row, no cost; failed/cancelled/budget-blocked jobs → no charge, no cost.
+
+### Architecture guard (BL-211)
+§7d strengthened: the worker must **forward `providerCostUsd`** into the billing finalizer but must **not** reference `aiUsageLedger` (billing remains the sole charge/ledger-write site). §7f (runner no charge/spend/latch; budget guard before provider) intact.
+
+### Tests
+- **billing** (`ai-runtime-billing.test.ts`): providerCostUsd threaded into the spend options; missing cost still charges (stored null); already_charged no-op does not re-spend (second cost ignored); non-billable echo with a cost still writes no row; source-scan that the cost sits inside the `deps.spendAiCredits` options and there is no new ledger create/update site.
+- **runner/worker** (`ai-runtime-weekly-report.test.ts`): success result carries `providerUsage` with the real cost; minimal transport (no cost fields) → `providerUsage.providerCostUsd === null`; worker forwards `providerUsage` to `chargeOnSuccess`; echo forwards `undefined` usage.
+- **end-to-end guard** (`ai-runtime-safety.test.ts`): real `createAiJobBilling` + `createAiRuntimeSafety` over a shared in-memory ledger — two charged $6 weekly_reports accumulate $12 and the guard then blocks at the $10 daily limit with `AiProviderBudgetExceededError`.
+
+### Validation
+backend **1737 → 1745/1745 (+8)**; backend `tsc --noEmit` clean; frontend `tsc -b && vite build` clean; gateway 31/31; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
+### Owner-gated next
+A tiny real `weekly_report` provider smoke (1–3 jobs) — now with the budget guard reading real cost. Optional: admin finance UI surfacing `providerCostUsd` (display-rounded; raw usage/prompt never exposed).
+
 ## KILL-SWITCH-1 / BL-198g — formal AI safety rail (kill switches + provider budget guard) ✅ 2026-06-10
 
 **Тип:** backend + frontend — the AI Runtime safety model centralized before any real-provider rollout. No schema/migration/deps change (reuses the existing `ai_usage_ledger.providerCostUsd` Decimal column); `lead_parsing` synchronous. No secrets in the new module.
