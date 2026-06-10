@@ -101,6 +101,11 @@ export const adminApi = {
   aiQueueHealth: () => api.get<AdminAiQueueHealth>('/admin/ai/queue-health'),
   retryAiJob: (id: string) => api.post<AdminAiJobDetail>(`/admin/ai/jobs/${id}/retry`),
   cancelAiJob: (id: string) => api.post<AdminAiJobDetail>(`/admin/ai/jobs/${id}/cancel`),
+  // Soft runtime controls (ADMIN-AI-RUNTIME-CONTROLS-1) — read is safe; PATCH only
+  // on an explicit, confirmed admin action (never on render).
+  aiRuntimeControls: () => api.get<AdminAiRuntimeControls>('/admin/ai/runtime-controls'),
+  updateAiRuntimeControls: (patch: AdminAiRuntimeControlsPatch) =>
+    api.patch<AdminAiRuntimeControls>('/admin/ai/runtime-controls', patch),
 }
 
 // ── Admin AI Runtime types (DTOs from the admin AI endpoints) ──────────────────
@@ -189,4 +194,35 @@ export interface AdminAiQueueHealth {
   workerEnabled: boolean
   providerBudget: AdminAiProviderBudget
   generatedAt: string
+}
+
+// ── Soft AI Runtime controls (ADMIN-AI-RUNTIME-CONTROLS-1) ─────────────────────
+// Hard env gates (Coolify) are the upper switch; soft switches can only narrow.
+export interface AdminAiRuntimeControls {
+  // Hard env gates (read-only; backward-compatible aliases kept too).
+  runtimeEnabled: boolean
+  workerEnabled: boolean
+  hardRuntimeEnabled: boolean
+  hardWorkerEnabled: boolean
+  // Soft admin switches.
+  softRuntimeEnabled: boolean
+  softWorkerEnabled: boolean
+  emergencyStop: boolean
+  // Effective decision = hard env AND soft AND not emergency-stopped.
+  effectiveRuntimeEnabled: boolean
+  effectiveWorkerEnabled: boolean
+  providerBudget: AdminAiProviderBudget
+  generatedAt: string
+  control: {
+    reason: string | null
+    updatedByUserId: string | null
+    updatedAt: string | null
+  }
+}
+
+export interface AdminAiRuntimeControlsPatch {
+  softRuntimeEnabled?: boolean
+  softWorkerEnabled?: boolean
+  emergencyStop?: boolean
+  reason?: string | null
 }

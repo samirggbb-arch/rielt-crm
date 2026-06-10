@@ -39,6 +39,10 @@ router.get('/ai-finance/export.csv', isAdminMiddleware, adminController.exportAi
 // guarded re-queue of a terminal UNCHARGED failure; cancel reuses the adapter.
 router.get('/ai/jobs', isAdminMiddleware, adminAiController.listJobs)
 router.get('/ai/queue-health', isAdminMiddleware, adminAiController.queueHealth)
+// Soft runtime controls (ADMIN-AI-RUNTIME-CONTROLS-1) — read + write the soft
+// application switches on top of the hard env gates. No provider/charge/enqueue.
+router.get('/ai/runtime-controls', isAdminMiddleware, adminAiController.getRuntimeControls)
+router.patch('/ai/runtime-controls', isAdminMiddleware, adminAiController.updateRuntimeControls)
 router.get('/ai/jobs/:id', isAdminMiddleware, adminAiController.jobDetail)
 router.post('/ai/jobs/:id/retry', isAdminMiddleware, adminAiController.retryJob)
 router.post('/ai/jobs/:id/cancel', isAdminMiddleware, adminAiController.cancelJob)

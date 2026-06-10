@@ -3592,6 +3592,14 @@ BL-176 was built on a **wrong root-cause theory** — assumed identical Safari `
 
 ---
 
+## ADMIN-AI-RUNTIME-CONTROLS-1 ✅ done 2026-06-10
+
+Soft, admin-level AI Runtime switches ON TOP of the hard env/Coolify gates — admin can only **NARROW**, never override hard env OFF. **Owner-approved additive schema:** `ai_runtime_control` single-row table + migration `20260610120000_add_ai_runtime_control` (CREATE TABLE only; lazy row; reads default to all-on). NEW `runtime-control.service.ts` (effective = hardEnv && soft && !emergencyStop). `safety.ts` status extended (hard/soft/effective/emergencyStop/generatedAt). `createJob` → 503 `AI_RUNTIME_ADMIN_DISABLED` before preflight/enqueue when soft-off/emergency; worker per-tick `shouldProcess()` gate → live soft pause without restart (queued jobs stay queued, no provider call). Admin `GET`/`PATCH /api/admin/ai/runtime-controls` (isAdminMiddleware; PATCH audited via `auditLog`). Admin UI "Управление AI Runtime (soft)" panel (read-only hard-env badges, effective status, soft toggles, emergency stop, hard-env-off + worker-paused warnings, "Env/Coolify остаётся верхним hard-выключателем" copy, ConfirmDialog on dangerous actions; read-only on render). No provider/billing change. +19 tests; backend 1808/1808; builds clean; gateway 31/31; predeploy ✅. Owner commits/pushes manually after review. See `next-execution-plan.md` §8v.
+
+Follow-up idea: **ADMIN-AI-CONTROLS-AUDIT-VIEW-1** — surface the `ai_runtime_controls_updated` audit entries (actor/before/after/reason) in the admin panel.
+
+---
+
 ## AI-RUNTIME-ROLLOUT-CHECKLIST-1 / DOCS-1 ✅ done 2026-06-10
 
 Docs-only operating runbook for production enablement of AI Runtime. NEW `ai-workspace/qa/ai-runtime-production-rollout-checklist.md` — proven staging status, safety model, staging cleanup, production preflight, step-by-step enablement (1 job first), rollback (config-only gates), monitoring, owner/client demo script, caveats, next backlog. **Staging-validated end-to-end (real paid weekly_report smoke PASS); production rollout NOT done; prod gates stay OFF until owner-controlled rollout; no prod provider traffic run.** No code/schema/provider/billing change; tests/builds/gateway green. Owner commits/pushes manually after review. See `next-execution-plan.md` §8u.

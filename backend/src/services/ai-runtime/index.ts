@@ -147,3 +147,21 @@ export {
   type AiRuntimeSafetyDeps,
   type AiRuntimeSafetyStatus,
 } from './safety'
+
+// ── Soft admin controls (ADMIN-AI-RUNTIME-CONTROLS-1) — a second-layer switch ──
+// ON TOP of the hard env gates. Admin can only NARROW (never widen) the runtime.
+// effectiveRuntime = hardEnv && softRuntime && !emergencyStop; same for worker.
+// No provider call / no charge / no ledger write / no secret here.
+export {
+  RUNTIME_CONTROL_ID,
+  DEFAULT_RUNTIME_CONTROL,
+  computeEffectiveRuntime,
+  computeEffectiveWorker,
+  createAiRuntimeControl,
+  aiRuntimeControl,
+  type RuntimeControlState,
+  type RuntimeControlPatch,
+  type RuntimeControlDeps,
+  type RuntimeControlPrismaLike,
+  type AiRuntimeControl,
+} from './runtime-control.service'

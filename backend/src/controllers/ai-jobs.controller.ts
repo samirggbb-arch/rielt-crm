@@ -6,6 +6,7 @@ import {
   aiJobQueue,
   aiJobBilling,
   aiInsightCache,
+  aiRuntimeControl,
   isAiRuntimeEnabled,
   WEEKLY_REPORT_TASK_TYPE,
   WEEKLY_REPORT_SCOPE_TYPE,
@@ -82,6 +83,14 @@ function isHiddenAccessError(err: unknown): boolean {
 export async function createJob(req: AuthRequest, res: Response): Promise<Response> {
   try {
     const body = validateCreateAiJobBody(req.body)
+    // SOFT admin gate (ADMIN-AI-RUNTIME-CONTROLS-1): the hard env gate is already
+    // enforced by requireAiRuntimeEnabled middleware; this rejects when an admin
+    // has paused new AI job creation (or hit emergency stop) — BEFORE any preflight
+    // or enqueue. No charge, no provider, no ledger, no job row created.
+    const softControl = await aiRuntimeControl.getAiRuntimeControl()
+    if (!softControl.softRuntimeEnabled || softControl.emergencyStop) {
+      return respondError(res, 503, 'AI Runtime приостановлен администратором', { code: 'AI_RUNTIME_ADMIN_DISABLED' })
+    }
     // Billing pre-flight (charges NOTHING). A non-billable task (worker_skeleton_echo)
     // passes immediately without a balance check; a billable task (weekly_report) is
     // balance/block-checked BEFORE enqueue — blocked → 403, insufficient → 402.

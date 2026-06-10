@@ -2,6 +2,13 @@ import prisma from '../../utils/prisma'
 import { isAiRuntimeEnabled, isAiRuntimeWorkerEnabled } from './worker-config'
 import { aiJobBilling } from './billing'
 import { AiProviderBudgetExceededError } from './errors'
+import {
+  aiRuntimeControl,
+  computeEffectiveRuntime,
+  computeEffectiveWorker,
+  DEFAULT_RUNTIME_CONTROL,
+  type RuntimeControlState,
+} from './runtime-control.service'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AI Runtime SAFETY model (KILL-SWITCH-1)
@@ -96,6 +103,8 @@ export interface AiRuntimeSafetyDeps {
   readConfig: () => ProviderBudgetConfig
   /** Billing pre-flight (BL-198e): user AI-block + credits. Throws on block/insufficient. */
   checkBillingPreflight: (input: { userId: string; taskType: string }) => Promise<unknown>
+  /** SOFT admin control state (ADMIN-AI-RUNTIME-CONTROLS-1). Defaults to all-on if absent. */
+  getSoftControl?: () => Promise<RuntimeControlState>
   now?: () => Date
 }
 
@@ -142,9 +151,25 @@ export function createAiRuntimeSafety(deps: AiRuntimeSafetyDeps) {
     const config = deps.readConfig()
     const spend = config.enabled ? await getProviderSpendCents() : { dailyCents: null, monthlyCents: null }
     const evaluation = evaluateProviderBudget(config, spend)
+    // Hard env gates (Coolify/infra) — the upper switch the admin can never widen.
+    const hardRuntimeEnabled = deps.isAiRuntimeEnabled()
+    const hardWorkerEnabled = deps.isAiRuntimeWorkerEnabled()
+    // Soft admin switches (ADMIN-AI-RUNTIME-CONTROLS-1) — can only narrow.
+    const soft = deps.getSoftControl ? await deps.getSoftControl() : DEFAULT_RUNTIME_CONTROL
     return {
-      runtimeEnabled: deps.isAiRuntimeEnabled(),
-      workerEnabled: deps.isAiRuntimeWorkerEnabled(),
+      // Kept for backward compatibility — these mean the HARD env gates.
+      runtimeEnabled: hardRuntimeEnabled,
+      workerEnabled: hardWorkerEnabled,
+      // Hard env gates (explicit names).
+      hardRuntimeEnabled,
+      hardWorkerEnabled,
+      // Soft admin switches.
+      softRuntimeEnabled: soft.softRuntimeEnabled,
+      softWorkerEnabled: soft.softWorkerEnabled,
+      emergencyStop: soft.emergencyStop,
+      // Effective decision = hard env AND soft admin AND not emergency-stopped.
+      effectiveRuntimeEnabled: computeEffectiveRuntime(hardRuntimeEnabled, soft),
+      effectiveWorkerEnabled: computeEffectiveWorker(hardWorkerEnabled, soft),
       providerBudget: {
         guardEnabled: config.enabled,
         available: evaluation.available,
@@ -155,6 +180,7 @@ export function createAiRuntimeSafety(deps: AiRuntimeSafetyDeps) {
         dailySpentCents: spend.dailyCents,
         monthlySpentCents: spend.monthlyCents,
       },
+      generatedAt: clock().toISOString(),
     }
   }
 
@@ -168,6 +194,7 @@ export const aiRuntimeSafety = createAiRuntimeSafety({
   isAiRuntimeWorkerEnabled,
   readConfig: () => readProviderBudgetConfig(),
   checkBillingPreflight: (input) => aiJobBilling.checkAiJobBillingPreflight(input),
+  getSoftControl: () => aiRuntimeControl.getAiRuntimeControl(),
 })
 
 export type AiRuntimeSafetyStatus = Awaited<ReturnType<ReturnType<typeof createAiRuntimeSafety>['getAiRuntimeSafetyStatus']>>

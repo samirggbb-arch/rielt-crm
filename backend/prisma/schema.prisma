@@ -510,3 +510,22 @@ model AiInsight {
   @@index([status, updatedAt])
   @@map("ai_insights")
 }
+
+// ADMIN-AI-RUNTIME-CONTROLS-1 — SOFT, application-level AI Runtime switches set
+// from the admin panel. These are a SECOND-layer switch ON TOP of the hard
+// env/Coolify gates (AI_RUNTIME_ENABLED / AI_RUNTIME_WORKER_ENABLED): admin can
+// only narrow, never widen. effectiveRuntime = hardEnv && softRuntimeEnabled &&
+// !emergencyStop; effectiveWorker = hardEnvWorker && softWorkerEnabled &&
+// !emergencyStop. Single-row table (id pinned to "singleton"). No secrets here.
+model AiRuntimeControl {
+  id                 String   @id @default("singleton")
+  softRuntimeEnabled Boolean  @default(true)
+  softWorkerEnabled  Boolean  @default(true)
+  emergencyStop      Boolean  @default(false)
+  reason             String?
+  updatedByUserId    String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("ai_runtime_control")
+}

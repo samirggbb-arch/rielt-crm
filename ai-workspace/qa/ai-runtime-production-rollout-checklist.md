@@ -45,8 +45,9 @@ Full evidence: `tiny-weekly-report-provider-smoke-1-runbook.md` §10/§10b/§10c
 
 | Control | Behaviour |
 |---|---|
-| `AI_RUNTIME_ENABLED` | Master gate. When false: `POST /api/ai/jobs` → **503 `AI_RUNTIME_DISABLED`**; no enqueue; dashboard Generate disabled. Cached reads still work. |
-| `AI_RUNTIME_WORKER_ENABLED` | Worker gate. The in-process worker runs **only** when this AND the master gate are true. Jobs are not processed otherwise. |
+| `AI_RUNTIME_ENABLED` | **Hard** master gate (env/Coolify). When false: `POST /api/ai/jobs` → **503 `AI_RUNTIME_DISABLED`**; no enqueue; dashboard Generate disabled. Cached reads still work. |
+| `AI_RUNTIME_WORKER_ENABLED` | **Hard** worker gate (env/Coolify). The in-process worker runs **only** when this AND the master gate are true. Jobs are not processed otherwise. |
+| Soft admin controls (ADMIN-AI-RUNTIME-CONTROLS-1) | A **second-layer, application-level** switch set from Admin → AI Runtime → "Управление AI Runtime (soft)" (persisted in `ai_runtime_control`). The admin can only **NARROW**, never widen — it can never override a hard env OFF. **Soft runtime off / emergency stop** → `POST /api/ai/jobs` → **503 `AI_RUNTIME_ADMIN_DISABLED`** (no charge/provider/ledger; cached reads still work). **Soft worker pause / emergency stop** → the worker stops claiming on the next tick (no restart); queued jobs stay queued; no provider call. Effective = `hardEnv && soft && !emergencyStop`. Audited via `auditLog`. |
 | User `isAiBlocked` | A blocked account → create job → **403 `AI_BLOCKED`**; never charged. |
 | Insufficient credits | Billing preflight before enqueue → **402 `INSUFFICIENT_CREDITS`**; no job, no charge. |
 | Provider budget guard | `AI_PROVIDER_BUDGET_ENABLED` + daily/monthly cent limits, summed from `ai_usage_ledger.providerCostUsd`. Sits **immediately before** the provider call; on block → terminal `AI_PROVIDER_BUDGET_EXCEEDED`, **no provider call, no charge**. `AI_PROVIDER_FAIL_CLOSED=true` (default) → unknown spend blocks. |
@@ -125,6 +126,8 @@ Full evidence: `tiny-weekly-report-provider-smoke-1-runbook.md` §10/§10b/§10c
 - [ ] **(OWNER)** If a deploy issue, redeploy the known-good rollback SHA.
 
 Rollback is **config-only** (gates) — no schema/data change is needed to stop AI Runtime.
+
+**Fast soft rollback (no redeploy):** an admin can hit **Emergency stop** (or pause runtime/worker) in Admin → AI Runtime → "Управление AI Runtime (soft)". This stops new job creation (`503 AI_RUNTIME_ADMIN_DISABLED`) and pauses worker processing on the next tick — without changing env or redeploying. The hard env gates remain the upper switch for a full stop. Use the soft emergency stop as the immediate first response, then decide whether a hard env rollback is also warranted.
 
 ---
 

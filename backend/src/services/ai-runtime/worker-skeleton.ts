@@ -34,6 +34,7 @@ import {
 } from './worker-config'
 import { WEEKLY_REPORT_TASK_TYPE, weeklyReportRunner, type TaskExecResult, type TaskProviderUsage } from './tasks/weekly-report-runner'
 import { aiJobBilling } from './billing'
+import { aiRuntimeControl } from './runtime-control.service'
 
 // The only taskType the SKELETON will execute. Real task types (weekly_report,
 // lead_parsing, …) are intentionally unsupported here — their execution lands in
@@ -215,6 +216,13 @@ export interface CreateWorkerOptions {
   runWeeklyReport?: (job: ClaimedAiJob) => Promise<TaskExecResult>
   /** Post-success charge finalizer (receives provider cost metadata). Omitted → tick never charges. */
   chargeOnSuccess?: (jobId: string, providerUsage?: TaskProviderUsage) => Promise<unknown>
+  /**
+   * ADMIN-AI-RUNTIME-CONTROLS-1 — soft per-tick gate, checked BEFORE claiming a
+   * job. Returns false → the tick skips (no claim, no provider call); queued jobs
+   * stay queued. Omitted → always process (back-compat). The hard env worker gate
+   * is still enforced at start(); this adds a live soft pause without a restart.
+   */
+  shouldProcess?: () => boolean | Promise<boolean>
 }
 
 export interface AiRuntimeWorker {
@@ -246,6 +254,20 @@ export function createAiRuntimeWorker(options: CreateWorkerOptions): AiRuntimeWo
 
   async function onInterval(): Promise<void> {
     if (inFlight) return // protect against overlapping ticks
+    // SOFT admin pause (ADMIN-AI-RUNTIME-CONTROLS-1): skip the whole tick — no
+    // claim, no provider call — when the effective worker is paused/emergency-
+    // stopped. Queued jobs stay queued; processing resumes when unpaused (no
+    // restart needed). A failed gate check fails CLOSED (skip the tick).
+    if (options.shouldProcess) {
+      let proceed = false
+      try {
+        proceed = await options.shouldProcess()
+      } catch (err) {
+        logger.error('[ai-runtime] worker shouldProcess check failed — skipping tick', err)
+        proceed = false
+      }
+      if (!proceed) return
+    }
     inFlight = true
     try {
       await tick()
@@ -306,6 +328,9 @@ export function startAiRuntimeWorker(): AiRuntimeWorker {
         outputTokens: providerUsage?.outputTokens,
         durationMs: providerUsage?.durationMs,
       }),
+      // ADMIN-AI-RUNTIME-CONTROLS-1: live soft pause — the worker skips claiming
+      // when an admin paused the worker / hit emergency stop (no restart needed).
+      shouldProcess: () => aiRuntimeControl.isEffectiveWorkerEnabled(),
     })
   }
   singleton.start()

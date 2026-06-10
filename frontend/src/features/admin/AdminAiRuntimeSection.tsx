@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { adminApi, type AdminAiJobDetail, type AdminAiJobRow, type AdminAiJobsFilters, type AdminAiQueueHealth } from '@/api/admin'
+import {
+  adminApi,
+  type AdminAiJobDetail,
+  type AdminAiJobRow,
+  type AdminAiJobsFilters,
+  type AdminAiQueueHealth,
+  type AdminAiRuntimeControls,
+  type AdminAiRuntimeControlsPatch,
+} from '@/api/admin'
 import { getApiErrorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/comisio'
 
@@ -20,6 +28,14 @@ const STATUS_STYLES: Record<string, string> = {
 }
 
 type PendingAction = { kind: 'retry' | 'cancel'; id: string } | null
+// ADMIN-AI-RUNTIME-CONTROLS-1 — a dangerous soft-control action awaiting confirm.
+type ControlsPending = {
+  title: string
+  description: string
+  tone: 'danger' | 'warning'
+  confirmLabel: string
+  patch: AdminAiRuntimeControlsPatch
+} | null
 
 function fmtDate(v: string | null) {
   return v ? new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(v)) : '—'
@@ -57,22 +73,44 @@ export default function AdminAiRuntimeSection() {
   const [detail, setDetail] = useState<AdminAiJobDetail | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [pending, setPending] = useState<PendingAction>(null)
+  // Soft controls (ADMIN-AI-RUNTIME-CONTROLS-1).
+  const [controls, setControls] = useState<AdminAiRuntimeControls | null>(null)
+  const [controlsBusy, setControlsBusy] = useState(false)
+  const [controlsPending, setControlsPending] = useState<ControlsPending>(null)
 
-  // READ-ONLY load — fetches health + jobs; never creates a job.
+  // READ-ONLY load — fetches health + jobs + soft controls; never creates a job.
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [h, j] = await Promise.all([adminApi.aiQueueHealth(), adminApi.aiJobs(filters)])
+      const [h, j, c] = await Promise.all([adminApi.aiQueueHealth(), adminApi.aiJobs(filters), adminApi.aiRuntimeControls()])
       setHealth(h.data)
       setRows(j.data.jobs)
       setTotal(j.data.total)
+      setControls(c.data)
     } catch (err) {
       setError(getApiErrorMessage(err, 'Не удалось загрузить AI Runtime'))
     } finally {
       setLoading(false)
     }
   }, [filters])
+
+  // Explicit confirmed soft-control change. Triggered only from ConfirmDialog —
+  // NEVER on render. PATCH does not enqueue/charge/call a provider.
+  const runControlsPending = useCallback(async () => {
+    if (!controlsPending) return
+    const { patch } = controlsPending
+    setControlsPending(null)
+    setControlsBusy(true)
+    try {
+      const res = await adminApi.updateAiRuntimeControls(patch)
+      setControls(res.data)
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Не удалось изменить контроль AI Runtime'))
+    } finally {
+      setControlsBusy(false)
+    }
+  }, [controlsPending])
 
   useEffect(() => {
     void load()
@@ -134,6 +172,91 @@ export default function AdminAiRuntimeSection() {
           {health.providerBudget.guardEnabled && health.providerBudget.monthlyLimitCents != null ? (
             <span className="text-slate-500">месяц: {(health.providerBudget.monthlySpentCents ?? 0)}/{health.providerBudget.monthlyLimitCents}¢</span>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* ── Safety controls (ADMIN-AI-RUNTIME-CONTROLS-1) — SOFT switches ──────── */}
+      {controls ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900">Управление AI Runtime (soft)</h3>
+            <span className="text-xs text-slate-400">обновлено: {fmtDate(controls.control.updatedAt)}</span>
+          </div>
+          <p className="mb-3 text-xs text-slate-500">
+            Env/Coolify остаётся верхним hard-выключателем. Admin-переключатели только сужают доступ и не могут включить AI, если hard env выключен.
+          </p>
+
+          {/* Hard env gates — read-only */}
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-medium text-slate-500">Hard env (read-only):</span>
+            <SafetyBadge label="AI_RUNTIME_ENABLED" on={controls.hardRuntimeEnabled} />
+            <SafetyBadge label="AI_RUNTIME_WORKER_ENABLED" on={controls.hardWorkerEnabled} />
+            <span className="font-medium text-slate-500">Эффективно:</span>
+            <SafetyBadge label="Создание" on={controls.effectiveRuntimeEnabled} offText="нет" />
+            <SafetyBadge label="Обработка" on={controls.effectiveWorkerEnabled} offText="пауза" />
+          </div>
+
+          {/* Warnings */}
+          {!controls.hardRuntimeEnabled ? (
+            <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+              Hard-выключатель в инфраструктуре ВЫКЛ (AI_RUNTIME_ENABLED=false) — admin-переключатель не может включить AI.
+            </div>
+          ) : null}
+          {controls.hardWorkerEnabled && !controls.effectiveWorkerEnabled ? (
+            <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+              Воркер на паузе — задачи будут вставать в очередь, но не обрабатываться.
+            </div>
+          ) : null}
+          {controls.emergencyStop ? (
+            <div className="mb-2 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              Активна аварийная остановка{controls.control.reason ? `: ${controls.control.reason}` : ''}. Создание и обработка AI приостановлены.
+            </div>
+          ) : null}
+
+          {/* Soft toggles + emergency stop */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              disabled={controlsBusy}
+              onClick={() => setControlsPending(controls.softRuntimeEnabled
+                ? { title: 'Отключить создание AI-задач?', description: 'Soft-стоп: новые AI-задачи не будут создаваться. Кэшированные отчёты и история остаются доступны. Списаний и вызовов провайдера не будет.', tone: 'danger', confirmLabel: 'Отключить', patch: { softRuntimeEnabled: false } }
+                : { title: 'Включить создание AI-задач?', description: 'Снять soft-стоп на создание AI-задач. Сработает только если hard env AI_RUNTIME_ENABLED=true.', tone: 'warning', confirmLabel: 'Включить', patch: { softRuntimeEnabled: true } })}
+            >
+              {controls.softRuntimeEnabled ? 'Отключить создание (soft)' : 'Включить создание (soft)'}
+            </button>
+
+            <button
+              type="button"
+              className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              disabled={controlsBusy}
+              onClick={() => setControlsPending(controls.softWorkerEnabled
+                ? { title: 'Поставить воркер на паузу?', description: 'Soft-пауза: воркер перестанет брать задачи. Уже стоящие в очереди задачи останутся в очереди. Вызовов провайдера не будет.', tone: 'danger', confirmLabel: 'Пауза', patch: { softWorkerEnabled: false } }
+                : { title: 'Возобновить обработку?', description: 'Снять soft-паузу воркера. Сработает только если hard env AI_RUNTIME_WORKER_ENABLED=true.', tone: 'warning', confirmLabel: 'Возобновить', patch: { softWorkerEnabled: true } })}
+            >
+              {controls.softWorkerEnabled ? 'Пауза воркера (soft)' : 'Возобновить воркер (soft)'}
+            </button>
+
+            {controls.emergencyStop ? (
+              <button
+                type="button"
+                className="rounded bg-slate-800 px-3 py-1 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                disabled={controlsBusy}
+                onClick={() => setControlsPending({ title: 'Снять аварийную остановку?', description: 'Soft-переключатели вернутся в действие. Итоговый эффект зависит от hard env и soft-переключателей.', tone: 'warning', confirmLabel: 'Снять стоп', patch: { emergencyStop: false } })}
+              >
+                Снять аварийную остановку
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded bg-rose-600 px-3 py-1 text-sm font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                disabled={controlsBusy}
+                onClick={() => setControlsPending({ title: 'Аварийная остановка AI Runtime?', description: 'Создание AI-задач будет приостановлено И воркер перестанет обрабатывать задачи. Уже стоящие в очереди задачи останутся в очереди. Списаний и вызовов провайдера не будет.', tone: 'danger', confirmLabel: 'Аварийно остановить', patch: { emergencyStop: true } })}
+              >
+                Аварийная остановка
+              </button>
+            )}
+          </div>
         </div>
       ) : null}
 
@@ -262,6 +385,17 @@ export default function AdminAiRuntimeSection() {
         confirmLabel={pending?.kind === 'retry' ? 'Перезапустить' : 'Отменить задачу'}
         onConfirm={() => void runPending()}
         onCancel={() => setPending(null)}
+      />
+
+      {/* Confirm for SOFT control changes (enable/disable runtime, pause/resume worker, emergency stop). */}
+      <ConfirmDialog
+        open={controlsPending !== null}
+        title={controlsPending?.title ?? ''}
+        description={controlsPending?.description ?? ''}
+        tone={controlsPending?.tone ?? 'warning'}
+        confirmLabel={controlsPending?.confirmLabel ?? 'Подтвердить'}
+        onConfirm={() => void runControlsPending()}
+        onCancel={() => setControlsPending(null)}
       />
     </div>
   )

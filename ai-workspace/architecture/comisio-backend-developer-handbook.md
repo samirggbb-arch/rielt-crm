@@ -276,8 +276,24 @@ production rollout НЕ выполнен — prod-гейты остаются OF
 запускался.** Откат = только переключение гейтов в `false` (без schema/data). Рекомендуемый следующий блок:
 **AI-RUNTIME-PROD-ROLLOUT-1**.
 
+**Soft admin controls (готово, ADMIN-AI-RUNTIME-CONTROLS-1):** второй, application-level слой выключателей ПОВЕРХ
+hard env-гейтов (Coolify). Админ может только СУЗИТЬ доступ — никогда не может включить AI, если hard env выключен.
+Хранится в `ai_runtime_control` (single-row; миграция `20260610120000_add_ai_runtime_control`, аддитивная). NEW
+`runtime-control.service.ts`: `getAiRuntimeControl` (read-only, без записи; нет строки → безопасные дефолты all-on),
+`updateAiRuntimeControl` (upsert + actor + reason), и чистые `computeEffectiveRuntime`/`computeEffectiveWorker`
+(**effective = hardEnv && soft && !emergencyStop**). `safety.ts` `getAiRuntimeSafetyStatus()` расширен полями
+hard/soft/effective/emergencyStop/generatedAt (старые `runtimeEnabled`/`workerEnabled` = hard env сохранены).
+`createJob` → **503 `AI_RUNTIME_ADMIN_DISABLED`** до preflight/enqueue, если soft-runtime выключен или emergency stop
+(без charge/provider/ledger; кэш-чтения работают). Воркер получил per-tick `shouldProcess()` ПЕРЕД claim → soft-пауза/
+emergency останавливают обработку без рестарта (очередь сохраняется, провайдер не вызывается). Админ-эндпоинты
+`GET`/`PATCH /api/admin/ai/runtime-controls` (isAdminMiddleware; PATCH аудируется через `auditLog`). Админ-UI:
+панель "Управление AI Runtime (soft)" (read-only hard-env бейджи, effective статус, soft-тумблеры, emergency stop,
+предупреждения + "Env/Coolify остаётся верхним hard-выключателем", ConfirmDialog на опасные действия). Быстрый
+soft-откат без редеплоя = Emergency stop. +19 тестов; backend 1808/1808.
+
 **Безопасные следующие шаги:** AI-RUNTIME-PROD-ROLLOUT-1 (по чеклисту, owner-driven); опционально admin-finance UI
-с `providerCostUsd` (округлённо; raw usage/prompt не показывать); AI-WEEKLY-REPORT-V2-PROMPT-QUALITY-1.
+с `providerCostUsd` (округлённо; raw usage/prompt не показывать); AI-WEEKLY-REPORT-V2-PROMPT-QUALITY-1;
+опционально ADMIN-AI-CONTROLS-AUDIT-VIEW-1 (показать аудит `ai_runtime_controls_updated` в админке).
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 
