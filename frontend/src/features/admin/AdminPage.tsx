@@ -12,8 +12,9 @@ import { AiIcon } from '@/components/comisio'
 import AdminUserBillingDrawer from './AdminUserBillingDrawer'
 import AdminAiFinanceSection from './AdminAiFinanceSection'
 import AdminAiRuntimeSection from './AdminAiRuntimeSection'
+import AdminAiControllerPage from './ai-controller/AdminAiControllerPage'
 
-type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-finance' | 'ai-runtime' | 'support'
+type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-controller' | 'ai-finance' | 'ai-runtime' | 'support'
 
 const sectionLabels: Record<Section, string> = {
   overview: 'Обзор',
@@ -21,6 +22,7 @@ const sectionLabels: Record<Section, string> = {
   users: 'Пользователи',
   access: 'Доступ к панели',
   billing: 'Биллинг',
+  'ai-controller': 'AI Controller',
   'ai-finance': 'AI Финансы',
   'ai-runtime': 'AI Runtime',
   support: 'Тикеты поддержки',
@@ -364,6 +366,9 @@ export default function AdminPage() {
         <AdminNavItem active={section === 'billing'} label="Биллинг" onClick={() => setSection('billing')}>
           <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></Icon>
         </AdminNavItem>
+        <AdminNavItem active={section === 'ai-controller'} label="AI Controller" onClick={() => setSection('ai-controller')}>
+          <AiIcon className="h-4 w-4" />
+        </AdminNavItem>
         <AdminNavItem active={section === 'ai-finance'} label="AI Финансы" onClick={() => setSection('ai-finance')}>
           <AiIcon className="h-4 w-4" />
         </AdminNavItem>
@@ -571,6 +576,9 @@ export default function AdminPage() {
           ) : null}
 
           {/* ── AI Finance ──────────────────────────────────────────────────── */}
+          {/* ── AI Controller (centralized AI management shell, ADMIN-AI-CONTROLLER-SHELL-1) ── */}
+          {section === 'ai-controller' ? <AdminAiControllerPage onOpenUser={(id) => setSelectedUserId(id)} /> : null}
+
           {section === 'ai-finance' ? <AdminAiFinanceSection onOpenUser={(id) => setSelectedUserId(id)} /> : null}
 
           {/* ── AI Runtime (observability/control) ──────────────────────────── */}

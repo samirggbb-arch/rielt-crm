@@ -43,7 +43,7 @@ package. It is the single source of truth for *where the AI block is going*; per
 ### ⬜ Remaining (planned)
 - 🟡 STAGING-AI-CONTROLS-SMOKE-1 — runbook prepared (`qa/staging-ai-controls-smoke-1-runbook.md`); execution owner-gated (needs commit→deploy→owner run)
 - ✅ AI-CONTROLLER-DOCS-1 — **this document**
-- ⬜ ADMIN-AI-CONTROLLER-SHELL-1 — the unified "AI Controller" admin section shell
+- ✅ ADMIN-AI-CONTROLLER-SHELL-1 — the unified "AI Controller" admin section shell (nav + tabbed shell reusing Runtime/Queue/Budget + Finance; Overview + Roadmap placeholders; read-only on open)
 - ⬜ WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer/more reliable structured output
 - ⬜ AI-MODEL-POLICY-1 — per-taskType/tariff/user model selection
 - ⬜ USER-AI-POLICY-1 — per-user AI enable/limits/blocks
@@ -70,7 +70,7 @@ Status legend: ✅ exists · 🟡 partial (exists elsewhere, not yet unified) ·
 
 | # | Sub-section | Purpose | Data shown | Controls / actions | Safety restrictions | Exists? |
 |---|---|---|---|---|---|---|
-| 1 | **Overview** | One-glance AI health | effective runtime/worker, queue counts, today's provider spend, budget status, last smoke status | none (links to sub-sections) | read-only | ⬜ (new shell; data already available) |
+| 1 | **Overview** | One-glance AI health + safety model | safety model explainer + honest section index (live KPIs to add later) | none (tabs to sub-sections) | read-only, no fetch on open | ✅ shell (ADMIN-AI-CONTROLLER-SHELL-1); live KPI roll-up TBD |
 | 2 | **Runtime Controls** | Soft narrow-only switches over hard env | hard env gates (read-only), soft runtime/worker, emergency stop, effective status | toggle soft runtime/worker, emergency stop/clear (ConfirmDialog) | admin can only NARROW; env is hard switch; audited | ✅ (ADMIN-AI-RUNTIME-CONTROLS-1) |
 | 3 | **Queue / Jobs** | Inspect & nudge jobs | jobs list/detail, attempts timeline, queue health, stuck/failed | retry (uncharged terminal only), cancel | no provider/charge/enqueue from reads; retry never double-charges | ✅ (ADMIN-VISIBILITY-1) |
 | 4 | **Provider Budget** | Guard config & spend | guard enabled, daily/monthly limits, spend, fail-closed, reason | none in-app (env-set); display only | env-configured; guard fails closed; no secret | ✅ status (KILL-SWITCH-1); limits set via env |
@@ -82,9 +82,11 @@ Status legend: ✅ exists · 🟡 partial (exists elsewhere, not yet unified) ·
 | 10 | **Audit Log** | AI admin action trail | `ai_runtime_controls_updated` + future AI admin events (actor/before/after/reason) | filter/view | scrubbed metadata; no secrets | 🟡 (`auditLog` writes exist; no view) |
 | 11 | **Rollout / Smoke** | Rollout & smoke status | checklist state, last staging/prod smoke result, deployed SHA | links to runbooks | docs-driven; owner-gated actions | 🟡 (checklist + runbooks exist as docs) |
 
-**Build approach:** ADMIN-AI-CONTROLLER-SHELL-1 first creates the **shell + Overview** and re-homes the existing
-Runtime Controls + Queue/Jobs + Provider Budget + AI Finance under one nav. New sub-sections (Models, Prompts,
-Users policy, Insights browser, Audit view) land as their own tasks and plug into the shell.
+**Build approach:** ADMIN-AI-CONTROLLER-SHELL-1 ✅ (2026-06-10) created the **shell + Overview + Roadmap** and
+homes the existing Runtime Controls + Queue/Jobs + Provider Budget (via `AdminAiRuntimeSection`) and AI Finance
+(via `AdminAiFinanceSection`) under one tabbed nav — pure composition, no duplicated logic, existing sections
+retained. New sub-sections (Models, Prompts, Users policy, Insights browser, Audit view, Rollout/Smoke surface)
+land as their own tasks and plug into the shell's tabs. Files: `frontend/src/features/admin/ai-controller/`.
 
 ---
 
