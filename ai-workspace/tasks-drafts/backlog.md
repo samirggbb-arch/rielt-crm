@@ -3625,4 +3625,36 @@ Demo-ready UI/UX polish on the cached dashboard `weekly_report` widget — **vis
 
 ---
 
+## AI-CONTROLLER-DOCS-1 ✅ done 2026-06-10
+
+Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller-architecture.md` defining the AI Controller platform direction, the AI block checklist, platform rules for new AI features, the recommended order, and the minimum "sellable wow" package. Docs-only; no code/schema/provider change; tests/builds/gateway green. See `next-execution-plan.md` §8x. Owner commits/pushes manually after review.
+
+## AI Controller roadmap (платформа AI — planned)
+
+> Канон: `ai-workspace/architecture/ai-controller-architecture.md`. Каждый новый AI taskType обязан иметь:
+> cost policy · model policy · permissions · cache strategy · admin visibility · safe error mapping · tests.
+> Правила платформы: все async/billable AI идут через AI Runtime; нет прямых вызовов провайдера из контроллеров/
+> фронта; нет вызова провайдера на рендере; запись в ledger только из billing; никаких секретов/промптов/raw-output
+> в UI; failed/cancelled/budget-blocked не списывают; admin может только СУЗИТЬ доступ, env — hard switch.
+
+| ID | Задача | Тип | Приоритет | Статус |
+|---|---|---|---|---|
+| — | STAGING-AI-CONTROLS-SMOKE-1 — staging smoke для soft-контролей | qa | P1 | 🟡 prepared (owner-run) |
+| — | ADMIN-AI-CONTROLLER-SHELL-1 — единая admin-секция "AI Controller" + Overview; перенос существующих под-секций | feature | P1 | 📋 planned |
+| — | WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — качество/надёжность структурированного отчёта | feature | P1 | 📋 planned |
+| — | AI-MODEL-POLICY-1 — модель per taskType/tariff/user | feature | P1 | 📋 planned |
+| — | USER-AI-POLICY-1 — per-user AI enable/limits/blocks | feature | P1 | 📋 planned |
+| — | AI-FINANCE-MARGIN-1 — cost vs credit-revenue маржа | feature | P2 | 📋 planned |
+| — | AI-LEAD-ANALYSIS-1 — AI-анализ лида | feature | P1 | 📋 planned |
+| — | AI-FOLLOW-UP-SUGGESTIONS-1 — подсказки следующих действий | feature | P1 | 📋 planned |
+| — | AI-CLIENT-MESSAGE-DRAFTS-1 — черновики сообщений клиенту | feature | P2 | 💡 idea |
+| — | AI-TASK-PRIORITIZER-1 — приоритизация задач | feature | P2 | 💡 idea |
+| — | AI-OBJECT-MATCHING-1 — подбор объект↔клиент | feature | P2 | 💡 idea |
+| — | AI-DAILY-DIGEST-1 — ежедневный дайджест | feature | P2 | 💡 idea |
+| — | TELEGRAM-AI-ASSISTANT-1 — AI-ассистент в Telegram (через AI Runtime; bot runtime не трогать) | feature | Later | 💡 idea |
+| — | AI-AUDIT-VIEW-1 — admin-просмотр AI audit (`ai_runtime_controls_updated` и др.) | feature | P2 | 📋 planned |
+| — | AI-RUNTIME-PROD-ROLLOUT-1 — контролируемый prod-rollout (по чеклисту) | ops | P1 | 📋 planned |
+
+---
+
 *Обновляй этот файл когда берёшь задачу в работу или добавляешь новую идею.*

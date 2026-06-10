@@ -295,6 +295,15 @@ soft-откат без редеплоя = Emergency stop. +19 тестов; back
 с `providerCostUsd` (округлённо; raw usage/prompt не показывать); AI-WEEKLY-REPORT-V2-PROMPT-QUALITY-1;
 опционально ADMIN-AI-CONTROLS-AUDIT-VIEW-1 (показать аудит `ai_runtime_controls_updated` в админке).
 
+**AI платформа / направление (AI-CONTROLLER-DOCS-1):** AI-блок развивается как платформа — каждая новая AI-фича
+добавляется per feature/user/model/tariff/taskType, идёт через AI Runtime и со временем управляется из одной
+admin-секции **"AI Controller"**. Канон: `ai-workspace/architecture/ai-controller-architecture.md` (чеклист AI-блока,
+целевая архитектура AI Controller [11 под-секций], правила платформы для новых AI-фич, рекомендуемый порядок,
+минимальный "sellable wow" пакет). Правила платформы (enforced review + source-scan): все async/billable AI — через
+AI Runtime; нет прямых вызовов провайдера из контроллеров/фронта; нет вызова провайдера на рендере; запись в ledger
+только из billing; никаких секретов/промптов/raw-output в UI; каждый taskType = cost+model+permissions+cache+
+admin-visibility+error-mapping+tests; failed/cancelled/budget-blocked не списывают; admin может только СУЗИТЬ, env — hard switch.
+
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 
 ---
