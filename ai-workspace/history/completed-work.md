@@ -12657,9 +12657,23 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
-## AI-RUNTIME-LOAD-SMOKE-EXECUTION-1 — echo smoke execution attempt ⛔ BLOCKED 2026-06-10 (no metrics fabricated)
+## AI-RUNTIME-LOAD-SMOKE-EXECUTION-1 — echo smoke ✅ PASSED 2026-06-10 (real owner run; rate-limit saturation caveat)
 
-**Тип:** execution/verification block — attempt to run the prepared echo smoke and collect real metrics. **Outcome: BLOCKED** — the agent environment has no auth credentials, so the script failed closed in `setup()` before issuing any request. No backend/src/schema/deps change; no staging traffic; no metrics fabricated.
+**Тип:** execution/verification block — run the prepared echo smoke and collect real metrics. **Outcome: PASS** (owner run on staging). Attempt 1 (agent env) was BLOCKED on missing auth (fail-closed verified, 0 requests); Attempt 2 (owner, real token + gates + migrations) PASSED. Docs-only change; no backend/src/schema/deps touched; no metrics fabricated.
+
+### Attempt 2 — real owner run (PASS)
+
+**Target:** `https://staging.evometr.ru` — health 200; `prisma migrate status` = "Database schema is up to date!"; `AI_RUNTIME_ENABLED=true` + `AI_RUNTIME_WORKER_ENABLED=true` for the window; bearer token loaded externally; `ALLOW_STAGING_WRITES=true`.
+
+**k6 (max 16 VUs / 4m00.1s):** `ai_smoke_5xx`/`runtime_disabled`/`unexpected` = **0 / 0 / 0** (all hard thresholds passed); **POST /api/ai/jobs p95 = 130.63 ms** (`http_req_duration` p95 130.91 ms); created **30** / deduped **10** / rate_limited **18,773**; http_reqs 19,081; iterations 18,586; checks 55,922/56,212 succeeded (**99.48%**), 290 failed (0.51% — all from `GET /ai/jobs` list checks under limiter saturation, 62 pass/145 fail — NOT backend errors).
+
+**DB verification (since `2026-06-10T03:14:02.035Z`) = PASS:** `worker_skeleton_echo` SUCCEEDED **12**; `ai_job_attempts` **12**; stuck RUNNING/RETRYING **0**; echo jobs with `chargedLedgerId` set **0**; echo `ai_usage_ledger` rows (`relatedEntityType='ai_job'`) **0**; echo `ai_insights` **0**.
+
+**Confirmed live:** queue accepts jobs → worker drains echo to SUCCEEDED → attempts recorded → no stuck RUNNING → **no provider call, no credit charge, no ledger row, no insight** for echo → zero 5xx/runtime-disabled/unexpected.
+
+**Caveat — create-limiter saturation:** the per-IP create-job limiter (BL-198d: 30/15min/IP, no bypass) saturated (`rate_limited`=18,773), capping effective creates at 30 and making list checks partial. **Expected + acceptable for a first safe smoke** (proves the limiter holds and the engine stays 5xx-free under load). Deeper worker concurrency needs multi-IP sources or a temporarily relaxed create-limit window (owner-gated; out of scope).
+
+### Attempt 1 — agent env (BLOCKED, fail-closed verified)
 
 **Pre-flight (real checks):** git clean; smoke files present; k6 v2.0.0 installed; **`$HOME/.comisio-loadtest.env` absent**; `AUTH_TOKEN`/`LOADTEST_EMAIL`/`LOADTEST_PASSWORD` all unset; staging reachable (`GET /api/health` → 200); unauthenticated `POST /api/ai/jobs` → **401** (auth precedes the runtime gate); **no local backend** (:3000/:8080/:4000 dead); **no `DATABASE_URL`** (psql present but no target); no Coolify/container access to apply migrations or set the staging gates.
 
@@ -12671,7 +12685,7 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 
 **Docs:** runbook §9 (Attempt 1 record + Attempt 2 template) + top status header; `current-status.md`; this entry; `next-execution-plan.md`. **Validation after docs:** backend 1691/1691; gateway 31/31; builds clean; predeploy ✅; `git diff --check` clean.
 
-**Next (owner):** run the smoke on staging/local per the runbook (creds + gates + migrations), fill §9 Attempt 2, then DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 or ADMIN-VISIBILITY-1.
+**Next (owner choice):** the smoke is now run + PASSED (Attempt 2 above) — proceed to **DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1** (cached weekly report on the dashboard) or **ADMIN-VISIBILITY-1** (admin AI jobs list / retry / queue-health). Standing cleanup after the smoke window: unset the gates + `LOAD_TEST_BYPASS_IPS`, rotate the load-test token.
 
 ## AI-RUNTIME-LOAD-SMOKE-1 / BL-198h — AI Runtime engine smoke (echo-only) ✅ script/runbook 2026-06-10 (execution owner-gated)
 

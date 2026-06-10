@@ -1,10 +1,11 @@
 # AI-RUNTIME-LOAD-SMOKE-1 — runbook + results
 
-**Status of this document:** runbook + scripts are ready and statically validated.
-**Execution status: Attempt 1 (2026-06-10) BLOCKED** — the script failed closed in
-`setup()` because no auth credentials were available in the agent environment (0
-requests sent to staging). Real run is still owner-gated. See §9 Attempt 1 for the
-exact blockers and Attempt 2 for the owner fill-in. **No metrics are fabricated.**
+**Status of this document:** runbook + scripts ready; **smoke EXECUTED and PASSED**.
+**Execution status: Attempt 2 (2026-06-10) ✅ PASS (rate-limit saturation caveat)** —
+real owner run on staging: 0 / 0 / 0 for 5xx / runtime-disabled / unexpected; POST
+p95 130.63 ms; 12 echo jobs → SUCCEEDED with 12 attempts and 0 stuck RUNNING; **0
+charge / 0 ledger / 0 insight** for echo. Attempt 1 (earlier, agent env) was BLOCKED
+on missing auth. See §9 for both attempts. **All metrics are real owner-supplied.**
 
 Branch/commit at authoring: `dev` (AI Runtime complete through AI-RUNTIME-WORKER-BOOT-WIRING-1).
 
@@ -164,20 +165,49 @@ No mass concurrency. Max 1–3 jobs.
 
 **To complete (owner):** on staging/local, apply both migrations, set both gates for the window, `ALLOW_STAGING_WRITES=true`, source a token into `$HOME/.comisio-loadtest.env`, run the command in §5, run §7 SQL, then fill **Attempt 2** below and do §10 cleanup.
 
-### Attempt 2 — _(owner run — fill in)_
+### Attempt 2 — owner run, 2026-06-10 — ✅ PASS (rate-limit saturation caveat)
 
 | Field | Value |
 |---|---|
-| Executed? | _(yes/no)_ |
-| Environment / commit / RUN_ID | _(fill in)_ |
-| Gates state | _(both true for the window?)_ |
-| ai_smoke_5xx / runtime_disabled / unexpected | _(must be 0 / 0 / 0)_ |
-| created / rate_limited / deduped | _(fill in)_ |
-| POST p95 | _(fill in)_ |
-| DB verification (§7) | _(SUCCEEDED; chargedLedgerId null; 0 ledger rows for echo; no stuck RUNNING)_ |
-| Provider/charge observed | _(must be: none / none)_ |
-| Pass/Fail | _(fill in)_ |
-| Cleanup performed | _(see §10)_ |
+| Executed? | **YES** |
+| Target | `https://staging.evometr.ru` — `GET /api/health` → 200 pre-run; `prisma migrate status` → "Database schema is up to date!" |
+| Gates state | `AI_RUNTIME_ENABLED=true` + `AI_RUNTIME_WORKER_ENABLED=true` (enabled for the smoke window) |
+| Auth | bearer token loaded externally from `$HOME/.comisio-loadtest.env` (never printed/committed) |
+| Scenario params | `ALLOW_STAGING_WRITES=true`; functional 2 VUs/1m + concurrency ramp→15 VUs/3m; **max 16 VUs / 4m00.1s** |
+| **ai_smoke_5xx / runtime_disabled / unexpected** | **0 / 0 / 0** — all hard thresholds **PASSED** |
+| POST /api/ai/jobs p95 | **130.63 ms** (threshold <2000ms ✅); `http_req_duration` p95 130.91 ms |
+| created / deduped / rate_limited | **30 / 10 / 18,773** |
+| http_reqs / iterations | 19,081 / 18,586 |
+| checks | 56,212 total; **55,922 succeeded (99.48%)**; 290 failed (0.51%) |
+| GET /ai/jobs checks | partial under rate-limit saturation: `200` → 62 pass / 145 fail; `jobs array` → 62 pass / 145 fail (NOT a backend error — limiter saturation) |
+| Provider/charge observed | **none / none** |
+| **Pass/Fail** | **✅ PASS (with rate-limit saturation caveat)** |
+| Cleanup performed | owner per §10 (unset gates after window; unset `LOAD_TEST_BYPASS_IPS`; rotate token) |
+
+**DB verification (§7), since `2026-06-10T03:14:02.035Z` — RESULT: PASS**
+
+| Check | Expected | Actual |
+|---|---|---|
+| `worker_skeleton_echo` SUCCEEDED | > 0 | **12** |
+| stuck RUNNING/RETRYING past lease | 0 | **0** |
+| `ai_job_attempts` for smoke jobs | ≥ jobs | **12** |
+| echo jobs with `chargedLedgerId` set | 0 | **0** |
+| `ai_usage_ledger` rows for echo (`relatedEntityType='ai_job'`) | 0 | **0** |
+| `ai_insights` from echo jobs | 0 | **0** |
+
+**Conclusion:** the AI Runtime echo smoke **PASSED**. The queue accepted jobs; the
+worker processed echo jobs to **SUCCEEDED** (12) with attempts recorded (12) and
+**no stuck RUNNING**; **no provider call, no credit charge, no `AiUsageLedger` row,
+no `ai_insights`** for echo; **zero** 5xx / runtime-disabled / unexpected failures;
+POST p95 130.63 ms.
+
+**Caveat — create-job limiter saturation:** the run hit the per-IP create limiter
+(BL-198d: 30 / 15 min / IP, no bypass) hard — `ai_smoke_rate_limited = 18,773` — so
+the effective number of created jobs was capped at **30** and the `GET /ai/jobs`
+list checks were partial (62/145). This is **expected and acceptable for a first
+safe smoke** (the 429s prove the limiter works and the engine stays 5xx-free under
+load). For deeper worker concurrency, a follow-up can run from multiple source IPs
+or with a temporarily relaxed create-limit window (owner-gated; out of scope here).
 
 ## 10. Cleanup (owner — after the smoke window)
 
