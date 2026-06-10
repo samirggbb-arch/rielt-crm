@@ -66,10 +66,10 @@ test('bot wires create_task into the registry + draft confirm flow; ambiguity ne
   const src = readBot('src/bot.js')
   assert.ok(/draftRegistry\.register\('create_task', buildCreateTaskIntent\(\)\)/.test(src), 'create_task registered')
   assert.ok(/maybeHandleTextToTask\(message, chatId, text\)/.test(src), 'text-to-task detection wired into handleMessage')
-  // Confident single match links; multiple → choose flow (no silent wrong link).
+  // Confident single match links; multiple → reusable ambiguity foundation (no silent wrong link).
   assert.ok(/candidates\.length === 1/.test(src), 'links only a single confident match')
-  assert.ok(/candidates\.length > 1/.test(src) && /chooseClientKeyboard/.test(src), 'multiple matches → choose, never silent')
-  assert.ok(/type === 'task'/.test(src), 'client-selection callback branch present')
+  assert.ok(/candidates\.length > 1/.test(src) && /buildAmbiguousLinkingState/.test(src), 'multiple matches → reusable ambiguity flow, never silent')
+  assert.ok(/type === 'link'/.test(src), 'reusable link-selection callback branch present')
   // Task creation goes through the draft confirm flow (no direct write in the message handler).
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'create_task'/.test(src), 'creates a create_task draft')
 })

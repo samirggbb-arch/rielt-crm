@@ -139,6 +139,29 @@ input_received → interpreted → draft_created → awaiting_confirmation
 - `cancelled` / `expired` / `failed` drafts **never** count as a completed (billable) CRM action.
 - Every confirmed write is **audited** (actor, intent, before/after, source=telegram).
 
+### 4a. Ambiguous entity linking (✅ TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1, 2026-06-10)
+
+A reusable, **entity-agnostic** foundation (`telegram-bot/src/ambiguousLinking.js`) for linking an entity to a
+draft when the lookup is ambiguous — **never a silent wrong link**:
+- `entityType` today = **client**; `ENTITY_LINK_FIELDS` already maps **property / deal / lead / task / user** →
+  payload id/name fields, so new entities reuse the flow without rewriting it.
+- Flow: `candidates → choose → apply`. One confident match links directly; **multiple → ask** (inline keyboard);
+  none → no link («Без привязки» also available).
+- Namespaced callbacks `link:select|none|cancel:<draftId>:<entityType>[:<candidateId>]` (action-allowlisted,
+  ≤64-byte guarded, safe-parsed). Cancel cancels the **whole draft** (safer/consistent). Invalid candidate →
+  re-prompt (ambiguity stays pending). **Confirm is blocked while an entity link is unresolved** (no write).
+- Candidate labels are **privacy-safe**: masked phone + optional @username; never raw backend fields; capped count
+  (6) with a "refine your query" hint when truncated.
+- Reusable across future messenger/channel adapters (Telegram, MAX). A FUTURE **AI-powered** entity resolver MUST
+  run through AI Runtime (`source=telegram`/`source=messenger`) and appear in Admin AI Finance — never a bot-side
+  provider call.
+
+### 4b. Channel taxonomy (where this lives in the product)
+- **Operational messenger contours** (work interface, Draft Actions): **Telegram** (live), **MAX** (planned).
+- **Inbound lead channels** (capture only): WhatsApp, Instagram, Meta Lead Ads, website forms, Avito.
+- **B2B CRM sync layer** (separate concern): Bitrix, amoCRM.
+The ambiguity/Draft-Action model is channel-reusable; CRM remains the source of truth across all of them.
+
 ---
 
 ## 5. Architecture boundaries (proposed future flow)

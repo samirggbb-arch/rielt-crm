@@ -3658,7 +3658,8 @@ Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller
 | — | TELEGRAM-PARSE-FORWARDED-LEAD-1 — форвард → черновик клиента (через AI Runtime, source=telegram) | feature | P1 | 📋 planned |
 | — | TELEGRAM-CREATE-SHOWING-1 — показ/выезд через Draft Action | feature | P1 | 📋 planned |
 | — | AI-CONTROLLER-TELEGRAM-USAGE-COSTS-1 — usage/cost/segmentation Telegram AI в AI Controller | feature | P2 | 📋 planned |
-| — | TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 / property linking — расширенное связывание (объекты, безопасный поиск) | feature | P2 | 💡 idea |
+| — | TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — переиспользуемая обработка неоднозначных связей (client; entity-agnostic) | feature | P1 | ✅ done 2026-06-10 (NEW ambiguousLinking.js; `link:` callbacks; no silent link; text-to-task refactored; +14 bot + 7 backend; bot 48/48; backend 1844/1844) |
+| — | TELEGRAM-PROPERTY-LINKING-1 — безопасный поиск/связывание объектов поверх ambiguity foundation (нужен `/bot/properties/search`) | feature | P2 | 💡 idea |
 | — | TELEGRAM-AI-OPERATOR Wave 2 — voice-to-task, property-from-photos, generate-3-descriptions, showing/visit, travel buffer | feature | P1 | 📋 planned |
 | — | TELEGRAM-AI-OPERATOR Wave 3 — matching (object↔client), Telegram daily digest, post-show follow-up, suggested message | feature | P2 | 📋 planned |
 | — | TELEGRAM-AI-OPERATOR Wave 4 — Telegram AI в AI Controller, Model/User/Cost Policy, margin, audit, agency limits | feature | P2 | 📋 planned |

@@ -171,6 +171,19 @@ const { parseTextToTask } = require('./textToTask')
 const { buildCreateTaskIntent } = require('./taskIntent')
 draftRegistry.register('create_task', buildCreateTaskIntent())
 
+// TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
+// ambiguous entity (client today; property/deal/lead later) to a Draft Action.
+// Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
+const {
+  buildAmbiguousLinkingState,
+  attachAmbiguity,
+  hasPendingAmbiguity,
+  renderAmbiguousLinkingMessage,
+  buildAmbiguousLinkingKeyboard,
+  parseLinkCallback,
+  applyAmbiguousSelection,
+} = require('./ambiguousLinking')
+
 const stageLabels = {
   new_lead: 'Новый лид',
   call: 'Созвон',
@@ -851,6 +864,16 @@ async function handleCallback(callback) {
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
       return
     }
+    // Ambiguity guard: never write while an entity link is still unresolved.
+    if (parsed.action === 'confirm') {
+      const pending = draftStore.get(parsed.draftId)
+      if (pending && pending.status === DRAFT_STATUS.AWAITING && hasPendingAmbiguity(pending)) {
+        const state = pending.payload._ambiguity
+        await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сначала выберите вариант.' })
+        await send(chatId, renderAmbiguousLinkingMessage(state), buildAmbiguousLinkingKeyboard({ draftId: pending.id, state }))
+        return
+      }
+    }
     let res
     if (parsed.action === 'confirm') {
       res = await handleDraftConfirm(draftStore, draftRegistry, parsed.draftId, { tg, crm, chatId })
@@ -864,33 +887,40 @@ async function handleCallback(callback) {
     return
   }
 
-  // TELEGRAM-TEXT-TO-TASK-1 — client disambiguation for a create_task draft:
-  // `task:client:<draftId>:<clientId|none>`. Sets the chosen client on the draft
-  // (no silent link), then shows the normal confirm keyboard.
-  if (type === 'task') {
-    const parts = data.split(':')
-    if (parts[1] !== 'client' || parts.length < 4) {
+  // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — resolve an ambiguous entity link
+  // for ANY draft: `link:select|none|cancel:<draftId>:<entityType>[:<candidateId>]`.
+  // Sets the chosen entity on the draft (no silent link), then shows the normal
+  // confirm keyboard. cancel = cancel the whole draft (safer/consistent).
+  if (type === 'link') {
+    const sel = parseLinkCallback(data)
+    if (!sel) {
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
       return
     }
-    const draftId = parts[2]
-    const choice = parts.slice(3).join(':')
-    const draft = draftStore.get(draftId)
+    const draft = draftStore.get(sel.draftId)
     if (!draft || draft.status !== DRAFT_STATUS.AWAITING) {
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Черновик устарел. Отправьте запрос заново.' })
       return
     }
-    if (choice === 'none') {
-      draft.payload.clientId = null
-      draft.payload.clientName = null
-    } else {
-      const cand = (draft.payload._candidates || []).find((c) => c.id === choice)
-      if (cand) {
-        draft.payload.clientId = cand.id
-        draft.payload.clientName = cand.fullName
-      }
+    if (sel.action === 'cancel') {
+      handleDraftCancel(draftStore, sel.draftId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, 'Черновик отменён.')
+      return
     }
-    delete draft.payload._candidates
+    const res = applyAmbiguousSelection(draft, {
+      entityType: sel.entityType,
+      selectedId: sel.action === 'none' ? 'none' : sel.candidateId,
+    })
+    if (!res.ok) {
+      // Invalid candidate / stale ambiguity → re-render the choose prompt if still pending.
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Выберите вариант из списка.' })
+      if (hasPendingAmbiguity(draft)) {
+        const state = draft.payload._ambiguity
+        await send(chatId, renderAmbiguousLinkingMessage(state), buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }))
+      }
+      return
+    }
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
     await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
     return
@@ -1125,17 +1155,6 @@ async function handleCallback(callback) {
   await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Неизвестное действие' })
 }
 
-// TELEGRAM-TEXT-TO-TASK-1 — inline keyboard to disambiguate a client name match.
-function chooseClientKeyboard(draftId, candidates) {
-  const rows = candidates.slice(0, 6).map((c) => [{
-    text: c.phoneMasked ? `${c.fullName} · ${c.phoneMasked}` : c.fullName,
-    callback_data: `task:client:${draftId}:${c.id}`,
-  }])
-  rows.push([{ text: 'Без клиента', callback_data: `task:client:${draftId}:none` }])
-  rows.push([{ text: '❌ Отмена', callback_data: `draft:cancel:${draftId}` }])
-  return { reply_markup: { inline_keyboard: rows } }
-}
-
 // TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and
 // send a confirm-before-save draft. Returns true if it handled the message.
 // Deterministic only — NO provider call. Returns false → let other handlers run.
@@ -1184,13 +1203,20 @@ async function maybeHandleTextToTask(message, chatId, text) {
     missingFields: parsed.missingFields,
   })
 
-  // Ambiguous: several clients matched the name → ask, NEVER silently link.
+  // Ambiguous: several clients matched the name → ask via the reusable
+  // ambiguous-linking foundation, NEVER silently link.
   if (parsed.clientNameGuess && candidates.length > 1) {
-    draft.payload._candidates = candidates.slice(0, 6)
+    const state = buildAmbiguousLinkingState({
+      entityType: 'client',
+      query: parsed.clientNameGuess,
+      candidates,
+      allowNone: true,
+    })
+    attachAmbiguity(draft, state)
     await send(
       chatId,
-      `${renderDraftPreview(draft, draftRegistry)}\n\nНашёл несколько клиентов по «${parsed.clientNameGuess}». Выберите:`,
-      chooseClientKeyboard(draft.id, candidates),
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
     )
     return true
   }
