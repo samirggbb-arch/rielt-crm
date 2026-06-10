@@ -184,6 +184,27 @@ const {
   applyAmbiguousSelection,
 } = require('./ambiguousLinking')
 
+// TELEGRAM-RUNTIME-RELIABILITY-1 — in-memory health/diagnostics + non-silent
+// fallbacks. No secrets, no provider, no token spend.
+const { createRuntimeHealth } = require('./runtimeHealth')
+const health = createRuntimeHealth()
+// chatId → draftId of a draft awaiting an ambiguity selection (state-aware fallback).
+const pendingAmbiguityByChat = new Map()
+let lastLoggedPollErrorCode = null
+
+// Non-silent fallback for free text / non-text the bot can't act on (fires only
+// after existing command/session/text-to-task/lead-intake handlers decline).
+const UNSUPPORTED_FALLBACK_TEXT = [
+  'Я получил сообщение, но пока не понял действие.',
+  '',
+  'Умею:',
+  '• создать задачу: «завтра в 12 позвонить Анне»',
+  '• добавить клиента через кнопку «Добавить клиента»',
+  '• показать сделки / статистику (/today, /stats)',
+].join('\n')
+// Shown when the bot is waiting for a button/selection and the user types text.
+const STATE_AWAIT_TEXT = 'Сейчас я жду выбор по предыдущему действию. Нажмите кнопку ниже или отмените действие.'
+
 const stageLabels = {
   new_lead: 'Новый лид',
   call: 'Созвон',
@@ -210,27 +231,54 @@ const leadConfirmStates = new Map()
 const leadPhoneStates = new Map()
 
 async function tg(method, payload) {
-  const res = await fetch(`${telegramApi}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  // TELEGRAM-RUNTIME-RELIABILITY-1: record Telegram API health (no secrets stored).
+  let res
+  try {
+    res = await fetch(`${telegramApi}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    health.recordTelegramApiError(err)
+    if (method === 'sendMessage') health.recordSendError(err)
+    throw err
+  }
   const data = await res.json()
-  if (!data.ok) throw new Error(data.description || `Telegram ${method} failed`)
+  if (!data.ok) {
+    const err = new Error(data.description || `Telegram ${method} failed`)
+    health.recordTelegramApiError(err)
+    if (method === 'sendMessage') health.recordSendError(err)
+    throw err
+  }
+  health.recordTelegramApiOk()
+  if (method === 'sendMessage') health.recordSendOk()
   return data.result
 }
 
 async function crm(path, options = {}) {
-  const res = await fetch(`${crmApiUrl}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-telegram-bot-secret': botSecret,
-      ...(options.headers || {}),
-    },
-  })
+  // TELEGRAM-RUNTIME-RELIABILITY-1: record backend reachability (no secrets stored).
+  let res
+  try {
+    res = await fetch(`${crmApiUrl}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-telegram-bot-secret': botSecret,
+        ...(options.headers || {}),
+      },
+    })
+  } catch (err) {
+    health.recordBackendError(err)
+    throw err
+  }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `CRM request failed: ${res.status}`)
+  if (!res.ok) {
+    const err = new Error(data.error || `CRM request failed: ${res.status}`)
+    health.recordBackendError(err)
+    throw err
+  }
+  health.recordBackendOk()
   return data
 }
 
@@ -904,6 +952,7 @@ async function handleCallback(callback) {
     }
     if (sel.action === 'cancel') {
       handleDraftCancel(draftStore, sel.draftId)
+      pendingAmbiguityByChat.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id })
       await send(chatId, 'Черновик отменён.')
       return
@@ -921,6 +970,7 @@ async function handleCallback(callback) {
       }
       return
     }
+    pendingAmbiguityByChat.delete(chatId) // ambiguity resolved
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
     await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
     return
@@ -1213,6 +1263,7 @@ async function maybeHandleTextToTask(message, chatId, text) {
       allowNone: true,
     })
     attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id) // state-aware fallback pointer
     await send(
       chatId,
       `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
@@ -1418,13 +1469,30 @@ async function handleMessage(message) {
     return
   }
 
+  // TELEGRAM-RUNTIME-RELIABILITY-1 — state-aware guard: if the bot is waiting for
+  // an ambiguity selection on a previous draft, never silently ignore free text
+  // (and never let it fall through to a new draft or an AI lead parse). Re-show
+  // the choose keyboard instead. Stale/resolved pointers self-clear.
+  const pendingDraftId = pendingAmbiguityByChat.get(chatId)
+  if (pendingDraftId) {
+    const pendingDraft = draftStore.get(pendingDraftId)
+    if (pendingDraft && pendingDraft.status === DRAFT_STATUS.AWAITING && hasPendingAmbiguity(pendingDraft)) {
+      const state = pendingDraft.payload._ambiguity
+      await send(chatId, `${STATE_AWAIT_TEXT}\n\n${renderAmbiguousLinkingMessage(state)}`, buildAmbiguousLinkingKeyboard({ draftId: pendingDraft.id, state }))
+      return
+    }
+    pendingAmbiguityByChat.delete(chatId) // stale (resolved/expired) → proceed normally
+  }
+
   // TELEGRAM-TEXT-TO-TASK-1 — task intent (rules-based) takes precedence over the
   // free-text lead intake; non-task messages fall through unchanged.
   if (await maybeHandleTextToTask(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 
-  await send(chatId, CONNECTED_TEXT, MAIN_REPLY_KEYBOARD)
+  // TELEGRAM-RUNTIME-RELIABILITY-1 — non-silent fallback (fires for free text /
+  // non-text the handlers above declined, e.g. an empty/sticker message).
+  await send(chatId, UNSUPPORTED_FALLBACK_TEXT, MAIN_REPLY_KEYBOARD)
 }
 
 async function sendAutomations() {
@@ -1515,8 +1583,56 @@ async function drainPendingUpdates() {
   }
 }
 
+// TELEGRAM-RUNTIME-RELIABILITY-1 — safe startup diagnostics (no token/secret printed).
+async function startupDiagnostics() {
+  console.log(`[telegram-bot] TELEGRAM_BOT_TOKEN: ${token ? 'set (masked)' : 'MISSING'}`)
+  console.log(`[telegram-bot] CRM_API_URL: ${crmApiUrl}`) // host path, not a secret
+  try {
+    const me = await tg('getMe', {})
+    console.log(`[telegram-bot] getMe OK → @${me.username || me.id}`)
+  } catch (err) {
+    const c = health.classifyError(err)
+    console.error(`[telegram-bot] getMe FAILED → ${c.code}: ${c.message}`)
+  }
+  try {
+    await crm('/health')
+    console.log('[telegram-bot] backend /api/health OK')
+  } catch (err) {
+    const c = health.classifyError(err)
+    console.warn(`[telegram-bot] backend health check failed → ${c.code}: ${c.message}`)
+  }
+}
+
+// TELEGRAM-RUNTIME-RELIABILITY-1 — optional safe health endpoint (opt-in via env).
+function startHealthServer() {
+  const port = process.env.BOT_HEALTH_PORT
+  if (!port) {
+    console.log('[telegram-bot] health endpoint disabled (set BOT_HEALTH_PORT to enable)')
+    return
+  }
+  const http = require('http')
+  const server = http.createServer((req, res) => {
+    if (req.method === 'GET' && (req.url === '/health' || req.url === '/health/telegram')) {
+      const snap = health.snapshot() // safe JSON only — no secrets
+      const body = req.url === '/health/telegram'
+        ? { status: snap.status, pollingActive: snap.pollingActive, telegramApi: snap.telegramApi, updates: snap.updates, consecutivePollingErrors: snap.consecutivePollingErrors, lastError: snap.lastError }
+        : snap
+      res.writeHead(snap.status === 'down' ? 503 : 200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+      return
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'not_found' }))
+  })
+  server.on('error', (err) => console.error('[telegram-bot] health server error:', health.classifyError(err).message))
+  server.listen(Number(port), () => console.log(`[telegram-bot] health endpoint on :${port} (GET /health, /health/telegram)`))
+}
+
 async function poll() {
   console.log('Telegram bot polling started')
+  health.setPollingActive(true)
+  startHealthServer()
+  await startupDiagnostics()
   void registerBotCommands()
   void configureBotMenuButton()
   setInterval(sendAutomations, 5 * 60 * 1000)
@@ -1535,11 +1651,14 @@ async function poll() {
         offset,
         allowed_updates: ['message', 'callback_query'],
       })
+      health.recordPollingOk()
+      lastLoggedPollErrorCode = null
 
       for (const update of updates) {
         // Advance offset before processing — if handler throws, update is still
         // acknowledged on the next getUpdates call and not retried.
         offset = update.update_id + 1
+        health.recordUpdateReceived()
         try {
           if (update.callback_query) await handleCallback(update.callback_query)
           if (update.message) await handleMessage(update.message)
@@ -1550,7 +1669,12 @@ async function poll() {
         }
       }
     } catch (err) {
-      console.error('Polling error:', err.message)
+      const c = health.recordPollingError(err)
+      // Throttle noisy logs: log on first occurrence / code change, then every 10th.
+      if (c.code !== lastLoggedPollErrorCode || health.snapshot().consecutivePollingErrors % 10 === 0) {
+        console.error(`[telegram-bot] Polling error → ${c.code}: ${c.message}`)
+        lastLoggedPollErrorCode = c.code
+      }
       await new Promise((resolve) => setTimeout(resolve, 3000))
     }
   }

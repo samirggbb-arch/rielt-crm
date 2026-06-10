@@ -189,6 +189,26 @@ Hard boundaries:
 - The existing **synchronous `lead_parsing`** stays as-is; new generative tasks are added via AI Runtime, not bolted
   onto the synchronous path.
 
+### 5a. Runtime reliability & non-silent UX (✅ TELEGRAM-RUNTIME-RELIABILITY-1, 2026-06-10)
+
+The bot must never appear "frozen/silent". Two distinct silence classes are handled:
+- **Runtime/network** (can't reach `api.telegram.org`, polling fails): NEW in-memory `telegram-bot/src/runtimeHealth.js`
+  records Telegram-API / backend / polling / sendMessage / update signals with a **safe classified error code**
+  (UND_ERR_CONNECT_TIMEOUT / ENOTFOUND / ECONNRESET / ETIMEDOUT / TELEGRAM_401·409·429 / …) and **token redaction**;
+  `snapshot()` → status `ok|degraded|down`. Hooked into `tg()`/`crm()`/the poll loop; **startup diagnostics** check
+  getMe + backend `/api/health` (token printed **masked only**); polling-error logs are throttled. Optional safe
+  endpoint **GET /health** + **/health/telegram** (opt-in via `BOT_HEALTH_PORT`). Observed incident:
+  `api.telegram.org` connect-timeout while general internet worked — now diagnosable.
+- **Product/state silence**: a **state-aware** guard re-prompts when the user types while the bot is awaiting an
+  ambiguity selection (also blocks an accidental AI lead-parse Coin spend), and a **capability fallback** answers
+  non-actionable/non-text messages instead of going quiet.
+
+Decision (Option A): the existing **AI free-text lead intake** (`handleIntakeLead` → `/bot/parse-lead`) is kept
+unchanged — lead-from-text already works via AI; a deterministic Draft-Action lead intake is a separate planned task
+(TELEGRAM-PARSE-FORWARDED-LEAD-1). No provider/tokens/ledger were added by the reliability layer. Follow-ups:
+AI-CONTROLLER-TELEGRAM-RUNTIME-STATUS-1 (surface bot health in the admin AI Controller / a Bot Status card),
+watchdog/restart/alerting.
+
 ---
 
 ## 6. Cost / margin philosophy
