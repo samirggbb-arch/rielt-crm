@@ -221,12 +221,17 @@ Rules:
 
 ## 9. Implementation roadmap (staged)
 
-**Wave 0 — docs / architecture** ✅ this task
-- TELEGRAM-AI-OPERATOR-DOCS-1.
+**Wave 0 — docs / architecture** ✅
+- TELEGRAM-AI-OPERATOR-DOCS-1 ✅.
 
 **Wave 1 — safe operational input**
-- Text-to-task · Add note · Parse forwarded lead · **Confirm-before-save draft flow** · Unknown/clarification flow.
-- Goal: the draft lifecycle + confirmation UI + one or two rules-first intents, with parse_lead via AI Runtime.
+- **Confirm-before-save draft flow** ✅ **TELEGRAM-DRAFT-ACTION-FLOW-1 (2026-06-10)** — the reusable foundation:
+  pure `telegram-bot/src/draftActions.js` (intent registry · in-memory store + 30-min TTL · namespaced `draft:<action>:<draftId>`
+  callbacks · lifecycle handlers · non-sensitive usage hook), wired into `bot.js` (draft callback branch + dev-gated
+  `/draft_test_task` NO-OP demo; no provider call, no CRM write). In-memory storage; persistent `DraftAction` model is
+  a documented additive follow-up. Real intents below plug into the registry.
+- Text-to-task (**TELEGRAM-TEXT-TO-TASK-1 — next**) · Add note · Parse forwarded lead · Unknown/clarification flow.
+- Goal: one or two rules-first intents writing via existing CRM services after confirm; parse_lead via AI Runtime.
 
 **Wave 2 — voice + property creation**
 - Voice-to-task · Add property from photos + text · Generate 3 property descriptions · Choose/save description ·

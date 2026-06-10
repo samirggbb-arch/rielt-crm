@@ -5,7 +5,9 @@
   "type": "commonjs",
   "scripts": {
     "dev": "node src/bot.js",
-    "start": "node src/bot.js"
+    "start": "node src/bot.js",
+    "test": "node --test",
+    "typecheck": "node --check src/bot.js && node --check src/draftActions.js"
   },
   "dependencies": {
     "dotenv": "^17.4.2"

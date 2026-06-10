@@ -143,6 +143,26 @@ const aiLeadStates = new Map()
 const rejectionStates = new Map()
 const aiInputStates = new Set()
 
+// TELEGRAM-DRAFT-ACTION-FLOW-1 — reusable draft/confirmation foundation.
+// In-memory store + intent registry (matches the bot's existing in-memory session
+// model). Only the NO-OP test intent is registered now; real intents (create_task,
+// add_note, parse_lead, …) plug into the same registry in later tasks.
+const {
+  createDraftStore,
+  createIntentRegistry,
+  registerTestNoopIntent,
+  createDraftAction,
+  renderDraftPreview,
+  draftConfirmKeyboard,
+  parseDraftCallback,
+  handleDraftConfirm,
+  handleDraftCancel,
+  handleDraftEdit,
+  TEST_NOOP_INTENT,
+} = require('./draftActions')
+const draftStore = createDraftStore()
+const draftRegistry = registerTestNoopIntent(createIntentRegistry())
+
 const stageLabels = {
   new_lead: 'Новый лид',
   call: 'Созвон',
@@ -814,6 +834,28 @@ async function handleCallback(callback) {
   const data = callback.data || ''
   const [type, dealId] = data.split(':')
 
+  // TELEGRAM-DRAFT-ACTION-FLOW-1 — confirm/edit/cancel for an action draft.
+  // Namespaced `draft:<action>:<draftId>`; safe-parsed; CRM write (when a real
+  // intent is registered) happens ONLY inside handleDraftConfirm's executor.
+  if (type === 'draft') {
+    const parsed = parseDraftCallback(data)
+    if (!parsed) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
+      return
+    }
+    let res
+    if (parsed.action === 'confirm') {
+      res = await handleDraftConfirm(draftStore, draftRegistry, parsed.draftId, { tg, crm, chatId })
+    } else if (parsed.action === 'cancel') {
+      res = handleDraftCancel(draftStore, parsed.draftId)
+    } else {
+      res = handleDraftEdit(draftStore, parsed.draftId)
+    }
+    await tg('answerCallbackQuery', { callback_query_id: callback.id })
+    await send(chatId, res.message)
+    return
+  }
+
   if (type === 'lead') {
     if (dealId === 'mode') {
       const value = data.split(':')[2]
@@ -1094,6 +1136,23 @@ async function handleMessage(message) {
       await handleFreeTextLead(message)
       return
     }
+  }
+
+  // TELEGRAM-DRAFT-ACTION-FLOW-1 — dev-only demo of the draft/confirm flow.
+  // Creates a NO-OP test draft (no CRM write on confirm). NOT a marketed feature;
+  // hidden from the command menu and disabled in production.
+  if (text === '/draft_test_task') {
+    if (process.env.NODE_ENV === 'production') {
+      await send(chatId, 'Команда недоступна.')
+      return
+    }
+    const draft = createDraftAction(draftStore, draftRegistry, {
+      chatId,
+      intentType: TEST_NOOP_INTENT,
+      payload: { note: 'demo' },
+    })
+    await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+    return
   }
 
   if (text.startsWith('/start')) return handleStart(message)
