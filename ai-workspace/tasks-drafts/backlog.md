@@ -3651,7 +3651,11 @@ Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller
 | — | AI-TASK-PRIORITIZER-1 — приоритизация задач | feature | P2 | 💡 idea |
 | — | AI-OBJECT-MATCHING-1 — подбор объект↔клиент | feature | P2 | 💡 idea |
 | — | AI-DAILY-DIGEST-1 — ежедневный дайджест | feature | P2 | 💡 idea |
-| — | TELEGRAM-AI-ASSISTANT-1 — AI-ассистент в Telegram (через AI Runtime; bot runtime не трогать) | feature | Later | 💡 idea |
+| — | TELEGRAM-AI-OPERATOR-DOCS-1 — архитектура/продукт Telegram AI Operator | documentation | P1 | ✅ done 2026-06-10 (NEW telegram-ai-operator-architecture.md; приоритетное направление) |
+| — | TELEGRAM-AI-OPERATOR Wave 1 — text-to-task, add-note, parse forwarded lead, confirm-before-save draft flow, unknown/clarification (через AI Runtime; bot runtime аккуратно) | feature | P1 | 📋 planned |
+| — | TELEGRAM-AI-OPERATOR Wave 2 — voice-to-task, property-from-photos, generate-3-descriptions, showing/visit, travel buffer | feature | P1 | 📋 planned |
+| — | TELEGRAM-AI-OPERATOR Wave 3 — matching (object↔client), Telegram daily digest, post-show follow-up, suggested message | feature | P2 | 📋 planned |
+| — | TELEGRAM-AI-OPERATOR Wave 4 — Telegram AI в AI Controller, Model/User/Cost Policy, margin, audit, agency limits | feature | P2 | 📋 planned |
 | — | AI-AUDIT-VIEW-1 — admin-просмотр AI audit (`ai_runtime_controls_updated` и др.) | feature | P2 | 📋 planned |
 | — | AI-RUNTIME-PROD-ROLLOUT-1 — контролируемый prod-rollout (по чеклисту) | ops | P1 | 📋 planned |
 

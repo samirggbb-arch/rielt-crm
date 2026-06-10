@@ -54,7 +54,7 @@ package. It is the single source of truth for *where the AI block is going*; per
 - ⬜ AI-TASK-PRIORITIZER-1 — task prioritization
 - ⬜ AI-OBJECT-MATCHING-1 — client↔property matching
 - ⬜ AI-DAILY-DIGEST-1 — daily digest
-- ⬜ TELEGRAM-AI-ASSISTANT-1 — Telegram-side AI assistant (must reuse AI Runtime; never touch bot runtime directly)
+- ⬜ TELEGRAM-AI-OPERATOR (priority track) — Telegram as the fast operational CRM interface; reuses AI Runtime + confirm-before-save; usage/limits/cost will surface in AI Controller. Canonical plan: `telegram-ai-operator-architecture.md` (DOCS-1 ✅). Waves 1–4 are separate tasks.
 - ⬜ AI-AUDIT-VIEW-1 — admin view of AI audit trail (`ai_runtime_controls_updated`, etc.)
 - ⬜ AI-RUNTIME-PROD-ROLLOUT-1 — controlled production enablement (per checklist)
 

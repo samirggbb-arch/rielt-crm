@@ -1,0 +1,283 @@
+# Telegram AI Operator — architecture & product roadmap (TELEGRAM-AI-OPERATOR-DOCS-1)
+
+**Status:** architecture / product planning doc — **PLANNED, docs-only. No code, no Telegram runtime, no schema,
+no API contract changed.** **Snapshot:** 2026-06-10 · dev @ `b59d4ae`.
+
+**Owner direction:** Telegram may matter *more* than web-only AI, because realtors live in Telegram/phone
+workflows more than in CRM screens. This makes the **Telegram AI Operator a priority product direction** — a fast
+operational interface for Comisio CRM, not a standalone chatbot.
+
+This document is the single source of truth for *where Telegram AI is going*. It complements:
+- `ai-workspace/architecture/ai-controller-architecture.md` (the AI platform + admin control plane);
+- `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md` (the AI Runtime execution layer);
+- `ai-workspace/decisions/telegram-mini-app-architecture.md` + `telegram-delivery-mode.md` (existing Telegram surface).
+
+**Redaction rule:** no secrets, tokens, provider keys, prompts, or raw provider payloads appear in any Telegram/AI
+surface (bot replies, admin, logs, or these docs).
+
+> **What exists today (for boundary clarity, NOT changed by this task):** the Telegram bot is a command/webhook
+> integration (`backend/src/controllers/telegram.controller.ts` + `services/telegram.service.ts`) with actions like
+> create-lead, today, stats, schedule-showing, and a **synchronous** `lead_parsing` (`parseLeadTextFromTelegram` →
+> `parseLeadText`, charges 1 Comisio Coin directly). The **AI Runtime** (queue/worker/job-API, exactly-once billing,
+> `ai_insights` cache, `providerCostUsd` ledger, provider budget guard, kill switches, soft admin controls,
+> AI Controller shell) already exists for async/billable/generative tasks. The Telegram AI Operator described here
+> builds on these — it does **not** rewrite the existing synchronous `lead_parsing`.
+
+---
+
+## 1. Product positioning
+
+**AI does not replace the CRM; AI removes friction from CRM usage.**
+
+- **Telegram is an input/control surface, not the source of truth.** It is where the realtor talks, dictates, snaps
+  photos, and taps confirm — on the go.
+- **Web CRM remains the source of truth:** database, dashboard, admin controls, analytics, AI Controller, structured
+  workflows. Anything Telegram does ultimately lands as a structured CRM record in the web CRM.
+- **AI actions must produce structured DRAFTS and CONFIRMED CRM writes, not free-form chat output.** The Operator is
+  not a conversational toy: every meaningful effect is a reviewable draft → an explicit confirmation → a safe write.
+- Division of labour:
+  - **Web CRM** — source of truth, depth, structure, admin/AI control plane, analytics.
+  - **Telegram** — fast capture, voice/text/photo, confirm-before-save, quick on-the-go actions.
+  - **AI** — intent understanding, structured extraction, draft action creation, description/follow-up generation,
+    business-context layer; routed through **AI Runtime** for billable/generative tasks.
+
+---
+
+## 2. User workflows / wow scenarios
+
+Each scenario ends in a **draft + inline buttons** (Create / Edit / Cancel or variant). Nothing writes silently.
+
+**A. Text-to-task** — “Завтра в 12 напомни позвонить Анне по квартире на Чистопольской”
+→ draft `create_task`: title, dueAt (parsed date/time), linked client (if confidently matched), linked property
+(if confidently matched). Buttons: **Создать / Изменить / Отмена**. Cheap/rules-based when parseable.
+
+**B. Voice-to-task** — voice → transcription → intent detection → draft task → confirmation → CRM write.
+Voice transcription carries higher cost → governed by a future cost/model policy (plan-included or premium).
+
+**C. Forwarded lead parsing** — realtor forwards a client message. AI extracts (only what is present): name, phone,
+deal type, budget, district/location, property type, rooms, pets/children constraints, move-in/timing,
+urgency/hotness, **missing questions**, suggested next step. Action: **create client draft / update existing client /
+cancel**. (Conceptually related to the existing `lead_parsing`, but the Operator version produces a confirmable draft
+with richer fields — it does not change the existing synchronous endpoint.)
+
+**D. Add property from photos + text** — photos + short text → property draft: photos attached, type,
+location/address/district, price, deposit, conditions, pets, availability, notes, **missing fields**. Action:
+**create property / edit / generate description / cancel**.
+
+**E. Generate 3 property descriptions** — three variants: (1) short Telegram version, (2) marketplace/sales version,
+(3) premium/calm version. Buttons: **Выбрать 1 / 2 / 3 / Перегенерировать / Изменить вручную**. The selected text is
+saved to the property draft/card **after confirmation**.
+
+**F. Create showing / visit / departure task** — “Завтра в 15:30 выезд на объект Чистопольская с Анной”
+→ draft: type (showing|visit), client, property, date/time, reminder, travel buffer (if provided). Actions:
+**создать событие / создать задачу / изменить / отмена**.
+
+**G. Travel buffer / departure time** — **MVP:** manual buffer (“заложи 40 минут на дорогу”). **Future:** map-based
+ETA if route/address integration is added. Staged roadmap only — **no current map integration assumed**.
+
+**H. Add note / update client memory** — “Запомни по Илье: не любит первые этажи, готов смотреть в субботу”
+→ draft: linked client, note, extracted preferences, optional update to client requirements. Confirm before write.
+
+**I. Daily digest in Telegram** — morning summary: overdue tasks, clients needing follow-up, showings today, new
+matching opportunities, top actions. **Planned, not implemented in this task.** Should reuse the AI Runtime
+insight/cache pattern (read-only on open; generation is scheduled/explicit, billable per policy).
+
+**J. Future matching from Telegram** — “Подбери Анне варианты” / “Кому подходит новый объект?” → calls the future
+**Smart Matching / AI Matching** layer, **not** a separate Telegram-only algorithm. Telegram is just the entry point.
+
+---
+
+## 3. Intent taxonomy
+
+Each intent classified by execution tier: **rules** (deterministic, free) · **cheap-AI** (small model, plan-included)
+· **runtime** (normal AI Runtime billable/generative) · **premium/bulk** (heavy/bulk, add-on later).
+
+| Intent | Input example | Required fields | Optional fields | Confirm? | Tier |
+|---|---|---|---|---|---|
+| `create_task` | “напомни завтра в 12 позвонить Анне” | title, dueAt | clientId, propertyId, reminder | yes | rules → cheap-AI fallback |
+| `update_task` | “перенеси задачу по Анне на пятницу” | taskRef, change | — | yes | rules → cheap-AI |
+| `create_client` | (forwarded lead / “добавь клиента …”) | name OR phone | budget, district, type, rooms, prefs | yes | runtime (parse) |
+| `update_client` | “у Ильи бюджет до 8 млн” | clientRef, change | — | yes | rules → cheap-AI |
+| `parse_lead` | forwarded message block | rawText | (extracted fields) | yes (draft) | runtime |
+| `add_note` | “запомни по Илье: …” | clientRef, note | extracted prefs | yes (light) | rules → cheap-AI |
+| `create_property` | photos + text | type, location | price, deposit, conditions, pets, photos | yes | runtime (extract) |
+| `update_property` | “цена по Чистопольской 7.5” | propertyRef, change | — | yes | rules → cheap-AI |
+| `generate_property_description` | “сделай описание” | propertyRef/draft | tone/variant | yes (select) | runtime (generative) |
+| `create_showing` | “завтра 15:30 показ с Анной” | dateTime | clientId, propertyId, buffer | yes | rules → cheap-AI |
+| `set_travel_buffer` | “заложи 40 минут на дорогу” | minutes | eventRef | yes | rules |
+| `prepare_followup` | “подготовь follow-up по Анне” | clientRef | context | yes (select) | runtime (generative) |
+| `match_objects_for_client` | “подбери Анне варианты” | clientRef | filters | yes (view) | runtime → premium for bulk |
+| `match_clients_for_property` | “кому подходит объект?” | propertyRef | filters | yes (view) | runtime → premium for bulk |
+| `daily_digest` | (scheduled / “сводка”) | userId, date | — | n/a (read) | runtime (cached) |
+| `unknown` / `needs_clarification` | unparseable / ambiguous | — | — | ask question | rules |
+
+Notes: prefer **rules first**, fall back to **cheap-AI**, escalate to **runtime** only for genuine extraction/
+generation; **bulk/mass** variants are premium and limited. Field extraction must use only the user's message — never
+invent names/prices/objects.
+
+---
+
+## 4. Confirm-before-save safety model (mandatory)
+
+Rules:
+- **AI never silently writes important CRM records.**
+- AI produces a **draft action** (structured, typed by intent).
+- The user **confirms via Telegram inline buttons** before any write.
+- The user can **edit** (adjust fields) or **cancel**.
+- Low-risk actions (e.g. add-note, set-buffer) may be streamlined later but **stay auditable**.
+- Dangerous/ambiguous actions **require clarification**.
+- If confidence is low → ask a follow-up question or show action options (don't guess-and-write).
+
+Draft lifecycle:
+```
+input_received → interpreted → draft_created → awaiting_confirmation
+  → confirmed → crm_write_success
+  → (cancelled | expired | failed)
+```
+- `awaiting_confirmation` drafts **expire** (TTL) so stale taps don't write unexpected records.
+- A draft is **not** a CRM record; only `crm_write_success` mutates the source of truth.
+- `cancelled` / `expired` / `failed` drafts **never** count as a completed (billable) CRM action.
+- Every confirmed write is **audited** (actor, intent, before/after, source=telegram).
+
+---
+
+## 5. Architecture boundaries (proposed future flow)
+
+```
+Telegram input (text / voice / photo / forward)
+  → Bot gateway / handler            (existing telegram surface; validates, no provider call)
+  → Intent detection / command parser (rules first; cheap-AI fallback)
+  → Draft Action service             (typed draft, confidence, missing-fields, TTL)
+  → [optional] AI Runtime task       (generative/billable: parse_lead, descriptions, follow-up, matching, digest)
+  → Confirmation UI in Telegram      (inline buttons: confirm / edit / cancel)
+  → CRM domain service write         (the SAME backend services the web CRM uses)
+  → audit / usage / result message
+```
+
+Hard boundaries:
+- **The Telegram bot does NOT directly call the provider.** Generative/billable work goes through **AI Runtime**
+  (queue → worker → runner → `requestClaudeJson`), exactly like `weekly_report`.
+- **The Telegram bot does NOT write complex records without a confirmed draft.** Drafts → confirm → domain write.
+- **Domain writes go through backend CRM services** (one write path, shared with web CRM; no bespoke Telegram writes).
+- **AI Runtime handles billable/generative tasks**; deterministic actions stay **cheap/rules-based**.
+- **CRM remains the source of truth.** Telegram never holds authoritative state.
+- New Telegram AI taskTypes follow the AI Controller platform rules: cost policy · model policy · permissions ·
+  result cache strategy · admin visibility · safe error mapping · tests (see `ai-controller-architecture.md` §3).
+- The existing **synchronous `lead_parsing`** stays as-is; new generative tasks are added via AI Runtime, not bolted
+  onto the synchronous path.
+
+---
+
+## 6. Cost / margin philosophy
+
+Detailed optimization is a later task (Cost Policy), but the architecture must classify operations now:
+
+**Free / rules-based (no AI charge):**
+- simple text-to-task when parseable; add note; match-score *display*; cached result viewing;
+  confirming/cancelling drafts; basic reminders.
+
+**Included AI package (counts against a plan allowance):**
+- voice-to-text (when included/limited by plan); lead parsing; property description generation; follow-up draft;
+  daily digest; AI-matching *explanation*.
+
+**Premium / add-on (heavy/bulk, limited):**
+- bulk property descriptions; mass lead parsing; automatic matching across many clients/properties; heavy voice
+  usage; agency-level daily reports; campaign personalization.
+
+Rules:
+- **Do not expose token-based microcharging as the primary UX.** Show “AI-действия включены в тариф”, not raw tokens.
+- **Cached views do not charge.**
+- **Failed/cancelled/expired drafts do not charge** as completed CRM actions.
+- Heavy/bulk tasks **need limits**.
+- Future **Model Policy / User AI Policy / Cost Policy** control margins per intent/taskType/user/tariff. Provider
+  cost is still tracked internally (`providerCostUsd` on the ledger) for margin analytics — never shown as the UX.
+
+---
+
+## 7. Non-greedy UX principles
+
+- Basic CRM convenience should **feel included**.
+- The user should **not** feel charged for every small button.
+- AI is presented as **assistant value**, not a token vending machine.
+- AI-package limits must be **understandable** (“N AI-действий в месяц по тарифу”).
+- Premium costs correspond to **heavy/bulk automation**, not normal daily usage.
+- **Always show value before asking for upgrades** (let them feel the wow, then offer more capacity).
+
+---
+
+## 8. Integration with existing AI Runtime / AI Controller
+
+- **AI Runtime** remains the execution layer for billable/generative Telegram tasks (same queue/worker/billing/
+  budget-guard/insights as `weekly_report`). No second AI engine for Telegram.
+- **AI Controller** (admin) later surfaces Telegram AI:
+  - usage by taskType (incl. Telegram-originated intents);
+  - provider cost; user/plan limits; failed jobs; budget-blocked jobs; top intents.
+- **Model Policy** (later) chooses cheap/normal/strong model per intent/taskType.
+- **User AI Policy** (later) limits Telegram AI per user/team/plan.
+- Telegram-originated jobs should carry a `source=telegram` marker (and intent) so the AI Controller can filter/segment
+  — to be designed when the first runtime-routed Telegram intent ships (no schema change in this docs task).
+
+---
+
+## 9. Implementation roadmap (staged)
+
+**Wave 0 — docs / architecture** ✅ this task
+- TELEGRAM-AI-OPERATOR-DOCS-1.
+
+**Wave 1 — safe operational input**
+- Text-to-task · Add note · Parse forwarded lead · **Confirm-before-save draft flow** · Unknown/clarification flow.
+- Goal: the draft lifecycle + confirmation UI + one or two rules-first intents, with parse_lead via AI Runtime.
+
+**Wave 2 — voice + property creation**
+- Voice-to-task · Add property from photos + text · Generate 3 property descriptions · Choose/save description ·
+  Create showing/visit · Manual travel buffer.
+
+**Wave 3 — matching + proactive assistant**
+- Match new property → clients · Match client → properties · Telegram daily digest · Post-show follow-up ·
+  Suggested client message. (Reuses the future Smart Matching layer + AI Runtime cached insights.)
+
+**Wave 4 — platform controls**
+- Telegram AI usage in AI Controller · Model Policy · User AI Policy · Cost Policy · Margin analytics · Audit trail ·
+  Agency-level limits.
+
+Each wave item becomes its own task (tests-first, AI-Runtime-routed for billable/generative, confirm-before-save).
+
+---
+
+## 10. Demo narrative (sales)
+
+> Риэлтор приехал на объект, скинул фото и голосовое в Telegram. Comisio создал черновик объекта, предложил
+> 3 описания, сохранил выбранное, нашёл клиентов, кому объект подходит, и предложил отправить подборку.
+
+Framing: **CRM operations through Telegram**, not chatbot entertainment. The realtor never leaves the field; the
+structured records, photos, descriptions, and matches all land in the web CRM (the source of truth) after a single
+tap of confirmation.
+
+---
+
+## 11. Risks / caveats & mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Voice transcription cost | cost/model policy; plan-included with limits; premium for heavy use |
+| Hallucinated fields | extract only from the user's message; confidence thresholds; show missing-fields; confirm-before-save |
+| Ambiguous client/property matching | require confident match else ask; show options; never auto-link on low confidence |
+| Accidental writes without confirmation | mandatory draft → confirm; draft TTL/expiry; no silent writes |
+| Duplicate clients/properties | duplicate detection on confirm; “update existing vs create new” choice |
+| Telegram media handling/storage | bounded media handling; reuse existing storage; size/type limits |
+| Privacy & consent | only user-provided data; no PII in logs/admin; redaction discipline |
+| Rate limits | per-user/plan throttles; reuse existing limiter patterns |
+| Spam / abuse | per-user limits; budget guard; admin soft controls/emergency stop |
+| Overusing expensive models | Model Policy picks cheap by default; premium gated |
+| User trust if AI errs | confirm-before-save; easy edit/cancel; audit; safe fallbacks; no raw provider output in UI |
+
+All mitigations inherit the AI platform rules: AI Runtime routing, no provider call on render, billing only on
+confirmed/succeeded actions, admin controls can only narrow (env is the hard switch).
+
+---
+
+## 12. Related documents
+- `ai-workspace/architecture/ai-controller-architecture.md` — AI platform + admin control plane + platform rules.
+- `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md` — AI Runtime execution layer history.
+- `ai-workspace/decisions/telegram-mini-app-architecture.md`, `telegram-delivery-mode.md` — existing Telegram surface.
+- `ai-workspace/qa/ai-runtime-production-rollout-checklist.md` — rollout/operating runbook (applies to Telegram AI taskTypes too).
