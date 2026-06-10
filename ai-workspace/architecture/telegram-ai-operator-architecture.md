@@ -209,6 +209,20 @@ unchanged — lead-from-text already works via AI; a deterministic Draft-Action 
 AI-CONTROLLER-TELEGRAM-RUNTIME-STATUS-1 (surface bot health in the admin AI Controller / a Bot Status card),
 watchdog/restart/alerting.
 
+### 5b. Standalone runtime & egress portability (✅ TELEGRAM-BOT-RUNTIME-PORTABILITY-1, 2026-06-10)
+
+The `telegram-bot/` workspace is **deployable as a standalone Node service** — it only requires its own `./` modules
++ `dotenv` (no backend/monorepo coupling), runs directly (`node src/bot.js`, no build), and has its own
+`telegram-bot/Dockerfile`. So **Comisio backend/frontend/db stay unchanged** and only the bot moves to a stable,
+**low-latency egress** where `api.telegram.org` is reliably reachable (the earlier silence was a Telegram-only egress
+timeout, IPv4+IPv6). It needs outbound HTTPS to Telegram + the backend (`CRM_API_URL`, with `x-telegram-bot-secret`),
+DNS for both, **IPv4 reachability** (use `--dns-result-order=ipv4first` if IPv6 is flaky), and **no inbound webhook**
+(long-poll). **Only ONE instance may poll per `BOT_TOKEN`** (duplicate → 409; startup warns; distributed lease is the
+future TELEGRAM-ACTIVE-PASSIVE-RUNTIME-1). **Latency must be measured before/after** the move via
+`telegram-bot/scripts/measure-latency.js` (read-only, never prints secrets). Full operational/rollback steps:
+`ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md`. Reliability follow-ups: TELEGRAM-OUTBOX-RETRY-1,
+TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-RUNTIME-WATCHDOG-1, TELEGRAM-EGRESS-FALLBACK-1.
+
 ---
 
 ## 6. Cost / margin philosophy

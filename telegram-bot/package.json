@@ -7,7 +7,8 @@
     "dev": "node src/bot.js",
     "start": "node src/bot.js",
     "test": "node --test",
-    "typecheck": "node --check src/bot.js && node --check src/draftActions.js && node --check src/textToTask.js && node --check src/taskIntent.js && node --check src/ambiguousLinking.js && node --check src/runtimeHealth.js"
+    "typecheck": "node --check src/bot.js && node --check src/draftActions.js && node --check src/textToTask.js && node --check src/taskIntent.js && node --check src/ambiguousLinking.js && node --check src/runtimeHealth.js && node --check scripts/measure-latency.js",
+    "measure-latency": "node scripts/measure-latency.js"
   },
   "dependencies": {
     "dotenv": "^17.4.2"

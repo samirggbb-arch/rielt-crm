@@ -1630,6 +1630,10 @@ function startHealthServer() {
 
 async function poll() {
   console.log('Telegram bot polling started')
+  // TELEGRAM-BOT-RUNTIME-PORTABILITY-1: only ONE instance may poll per BOT_TOKEN.
+  // Running a second poller for the same token causes 409 Conflict / instability.
+  // (Distributed active-passive locking is a future task; this is a reminder only.)
+  console.warn('[telegram-bot] ⚠ Ensure only ONE telegram-bot instance is polling for this BOT_TOKEN (duplicate polling → 409 Conflict).')
   health.setPollingActive(true)
   startHealthServer()
   await startupDiagnostics()
