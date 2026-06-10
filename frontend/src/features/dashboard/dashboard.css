@@ -922,6 +922,54 @@
 .dash-air-fail-copy { display: flex; flex-direction: column; gap: 2px; }
 .dash-air-fail-title { color: var(--c-ink); font-size: 13px; font-weight: 600; }
 
+/* ── FRONTEND-STATUS-1 — user-facing AI job status badge + progress notice ──── */
+.ai-job-progress { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ai-job-progress-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ai-job-attempt {
+  font-size: 11px; font-weight: 600;
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ai-job-hint { color: var(--c-muted); font-size: 11px; }
+
+/* Status badge (reusable) */
+.ai-job-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11px; font-weight: 700;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.ai-job-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.ai-job-badge-queued    { color: var(--c-muted);  background: var(--c-surface-2); border-color: var(--c-line); }
+.ai-job-badge-running   { color: var(--c-accent); background: var(--c-accent-soft); border-color: color-mix(in srgb, var(--c-accent) 22%, transparent); }
+.ai-job-badge-success   { color: var(--c-emerald, #10B981); background: color-mix(in srgb, var(--c-emerald, #10B981) 14%, transparent); }
+.ai-job-badge-error     { color: var(--c-rose);   background: var(--c-rose-soft); border-color: color-mix(in srgb, var(--c-rose) 18%, transparent); }
+.ai-job-badge-cancelled { color: var(--c-amber);  background: var(--c-amber-soft); border-color: color-mix(in srgb, var(--c-amber) 18%, transparent); }
+
+/* Compact created → queued → processing timeline */
+.ai-job-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai-job-step { display: inline-flex; align-items: center; gap: 5px; color: var(--c-muted-2); }
+.ai-job-step + .ai-job-step::before {
+  content: ""; width: 12px; height: 1px; background: var(--c-line-strong);
+  margin-right: 1px; flex: none;
+}
+.ai-job-step-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--c-line-strong); flex: none;
+  transition: background 0.2s;
+}
+.ai-job-step-label { font-size: 10.5px; font-weight: 600; }
+.ai-job-step.is-done .ai-job-step-dot { background: var(--c-accent); }
+.ai-job-step.is-done .ai-job-step-label { color: var(--c-muted); }
+.ai-job-step.is-active .ai-job-step-dot {
+  background: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-accent-soft);
+}
+.ai-job-step.is-active .ai-job-step-label { color: var(--c-accent); }
+
 @media (prefers-reduced-motion: reduce) {
   .dash-air-spinner { animation: none; }
   .dash-air-skel-line { animation: none; }
@@ -931,4 +979,5 @@
   .dash-air-card { padding: 15px 16px; }
   .dash-air-btn { width: 100%; justify-content: center; }
   .dash-air-actions { flex-wrap: wrap; }
+  .ai-job-steps { gap: 4px; }
 }

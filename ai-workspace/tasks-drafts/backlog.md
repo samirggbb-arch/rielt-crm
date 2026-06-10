@@ -3592,6 +3592,12 @@ BL-176 was built on a **wrong root-cause theory** — assumed identical Safari `
 
 ---
 
+## FRONTEND-STATUS-1 ✅ done 2026-06-10
+
+User-facing AI job status UX for the dashboard weekly_report widget — **frontend-only; no backend/provider/billing behaviour changed.** NEW pure `aiJobStatus.ts` (all 7 `AiJobStatus` enum values → label/tone/polling/canRetry; `mapAiJobErrorCopy` safe codes incl. `invalid_provider_output`/`AI_PROVIDER_BUDGET_EXCEEDED`; `formatAttemptText`), NEW `AiJobStatusBadge` + `AiJobProgressNotice` (timeline + attempt + «Обычно занимает до 10–20 секунд.» + timeout copy). Widget shows queued/processing status, maps terminal non-success safely, keeps an existing report on a failed refresh; **job `result` never read/exposed**. Bounded polling / no-POST-on-render / one-job-per-click / runtime-off / STALE / 5-credit / normalizer-only preserved. Real provider smoke already passed. No schema/migration/deps/secret changes. NEW `ai-job-status.contract.test.ts` (+10); backend 1789/1789; frontend build clean; gateway 31/31. Owner commits/pushes manually after review. See `next-execution-plan.md` §8t.
+
+---
+
 ## DASHBOARD-AI-WIDGET-POLISH-1 ✅ done 2026-06-10
 
 Demo-ready UI/UX polish on the cached dashboard `weekly_report` widget — **visual only; no backend/provider/billing behaviour changed.** Premium indigo/purple direction; persuasive future-tense empty state + coverage chips + value-led CTA «Получить AI-анализ недели — 5 кредитов»; calm GENERATING (spinner/skeleton); non-technical FAILED preserving «Кредиты не списаны»; softened DISABLED (cached report readable). **Old «Сводка · что важно» strip fully de-AI'd** (AiIcon star → neutral glyph; import dropped). Page load stays read-only (no POST/enqueue/charge/provider on render); real provider smoke already passed. No schema/migration/deps/secret changes. Backend 1779/1779; frontend build clean; gateway 31/31. See `next-execution-plan.md` §8s.

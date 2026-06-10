@@ -61,6 +61,9 @@ export interface AiJobStatusDto {
   errorCode: string | null
   errorMessage: string | null
   createdAt: string
+  /** Safe progress integers from the backend DTO (no provider data). May be absent on older responses. */
+  attemptsCount?: number
+  maxAttempts?: number
   deduped?: boolean
 }
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AiIcon } from '@/components/comisio'
-import { aiApi, WEEKLY_REPORT_COST, type DashboardWeeklyReportInsight } from '@/api/ai'
+import { aiApi, WEEKLY_REPORT_COST, type AiJobStatusValue, type DashboardWeeklyReportInsight } from '@/api/ai'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/errors'
 import { normalizeWeeklyReportContent } from './weeklyReportContent'
+import { AiJobProgressNotice } from './AiJobProgressNotice'
+import { describeAiJobStatus, mapAiJobErrorCopy } from './aiJobStatus'
 
 // DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 — the dashboard's first GENUINE AI surface.
 // DASHBOARD-AI-WIDGET-POLISH-1 — premium, client-demo-ready visual polish only:
@@ -79,6 +81,10 @@ export function WeeklyReportWidget() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [generating, setGenerating] = useState(false)
+  // FRONTEND-STATUS-1: live, user-facing status of the active job (presentation only).
+  const [jobStatus, setJobStatus] = useState<AiJobStatusValue | null>(null)
+  const [jobAttempts, setJobAttempts] = useState<{ count: number; max: number } | null>(null)
+  const [timedOut, setTimedOut] = useState(false)
   const activeJobIdRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
 
@@ -112,13 +118,21 @@ export function WeeklyReportWidget() {
         try {
           const job = await aiApi.getAiJob(jobId)
           if (!mountedRef.current || activeJobIdRef.current !== jobId) return
+          // Surface live status (queued vs processing) + safe attempt counter.
+          setJobStatus(job.status)
+          if (typeof job.attemptsCount === 'number' && typeof job.maxAttempts === 'number') {
+            setJobAttempts({ count: job.attemptsCount, max: job.maxAttempts })
+          }
           if (TERMINAL.includes(job.status)) {
             activeJobIdRef.current = null
             setGenerating(false)
             if (job.status === 'SUCCEEDED') {
+              setJobStatus(null) // clear so a fresh READY view isn't treated as a finished job
               await fetchInsight()
             } else {
-              setError('Не удалось создать отчёт. Кредиты не списаны.')
+              // Map the SAFE terminal code (e.g. invalid_provider_output,
+              // AI_PROVIDER_BUDGET_EXCEEDED) — never raw provider output.
+              setError(mapAiJobErrorCopy(job.errorCode))
               await fetchInsight()
             }
             return
@@ -129,6 +143,7 @@ export function WeeklyReportWidget() {
         if (attempts >= MAX_POLLS) {
           activeJobIdRef.current = null
           setGenerating(false)
+          setTimedOut(true) // bounded polling gave up — show calm timeout copy
           await fetchInsight() // pick up persistent GENERATING/READY state
           return
         }
@@ -142,34 +157,43 @@ export function WeeklyReportWidget() {
   const handleGenerate = useCallback(async () => {
     if (generating || activeJobIdRef.current) return // no duplicate jobs on re-click/re-render
     setError(null)
+    setTimedOut(false)
+    setJobAttempts(null)
+    setJobStatus('QUEUED') // optimistic — real status arrives on the first poll
     setGenerating(true)
     const idempotencyKey = `dash-weekly-${Date.now()}` // stable per click, not per render
     try {
       const job = await aiApi.createWeeklyReportJob(idempotencyKey)
       activeJobIdRef.current = job.id
+      setJobStatus(job.status)
+      if (typeof job.attemptsCount === 'number' && typeof job.maxAttempts === 'number') {
+        setJobAttempts({ count: job.attemptsCount, max: job.maxAttempts })
+      }
       pollJob(job.id)
     } catch (err) {
       setGenerating(false)
+      setJobStatus(null)
+      // Prefer the stable backend `code`; fall back to a safe generic message.
       const code = getApiErrorCode(err)
-      if (code === 'INSUFFICIENT_CREDITS') {
-        setError('Недостаточно Comisio Coins. Пополните баланс, чтобы создать отчёт.')
-      } else if (code === 'AI_BLOCKED') {
-        setError('AI-функции заблокированы для аккаунта. Обратитесь в поддержку.')
-      } else if (code === 'AI_RUNTIME_DISABLED') {
-        setError('AI-отчёты временно недоступны. Попробуйте позже.')
-      } else {
-        setError(getApiErrorMessage(err, 'Не удалось создать отчёт. Кредиты не списаны.'))
-      }
+      setError(code ? mapAiJobErrorCopy(code) : getApiErrorMessage(err, 'Не удалось создать отчёт. Кредиты не списаны.'))
     }
   }, [generating, pollJob])
 
-  const isGeneratingView = generating || insight?.state === 'GENERATING' || insight?.isGenerating === true
+  // A terminal non-success job (FAILED/CANCELLED/EXPIRED) ends the generating
+  // view immediately, even if the cached insight hasn't flipped to FAILED yet.
+  const jobEndedNonSuccess = jobStatus === 'FAILED' || jobStatus === 'CANCELLED' || jobStatus === 'EXPIRED'
+  const isGeneratingView =
+    !jobEndedNonSuccess && (generating || insight?.state === 'GENERATING' || insight?.isGenerating === true)
   const runtimeOff = insight?.runtimeEnabled === false
   // Normalize object | JSON-string | plain-text content into clean sections — the
   // user must never see raw JSON braces for a parseable report.
   const report = normalizeWeeklyReportContent(insight?.content ?? null, insight?.summaryText ?? null)
   const state = insight?.state ?? 'MISSING'
   const isReady = (state === 'READY' || state === 'STALE') && !!report
+  // Dedicated failed card only when there is no readable report to fall back to
+  // (a failed *refresh* over an existing report keeps showing the report + a banner).
+  const showFailed = (jobEndedNonSuccess || state === 'FAILED') && !isReady
+  const failTitle = jobEndedNonSuccess ? describeAiJobStatus(jobStatus).label : 'Не удалось создать отчёт'
 
   // CTA copy is state-aware: a strong value-led label before first generation, a
   // calm "refresh" once a report exists, a recovery label after a failure.
@@ -228,7 +252,12 @@ export function WeeklyReportWidget() {
             <span className="dash-air-spinner" aria-hidden="true" />
             <div className="dash-air-gen-copy">
               <div className="dash-air-gen-title">AI формирует отчёт…</div>
-              <div className="dash-air-muted">Анализируем активность за неделю — это занимает несколько секунд.</div>
+              <AiJobProgressNotice
+                status={jobStatus ?? 'QUEUED'}
+                attemptsCount={jobAttempts?.count}
+                maxAttempts={jobAttempts?.max}
+                timedOut={timedOut}
+              />
             </div>
           </div>
           <div className="dash-air-skeleton" aria-hidden="true">
@@ -237,7 +266,7 @@ export function WeeklyReportWidget() {
             <span className="dash-air-skel-line w-2/3" />
           </div>
         </div>
-      ) : state === 'FAILED' ? (
+      ) : showFailed ? (
         <div className="dash-air-body">
           <div className="dash-air-failed">
             <span className="dash-air-fail-ic" aria-hidden="true">
@@ -246,7 +275,7 @@ export function WeeklyReportWidget() {
               </svg>
             </span>
             <div className="dash-air-fail-copy">
-              <div className="dash-air-fail-title">Не удалось создать отчёт</div>
+              <div className="dash-air-fail-title">{failTitle}</div>
               <div className="dash-air-muted">Кредиты не списаны — можно попробовать ещё раз.</div>
             </div>
           </div>
