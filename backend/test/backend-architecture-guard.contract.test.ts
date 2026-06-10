@@ -755,6 +755,74 @@ test('§8 controllers must not import AI provider SDKs or AI-router/cost service
   )
 })
 
+// ─── §8b. AI job API surface (BL-198d) is allowed, but stays thin ───────────────
+// The /api/ai/jobs controller + route may exist over the BL-198b adapter, but it
+// must: be gated by AI_RUNTIME_ENABLED (return 503 when off), make NO provider /
+// EU-gateway calls, write NO ledger / set NO chargedLedgerId, and NOT start the
+// worker runtime. Charging + provider execution are later owner-gated blocks.
+
+const AI_JOBS_CONTROLLER_FILE = path.join(SRC, 'controllers', 'ai-jobs.controller.ts')
+const AI_JOBS_ROUTE_FILE = path.join(SRC, 'routes', 'ai.routes.ts')
+
+test('§8b AI job API controller exists and is gated by AI_RUNTIME_ENABLED', () => {
+  assert.ok(fs.existsSync(AI_JOBS_CONTROLLER_FILE), 'ai-jobs.controller.ts should exist after BL-198d')
+  const src = fs.readFileSync(AI_JOBS_CONTROLLER_FILE, 'utf8')
+  // The runtime gate must consult isAiRuntimeEnabled() and emit the typed code.
+  assert.ok(/isAiRuntimeEnabled\s*\(/.test(src), 'controller must consult isAiRuntimeEnabled()')
+  assert.ok(/AI_RUNTIME_DISABLED/.test(src), 'controller must emit the AI_RUNTIME_DISABLED code')
+  assert.ok(/\b503\b/.test(src), 'disabled runtime must map to 503')
+  // The gate must be applied to the jobs routes (every /jobs route wired through it).
+  const route = fs.readFileSync(AI_JOBS_ROUTE_FILE, 'utf8')
+  const jobsRouteLines = route.split('\n').filter((l) => /router\.(post|get|delete)\(\s*'\/jobs/.test(l))
+  assert.ok(jobsRouteLines.length >= 4, 'all four /jobs routes must be registered')
+  for (const line of jobsRouteLines) {
+    assert.ok(/requireAiRuntimeEnabled/.test(line), `jobs route must apply the runtime gate: ${line.trim()}`)
+  }
+})
+
+test('§8b AI job API makes NO provider / EU-gateway calls', () => {
+  const bannedImports = [
+    '@anthropic-ai/sdk', 'anthropic', 'openai',
+    './claude.service', '../claude.service', '../services/claude.service',
+    'aiModelRouter', 'aiProviderCost',
+  ]
+  for (const file of [AI_JOBS_CONTROLLER_FILE, AI_JOBS_ROUTE_FILE]) {
+    const src = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(BACKEND_ROOT, file)
+    for (const imp of bannedImports) {
+      assert.ok(
+        !new RegExp(`from\\s+['"][^'"]*${imp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+        `${rel} must not import a provider/router/cost surface (${imp}) — BL-198d makes no provider calls`,
+      )
+    }
+    assert.ok(!/\bfetch\s*\(/.test(src), `${rel} must not call fetch() — no provider HTTP in BL-198d`)
+    assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), `${rel} must not touch the EU gateway`)
+  }
+})
+
+test('§8b AI job API writes NO ledger and does NOT start the worker runtime', () => {
+  const bannedLedger = ['spendAiCredits', 'refundAiCredits', 'grantMonthlyCredits', 'grantPurchasedCredits']
+  const bannedWorker = ['startAiRuntimeWorker', 'maybeStartAiRuntimeWorker', 'createAiRuntimeWorker', 'runOneAiRuntimeTick']
+  for (const file of [AI_JOBS_CONTROLLER_FILE, AI_JOBS_ROUTE_FILE]) {
+    const src = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(BACKEND_ROOT, file)
+    for (const fn of bannedLedger) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not call ${fn}() — no charging in BL-198d`)
+    }
+    assert.ok(!/chargedLedgerId\s*:/.test(src), `${rel} must not set chargedLedgerId — charging is BL-198e`)
+    for (const fn of bannedWorker) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not ${fn}() — API does not boot the worker runtime`)
+    }
+    // No queue/redis library may sneak in via the API surface.
+    for (const lib of ['bullmq', 'ioredis', '\\bredis\\b', 'arq']) {
+      assert.ok(
+        !new RegExp(`from\\s+['"][^'"]*${lib}[^'"]*['"]`).test(src),
+        `${rel} must not import a queue/redis library (${lib})`,
+      )
+    }
+  }
+})
+
 // ─── §9. Prisma / migration sanity ──────────────────────────────────────
 
 test('§9 schema.prisma does NOT introduce a model whose name contains "Encrypt" or "Cipher"', () => {

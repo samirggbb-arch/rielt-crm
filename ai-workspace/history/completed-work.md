@@ -12657,6 +12657,59 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-JOB-API-1 / BL-198d — thin authenticated AI job API (runtime-gated) ✅ 2026-06-10
+
+**Тип:** fourth AI Runtime implementation block — **thin authenticated job API over the BL-198b adapter, runtime-gated**. No AI provider/EU-gateway/Anthropic/claude.service calls; no credit spend/reserve; no `AiUsageLedger` write; no `chargedLedgerId`; no worker boot/wiring; no `weekly_report` business logic; no page AI bars/`AiInsight`; no frontend; no dependencies; no Redis/BullMQ; no schema/migration change. `lead_parsing` stays synchronous; `app.ts` untouched.
+**Приоритет:** P1 — lets authenticated users create / read / list / request-cancel their own AI jobs ahead of charging (BL-198e) and worker boot.
+**Связано:** AI-RUNTIME-WORKER-SKELETON-1 / BL-198c (worker) → **AI-RUNTIME-JOB-API-1 (this entry)** → AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e (charge-on-success + first real task + worker boot wiring; next, owner-gated).
+
+### Что сделано
+
+**Routes (in `backend/src/routes/ai.routes.ts` — already mounted at `/api/ai` with `router.use(authMiddleware)`, so `app.ts` is untouched):**
+
+| Route | Method | Auth | Runtime gate | Adapter call | Charges? | Provider? | Response |
+|---|---|---|---|---|---|---|---|
+| `/api/ai/jobs` | POST | ✅ | 503 `AI_RUNTIME_DISABLED` if off | `enqueueAiJob` → `getAiTaskStatus` | ❌ | ❌ | 201 new / 200 deduped + safe DTO + `{deduped}` |
+| `/api/ai/jobs/:id` | GET | ✅ | 503 if off | `getAiTaskStatus(userId)` | ❌ | ❌ | 200 safe DTO; 404 not-found/not-owned |
+| `/api/ai/jobs` | GET | ✅ | 503 if off | `listUserAiJobs(userId)` | ❌ | ❌ | 200 `{ jobs: [safe DTO…] }` |
+| `/api/ai/jobs/:id` | DELETE | ✅ | 503 if off | `cancelAiJob(userId)` | ❌ | ❌ | 200 safe DTO; 404 not-owned; 409 already-terminal |
+
+**NEW `backend/src/controllers/ai-jobs.controller.ts`** — `requireAiRuntimeEnabled` gate + `createJob`/`getJob`/`listJobs`/`cancelJob`. Thin: each handler validates (where applicable) → calls one adapter method scoped to `req.userId` → returns the adapter's safe DTO. 201 vs 200 keyed off `result.deduped`. Cross-user/missing → 404 (indistinguishable). Imports only the adapter + gate + typed errors from `services/ai-runtime` (no provider, no worker).
+
+**NEW `backend/src/validators/ai-jobs.validator.ts`** — Zod, mirrors `tasks.validator.ts` (typed `AiJobApiValidationError` carrying `details[]` → `respondValidationError`). `taskType` allow-list = **only `worker_skeleton_echo`** (`weekly_report`/unknown rejected); `payload` **≤16 KB** serialized (no huge blob / raw prompt stored); `idempotencyKey` 8–200; `priority` int [-100,100]; `runAfter` ISO; list `limit` coerced [1,100], `status` enum, `taskType`/`beforeId` bounded.
+
+**Runtime-enabled gate (owner decision):** every /jobs route runs `requireAiRuntimeEnabled` first. When `AI_RUNTIME_ENABLED` is not truthy → **503 `{ error, code: 'AI_RUNTIME_DISABLED' }`**, `next()` not called, the adapter is never reached → **no silent enqueue while disabled**. The existing sync `/api/ai/balance` endpoint is intentionally NOT gated.
+
+**Auth/ownership:** all routes require the authenticated user (router-level `authMiddleware`); every adapter call carries `userId: req.userId` (server-derived, never `req.body.userId`); another user's job is 404.
+
+**Rate limit:** conservative `createJobLimiter` (30 / 15 min) on `POST /jobs` only — **additive** on the global 300/15 min (never relaxes it); the gate runs before it (disabled 503s don't consume the create budget).
+
+**Error mapping:** `AiJobNotFoundError`/`AiJobForbiddenError`→404, `AiJobAlreadyTerminalError`/`AiJobInvalidTransitionError`→409, validation→400 envelope, `AiJobInvalidInputError`→400, unexpected→500 (logged, no stack leak).
+
+**Safe DTO:** the adapter's `toJobStatusDto` (BL-198b) already strips lock/lease/idempotencyKey/inputHash/`chargedLedgerId`; the controller returns it as-is and never re-introduces an internal field (guarded).
+
+### Architecture guard (BL-211)
+
+**NEW §8b** — the AI job API surface (`ai-jobs.controller.ts` + `ai.routes.ts`) may exist but stays thin: gate present (`isAiRuntimeEnabled`/`AI_RUNTIME_DISABLED`/503; all four /jobs routes wired through `requireAiRuntimeEnabled`); **no** provider/EU-gateway/`fetch`; **no** ledger spend/refund/`chargedLedgerId`; **no** `startAiRuntimeWorker`/`maybeStartAiRuntimeWorker`/`createAiRuntimeWorker`/`runOneAiRuntimeTick`; **no** Redis/BullMQ/Arq import. §8 (controllers no direct provider import) stays green automatically (new controller imports only the adapter). Plus 2 documented `MUTATION_EXCEPTIONS` entries in `backend-contract-hardening.contract.test.ts` (the entity→controller mapper points `ai.routes.ts` at `ai.controller.ts`; validation actually lives in the separate `ai-jobs.controller.ts`).
+
+### Tests
+
+- **NEW `backend/test/ai-jobs.validator.test.ts`** (~15, pure Zod): allow-list = only `worker_skeleton_echo`; `weekly_report`/unknown/missing rejected; oversized payload rejected; idempotencyKey/priority/runAfter bounds; list limit coercion + bounds; status enum; taskType/beforeId passthrough.
+- **NEW `backend/test/ai-jobs.contract.test.ts`** (~12): **real gate behaviour** (disabled→503 `AI_RUNTIME_DISABLED` + `next()` NOT called; explicit `false`→503; enabled→`next()`); allow-list↔`WORKER_SKELETON_ECHO` linkage; source-scan — adapter wiring, `req.userId` ownership + `:id` from params, 201/200-by-`deduped`, error mapping (404/409 + validation envelope), safe-DTO non-leak, no provider/ledger/worker-boot/`fetch`; route auth + 4 gated /jobs routes + create-job limiter + `/balance` ungated.
+
+### Validation
+
+Backend **1580 → 1610/1610 (+30)**; gateway **31/31**; backend build clean (`tsc`); frontend build clean (`tsc -b && vite build`); `PREDEPLOY_ALLOW_DIRTY=1 npm run predeploy:local` ✅; `git diff --check` clean; no secrets in diff; **0 deps**; `app.ts`/schema/migration untouched. **AI Runtime still default-off** — in production the /jobs routes return 503 until `AI_RUNTIME_ENABLED=true`.
+
+### Файлы (7)
+
+`backend/src/controllers/ai-jobs.controller.ts` (new), `backend/src/validators/ai-jobs.validator.ts` (new), `backend/test/ai-jobs.validator.test.ts` (new), `backend/test/ai-jobs.contract.test.ts` (new), `backend/src/routes/ai.routes.ts` (M — 4 /jobs routes + gate + limiter), `backend/test/backend-architecture-guard.contract.test.ts` (M — §8b), `backend/test/backend-contract-hardening.contract.test.ts` (M — 2 route-coverage exceptions).
+
+### Next
+
+- **Owner choice:** **AI-RUNTIME-LEDGER-INTEGRATION-1 / BL-198e** — charge-on-success exactly-once via the `chargedLedgerId` latch (correlated to `AiUsageLedger` through the existing `relatedEntityType='ai_job'`/`relatedEntityId=jobId`), first real async task (`weekly_report` candidate), and worker boot wiring into `app.ts` (+ shutdown stop hook). Owner-gated; tests-first.
+- **AI page bars / `AiInsight`/`AiSummary` remain BL-198k** — lazy/explicit/cache-safe, charge-on-success only; no auto-generation on page render; cached summaries do not charge.
+
 ## AI-RUNTIME-WORKER-SKELETON-1 / BL-198c — env-gated in-process worker skeleton ✅ 2026-06-09
 
 **Тип:** third AI Runtime implementation block — **worker skeleton only, inert by default**. No AI provider/EU-gateway/Anthropic/claude.service calls; no ledger write; no credit charge; no `chargedLedgerId`; no `weekly_report`/CRM logic; no public API; no frontend; no dependencies; no Redis/BullMQ. `lead_parsing` stays synchronous.

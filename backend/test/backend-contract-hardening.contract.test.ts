@@ -105,6 +105,11 @@ const MUTATION_EXCEPTIONS: Array<{ file: string; pattern: RegExp; reason: string
   { file: 'deals.routes.ts', pattern: /router\.patch\(\s*['"]\/:id\/showings\/:showingId['"]/, reason: 'PATCH showing result — F2 PINNED DEFERRED (inline-only single-field check; future DEALS-SHOWING-SCHEMA-1)' },
   // tasks DELETE — id only (CRM core):
   { file: 'tasks.routes.ts', pattern: /router\.delete\(\s*['"]\/:id['"]/, reason: 'DELETE task — id only (ownership check via tasks.service.deleteTask findFirst, BL-189)' },
+  // AI job API (BL-198d) — ai.routes.ts maps (by entity name) to ai.controller.ts
+  // (balance only); the /jobs mutations are validated in the separate
+  // ai-jobs.controller.ts, which the entity→controller mapper does not auto-detect:
+  { file: 'ai.routes.ts', pattern: /router\.post\(\s*['"]\/jobs['"]/, reason: 'POST /jobs — validated via validateCreateAiJobBody in ai-jobs.controller.ts (BL-198d), gated by requireAiRuntimeEnabled; covered by ai-jobs.validator.test.ts + ai-jobs.contract.test.ts' },
+  { file: 'ai.routes.ts', pattern: /router\.delete\(\s*['"]\/jobs\/:id['"]/, reason: 'DELETE /jobs/:id — id-only cancel request, no body; ownership enforced in adapter, gated by requireAiRuntimeEnabled (BL-198d)' },
 ]
 
 const ROUTE_FILES = walkTs(path.join(BACKEND_ROOT, 'src/routes'))
