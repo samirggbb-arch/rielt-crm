@@ -131,6 +131,72 @@ test('hardening: top-level array → top_level_array reason (object expected)', 
   }
 })
 
+// ── PLAINTEXT-FALLBACK-1: contentful plain-text report (no JSON) is accepted ─────
+
+const PLAINTEXT_REPORT =
+  'За прошедшую неделю команда добавила пять новых клиентов и закрыла две сделки. ' +
+  'Рекомендуется сосредоточиться на показах объектов и обновлении задач.'
+
+test('fallback: contentful plain-text (no JSON object) → summary set, empty detail arrays', () => {
+  const out = parseWeeklyReportProviderOutput(PLAINTEXT_REPORT)
+  assert.ok(out.summary.startsWith('За прошедшую неделю'))
+  assert.deepEqual(out.highlights, [])
+  assert.deepEqual(out.risks, [])
+  assert.deepEqual(out.nextActions, [])
+  assert.equal(out.title, 'Еженедельный отчёт')
+})
+
+test('fallback: plain-text wrapped in a markdown fence is accepted (fence stripped)', () => {
+  const out = parseWeeklyReportProviderOutput('```\n' + PLAINTEXT_REPORT + '\n```')
+  assert.ok(out.summary.startsWith('За прошедшую неделю'))
+})
+
+test('fallback: summary is capped to MAX_TEXT (2000) and never carries more', () => {
+  const huge = 'Отчёт. ' + 'а'.repeat(5000)
+  const out = parseWeeklyReportProviderOutput(huge)
+  assert.ok(out.summary.length <= 2000)
+})
+
+test('fallback: empty string → empty_output (no charge)', () => {
+  assert.throws(() => parseWeeklyReportProviderOutput(''), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'empty_output')
+})
+
+test('fallback: too-short text → output_too_short (no charge)', () => {
+  assert.throws(() => parseWeeklyReportProviderOutput('короткий текст'), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'output_too_short')
+})
+
+test('fallback: HTML error page → html_output (no charge)', () => {
+  const html = '<!doctype html><html><head><title>502 Bad Gateway</title></head><body>nginx</body></html>'
+  assert.throws(() => parseWeeklyReportProviderOutput(html), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'html_output')
+})
+
+test('fallback: provider/transport error text → provider_error_text (no charge)', () => {
+  const err = 'Error: upstream timeout while contacting the model gateway. Please try again later, the service is unavailable.'
+  assert.throws(() => parseWeeklyReportProviderOutput(err), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'provider_error_text')
+})
+
+test('fallback: model refusal text → provider_error_text (no charge)', () => {
+  const refusal = 'I am unable to process this request as an AI language model, please provide more context about the report.'
+  assert.throws(() => parseWeeklyReportProviderOutput(refusal), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'provider_error_text')
+})
+
+test('fallback: secret-bearing text → unsafe_content (never stored)', () => {
+  const leaky = 'Отчёт за неделю готов, детали по ключу api_key=sk-ant-abc123 в системе мониторинга команды риелторов.'
+  assert.throws(() => parseWeeklyReportProviderOutput(leaky), (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'unsafe_content')
+})
+
+test('fallback: JSON path is UNCHANGED — valid JSON never triggers the fallback', () => {
+  const out = parseWeeklyReportProviderOutput('{"title":"T","summary":"S настоящий отчёт","highlights":["a"],"risks":[],"nextActions":[],"metrics":{}}')
+  assert.equal(out.summary, 'S настоящий отчёт')
+  assert.deepEqual(out.highlights, ['a']) // JSON details preserved, not emptied by fallback
+})
+
+test('fallback: malformed JSON (has braces) still fails hard — NOT treated as plaintext', () => {
+  // Has a brace span that does not parse → invalid_json (the fallback only triggers on no_json_object).
+  assert.throws(() => parseWeeklyReportProviderOutput('Отчёт { this : is broken json } и далее по тексту много слов'),
+    (e) => e instanceof AiTaskInvalidOutputError && e.reason === 'invalid_json')
+})
+
 test('buildWeeklyReportPrompt sends aggregate COUNTS only — no PII tokens', () => {
   const ctx: WeeklyReportContext = {
     rangeStart: '2026-06-03', rangeEnd: '2026-06-10', days: 7,
@@ -231,12 +297,14 @@ test('runner provider failure: retryable, NO insight write (so nothing to charge
 })
 
 test('runner invalid provider output: safe failure, NO insight write, safe errorMessage reason, insight FAILED', async () => {
+  // 'totally not json' has no JSON object AND is too short to be a plaintext report
+  // → the plaintext fallback rejects it as output_too_short (still safe + uncharged).
   const { runner, calls } = makeRunnerDeps({ providerText: 'totally not json' })
   const res = await runner.runWeeklyReportTask(JOB)
   assert.equal(res.ok, false)
   assert.equal((res as { errorCode: string }).errorCode, 'invalid_provider_output')
   // Safe, content-free reason token threaded for ops/admin — never raw output.
-  assert.equal((res as { errorMessage?: string }).errorMessage, 'no_json_object')
+  assert.equal((res as { errorMessage?: string }).errorMessage, 'output_too_short')
   assert.equal(calls.upsert.length, 0)
   assert.equal(calls.failed.length, 1, 'insight marked FAILED')
   assert.equal(calls.failed[0].errorCode, 'invalid_provider_output')
@@ -259,6 +327,29 @@ test('runner invalid output (missing summary) → FAILED with missing_required_f
   assert.equal(res.ok, false)
   assert.equal((res as { errorMessage?: string }).errorMessage, 'missing_required_field:summary')
   assert.equal(calls.upsert.length, 0) // no READY insight → nothing to charge
+})
+
+test('runner PLAINTEXT fallback success: contentful prose (no JSON) → ok, insight cached, providerUsage threads (charge path runs)', async () => {
+  const plaintext = 'За неделю добавлено пять клиентов, закрыто две сделки; рекомендуется усилить показы объектов и обновить задачи.'
+  const { runner, calls } = makeRunnerDeps({ providerText: plaintext })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, true)
+  assert.equal(calls.provider, 1)
+  assert.equal(calls.upsert.length, 1) // READY insight cached → worker will charge once
+  // providerCostUsd still threads on a fallback success.
+  const usage = (res as { providerUsage?: { providerCostUsd: number | null } }).providerUsage
+  assert.equal(usage!.providerCostUsd, 0.0042)
+})
+
+test('runner PLAINTEXT fallback reject (HTML error page) → FAILED, safe reason, no insight, insight FAILED', async () => {
+  const html = '<!doctype html><html><head><title>502 Bad Gateway</title></head><body>err</body></html>'
+  const { runner, calls } = makeRunnerDeps({ providerText: html })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, false)
+  assert.equal((res as { errorCode: string }).errorCode, 'invalid_provider_output')
+  assert.equal((res as { errorMessage?: string }).errorMessage, 'html_output')
+  assert.equal(calls.upsert.length, 0) // no READY insight → nothing to charge
+  assert.equal(calls.failed.length, 1) // insight marked FAILED
 })
 
 test('runner provider budget exceeded: blocks BEFORE provider call, no charge, no READY insight, marks FAILED', async () => {

@@ -31,6 +31,9 @@ const MAX_RANGE_DAYS = 92
 const MAX_TEXT = 2_000
 const MAX_LIST = 10
 const MAX_LIST_ITEM = 280
+// Minimum trimmed length (chars) for the plaintext fallback to be considered a
+// contentful report (WEEKLY-REPORT-PLAINTEXT-FALLBACK-1).
+const MIN_PLAINTEXT_FALLBACK_LEN = 40
 
 /**
  * Provider usage/cost metadata captured from the provider response
@@ -209,15 +212,83 @@ export function extractJsonObjectFromModelOutput(input: unknown): Record<string,
   throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'invalid_json')
 }
 
+// ─── Plaintext fallback (WEEKLY-REPORT-PLAINTEXT-FALLBACK-1) ───────────────────────
+// A real model sometimes returns a contentful PLAIN-TEXT weekly report instead of
+// JSON. Rather than failing (no_json_object), accept the sanitized text as the
+// report `summary` — but conservatively: reject empty / too-short / provider-error
+// / HTML-error / secret-bearing output. The raw text is NEVER stored or logged
+// beyond the sanitized, capped summary.
+
+/** Heuristic: the output is an HTML error page, not a report. */
+function looksLikeHtmlOutput(text: string): boolean {
+  return /<!doctype\s+html|<html\b|<\/html>|<body\b|<head\b|<title\b/i.test(text)
+}
+
+/** Heuristic: the output is a provider/transport error or a model refusal, not a report. */
+function looksLikeProviderErrorText(text: string): boolean {
+  return (
+    /\b(rate[ -]?limit|gateway timeout|bad gateway|service unavailable|internal server error|too many requests|request timed out|upstream (error|timeout))\b/i.test(text) ||
+    /\b(unauthorized|forbidden|invalid api key|authentication failed)\b/i.test(text) ||
+    /\b(i am unable to|i'm unable to|i cannot (process|complete|help)|i can'?t (process|complete|help)|as an ai language model)\b/i.test(text) ||
+    /\bя не могу (обработать|выполнить|помочь|сформировать)\b/i.test(text)
+  )
+}
+
+/** Heuristic: the output carries secret-like markers — never store it. */
+function looksLikeSecretBearing(text: string): boolean {
+  return /sk-ant-|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|\bBearer\s+[A-Za-z0-9._-]{20,}|\bapi[_-]?key\b\s*[:=]/i.test(text)
+}
+
+/**
+ * Build a weekly_report from a contentful PLAIN-TEXT provider response. Throws
+ * AiTaskInvalidOutputError with a SAFE reason token when the text is not an
+ * acceptable report (empty_output / output_too_short / provider_error_text /
+ * html_output / unsafe_content). The sanitized text becomes `summary`; detail
+ * arrays are empty. The raw text is never returned/stored beyond `summary`.
+ */
+export function buildWeeklyReportPlaintextFallback(raw: unknown): WeeklyReportContent {
+  if (typeof raw !== 'string') throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'empty_output')
+  const text = stripCodeFence(stripBom(raw)).trim()
+  if (!text) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'empty_output')
+  if (looksLikeHtmlOutput(text)) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'html_output')
+  if (looksLikeProviderErrorText(text)) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'provider_error_text')
+  if (looksLikeSecretBearing(text)) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'unsafe_content')
+  if (text.length < MIN_PLAINTEXT_FALLBACK_LEN) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'output_too_short')
+  // Contentful = enough real letters/digits, not just punctuation/markdown noise.
+  const alnum = (text.match(/[\p{L}\p{N}]/gu) || []).length
+  if (alnum < MIN_PLAINTEXT_FALLBACK_LEN) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'output_too_short')
+  return {
+    title: 'Еженедельный отчёт',
+    summary: safeText(text, MAX_TEXT),
+    highlights: [],
+    risks: [],
+    nextActions: [],
+    metrics: {},
+  }
+}
+
 /**
  * Extract + strictly validate + safely normalize a weekly_report provider
  * response into structured content. Throws AiTaskInvalidOutputError (with a safe
  * reason) when the required `summary` is absent. Optional arrays default to [],
  * strings are trimmed/capped, array lengths are capped — total schema mismatch is
  * never silently accepted.
+ *
+ * Plaintext fallback: when the provider returns NO JSON object at all (the model
+ * answered in prose), accept a contentful plain-text report as the `summary`
+ * instead of failing. Any OTHER JSON failure (invalid_json / top_level_array /
+ * not_an_object / missing_required_field) is still a hard, uncharged failure.
  */
 export function parseWeeklyReportProviderOutput(raw: unknown): WeeklyReportContent {
-  const obj = extractJsonObjectFromModelOutput(raw)
+  let obj: Record<string, unknown>
+  try {
+    obj = extractJsonObjectFromModelOutput(raw)
+  } catch (err) {
+    if (err instanceof AiTaskInvalidOutputError && err.reason === 'no_json_object') {
+      return buildWeeklyReportPlaintextFallback(raw) // throws a safe reason if not acceptable
+    }
+    throw err
+  }
   const title = safeText(obj['title'], 200) || 'Еженедельный отчёт'
   const summary = safeText(obj['summary'])
   if (!summary) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'missing_required_field:summary')

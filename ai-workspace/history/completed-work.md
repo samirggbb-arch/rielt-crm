@@ -12657,6 +12657,41 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## WEEKLY-REPORT-PLAINTEXT-FALLBACK-1 — safe plaintext fallback after the second safe-failure smoke ✅ 2026-06-10
+
+**Тип:** backend — fixes the second real `weekly_report` provider smoke failure. No schema/migration/deps change; `lead_parsing` synchronous; no real provider call in tests; no raw provider output exposed; backend-only (no frontend change — the dashboard already renders empty detail arrays gracefully).
+
+### Real staging evidence (owner-observed)
+After `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1` was deployed, 1 new `weekly_report` job from the dashboard UI (id `cmq7vk301…`) **reached the provider and FAILED SAFELY**: **3/3 attempts**, error **`invalid_provider_output` — `no_json_object`**, admin **no charge**. The hardened JSON parser correctly found no JSON object — the real provider returned a **plain-text** weekly report (prose), not JSON.
+
+### Fix
+- `parseWeeklyReportProviderOutput` now wraps `extractJsonObjectFromModelOutput`; **only when it throws `no_json_object`** does it attempt the plaintext fallback. Any other JSON failure (`invalid_json` / `top_level_array` / `not_an_object` / `missing_required_field`) is re-thrown → hard, uncharged failure (unchanged).
+- **NEW `buildWeeklyReportPlaintextFallback(raw)`** (dependency-free, exported): strips BOM + a wrapping code fence, trims, runs conservative safety checks, then returns `{ title: 'Еженедельный отчёт', summary: <sanitized text>, highlights: [], risks: [], nextActions: [], metrics: {} }`.
+- **Acceptance:** trimmed length ≥ 40 chars **and** ≥ 40 real letters/digits (Unicode-aware), not provider-error / HTML / secret-bearing.
+- **Rejects (safe content-free reason tokens):** `empty_output`, `output_too_short`, `provider_error_text` (transport phrasings — rate-limit / gateway timeout / 5xx / auth — and model refusals incl. RU `я не могу …`), `html_output` (`<!doctype html` / `<html>` / `<body>` …), `unsafe_content` (`sk-ant-` / `BEGIN … PRIVATE KEY` / `AKIA…` / long `Bearer …` / `api_key=`).
+- **Sanitization:** the report text is stored **only** as `summary`, capped to `MAX_TEXT` (2000) via the existing `safeText`. Raw output is never logged, stored, or returned beyond the sanitized summary.
+
+### Charging / safety (unchanged path)
+On fallback success the runner returns `ok` exactly as for JSON → the worker marks SUCCEEDED, caches the READY insight, and charges **exactly once** via the billing finalizer; `providerCostUsd` still threads into the ledger. On fallback reject → job FAILED, **no charge, no ledger row, no `chargedLedgerId`, no READY insight, insight FAILED**.
+
+### Dashboard
+No frontend change: `WeeklyReportWidget`'s `List` returns `null` for empty arrays, so the summary renders as the report body and empty `highlights`/`risks`/`nextActions` render nothing. No new AI call on render.
+
+### Architecture guard
+Unchanged — BL-211 §7f still holds (runner never logs/returns raw provider output; the fallback only stores the sanitized summary). Billing remains the sole ledger-charge path; controllers/frontend make no provider call.
+
+### Tests
++13 (no real provider call): pure — contentful plaintext → summary + empty arrays; fenced plaintext accepted; summary capped to 2000; empty → `empty_output`; too-short → `output_too_short`; HTML → `html_output`; transport-error + refusal → `provider_error_text`; secret-bearing → `unsafe_content`; **JSON path unchanged** (valid JSON never triggers fallback, details preserved); malformed-JSON-with-braces still `invalid_json`. Runner — plaintext fallback success → ok + insight cached + `providerUsage` threads; HTML reject → FAILED `html_output` + insight FAILED + no upsert.
+
+### Validation
+backend **1758 → 1771/1771 (+13)**; backend `tsc --noEmit` clean; frontend `tsc -b && vite build` clean; gateway 31/31; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
+### Cleanup reminders (owner — STILL OUTSTANDING) + next
+- **`LOAD_TEST_BYPASS_IPS` was still active on staging — unset it.**
+- Return AI gates to `AI_RUNTIME_ENABLED=false` / `AI_RUNTIME_WORKER_ENABLED=false` after the smoke window.
+- Rotate/invalidate any exposed token.
+- **A repeat tiny `weekly_report` provider smoke (1 job) remains owner-gated** — rerun after redeploying dev with the fallback to confirm a real plain-text response now **SUCCEEDS** → charge once → `providerCostUsd` stored → insight READY → dashboard shows the summary.
+
 ## WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1 — harden real-LLM JSON parsing after the first safe-failure smoke ✅ 2026-06-10
 
 **Тип:** backend — fixes the first real `weekly_report` provider smoke failure. No schema/migration/deps change; `lead_parsing` synchronous; no real provider call in tests; no raw provider output exposed anywhere.

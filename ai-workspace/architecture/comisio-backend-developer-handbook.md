@@ -217,13 +217,29 @@ safe `errorMessage` и показываются в admin **обрезанным�
 нет READY insight, insight FAILED); `providerCostUsd` по-прежнему пишется на success; budget guard по-прежнему
 блокирует до вызова провайдера. Без схемы/миграции/deps. +13 тестов (без реального провайдера). backend 1758/1758.
 
-**⚠️ Cleanup (owner, после smoke-окна):** на staging `LOAD_TEST_BYPASS_IPS` оставался активным — снять;
-вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED` в `false`; ротировать любой засветившийся токен.
+**Plaintext fallback (готово, WEEKLY-REPORT-PLAINTEXT-FALLBACK-1):** второй реальный smoke (1 UI-job
+`cmq7vk301…`) снова **дошёл до провайдера и упал БЕЗОПАСНО** — 3/3, `invalid_provider_output — no_json_object`,
+**без charge**: усиленный JSON-парсер корректно не нашёл JSON-объект, т.к. провайдер вернул **plain-text**
+отчёт. **Фикс:** `parseWeeklyReportProviderOutput` теперь **только при `no_json_object`** вызывает
+`buildWeeklyReportPlaintextFallback(raw)` — снимает BOM + обёрточный код-fence, trim, и принимает
+контентный отчёт как `{ title, summary:<sanitized>, highlights:[], risks:[], nextActions:[], metrics:{} }`.
+**Консервативные reject** (safe content-free reason-токены, без raw output): `empty_output`, `output_too_short`
+(< 40 символов / < 40 букв-цифр), `provider_error_text` (transport/refusal-фразы), `html_output`,
+`unsafe_content` (secret-маркеры). Sanitized-текст хранится **только** как `summary` (cap 2000); raw output
+нигде не логируется/не хранится/не отдаётся. Любой ДРУГОЙ JSON-сбой (`invalid_json`/`top_level_array`/
+`not_an_object`/`missing_required_field`) по-прежнему падает жёстко + без списания. На success-фоллбэке —
+обычный путь: SUCCEEDED → READY insight → charge **ровно один раз** → `providerCostUsd` пишется. Дашборд без
+изменений (пустые массивы не рендерятся — `List` возвращает null). Backend-only; без схемы/миграции/deps.
++13 тестов (без реального провайдера). backend 1771/1771.
+
+**⚠️ Cleanup (owner, STILL OUTSTANDING после обоих smoke-окон):** на staging `LOAD_TEST_BYPASS_IPS` оставался
+активным — снять; вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED` в `false`; ротировать любой
+засветившийся токен.
 
 **Безопасные следующие шаги:** повторный owner-gated тонкий `weekly_report` provider smoke (1 job) после
-редеплоя dev с этим фиксом (real-ответ должен распарситься → SUCCEEDED → charge once → `providerCostUsd` →
-insight READY) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI с `providerCostUsd`
-(округлённо; raw usage/prompt не показывать).
+редеплоя dev с фоллбэком (real plain-text должен теперь **SUCCEEDED** → charge once → `providerCostUsd` →
+insight READY → дашборд показывает summary) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально
+admin-finance UI с `providerCostUsd` (округлённо; raw usage/prompt не показывать).
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

@@ -118,6 +118,7 @@ export {
   buildWeeklyReportPrompt,
   extractJsonObjectFromModelOutput,
   parseWeeklyReportProviderOutput,
+  buildWeeklyReportPlaintextFallback,
   parseWeeklyReportResult,
   toWeeklyReportInsightContent,
   createWeeklyReportRunner,

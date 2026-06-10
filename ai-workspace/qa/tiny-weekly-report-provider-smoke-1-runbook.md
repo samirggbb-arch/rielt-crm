@@ -1,8 +1,10 @@
 # TINY-WEEKLY-REPORT-PROVIDER-SMOKE-1 — runbook + results
 
-**Status of this document:** **EXECUTED 2026-06-10 — reached provider, FAILED SAFELY** (`invalid_provider_output`,
-no charge). Output-parsing **hardening shipped** in `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1`; a **repeat
-tiny smoke remains owner-gated**. See §10 for the real recorded results. **No metrics are fabricated.**
+**Status of this document:** **EXECUTED ×2 (2026-06-10) — both reached provider, FAILED SAFELY** (no charge).
+Run #1 → `invalid_provider_output` (JSON wrapping) → fixed by `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1`.
+Run #2 → `invalid_provider_output — no_json_object` (model returned **plain text**, not JSON) → fixed by
+`WEEKLY-REPORT-PLAINTEXT-FALLBACK-1` (safe plaintext fallback). A **repeat tiny smoke remains owner-gated**.
+See §10 for both real recorded results. **No metrics are fabricated.**
 
 This is the **real, paid provider path** (`weekly_report` → claude.service → EU gateway / Anthropic). The
 agent itself has no staging/Coolify/provider/token access — the §10 results are **owner-supplied/observed**.
@@ -212,13 +214,32 @@ the **provider output did not match the parser/schema**, so the job failed **saf
 - **No raw provider output** is logged, stored in the admin DTO, or exposed to the frontend. Invalid output stays **uncharged**, no ledger, no READY insight, insight FAILED.
 - Tests added for fenced/prose/object/BOM/schema-echo success + invalid/missing-field/array safe-fail. **No real provider call in tests.**
 
-### ⚠️ Cleanup reminders (owner — from this smoke window)
+## 10b. Results — Run #2 (2026-06-10, after hardening deploy) — reached provider, FAILED SAFELY (plain text)
+
+Second real owner-observed run, after `WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1` was deployed.
+
+- Jobs: **1** (dashboard UI). Job id (shortened): `cmq7vk301…`
+- Final status: **FAILED**. Attempts: **3 / 3**.
+- Error: **`invalid_provider_output` — `no_json_object`** (hardened parser found no JSON object).
+- Credits charged: **0**; ledger rows: **0**; insight: **FAILED**. Admin: **no charge**.
+- **Diagnosis:** the real provider returned a **plain-text** weekly report (prose, not JSON), so the
+  JSON-only parser correctly found no object and failed safely.
+
+### Fix shipped — WEEKLY-REPORT-PLAINTEXT-FALLBACK-1
+- `parseWeeklyReportProviderOutput` now, **only when extraction yields `no_json_object`**, attempts a
+  **safe plaintext fallback** `buildWeeklyReportPlaintextFallback(raw)`: strips BOM + a wrapping code fence,
+  trims, then accepts a contentful report as `{ title, summary:<sanitized text>, highlights:[], risks:[], nextActions:[], metrics:{} }`.
+- **Conservative rejects** (safe reason tokens, no raw output): `empty_output`, `output_too_short` (< 40 chars or < 40 real letters/digits), `provider_error_text` (transport/refusal phrasing), `html_output` (HTML error page), `unsafe_content` (secret-like markers).
+- The sanitized text is stored **only** as `summary` (capped to 2000 chars); raw output is never logged/stored/exposed. Any OTHER JSON failure (`invalid_json`/`top_level_array`/`not_an_object`/`missing_required_field`) still fails hard and uncharged.
+- On fallback success the normal path runs: SUCCEEDED → READY insight → charge exactly once → `providerCostUsd` threads. Dashboard renders the summary (empty detail arrays render nothing — `List` returns null). +13 tests; **no real provider call**. backend 1771/1771.
+
+### ⚠️ Cleanup reminders (owner — STILL OUTSTANDING from both smoke windows)
 - **`LOAD_TEST_BYPASS_IPS` was still active on staging — UNSET it now.**
 - Return the staging AI gates to **`AI_RUNTIME_ENABLED=false` / `AI_RUNTIME_WORKER_ENABLED=false`** after the smoke window.
 - **Rotate/invalidate** any auth token that appeared in a screenshot/log during the smoke.
 
 ### Next
-- **Repeat tiny `weekly_report` provider smoke (1 job) remains owner-gated** — rerun after redeploying dev with this fix to confirm a real model response now parses → SUCCEEDED → charge once → `providerCostUsd` stored → insight READY → dashboard cached.
+- **Repeat tiny `weekly_report` provider smoke (1 job) remains owner-gated** — rerun after redeploying dev with the plaintext fallback to confirm a real plain-text response now **SUCCEEDS** → charge once → `providerCostUsd` stored → insight READY → dashboard shows the summary.
 
 ## 11. Redaction rules (always)
 
