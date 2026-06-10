@@ -35,6 +35,7 @@ payloads, user PII, or full ledger/job UUIDs in docs/logs/screenshots. Provider 
 | Dashboard `weekly_report` widget (rendering fix + polish + status UX) | ✅ complete |
 | Admin AI Runtime visibility (queue health / job / ledger / insight) | ✅ complete |
 | Kill switches + provider budget guard | ✅ complete |
+| Admin soft controls (ADMIN-AI-RUNTIME-CONTROLS-1) | ✅ complete · 🟡 staging-verified PARTIAL (STAGING-AI-CONTROLS-SMOKE-1, 2026-06-10): migration applied + panel visible PASS; soft-toggle behavior pending owner verification |
 | **Known backend blocker for prod rollout** | ❌ **none** |
 
 Full evidence: `tiny-weekly-report-provider-smoke-1-runbook.md` §10/§10b/§10c (owner-observed; no fabricated metrics).
