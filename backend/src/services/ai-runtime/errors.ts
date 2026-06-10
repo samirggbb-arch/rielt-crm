@@ -112,3 +112,21 @@ export class AiInsightInvalidTypeError extends Error {
     this.name = 'AiInsightInvalidTypeError'
   }
 }
+
+// ─── Task-runner errors (AI-RUNTIME-WEEKLY-REPORT-RUNNER-1) ─────────────────────
+// Raised by a real AI task runner. The worker maps them to a retryable/terminal
+// job failure; charging never happens on failure.
+
+export class AiTaskInvalidOutputError extends Error {
+  constructor(public readonly taskType: string, message = 'invalid provider output') {
+    super(`AI task ${taskType}: ${message}`)
+    this.name = 'AiTaskInvalidOutputError'
+  }
+}
+
+export class AiTaskContextError extends Error {
+  constructor(public readonly taskType: string, message = 'failed to build task context') {
+    super(`AI task ${taskType}: ${message}`)
+    this.name = 'AiTaskContextError'
+  }
+}

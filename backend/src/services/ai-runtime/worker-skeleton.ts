@@ -1,14 +1,19 @@
-// AI Runtime worker SKELETON (AI-RUNTIME-WORKER-SKELETON-1 / BL-198c)
+// AI Runtime worker (AI-RUNTIME-WORKER-SKELETON-1 / BL-198c;
+//                     real-task dispatch + charge finalizer in WEEKLY-REPORT-RUNNER-1)
 //
-// Proves the internal job lifecycle over the BL-198b adapter:
-//   claimNextAiJob -> createAiJobAttempt -> (no-op skeleton exec) ->
-//   finishAiJobAttempt -> markJobSucceeded | markJobFailedOrRetrying
+// Drives the internal job lifecycle over the BL-198b adapter:
+//   claimNextAiJob -> createAiJobAttempt -> dispatch(taskType) ->
+//   finishAiJobAttempt -> markJobSucceeded (+ charge finalizer) | markJobFailedOrRetrying
 //
-// HARD LIMITS (enforced by the §7b/§7c architecture guard):
-//   - NO AI provider / EU-gateway / Anthropic / claude.service calls.
-//   - NO provider HTTP (no outbound fetch to any AI provider).
-//   - NO credit ledger writes (no spend/refund); NEVER sets chargedLedgerId.
-//   - NO weekly_report / lead_parsing / CRM business logic.
+// HARD LIMITS (enforced by the §7b/§7c/§7d/§7f architecture guard):
+//   - NO direct AI provider / EU-gateway / Anthropic / claude.service call here —
+//     the provider call lives ONLY inside the injected weekly_report runner.
+//   - NO provider HTTP (no outbound fetch) and NO credit-ledger spend/refund in
+//     this file; it NEVER sets the charge latch. Charging is delegated to the
+//     injected post-success finalizer (billing, BL-198e), which runs only AFTER a
+//     job is marked SUCCEEDED and is exactly-once + idempotent.
+//   - The worker runs NO business logic itself — weekly_report is routed to the
+//     injected runner; with no runner injected the tick is echo-only.
 //   - INERT BY DEFAULT — start() is a no-op unless AI_RUNTIME_WORKER_ENABLED.
 //   - The poller uses a single gated, stoppable setInterval (clearInterval on
 //     stop) with an in-flight guard; no unbounded loops or recursion.
@@ -27,6 +32,8 @@ import {
   getWorkerLeaseMs,
   getWorkerId,
 } from './worker-config'
+import { WEEKLY_REPORT_TASK_TYPE, weeklyReportRunner, type TaskExecResult } from './tasks/weekly-report-runner'
+import { aiJobBilling } from './billing'
 
 // The only taskType the SKELETON will execute. Real task types (weekly_report,
 // lead_parsing, …) are intentionally unsupported here — their execution lands in
@@ -84,6 +91,32 @@ export interface RunTickOptions {
   lockedBy: string
   leaseMs: number
   now?: Date
+  /**
+   * Real-task dispatch for weekly_report. When omitted the tick is echo-only —
+   * any non-echo taskType is an unsupported terminal failure (skeleton semantics,
+   * unchanged from BL-198c).
+   */
+  runWeeklyReport?: (job: ClaimedAiJob) => Promise<TaskExecResult>
+  /**
+   * Post-success charge finalizer (billing, BL-198e). When omitted the tick never
+   * charges. Called only AFTER markJobSucceeded; best-effort (errors are logged,
+   * never rethrown) and idempotent/exactly-once via the billing latch.
+   */
+  chargeOnSuccess?: (jobId: string) => Promise<unknown>
+}
+
+/**
+ * Route a claimed job to its executor. worker_skeleton_echo runs the pure
+ * skeleton echo. weekly_report runs the INJECTED runner (when provided) — the
+ * provider call lives there, never in this file. Any other taskType, or
+ * weekly_report with no runner injected, is an unsupported terminal failure.
+ */
+async function dispatchClaimedAiJob(job: ClaimedAiJob, opts: RunTickOptions): Promise<SkeletonExecResult> {
+  if (job.taskType === WORKER_SKELETON_ECHO) return executeClaimedAiJobSkeleton(job)
+  if (job.taskType === WEEKLY_REPORT_TASK_TYPE && opts.runWeeklyReport) {
+    return opts.runWeeklyReport(job)
+  }
+  return { ok: false, errorCode: AI_TASK_UNSUPPORTED, retryable: false }
 }
 
 /**
@@ -104,25 +137,37 @@ export async function runOneAiRuntimeTick(adapter: WorkerAdapter, opts: RunTickO
   if (!claimed) return { status: 'idle' }
 
   try {
+    const providerLabel = claimed.taskType === WORKER_SKELETON_ECHO ? 'skeleton' : claimed.taskType
     const attempt = await adapter.createAiJobAttempt({
       jobId: claimed.id,
       attemptNo: claimed.attemptsCount,
-      provider: 'skeleton',
+      provider: providerLabel,
       now: opts.now,
     })
 
-    const exec = executeClaimedAiJobSkeleton(claimed)
+    const exec = await dispatchClaimedAiJob(claimed, opts)
 
     if (exec.ok) {
-      await adapter.finishAiJobAttempt({ attemptId: attempt.id, status: 'SUCCEEDED', provider: 'skeleton', now: opts.now })
+      await adapter.finishAiJobAttempt({ attemptId: attempt.id, status: 'SUCCEEDED', provider: providerLabel, now: opts.now })
       await adapter.markJobSucceeded({ jobId: claimed.id, result: exec.result, now: opts.now })
+      // Charge-on-success, exactly-once via the billing latch — ONLY after the job
+      // is SUCCEEDED. Non-billable tasks (echo) are skipped by billing. Best-effort:
+      // a charge failure is logged and never crashes the tick (billing is idempotent
+      // so a later attempt reconciles).
+      if (opts.chargeOnSuccess) {
+        try {
+          await opts.chargeOnSuccess(claimed.id)
+        } catch (chargeErr) {
+          logger.error('[ai-runtime] post-success charge finalizer failed', chargeErr)
+        }
+      }
       return { status: 'succeeded', jobId: claimed.id }
     }
 
     await adapter.finishAiJobAttempt({
       attemptId: attempt.id,
       status: 'FAILED',
-      provider: 'skeleton',
+      provider: providerLabel,
       errorCode: exec.errorCode,
       now: opts.now,
     })
@@ -157,6 +202,10 @@ export interface CreateWorkerOptions {
   enabled?: boolean
   /** Injectable log sink (defaults to the app logger). */
   log?: (msg: string) => void
+  /** Real weekly_report dispatch. Omitted → echo-only tick (no real task). */
+  runWeeklyReport?: (job: ClaimedAiJob) => Promise<TaskExecResult>
+  /** Post-success charge finalizer. Omitted → tick never charges. */
+  chargeOnSuccess?: (jobId: string) => Promise<unknown>
 }
 
 export interface AiRuntimeWorker {
@@ -178,7 +227,12 @@ export function createAiRuntimeWorker(options: CreateWorkerOptions): AiRuntimeWo
   let inFlight = false
 
   function tick(): Promise<TickResult> {
-    return runOneAiRuntimeTick(adapter, { lockedBy, leaseMs })
+    return runOneAiRuntimeTick(adapter, {
+      lockedBy,
+      leaseMs,
+      runWeeklyReport: options.runWeeklyReport,
+      chargeOnSuccess: options.chargeOnSuccess,
+    })
   }
 
   async function onInterval(): Promise<void> {
@@ -225,7 +279,16 @@ const defaultAdapter = createDbAiJobAdapter(prisma)
 let singleton: AiRuntimeWorker | null = null
 
 export function startAiRuntimeWorker(): AiRuntimeWorker {
-  if (!singleton) singleton = createAiRuntimeWorker({ adapter: defaultAdapter })
+  if (!singleton) {
+    singleton = createAiRuntimeWorker({
+      adapter: defaultAdapter,
+      // Production dispatch: the real weekly_report runner (provider call lives
+      // inside it) + the charge-on-success finalizer. Still inert unless the env
+      // switches are set; boot wiring into app.ts remains deferred.
+      runWeeklyReport: (job) => weeklyReportRunner.runWeeklyReportTask(job),
+      chargeOnSuccess: (jobId) => aiJobBilling.maybeChargeAiJobOnSuccess({ jobId }),
+    })
+  }
   singleton.start()
   return singleton
 }

@@ -643,24 +643,30 @@ test('§7b AI Runtime adapter directory exists (queue adapter is allowed)', () =
   )
 })
 
-test('§7b adapter makes NO AI provider / EU-gateway calls', () => {
+test('§7b ai-runtime makes NO AI provider / EU-gateway calls (except the weekly_report runner delegating to claude.service)', () => {
   const bannedImports = [
     '@anthropic-ai/sdk', 'anthropic', 'openai',
     './claude.service', '../claude.service',
     'aiModelRouter', 'aiProviderCost',
   ]
   for (const file of walkTs(AI_RUNTIME_DIR)) {
+    // The weekly_report runner (WEEKLY-REPORT-RUNNER-1) is the ONE sanctioned
+    // provider-delegation site — it MAY import claude.service (asserted in §7f).
+    // Every other provider SDK / router / cost import stays banned even there, and
+    // it still makes no direct fetch / gateway call (it delegates to claude.service).
+    const isRunner = path.basename(file) === 'weekly-report-runner.ts'
     const src = fs.readFileSync(file, 'utf8')
     const rel = path.relative(BACKEND_ROOT, file)
     for (const imp of bannedImports) {
+      if (isRunner && imp.includes('claude.service')) continue
       assert.ok(
         !new RegExp(`from\\s+['"][^'"]*${imp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
-        `adapter ${rel} must not import a provider/router/cost surface (${imp}) — BL-198b is adapter-only`,
+        `${rel} must not import a provider/router/cost surface (${imp})`,
       )
     }
-    // No raw provider HTTP from the adapter.
-    assert.ok(!/\bfetch\s*\(/.test(src), `adapter ${rel} must not call fetch() — no provider HTTP in BL-198b`)
-    assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), `adapter ${rel} must not touch the EU gateway`)
+    // No raw provider HTTP / gateway anywhere in ai-runtime — the runner delegates.
+    assert.ok(!/\bfetch\s*\(/.test(src), `${rel} must not call fetch() — provider HTTP lives in claude.service`)
+    assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), `${rel} must not touch the EU gateway directly`)
   }
 })
 
@@ -767,13 +773,21 @@ test('§7d billing.ts makes NO provider / EU-gateway / fetch call', () => {
   assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'billing must not touch the EU gateway')
 })
 
-test('§7d worker/adapter do NOT call the billing charge functions (integration deferred)', () => {
-  for (const other of ['worker-skeleton.ts', 'db-ai-job-adapter.ts', 'queue-adapter.ts']) {
+test('§7d adapter/queue-interface never charge; worker only delegates via the billing finalizer', () => {
+  // Adapter + queue interface: no charging at all.
+  for (const other of ['db-ai-job-adapter.ts', 'queue-adapter.ts']) {
     const src = fs.readFileSync(path.join(AI_RUNTIME_DIR, other), 'utf8')
-    for (const fn of ['chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'spendAiCredits']) {
-      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${other} must not call ${fn}() — billing wiring is deferred`)
+    for (const fn of ['chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'spendAiCredits', 'refundAiCredits']) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${other} must not call ${fn}() — only billing charges`)
     }
   }
+  // Worker (WEEKLY-REPORT-RUNNER-1): may invoke the billing finalizer
+  // (maybeChargeAiJobOnSuccess) AFTER success, but must NEVER spend/refund directly
+  // or set the charge latch — the actual ledger write stays inside billing.ts.
+  const worker = fs.readFileSync(WORKER_FILE, 'utf8')
+  assert.ok(!/\bspendAiCredits\s*\(/.test(worker), 'worker must not spend directly — billing owns the ledger write')
+  assert.ok(!/\brefundAiCredits\s*\(/.test(worker), 'worker must not refund directly')
+  assert.ok(!/chargedLedgerId\s*:/.test(worker), 'worker must not set the charge latch')
 })
 
 // ─── §7e. AI Insights cache (BL-198k) — lazy/cached; a read never generates ─────
@@ -809,6 +823,46 @@ test('§7e AiInsightDto does not expose internal/secret fields', () => {
   assert.ok(dtoBlock, 'AiInsightDto interface must exist')
   for (const leak of ['sourceHash', 'idempotencyKey', 'lockedBy', 'inputHash', 'chargedLedgerId', 'leasedUntil']) {
     assert.ok(!new RegExp(`\\b${leak}\\b`).test(dtoBlock![1]), `AiInsightDto must not expose ${leak}`)
+  }
+})
+
+// ─── §7f. weekly_report runner (WEEKLY-REPORT-RUNNER-1) is the SOLE provider site ─
+// The runner may delegate to claude.service (provider), write the insight cache,
+// and return a result — but it must NOT charge/spend/latch (that is the worker's
+// post-success finalizer), must NOT call the gateway/fetch directly, and must use
+// COUNT aggregates only (no findMany / raw CRM rows). It is the only ai-runtime
+// file that imports claude.service.
+
+const RUNNER_FILE = path.join(AI_RUNTIME_DIR, 'tasks', 'weekly-report-runner.ts')
+
+test('§7f runner exists, delegates to claude.service, and is the only ai-runtime provider site', () => {
+  assert.ok(fs.existsSync(RUNNER_FILE), 'weekly-report-runner.ts should exist after WEEKLY-REPORT-RUNNER-1')
+  const src = fs.readFileSync(RUNNER_FILE, 'utf8')
+  assert.ok(/from\s+['"][^'"]*claude\.service['"]/.test(src), 'runner delegates the provider call to claude.service')
+  assert.ok(/requestClaudeJson/.test(src), 'runner uses the shared requestClaudeJson transport (no duplicated HMAC/client)')
+  // No OTHER ai-runtime module may import claude.service.
+  for (const file of walkTs(AI_RUNTIME_DIR)) {
+    if (path.basename(file) === 'weekly-report-runner.ts') continue
+    const s = fs.readFileSync(file, 'utf8')
+    assert.ok(!/from\s+['"][^'"]*claude\.service['"]/.test(s), `${path.relative(BACKEND_ROOT, file)} must not import claude.service — only the runner may`)
+  }
+})
+
+test('§7f runner does NOT charge/spend/latch and does NOT call gateway/fetch directly', () => {
+  const src = fs.readFileSync(RUNNER_FILE, 'utf8')
+  for (const fn of ['spendAiCredits', 'refundAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `runner must not call ${fn}() — charging is the worker's post-success finalizer`)
+  }
+  assert.ok(!/chargedLedgerId\s*:/.test(src), 'runner must not set the charge latch')
+  assert.ok(!/\bfetch\s*\(/.test(src), 'runner must not call fetch() directly — delegates to claude.service')
+  assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'runner must not assemble the gateway request itself')
+})
+
+test('§7f runner builds context from COUNT aggregates only (no findMany / raw CRM rows / PII)', () => {
+  const src = fs.readFileSync(RUNNER_FILE, 'utf8')
+  assert.ok(/\.count\s*\(/.test(src), 'runner must use count() aggregates')
+  for (const banned of ['findMany', 'findFirst', '.notes', '.phone', '.email', '.fullName']) {
+    assert.ok(!new RegExp(banned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(src), `runner must not read ${banned} into the prompt — counts only`)
   }
 })
 

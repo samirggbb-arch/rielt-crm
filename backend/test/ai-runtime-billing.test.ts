@@ -285,12 +285,20 @@ test('contract: billing charges via spendAiCredits, latches guarded on chargedLe
   assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(BILLING_SRC), 'no EU gateway')
 })
 
-test('contract: billing integration is deferred — controller/routes/worker do not call the charge fns', () => {
+test('contract: only the worker calls the billing finalizer; controller/routes never charge', () => {
   const SRC = path.join(__dirname, '..', 'src')
-  for (const rel of ['controllers/ai-jobs.controller.ts', 'routes/ai.routes.ts', 'services/ai-runtime/worker-skeleton.ts']) {
+  // Controller + routes: NEVER charge (they may only pre-flight, which is a balance read).
+  for (const rel of ['controllers/ai-jobs.controller.ts', 'routes/ai.routes.ts']) {
     const src = fs.readFileSync(path.join(SRC, rel), 'utf8')
-    for (const fn of ['chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'spendAiCredits']) {
-      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not call ${fn}() yet (deferred)`)
+    for (const fn of ['chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'spendAiCredits', 'refundAiCredits']) {
+      assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `${rel} must not call ${fn}() — charging is the worker's post-success finalizer`)
     }
+  }
+  // Worker (WEEKLY-REPORT-RUNNER-1): may invoke maybeChargeAiJobOnSuccess after
+  // success, but must NEVER spend/refund directly (billing owns the ledger write).
+  const worker = fs.readFileSync(path.join(SRC, 'services/ai-runtime/worker-skeleton.ts'), 'utf8')
+  assert.ok(/\bmaybeChargeAiJobOnSuccess\s*\(/.test(worker), 'worker now charges on success via the billing finalizer')
+  for (const fn of ['spendAiCredits', 'refundAiCredits']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(worker), `worker must not call ${fn}() directly`)
   }
 })

@@ -210,3 +210,115 @@ export async function parseLeadText(
     return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: Date.now() - started, providerCostUsd: 0, providerCostRub: 0 }
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Generic structured-JSON Claude call (AI-RUNTIME-WEEKLY-REPORT-RUNNER-1)
+//
+// Task-agnostic provider primitive over the SAME EU-gateway (primary) /
+// direct-Anthropic (transitional) HMAC client path `parseLeadText` uses — so the
+// AI Runtime weekly_report runner reuses this transport instead of duplicating
+// the gateway/HMAC/fetch logic. It returns the model's RAW text (the caller
+// parses + validates the JSON for its task). `parseLeadText` is left untouched.
+//
+// Unlike `parseLeadText` there is NO silent local fallback: when no provider is
+// configured or the call fails, it throws `ProviderUnavailableError` so the
+// worker maps it to a retryable job failure (and never charges).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export class ProviderUnavailableError extends Error {
+  constructor(message = 'AI provider unavailable') {
+    super(message)
+    this.name = 'ProviderUnavailableError'
+  }
+}
+
+export interface ClaudeJsonRequest {
+  /** For per-user usage logging + model routing scope. */
+  userId: string
+  /** Routing/cost action type (e.g. 'weekly_report'). */
+  actionType: string
+  /** logAiCall feature label (no PII). */
+  feature: string
+  /** System instruction (no secrets / no raw CRM PII). */
+  systemPrompt: string
+  /** User message (bounded; no secrets / no raw CRM PII). */
+  userPrompt: string
+  plan?: string
+}
+
+export interface ClaudeJsonResult {
+  /** Raw model text — the caller extracts/validates JSON for its task. */
+  text: string
+  model: string
+  inputTokens: number
+  outputTokens: number
+  durationMs: number
+  providerCostUsd: number
+  providerCostRub: number
+}
+
+export async function requestClaudeJson(req: ClaudeJsonRequest): Promise<ClaudeJsonResult> {
+  const gatewayUrl = process.env.AI_GATEWAY_URL
+  const gatewaySecret = process.env.AI_GATEWAY_SHARED_SECRET
+  const directApiKey = process.env.ANTHROPIC_API_KEY
+
+  if (!gatewayUrl && !directApiKey) {
+    throw new ProviderUnavailableError('No AI provider configured (AI_GATEWAY_URL / ANTHROPIC_API_KEY unset)')
+  }
+
+  const resolution = resolveModel({ actionType: req.actionType, plan: req.plan })
+  const started = Date.now()
+  const bodyStr = JSON.stringify({
+    model: resolution.model,
+    max_tokens: resolution.maxTokens,
+    system: [{ type: 'text', text: req.systemPrompt, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: req.userPrompt }],
+  })
+
+  let fetchUrl: string
+  let fetchHeaders: Record<string, string>
+  if (gatewayUrl && gatewaySecret) {
+    const timestamp = Math.floor(Date.now() / 1000).toString()
+    const sig = computeGatewaySignature(timestamp, bodyStr, gatewaySecret)
+    fetchUrl = `${gatewayUrl}/anthropic/v1/messages`
+    fetchHeaders = {
+      'Content-Type': 'application/json',
+      'x-gateway-timestamp': timestamp,
+      'x-gateway-signature': sig,
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': 'prompt-caching-2024-07-31',
+    }
+  } else {
+    fetchUrl = 'https://api.anthropic.com/v1/messages'
+    fetchHeaders = {
+      'Content-Type': 'application/json',
+      'x-api-key': directApiKey!,
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': 'prompt-caching-2024-07-31',
+    }
+  }
+
+  try {
+    const response = await fetch(fetchUrl, {
+      method: 'POST',
+      headers: fetchHeaders,
+      body: bodyStr,
+      signal: AbortSignal.timeout(25_000),
+    })
+    const data = await response.json() as ClaudeResponse
+    if (!response.ok) throw new Error(data?.error?.message || `Claude API ${response.status}`)
+
+    const content = Array.isArray(data.content) ? data.content.find((item: { type?: string }) => item.type === 'text') : null
+    const inputTokens = Number(data.usage?.input_tokens ?? 0)
+    const outputTokens = Number(data.usage?.output_tokens ?? 0)
+    const durationMs = Date.now() - started
+    const { costUsd, costRub } = computeProviderCost(resolution.model, inputTokens, outputTokens)
+
+    logAiCall({ userId: req.userId, feature: req.feature, model: resolution.model, tokensUsed: inputTokens + outputTokens, durationMs, success: true }).catch(() => undefined)
+
+    return { text: content?.text ?? '', model: resolution.model, inputTokens, outputTokens, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
+  } catch (err) {
+    logAiCall({ userId: req.userId, feature: req.feature, model: resolution.model, durationMs: Date.now() - started, success: false, error: err instanceof Error ? err.message : 'Unknown Claude error' }).catch(() => undefined)
+    throw new ProviderUnavailableError(err instanceof Error ? err.message : 'AI provider call failed')
+  }
+}

@@ -4,12 +4,15 @@ import { logger } from '../utils/logger'
 import { respondError, respondValidationError } from '../utils/respond-error'
 import {
   aiJobQueue,
+  aiJobBilling,
   isAiRuntimeEnabled,
   AiJobNotFoundError,
   AiJobForbiddenError,
   AiJobInvalidInputError,
   AiJobInvalidTransitionError,
   AiJobAlreadyTerminalError,
+  AiJobInsufficientCreditsError,
+  AiJobBillingBlockedError,
 } from '../services/ai-runtime'
 import {
   validateCreateAiJobBody,
@@ -75,6 +78,10 @@ function isHiddenAccessError(err: unknown): boolean {
 export async function createJob(req: AuthRequest, res: Response): Promise<Response> {
   try {
     const body = validateCreateAiJobBody(req.body)
+    // Billing pre-flight (charges NOTHING). A non-billable task (worker_skeleton_echo)
+    // passes immediately without a balance check; a billable task (weekly_report) is
+    // balance/block-checked BEFORE enqueue — blocked → 403, insufficient → 402.
+    await aiJobBilling.checkAiJobBillingPreflight({ userId: req.userId!, taskType: body.taskType })
     const result = await aiJobQueue.enqueueAiJob({
       userId: req.userId!,
       taskType: body.taskType,
@@ -89,6 +96,12 @@ export async function createJob(req: AuthRequest, res: Response): Promise<Respon
     return res.status(result.deduped ? 200 : 201).json({ ...dto, deduped: result.deduped })
   } catch (err) {
     if (err instanceof AiJobApiValidationError) return respondValidationError(res, err.details)
+    if (err instanceof AiJobInsufficientCreditsError) {
+      return respondError(res, 402, 'Недостаточно Comisio Coins для этой AI-задачи', { code: 'INSUFFICIENT_CREDITS' })
+    }
+    if (err instanceof AiJobBillingBlockedError) {
+      return respondError(res, 403, 'AI-функции заблокированы для аккаунта', { code: 'AI_BLOCKED' })
+    }
     if (err instanceof AiJobInvalidInputError) return respondError(res, 400, err.message)
     return handleUnexpected(res, 'Не удалось создать AI-задачу', err)
   }

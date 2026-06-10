@@ -104,3 +104,25 @@ export {
   type AiInsightCacheDeps,
   type AiInsightPrismaLike,
 } from './insights'
+
+// ── weekly_report runner (AI-RUNTIME-WEEKLY-REPORT-RUNNER-1) — first real task ──
+// The ONLY AI Runtime provider-call carve-out (delegates to claude.service). The
+// worker dispatches weekly_report here; on success it caches the insight; the
+// worker then charges exactly-once. Not auto-started (boot wiring still deferred).
+export {
+  WEEKLY_REPORT_TASK_TYPE,
+  WEEKLY_REPORT_SCOPE_TYPE,
+  WEEKLY_REPORT_INSIGHT_TYPE,
+  computeWeeklyReportRange,
+  buildWeeklyReportPrompt,
+  parseWeeklyReportResult,
+  toWeeklyReportInsightContent,
+  createWeeklyReportRunner,
+  weeklyReportRunner,
+  type WeeklyReportRunner,
+  type WeeklyReportRunnerDeps,
+  type WeeklyReportContext,
+  type WeeklyReportContent,
+  type WeeklyReportPrismaLike,
+  type TaskExecResult,
+} from './tasks/weekly-report-runner'

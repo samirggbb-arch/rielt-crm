@@ -22,13 +22,14 @@ import { z } from 'zod'
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Allow-list of task types the public create endpoint accepts in BL-198d.
- * Intentionally a single value — the echo task the worker skeleton already
- * supports. Mirrors `WORKER_SKELETON_ECHO` from services/ai-runtime
- * (asserted in the contract test so the two cannot drift). `weekly_report`
- * and other real task types are added in later owner-gated blocks.
+ * Allow-list of task types the public create endpoint accepts. `worker_skeleton_echo`
+ * is the non-billable lifecycle task; `weekly_report` (AI-RUNTIME-WEEKLY-REPORT-RUNNER-1)
+ * is the first real, billable (5-credit) async task — enabled here but still
+ * AI_RUNTIME_ENABLED-gated, explicit-only (no page-load path enqueues it), and
+ * billing-preflighted in the controller before enqueue. Both literals mirror the
+ * runtime constants (asserted in the contract test so they cannot drift).
  */
-export const ALLOWED_AI_JOB_TASK_TYPES = ['worker_skeleton_echo'] as const
+export const ALLOWED_AI_JOB_TASK_TYPES = ['worker_skeleton_echo', 'weekly_report'] as const
 
 /** Closed set of job statuses accepted as a list filter (mirrors AiJobStatus). */
 export const AI_JOB_STATUS_FILTERS = [

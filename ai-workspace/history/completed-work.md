@@ -12657,6 +12657,58 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-WEEKLY-REPORT-RUNNER-1 / BL-198l — first real async AI task ✅ 2026-06-10
+
+**Тип:** first real async AI task — wires the AI Runtime foundation end-to-end. The ONLY new provider-call carve-out is the weekly_report runner. No app.ts/worker-boot wiring; no auto-start; no frontend; no page AI bars; no schema/migration change; no dependencies; AI Runtime stays default-off. `lead_parsing` synchronous; `parseLeadText` untouched.
+**Приоритет:** P1 — the first time the queue/worker/billing/insights layers run together against a provider.
+**Связано:** AI-INSIGHTS-LAZY-CACHED-1 / BL-198k (cache) → **AI-RUNTIME-WEEKLY-REPORT-RUNNER-1 (this entry)** → worker boot wiring / generate-refresh API + frontend AI bar / AI Runtime load smoke — next, owner-gated.
+
+### Weekly report design table
+
+| Component | Purpose | Provider? | Charges? | Writes insight? | Page-load behavior | Tests |
+|---|---|---|---|---|---|---|
+| `weekly-report-runner.ts` | run the task (context→prompt→provider→parse→cache) | ✅ via `claude.service.requestClaudeJson` | ❌ (charge is the worker finalizer) | ✅ on success | never (worker-only; no render path) | DI fakes |
+| `buildWeeklyReportContext` | bounded CRM aggregates | ❌ | ❌ | ❌ | n/a | fake prisma counts |
+| worker dispatch + finalizer | route weekly_report→runner; charge after success | ❌ (delegates) | ✅ `maybeChargeAiJobOnSuccess` after `markJobSucceeded` | ❌ | never (inert by default) | fake adapter + spies |
+| controller pre-flight | balance/block check before enqueue | ❌ | ❌ | ❌ | n/a (explicit POST only) | source-scan |
+
+### Runner / context / prompt / result
+
+`runWeeklyReportTask(job)`: (1) `buildWeeklyReportContext` — **COUNT aggregates only** (clients created/updated, tasks created/completed/overdue, properties created/updated, deals created/closed, showings scheduled) over `computeWeeklyReportRange(payload)` (default 7 days, bounded [1,92]); no names/notes/phones/emails — indexed by `userId`. (2) `buildWeeklyReportPrompt` — strict-JSON system + a user message carrying only the counts. (3) `requestClaudeJson` — a generic transport ADDED to `claude.service` reusing the existing gateway/HMAC/model-router/cost path (`parseLeadText` byte-for-byte untouched); no silent fallback — throws `ProviderUnavailableError` so the worker retries without charging. (4) `parseWeeklyReportResult` — extracts/validates/sanitizes the JSON (caps text + list sizes; missing summary / non-JSON → `AiTaskInvalidOutputError`). (5) on success, `upsertAiInsightFromSucceededJob` caches READY into `ai_insights` (scope `dashboard`, type `weekly_report`, `generatedByJobId`, `sourceHash` from the counts). The job result stored in `ai_jobs.result` is a small sanitized reference (no raw content/prompt).
+
+### Worker dispatch
+
+An async `dispatchClaimedAiJob` routes `worker_skeleton_echo`→the pure skeleton echo and `weekly_report`→the **injected** runner; unknown taskTypes (and `weekly_report` with no runner injected) are unsupported terminal failures. After `markJobSucceeded` the tick runs the **post-success charge finalizer** `chargeOnSuccess` (best-effort, never throws). The runner + finalizer are INJECTED via `RunTickOptions`/`CreateWorkerOptions` (defaults none → echo-only, no charge — **BL-198c skeleton tests unchanged**); only the production singleton `startAiRuntimeWorker` injects the real `weeklyReportRunner.runWeeklyReportTask` + `aiJobBilling.maybeChargeAiJobOnSuccess`.
+
+### Insights write & billing
+
+On success the runner caches the insight (READY, AI_GENERATED, `generatedByJobId`). Charging happens ONLY after `markJobSucceeded`, via `maybeChargeAiJobOnSuccess` — exactly-once through the BL-198e `chargedLedgerId` latch (non-billable echo skipped; provider failure / invalid output / cancel / expire never reach success so never charge; a retry never double-charges). Controller pre-flight (`checkAiJobBillingPreflight`) runs BEFORE enqueue for billable tasks: AI-blocked → 403 `AI_BLOCKED`, insufficient → 402 `INSUFFICIENT_CREDITS`, **no charge in pre-flight**.
+
+### API allow-list
+
+`weekly_report` added to `ALLOWED_AI_JOB_TASK_TYPES` (now `worker_skeleton_echo` + `weekly_report`). Still `AI_RUNTIME_ENABLED`-gated, authenticated, ownership-scoped, and **explicit-only** — no page-load/render path enqueues it. `worker_skeleton_echo` remains allowed + non-billable + unchanged.
+
+### Architecture guard (BL-211)
+
+§7b carves the runner out of the dir-wide `claude.service`-import ban (keeping SDK/router/cost + fetch/gateway bans even there — the runner delegates). §7d now permits the worker's `maybeChargeAiJobOnSuccess` call but still bans direct `spendAiCredits`/`refundAiCredits`/latch in the worker; the adapter/queue-interface stay fully charge-free. **NEW §7f**: the runner is the sole provider site (only ai-runtime file importing `claude.service`), calls no charge/spend/latch, makes no direct `fetch`/gateway call, and builds context from `count()` aggregates only (no `findMany`/`.notes`/`.phone`/`.email`/`.fullName`). §8/§8b unchanged (controller still imports no provider; pre-flight is a balance read, not a charge).
+
+### Tests
+
+**NEW `backend/test/ai-runtime-weekly-report.test.ts`**: pure `computeWeeklyReportRange`/`parseWeeklyReportResult`/`buildWeeklyReportPrompt` (counts-only, no PII tokens); DI runner — provider-called-once + insight cached (scope/type/jobId/sourceHash) / provider-unavailable → retryable + no insight / invalid output → no insight / counts-only; worker — weekly_report success → `markJobSucceeded` + charge finalizer once, failure → `markJobFailedOrRetrying` + **never charges**, no-runner → unsupported (never succeeds/charges), echo unchanged. **Updated** BL-198d validator tests (weekly_report now accepted; unknown still rejected), the BL-198e "integration deferred" test (worker now charges via the finalizer; controller/routes still never charge), and added a controller pre-flight contract + 3 §7f guard tests. **No real provider call in any test** (DI mocks).
+
+### Validation
+
+Backend **1663 → 1678/1678 (+15)**; gateway **31/31**; backend build clean; frontend build clean; `predeploy:local` ✅; `git diff --check` clean; **no secrets/prompts/provider keys in diff or logs** (runner logs only jobId + error code); **0 deps**; **no schema/migration change**; `app.ts` untouched; `parseLeadText` untouched (claude.service purely additive).
+
+### Файлы (12)
+
+`backend/src/services/ai-runtime/tasks/weekly-report-runner.ts` (new), `backend/test/ai-runtime-weekly-report.test.ts` (new), `backend/src/services/claude.service.ts` (M — appended `requestClaudeJson` + `ProviderUnavailableError`), `backend/src/services/ai-runtime/worker-skeleton.ts` (M — dispatch + charge finalizer, injected), `backend/src/services/ai-runtime/errors.ts` (M — 2 task errors), `backend/src/services/ai-runtime/index.ts` (M — runner exports), `backend/src/validators/ai-jobs.validator.ts` (M — allow-list + weekly_report), `backend/src/controllers/ai-jobs.controller.ts` (M — billing pre-flight), `backend/test/backend-architecture-guard.contract.test.ts` (M — §7b/§7d/§7f), `backend/test/ai-jobs.validator.test.ts` + `backend/test/ai-jobs.contract.test.ts` + `backend/test/ai-runtime-billing.test.ts` (M — updated for the new wiring).
+
+### Next
+
+- **Owner choice:** (a) **worker boot wiring** into `app.ts` (+ shutdown stop hook) so queued `weekly_report` jobs actually run (the runner/charge are already wired into `startAiRuntimeWorker`); (b) **generate/refresh API** (`POST .../refresh` → enqueue + `markAiInsightGenerating`) + the **frontend cached-insight AI bar**; (c) **AI Runtime load smoke**.
+- Owner still needs `prisma migrate deploy` on prod (`20260609103430_add_ai_runtime_jobs` + `20260610090000_add_ai_insights`) before enabling the runtime there.
+
 ## AI-INSIGHTS-LAZY-CACHED-1 / BL-198k — AI insight cache contract/schema foundation ✅ 2026-06-10
 
 **Тип:** AI insight product-contract/cache block — **backend contract + cache service + additive schema ONLY**. No AI provider/EU-gateway/Anthropic/claude.service call; **no real `weekly_report` generation**; **no Generate/Refresh API routes**; **no frontend AI bars**; no charge / ledger write / `chargeAiJobOnSuccess` / `enqueueAiJob`; no worker boot; no `AI_RUNTIME_ENABLED` default change; no dependencies; no Redis/BullMQ. `lead_parsing` stays synchronous; `ai-credits.service`/billing/`AiUsageLedger`/`ai_jobs` untouched.

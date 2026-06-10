@@ -4,7 +4,7 @@ import { test } from 'node:test'
 // AI-RUNTIME-JOB-API-1 / BL-198d — AI job API validator unit tests.
 // Pure (Zod only): no DB, no provider, no adapter. Proves the create/list
 // request validators accept the single allowed taskType, reject everything
-// else (incl. weekly_report), and bound payload / paging inputs.
+// (worker_skeleton_echo + weekly_report), reject unknown types, bound inputs.
 
 import {
   validateCreateAiJobBody,
@@ -16,9 +16,8 @@ import {
 
 // ── allow-list ────────────────────────────────────────────────────────────────
 
-test('allow-list contains ONLY worker_skeleton_echo (no weekly_report yet)', () => {
-  assert.deepEqual([...ALLOWED_AI_JOB_TASK_TYPES], ['worker_skeleton_echo'])
-  assert.ok(!ALLOWED_AI_JOB_TASK_TYPES.includes('weekly_report' as never))
+test('allow-list is worker_skeleton_echo + weekly_report (WEEKLY-REPORT-RUNNER-1 enabled it)', () => {
+  assert.deepEqual([...ALLOWED_AI_JOB_TASK_TYPES], ['worker_skeleton_echo', 'weekly_report'])
 })
 
 // ── create body ────────────────────────────────────────────────────────────────
@@ -41,9 +40,14 @@ test('create: accepts optional payload / idempotencyKey / priority / runAfter', 
   assert.deepEqual(out.payload, { sample: true })
 })
 
-test('create: rejects weekly_report (business logic not in this block)', () => {
+test('create: accepts weekly_report (now an allowed billable task — billing preflight gates it in the controller)', () => {
+  const out = validateCreateAiJobBody({ taskType: 'weekly_report', payload: { rangeDays: 7 } })
+  assert.equal(out.taskType, 'weekly_report')
+})
+
+test('create: still rejects an unknown taskType', () => {
   assert.throws(
-    () => validateCreateAiJobBody({ taskType: 'weekly_report' }),
+    () => validateCreateAiJobBody({ taskType: 'monthly_report' }),
     (err: unknown) => err instanceof AiJobApiValidationError && err.details.length > 0,
   )
 })

@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+// AI-RUNTIME-WEEKLY-REPORT-RUNNER-1 — first real async AI task.
+// No live DB and NO real provider: a fake requestClaudeJson + fake prisma counts
+// + fake insight cache (DI) drive the real runner; a fake adapter + spies drive
+// the worker dispatch + charge-on-success wiring. Proves the provider is called
+// once on success, the insight is cached, charging happens ONLY after success,
+// and failures never charge.
+
+import {
+  computeWeeklyReportRange,
+  parseWeeklyReportResult,
+  buildWeeklyReportPrompt,
+  createWeeklyReportRunner,
+  WEEKLY_REPORT_TASK_TYPE,
+  WEEKLY_REPORT_SCOPE_TYPE,
+  type WeeklyReportContext,
+} from '../src/services/ai-runtime/tasks/weekly-report-runner'
+import { ProviderUnavailableError } from '../src/services/claude.service'
+import { runOneAiRuntimeTick, WORKER_SKELETON_ECHO } from '../src/services/ai-runtime/worker-skeleton'
+
+// ── pure helpers ─────────────────────────────────────────────────────────────
+
+test('computeWeeklyReportRange defaults to 7 days and bounds rangeDays', () => {
+  const now = new Date('2026-06-10T12:00:00Z')
+  assert.equal(computeWeeklyReportRange(undefined, now).days, 7)
+  assert.equal(computeWeeklyReportRange({ rangeDays: 30 }, now).days, 30)
+  assert.equal(computeWeeklyReportRange({ rangeDays: 9999 }, now).days, 92) // capped
+  assert.equal(computeWeeklyReportRange({ rangeDays: 0 }, now).days, 1) // floored
+  const r = computeWeeklyReportRange({ rangeDays: 7 }, now)
+  assert.equal(Math.round((r.end.getTime() - r.start.getTime()) / 86_400_000), 7)
+})
+
+test('parseWeeklyReportResult parses valid JSON and sanitizes; throws on invalid/missing summary', () => {
+  const ok = parseWeeklyReportResult('prefix {"title":"T","summary":"S","highlights":["a","b"],"risks":[],"nextActions":["c"],"metrics":{"x":1}} suffix')
+  assert.equal(ok.title, 'T')
+  assert.equal(ok.summary, 'S')
+  assert.deepEqual(ok.highlights, ['a', 'b'])
+  assert.deepEqual(ok.metrics, { x: 1 })
+  assert.throws(() => parseWeeklyReportResult('not json at all'))
+  assert.throws(() => parseWeeklyReportResult('{"title":"T"}')) // missing summary
+})
+
+test('buildWeeklyReportPrompt sends aggregate COUNTS only — no PII tokens', () => {
+  const ctx: WeeklyReportContext = {
+    rangeStart: '2026-06-03', rangeEnd: '2026-06-10', days: 7,
+    clients: { created: 3, updated: 5 }, tasks: { created: 4, completed: 2, overdue: 1 },
+    properties: { created: 1, updated: 0 }, deals: { created: 2, closed: 1 }, showings: { scheduled: 6 },
+  }
+  const { systemPrompt, userPrompt } = buildWeeklyReportPrompt(ctx)
+  assert.match(userPrompt, /"created":3/)
+  assert.ok(systemPrompt.length > 0)
+  for (const pii of ['phone', 'email', 'fullName', 'notes', '@']) {
+    assert.ok(!userPrompt.includes(pii), `prompt must not carry ${pii}`)
+  }
+})
+
+// ── DI runner ────────────────────────────────────────────────────────────────
+
+const VALID_JSON = '{"title":"Неделя","summary":"Итоги","highlights":["x"],"risks":[],"nextActions":["y"],"metrics":{"clients":3}}'
+
+function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error } = {}) {
+  const calls = { provider: 0, upsert: [] as Array<Record<string, unknown>>, counts: 0 }
+  const prisma = {
+    client: { count: async () => { calls.counts++; return 3 } },
+    dealTask: { count: async () => { calls.counts++; return 4 } },
+    property: { count: async () => { calls.counts++; return 1 } },
+    deal: { count: async () => { calls.counts++; return 2 } },
+    dealShowing: { count: async () => { calls.counts++; return 6 } },
+  }
+  const requestClaudeJson = async () => {
+    calls.provider++
+    if (opts.providerThrows) throw opts.providerThrows
+    return { text: opts.providerText ?? VALID_JSON, model: 'test-model' }
+  }
+  const insightCache = {
+    upsertAiInsightFromSucceededJob: async (input: Record<string, unknown>) => {
+      calls.upsert.push(input)
+      return {} as never
+    },
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const runner = createWeeklyReportRunner({ requestClaudeJson, prisma: prisma as any, insightCache: insightCache as any })
+  return { runner, calls }
+}
+
+const JOB = { id: 'job_1', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: { rangeDays: 7 } }
+
+test('runner success: provider called once, insight cached (dashboard/weekly_report + jobId), ok result', async () => {
+  const { runner, calls } = makeRunnerDeps()
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, true)
+  assert.equal(calls.provider, 1)
+  assert.equal(calls.upsert.length, 1)
+  assert.equal(calls.upsert[0].scopeType, WEEKLY_REPORT_SCOPE_TYPE)
+  assert.equal(calls.upsert[0].insightType, 'weekly_report')
+  assert.equal(calls.upsert[0].generatedByJobId, 'job_1')
+  assert.ok(typeof calls.upsert[0].sourceHash === 'string')
+  assert.ok(calls.counts >= 5) // bounded aggregate counts only
+})
+
+test('runner provider failure: retryable, NO insight write (so nothing to charge)', async () => {
+  const { runner, calls } = makeRunnerDeps({ providerThrows: new ProviderUnavailableError('down') })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, false)
+  assert.equal((res as { errorCode: string }).errorCode, 'provider_unavailable')
+  assert.equal((res as { retryable: boolean }).retryable, true)
+  assert.equal(calls.upsert.length, 0)
+})
+
+test('runner invalid provider output: safe failure, NO insight write', async () => {
+  const { runner, calls } = makeRunnerDeps({ providerText: 'totally not json' })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, false)
+  assert.equal((res as { errorCode: string }).errorCode, 'invalid_provider_output')
+  assert.equal(calls.upsert.length, 0)
+})
+
+// ── worker dispatch + charge-on-success wiring ───────────────────────────────────
+
+interface FakeJob { id: string; userId: string; taskType: string; payload: unknown; attemptsCount: number }
+function makeFakeAdapter(job: FakeJob | null) {
+  const calls: string[] = []
+  let claimed = false
+  return {
+    calls,
+    async claimNextAiJob() { if (claimed || !job) return null; claimed = true; return job },
+    async createAiJobAttempt() { calls.push('createAiJobAttempt'); return { id: 'att_1' } },
+    async finishAiJobAttempt() { calls.push('finishAiJobAttempt') },
+    async markJobSucceeded() { calls.push('markJobSucceeded') },
+    async markJobFailedOrRetrying() { calls.push('markJobFailedOrRetrying') },
+  }
+}
+const TICK = { lockedBy: 'w1', leaseMs: 60_000 }
+
+test('worker: weekly_report success → markJobSucceeded then charge finalizer called once', async () => {
+  const adapter = makeFakeAdapter({ id: 'j1', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
+  const charged: string[] = []
+  const res = await runOneAiRuntimeTick(adapter as never, {
+    ...TICK,
+    runWeeklyReport: async () => ({ ok: true, result: { weeklyReport: true } }),
+    chargeOnSuccess: async (jobId) => { charged.push(jobId) },
+  })
+  assert.equal(res.status, 'succeeded')
+  assert.ok(adapter.calls.includes('markJobSucceeded'))
+  assert.deepEqual(charged, ['j1']) // charged exactly once, after success
+})
+
+test('worker: weekly_report failure → markJobFailedOrRetrying and charge finalizer NEVER called', async () => {
+  const adapter = makeFakeAdapter({ id: 'j2', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
+  const charged: string[] = []
+  const res = await runOneAiRuntimeTick(adapter as never, {
+    ...TICK,
+    runWeeklyReport: async () => ({ ok: false, errorCode: 'provider_unavailable', retryable: true }),
+    chargeOnSuccess: async (jobId) => { charged.push(jobId) },
+  })
+  assert.equal(res.status, 'retrying')
+  assert.ok(adapter.calls.includes('markJobFailedOrRetrying'))
+  assert.ok(!adapter.calls.includes('markJobSucceeded'))
+  assert.equal(charged.length, 0) // no charge on failure
+})
+
+test('worker: weekly_report with NO runner injected stays unsupported (never succeeds, never charges)', async () => {
+  const adapter = makeFakeAdapter({ id: 'j3', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
+  const charged: string[] = []
+  const res = await runOneAiRuntimeTick(adapter as never, { ...TICK, chargeOnSuccess: async (id) => { charged.push(id) } })
+  assert.equal(res.status, 'failed')
+  assert.ok(!adapter.calls.includes('markJobSucceeded'))
+  assert.equal(charged.length, 0)
+})
+
+test('worker: echo unchanged — succeeds; charge finalizer is invoked (billing skips non-billable)', async () => {
+  const adapter = makeFakeAdapter({ id: 'j4', userId: 'u1', taskType: WORKER_SKELETON_ECHO, payload: { a: 1 }, attemptsCount: 0 })
+  const charged: string[] = []
+  const res = await runOneAiRuntimeTick(adapter as never, { ...TICK, chargeOnSuccess: async (id) => { charged.push(id) } })
+  assert.equal(res.status, 'succeeded')
+  assert.deepEqual(charged, ['j4']) // finalizer called; real billing no-ops for non-billable echo
+})

@@ -136,6 +136,19 @@ test('createJob returns 201 for new, 200 for deduped', () => {
   assert.ok(/result\.deduped\s*\?\s*200\s*:\s*201/.test(CONTROLLER), 'status keyed off deduped flag')
 })
 
+test('createJob runs the billing pre-flight BEFORE enqueue and maps 402/403 (no charge in pre-flight)', () => {
+  // Pre-flight must precede enqueue in the source order (gate billable tasks early).
+  const preflightIdx = CONTROLLER.indexOf('checkAiJobBillingPreflight')
+  const enqueueIdx = CONTROLLER.indexOf('enqueueAiJob(')
+  assert.ok(preflightIdx > -1 && enqueueIdx > -1 && preflightIdx < enqueueIdx, 'pre-flight precedes enqueue')
+  assert.ok(/AiJobInsufficientCreditsError/.test(CONTROLLER) && /\b402\b/.test(CONTROLLER), 'insufficient → 402')
+  assert.ok(/AiJobBillingBlockedError/.test(CONTROLLER) && /\b403\b/.test(CONTROLLER), 'blocked → 403')
+  // The controller pre-flights but NEVER charges.
+  for (const fn of ['spendAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(CONTROLLER), `controller must not call ${fn}()`)
+  }
+})
+
 test('controller exposes ONLY the safe DTO — no internal/secret fields referenced', () => {
   // The adapter DTO (toJobStatusDto, BL-198b) already strips idempotencyKey /
   // inputHash / lock+lease / chargedLedgerId from every response. Here we assert
