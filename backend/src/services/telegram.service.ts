@@ -5,6 +5,7 @@ import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError,
 import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
+import * as tasksService from './tasks.service'
 
 type RentAction = 'schedule_showing' | 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 type TelegramRentStage = 'call'
@@ -818,4 +819,57 @@ export async function getAiBalanceForChat(chatId: string) {
     resetInDays,
     isAiBlocked: balance.isAiBlocked,
   }
+}
+
+// ── TELEGRAM-TEXT-TO-TASK-1 ───────────────────────────────────────────────────
+// Standalone CRM task creation + safe client search for the bot, AFTER the user
+// confirms a Draft Action. Both resolve chatId→userId server-side (chat must be
+// linked) and reuse existing CRM services. RULES-BASED feature: NO provider call,
+// NO AiUsageLedger row, NO token spend. (A future AI-powered parser MUST instead
+// go through AI Runtime so it appears in Admin AI Finance with source=telegram.)
+
+/** Mask a phone for safe display in the ambiguity picker: keep the last 4 digits. */
+function maskPhoneForDisplay(phone: string | null | undefined): string | null {
+  if (!phone) return null
+  const digits = String(phone).replace(/\D/g, '')
+  if (digits.length < 4) return '•••'
+  const last4 = digits.slice(-4)
+  return `${digits[0] === '7' || digits[0] === '8' ? '+7' : ''}•••••${last4}`
+}
+
+/** Create a standalone task from the bot (post-confirmation). clientId ownership is re-validated by tasks.service. */
+export async function createTaskFromTelegram(input: {
+  chatId: string
+  title: string
+  dueAt?: string | null
+  clientId?: string | null
+  description?: string | null
+}) {
+  const settings = await findSettingsByChatId(input.chatId)
+  return tasksService.createTask(settings.userId, {
+    title: input.title,
+    dueAt: input.dueAt ?? null,
+    clientId: input.clientId ?? null,
+    description: input.description ?? null,
+  })
+}
+
+/** Safe client name search for confident/ambiguous linking. Minimal masked fields only. */
+export async function searchClientsForChat(chatId: string, query: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const q = (query || '').trim()
+  if (q.length < 2) return []
+  const { data } = await clientsService.listClients({
+    userId: settings.userId,
+    page: 1,
+    limit: 6,
+    search: q,
+    sortBy: 'fullName',
+    sortOrder: 'asc',
+  })
+  return (data as Array<{ id: string; fullName: string; phone: string | null }>).map((c) => ({
+    id: c.id,
+    fullName: c.fullName,
+    phoneMasked: maskPhoneForDisplay(c.phone),
+  }))
 }

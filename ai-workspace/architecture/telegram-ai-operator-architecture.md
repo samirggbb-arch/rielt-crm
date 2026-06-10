@@ -230,8 +230,17 @@ Rules:
   callbacks · lifecycle handlers · non-sensitive usage hook), wired into `bot.js` (draft callback branch + dev-gated
   `/draft_test_task` NO-OP demo; no provider call, no CRM write). In-memory storage; persistent `DraftAction` model is
   a documented additive follow-up. Real intents below plug into the registry.
-- Text-to-task (**TELEGRAM-TEXT-TO-TASK-1 — next**) · Add note · Parse forwarded lead · Unknown/clarification flow.
-- Goal: one or two rules-first intents writing via existing CRM services after confirm; parse_lead via AI Runtime.
+- Text-to-task ✅ **TELEGRAM-TEXT-TO-TASK-1 (2026-06-10)** — first real intent: rules-based parse (`telegram-bot/src/textToTask.js`) →
+  `create_task` draft (`taskIntent.js`) → confirm → CRM write via additive bot endpoints `POST /bot/tasks` + `GET /bot/clients/search`
+  (no provider, no tokens, no ledger; client linking with a safe choose-flow for multiple matches; no schema change).
+- Add note · Parse forwarded lead · Unknown/clarification flow — **next** (TELEGRAM-ADD-NOTE-1, TELEGRAM-PARSE-FORWARDED-LEAD-1,
+  TELEGRAM-CREATE-SHOWING-1). parse_lead is AI-powered → MUST go through AI Runtime with `source=telegram`.
+
+> **Finance rule (locked):** a Telegram intent that is rules-based (e.g. text-to-task) is NOT billable and writes NO
+> AiUsageLedger row. The moment a Telegram intent uses the provider (voice transcription, lead parsing, descriptions,
+> matching), it MUST run as an AI Runtime job carrying a `source=telegram` marker so Admin AI Finance shows
+> taskType / source / user / providerCostUsd / providerCostRub / tokens / model / credits. No bot-side provider calls;
+> no hidden costs; no fake finance rows.
 
 **Wave 2 — voice + property creation**
 - Voice-to-task · Add property from photos + text · Generate 3 property descriptions · Choose/save description ·

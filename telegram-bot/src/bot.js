@@ -159,9 +159,17 @@ const {
   handleDraftCancel,
   handleDraftEdit,
   TEST_NOOP_INTENT,
+  DRAFT_STATUS,
 } = require('./draftActions')
 const draftStore = createDraftStore()
 const draftRegistry = registerTestNoopIntent(createIntentRegistry())
+
+// TELEGRAM-TEXT-TO-TASK-1 — first real intent: rules-based text → task draft →
+// confirm → CRM write (via the bot's chatId-resolving /bot/tasks endpoint).
+// Deterministic parsing only — NO provider/LLM/tokens.
+const { parseTextToTask } = require('./textToTask')
+const { buildCreateTaskIntent } = require('./taskIntent')
+draftRegistry.register('create_task', buildCreateTaskIntent())
 
 const stageLabels = {
   new_lead: 'Новый лид',
@@ -856,6 +864,38 @@ async function handleCallback(callback) {
     return
   }
 
+  // TELEGRAM-TEXT-TO-TASK-1 — client disambiguation for a create_task draft:
+  // `task:client:<draftId>:<clientId|none>`. Sets the chosen client on the draft
+  // (no silent link), then shows the normal confirm keyboard.
+  if (type === 'task') {
+    const parts = data.split(':')
+    if (parts[1] !== 'client' || parts.length < 4) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
+      return
+    }
+    const draftId = parts[2]
+    const choice = parts.slice(3).join(':')
+    const draft = draftStore.get(draftId)
+    if (!draft || draft.status !== DRAFT_STATUS.AWAITING) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Черновик устарел. Отправьте запрос заново.' })
+      return
+    }
+    if (choice === 'none') {
+      draft.payload.clientId = null
+      draft.payload.clientName = null
+    } else {
+      const cand = (draft.payload._candidates || []).find((c) => c.id === choice)
+      if (cand) {
+        draft.payload.clientId = cand.id
+        draft.payload.clientName = cand.fullName
+      }
+    }
+    delete draft.payload._candidates
+    await tg('answerCallbackQuery', { callback_query_id: callback.id })
+    await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+    return
+  }
+
   if (type === 'lead') {
     if (dealId === 'mode') {
       const value = data.split(':')[2]
@@ -1085,6 +1125,80 @@ async function handleCallback(callback) {
   await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Неизвестное действие' })
 }
 
+// TELEGRAM-TEXT-TO-TASK-1 — inline keyboard to disambiguate a client name match.
+function chooseClientKeyboard(draftId, candidates) {
+  const rows = candidates.slice(0, 6).map((c) => [{
+    text: c.phoneMasked ? `${c.fullName} · ${c.phoneMasked}` : c.fullName,
+    callback_data: `task:client:${draftId}:${c.id}`,
+  }])
+  rows.push([{ text: 'Без клиента', callback_data: `task:client:${draftId}:none` }])
+  rows.push([{ text: '❌ Отмена', callback_data: `draft:cancel:${draftId}` }])
+  return { reply_markup: { inline_keyboard: rows } }
+}
+
+// TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and
+// send a confirm-before-save draft. Returns true if it handled the message.
+// Deterministic only — NO provider call. Returns false → let other handlers run.
+async function maybeHandleTextToTask(message, chatId, text) {
+  const parsed = parseTextToTask(text)
+  if (!parsed) return false
+  if (parsed.needsClarification) {
+    await send(chatId, parsed.message)
+    return true
+  }
+
+  // Best-effort client linking via the safe search endpoint (no silent wrong link).
+  let clientId = null
+  let clientName = null
+  let candidates = []
+  if (parsed.clientNameGuess) {
+    try {
+      const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.clientNameGuess)}`)
+      candidates = Array.isArray(res.clients) ? res.clients : []
+    } catch (err) {
+      console.error('[telegram-bot] client search failed:', err.message)
+      candidates = []
+    }
+    if (candidates.length === 1) {
+      clientId = candidates[0].id
+      clientName = candidates[0].fullName
+    }
+  }
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'create_task',
+    payload: {
+      title: parsed.title,
+      dueAt: parsed.dueAt,
+      dateLabel: parsed.dateLabel,
+      timeLabel: parsed.timeLabel,
+      clientId,
+      clientName,
+      propertyHint: parsed.propertyHint,
+      description: parsed.propertyHint ? `Контекст: ${parsed.propertyHint}` : null,
+      rawText: parsed.rawText,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence === 'high' ? 0.9 : 0.6,
+    missingFields: parsed.missingFields,
+  })
+
+  // Ambiguous: several clients matched the name → ask, NEVER silently link.
+  if (parsed.clientNameGuess && candidates.length > 1) {
+    draft.payload._candidates = candidates.slice(0, 6)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\nНашёл несколько клиентов по «${parsed.clientNameGuess}». Выберите:`,
+      chooseClientKeyboard(draft.id, candidates),
+    )
+    return true
+  }
+
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  return true
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
@@ -1277,6 +1391,10 @@ async function handleMessage(message) {
     await send(chatId, 'Telegram ещё не подключён к Comisio. Откройте CRM → Интеграции → Telegram и создайте код привязки.')
     return
   }
+
+  // TELEGRAM-TEXT-TO-TASK-1 — task intent (rules-based) takes precedence over the
+  // free-text lead intake; non-task messages fall through unchanged.
+  if (await maybeHandleTextToTask(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 

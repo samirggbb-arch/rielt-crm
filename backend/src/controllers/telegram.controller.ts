@@ -122,6 +122,47 @@ export async function botCreateLead(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-TEXT-TO-TASK-1 — create a standalone task from the bot AFTER the user
+// confirms a Draft Action. Bot-secret guarded; chatId→userId resolved in the
+// service. Rules-based: no provider call, no AiUsageLedger row, no token spend.
+export async function botCreateTask(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, title, dueAt, clientId, description } = req.body ?? {}
+    if (!chatId || !title || typeof title !== 'string' || !title.trim()) {
+      res.status(400).json({ error: 'chatId and title are required' })
+      return
+    }
+    const task = await telegramService.createTaskFromTelegram({
+      chatId: String(chatId),
+      title: String(title),
+      dueAt: dueAt ? String(dueAt) : null,
+      clientId: clientId ? String(clientId) : null,
+      description: description ? String(description) : null,
+    })
+    res.status(201).json(task)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// TELEGRAM-TEXT-TO-TASK-1 — safe client-name search for confident/ambiguous
+// linking. Returns minimal masked fields only. No provider, no ledger.
+export async function botSearchClients(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, q } = req.query
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const clients = await telegramService.searchClientsForChat(String(chatId), q ? String(q) : '')
+    res.json({ clients })
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 export async function botToday(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {

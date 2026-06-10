@@ -7,7 +7,7 @@
     "dev": "node src/bot.js",
     "start": "node src/bot.js",
     "test": "node --test",
-    "typecheck": "node --check src/bot.js && node --check src/draftActions.js"
+    "typecheck": "node --check src/bot.js && node --check src/draftActions.js && node --check src/textToTask.js && node --check src/taskIntent.js"
   },
   "dependencies": {
     "dotenv": "^17.4.2"

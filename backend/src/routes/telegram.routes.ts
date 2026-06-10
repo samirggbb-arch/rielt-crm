@@ -15,6 +15,10 @@ router.get('/bot/today', telegramController.botToday)
 router.get('/bot/stats', telegramController.botStats)
 router.get('/bot/rent-deals', telegramController.botRentDeals)
 router.post('/bot/showings', telegramController.botScheduleShowing)
+// TELEGRAM-TEXT-TO-TASK-1 — standalone task creation (post-confirmation) + safe
+// client search for linking. Bot-secret guarded; chatId→userId in the service.
+router.post('/bot/tasks', telegramController.botCreateTask)
+router.get('/bot/clients/search', telegramController.botSearchClients)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)

@@ -85,6 +85,7 @@ const MUTATION_EXCEPTIONS: Array<{ file: string; pattern: RegExp; reason: string
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/link['"]/, reason: 'POST /bot/link — self-auth + inline required-fields, covered by telegram-backend.contract.test.ts' },
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/leads['"]/, reason: 'POST /bot/leads — self-auth + inline checks' },
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/showings['"]/, reason: 'POST /bot/showings — self-auth + inline' },
+  { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/tasks['"]/, reason: 'POST /bot/tasks — self-auth (hasBotAccess) + inline required-fields (chatId, title); rules-based, no provider, covered by telegram-text-to-task.contract.test.ts (TELEGRAM-TEXT-TO-TASK-1)' },
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/rent-action['"]/, reason: 'POST /bot/rent-action — self-auth + BOT_RENT_ACTIONS closed enum, covered by telegram-backend.contract.test.ts' },
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/rent-stage['"]/, reason: 'POST /bot/rent-stage — self-auth + inline stage="call" check' },
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/bot\/parse-lead['"]/, reason: 'POST /bot/parse-lead — self-auth + inline required-fields' },
