@@ -75,6 +75,17 @@ LOADTEST_EMAIL=<TEST_EMAIL> LOADTEST_PASSWORD=<TEST_PASSWORD> \
 ALLOW_STAGING_WRITES=true RUN_ID=baseline-writes-$(date +%s) \
 k6 run load-tests/k6/baseline.js
 
+# 4) AI Runtime engine smoke (ECHO-ONLY, provider-free) — AI-RUNTIME-LOAD-SMOKE-1.
+#    POST /api/ai/jobs is a write, so ALLOW_STAGING_WRITES=true is required.
+#    The TARGET BACKEND must have BOTH AI_RUNTIME_ENABLED=true and
+#    AI_RUNTIME_WORKER_ENABLED=true for the window, and both AI-Runtime migrations
+#    applied — otherwise POSTs return 503 and the worker never drains jobs.
+#    Full prerequisites + DB verification: ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md
+BASE_URL=https://staging.evometr.ru \
+AUTH_TOKEN=<BEARER>  # or LOADTEST_EMAIL/LOADTEST_PASSWORD \
+ALLOW_STAGING_WRITES=true RUN_ID=ai-smoke-$(date +%s) \
+k6 run load-tests/k6/ai-runtime-smoke.js
+
 # 4) Spike against staging — ramp 10 -> 100 VUs / 3 min. Reads only.
 BASE_URL=https://staging.evometr.ru \
 LOADTEST_EMAIL=<TEST_EMAIL> LOADTEST_PASSWORD=<TEST_PASSWORD> \

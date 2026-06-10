@@ -1,0 +1,162 @@
+# AI-RUNTIME-LOAD-SMOKE-1 — runbook + results
+
+**Status of this document:** runbook + scripts are ready and statically validated.
+**Execution status: NOT YET RUN — blocked on owner env (see §9).** No metrics in
+this file are fabricated; the results table is a template to fill after a real run.
+
+Branch/commit at authoring: `dev` (AI Runtime complete through AI-RUNTIME-WORKER-BOOT-WIRING-1).
+
+---
+
+## 1. Purpose & scope
+
+Validate the AI Runtime engine — **enqueue → worker claim → attempts → SUCCEEDED**
+— under concurrent job creation, using ONLY the provider-free, non-billable
+`worker_skeleton_echo` task. This smoke is **provider-free and charge-free**:
+- NO AI provider / EU-gateway / Anthropic / claude.service call.
+- NO credit spend, NO `AiUsageLedger` row, NO `chargedLedgerId` for echo jobs.
+- The billable `weekly_report` provider task is **explicitly excluded** from the
+  concurrent scenario (a tiny manual provider smoke is documented in §8, doc-only
+  unless the owner approves running it).
+
+## 2. Smoke design table
+
+| Scenario | Target | Concurrency | Duration | Provider? | Charge? | Success criteria | Cleanup |
+|---|---|---|---|---|---|---|---|
+| functional | `POST /api/ai/jobs` echo + `GET /:id` poll + dedupe + list | 2 VUs | ~1 min | ❌ | ❌ | create 200/201; job → SUCCEEDED in window; dedupe same id | echo jobs are ephemeral; optional row cleanup §7 |
+| concurrency (burst) | `POST /api/ai/jobs` echo (create-only) | ramp → 15 VUs | ~3 min | ❌ | ❌ | no 5xx; no 503; 429 expected (create limiter); no stuck RUNNING | — |
+| weekly_report tiny (OPTIONAL, §8) | `POST /api/ai/jobs` weekly_report | 1–3 jobs, manual | n/a | ✅ (real provider) | ✅ (5 credits each) | charged exactly once on success; insight READY | unset gates; note credit cost |
+
+## 3. Files
+
+- `load-tests/k6/ai-runtime-smoke.js` — the profile (functional + concurrency phases; echo-only).
+- `load-tests/k6/scenarios/ai-runtime-echo.js` — the echo scenario (create / poll / dedupe / list; custom metrics).
+- Reuses the existing harness: `config.js` (env classification + prod refusal), `utils/auth.js` (env-only auth), `utils/http.js` (bearer/cookie, no creds logged).
+- Guarded by `backend/test/load-test-harness.contract.test.ts` §8 (echo-only, no `weekly_report`, write-gated, no provider/charge reference, no hardcoded creds).
+
+## 4. Prerequisites (owner — before running)
+
+1. **Target:** `BASE_URL` → **staging or local only**, never production. The harness
+   refuses production writes (`requireNotProductionForWrites()`), and POST
+   `/api/ai/jobs` is a write.
+2. **Migrations applied on the target DB:**
+   - `20260609103430_add_ai_runtime_jobs`
+   - `20260610090000_add_ai_insights`
+   (`npx prisma migrate deploy`)
+3. **Both runtime gates ON for the smoke window** (on the backend process):
+   - `AI_RUNTIME_ENABLED=true`
+   - `AI_RUNTIME_WORKER_ENABLED=true`
+   (Otherwise POSTs return `503 AI_RUNTIME_DISABLED` and the worker never drains jobs.)
+4. **Write opt-in:** `ALLOW_STAGING_WRITES=true` (staging) — the harness write gate.
+5. **Auth (env only, never hardcoded/printed):** `AUTH_TOKEN=<bearer>` OR
+   `LOADTEST_EMAIL` + `LOADTEST_PASSWORD` for a staging test user.
+6. **Optional** `LOAD_TEST_BYPASS_IPS` on the backend — bypasses the GLOBAL
+   300/15min limiter only. **It does NOT bypass the create-job limiter**
+   (`POST /api/ai/jobs`: 30 / 15 min / IP, BL-198d), so the concurrency phase will
+   produce EXPECTED `429`s after ~30 creates per IP. That is a pass (the limiter is
+   a safety feature being validated), not a failure.
+
+## 5. How to run (no secrets in the command history)
+
+```bash
+# Put secrets in an env file OUTSIDE the repo, e.g. $HOME/.comisio-loadtest.env, and source it.
+set -a; . "$HOME/.comisio-loadtest.env"; set +a   # provides AUTH_TOKEN or LOADTEST_EMAIL/PASSWORD
+
+BASE_URL="https://staging.evometr.ru" \
+ALLOW_STAGING_WRITES=true \
+RUN_ID="ai-smoke-$(date +%s)" \
+k6 run load-tests/k6/ai-runtime-smoke.js
+```
+
+Static validation (no network, already run by the agent): `k6 inspect load-tests/k6/ai-runtime-smoke.js`.
+
+## 6. Success criteria (pass/fail)
+
+Hard gates (k6 thresholds fail the run if violated):
+- `ai_smoke_5xx == 0` — the engine never returns 5xx.
+- `ai_smoke_runtime_disabled == 0` — no `503` (both gates must be ON).
+- `ai_smoke_unexpected == 0` — no unexpected 4xx (429 tracked separately, allowed).
+- `POST /api/ai/jobs` p95 < 2000 ms (tune per env).
+
+Manual/observed:
+- Jobs reach **SUCCEEDED** within the poll window; no stuck `RUNNING`/`RETRYING`
+  beyond the lease (default 60 s).
+- Dedupe: a repeated `idempotencyKey` returns the same job id with `deduped: true`.
+- **No provider call** in logs; **no gateway call**; **no process crash**.
+- **No `AiUsageLedger` row** and **no `chargedLedgerId`** for any echo job.
+- Backend `/health` stays green throughout.
+
+## 7. Post-smoke DB verification (psql; do NOT print user PII)
+
+```sql
+-- Echo jobs by status in the smoke window (expect mostly SUCCEEDED, no stuck RUNNING):
+SELECT status, count(*) FROM ai_jobs
+ WHERE "taskType" = 'worker_skeleton_echo' AND "createdAt" >= now() - interval '30 minutes'
+ GROUP BY status ORDER BY status;
+
+-- Attempts recorded for echo jobs (expect >= job count):
+SELECT count(*) FROM ai_job_attempts a JOIN ai_jobs j ON a."jobId" = j.id
+ WHERE j."taskType" = 'worker_skeleton_echo' AND j."createdAt" >= now() - interval '30 minutes';
+
+-- charge latch MUST be null for echo (expect 0):
+SELECT count(*) FROM ai_jobs
+ WHERE "taskType" = 'worker_skeleton_echo' AND "chargedLedgerId" IS NOT NULL;
+
+-- NO ledger rows correlated to echo jobs (expect 0):
+SELECT count(*) FROM ai_usage_ledger
+ WHERE "relatedEntityType" = 'ai_job'
+   AND "relatedEntityId" IN (SELECT id FROM ai_jobs WHERE "taskType" = 'worker_skeleton_echo');
+
+-- No stuck RUNNING/RETRYING past the lease (expect 0 after drain):
+SELECT count(*) FROM ai_jobs
+ WHERE status IN ('RUNNING','RETRYING') AND "leasedUntil" < now()
+   AND "taskType" = 'worker_skeleton_echo';
+
+-- No echo insight rows written (echo does not produce ai_insights; expect 0):
+SELECT count(*) FROM ai_insights WHERE "generatedByJobId" IN
+ (SELECT id FROM ai_jobs WHERE "taskType" = 'worker_skeleton_echo');
+```
+
+Worker-log check: lines should show claim → attempt → succeeded, and **no** provider/gateway log lines for echo.
+
+## 8. OPTIONAL — tiny weekly_report provider smoke (doc-only; owner approval required)
+
+Do **not** run this as part of the concurrent smoke. Only after explicit owner
+approval, and only on staging/local with the gates on:
+- enqueue **1–3** `weekly_report` jobs via `POST /api/ai/jobs` (taskType `weekly_report`);
+- this **does** call the real provider and **charges 5 credits per successful job** (acknowledged cost);
+- verify exactly-once charge: one `ai_usage_ledger` row per job (`relatedEntityType='ai_job'`),
+  `ai_jobs.chargedLedgerId` set once, and an `ai_insights` row READY (scope `dashboard`,
+  insightType `weekly_report`); a repeat/retry must NOT double-charge;
+- pre-flight: an account with insufficient credits → `402`; AI-blocked → `403`.
+No mass concurrency. Max 1–3 jobs.
+
+## 9. Results
+
+| Field | Value |
+|---|---|
+| Executed? | **NO — blocked on owner env** |
+| Environment | _(staging/local — fill in)_ |
+| Commit / branch | _(fill in)_ |
+| Gates state | _(AI_RUNTIME_ENABLED / AI_RUNTIME_WORKER_ENABLED — fill in)_ |
+| Scenario params | functional 2 VUs/1m + concurrency ramp→15 VUs/3m |
+| ai_smoke_5xx / runtime_disabled / unexpected | _(fill in — must be 0/0/0)_ |
+| created / rate_limited / deduped | _(fill in)_ |
+| POST p95 | _(fill in)_ |
+| DB verification (§7) | _(fill in — all expectations met?)_ |
+| Provider/charge observed | _(must be: none / none)_ |
+| Pass/Fail | _(fill in)_ |
+| Cleanup performed | _(see §10)_ |
+
+**Missing prerequisites blocking execution here:** no running backend with the two
+gates enabled, no auth token in the agent environment, and no migrated target DB.
+The agent will not fabricate metrics — fill §9 after a real owner-run.
+
+## 10. Cleanup (owner — after the smoke window)
+
+- Unset the runtime gates if the smoke window is over and they are not meant to stay on:
+  `AI_RUNTIME_ENABLED` and `AI_RUNTIME_WORKER_ENABLED` → unset/false.
+- Unset `LOAD_TEST_BYPASS_IPS` if it was set for the run.
+- Rotate the load-test token if `AUTH_TOKEN`/login was used.
+- (Echo `ai_jobs`/`ai_job_attempts` rows are harmless test data; delete the smoke
+  window's rows if a clean table is desired — they never produced ledger/charge.)

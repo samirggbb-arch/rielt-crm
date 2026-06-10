@@ -114,6 +114,58 @@ Request lifecycle (полный): `comisio-backend-architecture.md` Section 4.
 
 ---
 
+## 3a. AI Runtime — статус для агентов (2026-06-10)
+
+> Async AI задачи (очередь + воркер) **полностью реализованы и switch-on-able, но
+> ВЫКЛЮЧЕНЫ по умолчанию.** Прочитай это перед любой работой рядом с AI Runtime.
+
+**Архитектура (DB-backed очередь, без Redis):** `ai_jobs`/`ai_job_attempts` →
+адаптер очереди (`services/ai-runtime/db-ai-job-adapter.ts`) → in-process воркер
+(`worker-skeleton.ts`) → диспетчинг по `taskType` → раннер задачи → биллинг → кэш
+инсайтов. Поток реальной задачи: **AI job → worker dispatch → weekly_report runner
+→ provider call → `ai_insights` cache write → success → charge-once.**
+
+**Гейты (оба обязательны, по умолчанию false):**
+- `AI_RUNTIME_ENABLED` — мастер-гейт. Без него Job API возвращает `503 AI_RUNTIME_DISABLED` и воркер не стартует.
+- `AI_RUNTIME_WORKER_ENABLED` — гейт воркера. Воркер стартует только если оба true.
+`app.ts` вызывает `maybeStartAiRuntimeWorker()` после `listen` и `stopAiRuntimeWorker()`
+в graceful shutdown; `maybeStart` сам себя гейтит (возвращает null при выключенных гейтах).
+
+**Миграции (накатить до включения гейтов на любом env):**
+`20260609103430_add_ai_runtime_jobs`, `20260610090000_add_ai_insights` — обе аддитивные.
+
+**Жёсткие инварианты (их охраняет BL-211 §7a–g / §8b — не нарушай):**
+- **Provider-вызов разрешён ТОЛЬКО в `services/ai-runtime/tasks/weekly-report-runner.ts`**
+  (делегирует в `claude.service.requestClaudeJson`; `parseLeadText` не трогать). Нигде
+  больше в ai-runtime (контроллеры, роуты, адаптер, биллинг, insights, worker) провайдера нет.
+- **Списание кредитов ТОЛЬКО в `services/ai-runtime/billing.ts`** (`chargeAiJobOnSuccess`,
+  charge-on-success, exactly-once через `chargedLedgerId`-latch). Воркер вызывает финализатор
+  `maybeChargeAiJobOnSuccess` ПОСЛЕ `markJobSucceeded`, но сам не списывает.
+- **`worker_skeleton_echo`** — provider-free, non-billable (для смоука/диагностики).
+  **`weekly_report`** — первая реальная биллинг-задача (5 кредитов), включена в Job API
+  allow-list, но только за гейтом + explicit POST (page-load НИКОГДА не создаёт job).
+- **Чтение кэша инсайтов (`ai_insights`) НИКОГДА не списывает и не зовёт провайдера**
+  (lazy/cached; `MISSING/READY/STALE/GENERATING/FAILED`; placeholder/system = `isAiGenerated:false`).
+- `lead_parsing` остаётся синхронным (отдельный путь, не трогать).
+
+**Не делай без owner-approval:** включать гейты в **проде**; mass-провайдер weekly_report;
+менять биллинг/раннер/insights/провайдер-транспорт; AI-виджеты на фронте.
+
+**Load smoke:** `load-tests/k6/ai-runtime-smoke.js` (ECHO-ONLY, provider-free) +
+runbook `ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md`. Лимитер создания job —
+30/15мин/IP (без bypass), 429 ожидаемы.
+
+**Standing cleanup (после любого smoke):** снять `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED`
+если не должны оставаться включёнными; снять `LOAD_TEST_BYPASS_IPS`; ротировать load-test токен.
+
+**Безопасные следующие шаги:** dashboard cached AI widget (generate/refresh API + бар),
+ADMIN-VISIBILITY (список AI job для админа), KILL-SWITCH формализация, тонкий реальный
+weekly_report smoke — только после owner-approval.
+
+Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
+
+---
+
 ## 4. Локальный запуск
 
 ### Первичная установка (один раз)

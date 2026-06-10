@@ -38,6 +38,9 @@ const REQUIRED_FILES = [
   'scenarios/crm-write-staging-only.js',
   'scenarios/avito-readonly.js',
   'scenarios/tg-shell.js',
+  // AI-RUNTIME-LOAD-SMOKE-1 — provider-free echo smoke.
+  'ai-runtime-smoke.js',
+  'scenarios/ai-runtime-echo.js',
 ]
 
 // ── §1 Required files exist ──────────────────────────────────────────────────
@@ -198,6 +201,38 @@ test('repo package.json was not touched to add k6 dependency', () => {
       !/^k6/i.test(name) && name !== 'k6',
       `package.json must not declare k6 as a dependency. Found: ${name}`,
     )
+  }
+})
+
+// ── §8 AI Runtime echo smoke is provider-free, echo-only, and write-gated ─────
+
+test('ai-runtime-smoke.js gates writes via requireNotProductionForWrites() and requires auth', () => {
+  const src = read('ai-runtime-smoke.js')
+  assert.ok(/export function setup/.test(src), 'ai-runtime-smoke.js must declare setup()')
+  assert.ok(/requireNotProductionForWrites\s*\(/.test(src), 'POST /api/ai/jobs is a write — must gate production')
+  assert.ok(/ensureSession\s*\(/.test(src), 'AI smoke must require an authenticated session')
+})
+
+test('AI Runtime smoke targets ONLY worker_skeleton_echo — never weekly_report (provider-free)', () => {
+  // Ban the QUOTED string literal (an actual taskType enqueue); comments may
+  // mention weekly_report when explaining the safety boundary.
+  for (const rel of ['ai-runtime-smoke.js', 'scenarios/ai-runtime-echo.js']) {
+    assert.ok(
+      !/['"]weekly_report['"]/.test(read(rel)),
+      `${rel} must not enqueue the 'weekly_report' taskType — the echo smoke is provider-free`,
+    )
+  }
+  const scenario = read('scenarios/ai-runtime-echo.js')
+  assert.ok(/['"]worker_skeleton_echo['"]/.test(scenario), 'echo scenario must use the worker_skeleton_echo taskType literal')
+  assert.ok(/\/ai\/jobs/.test(scenario), 'echo scenario must hit the /api/ai/jobs endpoint')
+})
+
+test('AI Runtime smoke makes NO direct provider / EU-gateway / charge reference', () => {
+  for (const rel of ['ai-runtime-smoke.js', 'scenarios/ai-runtime-echo.js']) {
+    const src = read(rel)
+    for (const banned of ['anthropic', 'claude.service', 'AI_GATEWAY', 'spendAiCredits', 'chargeAiJobOnSuccess', 'api.anthropic.com']) {
+      assert.ok(!new RegExp(escapeRegExp(banned), 'i').test(src), `${rel} must not reference ${banned}`)
+    }
   }
 })
 

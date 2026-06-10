@@ -12657,6 +12657,52 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## AI-RUNTIME-LOAD-SMOKE-1 / BL-198h — AI Runtime engine smoke (echo-only) ✅ script/runbook 2026-06-10 (execution owner-gated)
+
+**Тип:** QA load smoke — scripts + runbook + harness guard + agent docs. **Provider-free, charge-free, echo-only.** No backend `src`/schema/migration/deps change. AI Runtime stays default-off (the smoke flips gates only for its window, on staging/local — never production).
+**Приоритет:** P1 — proves the AI Runtime engine is safe under concurrent job creation before broader weekly_report use or frontend AI widgets.
+**Связано:** AI-RUNTIME-WORKER-BOOT-WIRING-1 / BL-198m (boot) → **AI-RUNTIME-LOAD-SMOKE-1 (this entry)** → dashboard cached AI widget / ADMIN-VISIBILITY-1 — next, owner-gated.
+
+### Smoke design table
+
+| Scenario | Target | Concurrency | Duration | Provider? | Charge? | Success criteria | Cleanup |
+|---|---|---|---|---|---|---|---|
+| functional | `POST /api/ai/jobs` echo + `GET /:id` poll + dedupe + list | 2 VUs | ~1m | ❌ | ❌ | 200/201; job → SUCCEEDED in window; dedupe same id | ephemeral test rows |
+| concurrency | `POST /api/ai/jobs` echo (create-only) | ramp→15 VUs | ~3m | ❌ | ❌ | no 5xx/503/unexpected-4xx; 429 expected (create limiter); no stuck RUNNING | — |
+| weekly_report tiny (OPTIONAL) | `POST` weekly_report | 1–3 manual | n/a | ✅ real | ✅ 5cr each | charge-once + insight READY | doc-only, owner approval |
+
+### What was built
+
+- **`load-tests/k6/ai-runtime-smoke.js`** — profile: functional phase (2 VUs/1m, `exec: functional`) + bounded concurrency phase (ramp→15 VUs/3m, `exec: concurrency`, `startTime: 1m`). `setup()` calls `requireNotProductionForWrites()` (POST is a write → refuses production + needs `ALLOW_STAGING_WRITES`) and fails fast if auth is unset. Thresholds: `ai_smoke_5xx==0`, `ai_smoke_runtime_disabled==0`, `ai_smoke_unexpected==0`, POST p95<2000ms.
+- **`load-tests/k6/scenarios/ai-runtime-echo.js`** — `worker_skeleton_echo` only. Create (unique idempotencyKey) → classify response (200/201 created, 429 rate-limited EXPECTED, 503 runtime-disabled FAIL, 5xx FAIL, else unexpected FAIL); dedupe (same key twice → same id + `deduped:true`); bounded poll to terminal (checks SUCCEEDED + safe DTO has no charge fields); list shape check. Custom counters for all outcomes. **Never enqueues `weekly_report`.**
+- Reuses `config.js` / `utils/auth.js` / `utils/http.js` — auth + base URL from env only; no tokens/cookies/PII hardcoded or logged.
+- **`ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md`** — prerequisites, run command, success criteria, post-smoke **DB verification SQL**, cleanup, and the doc-only `weekly_report` tiny provider smoke.
+
+### Provider/charge safety
+
+Echo is provider-free + non-billable: no AI provider / EU-gateway / claude.service call, no credit spend, no `AiUsageLedger` row, no `chargedLedgerId`. The billable `weekly_report` provider task is excluded from the concurrent scenario (only a doc-only, owner-approval tiny smoke). The create-job limiter (BL-198d, 30/15min/IP, **no bypass**) caps creates per IP → the concurrency phase produces EXPECTED 429s (tracked, not failures); driving deeper worker concurrency needs multiple source IPs (documented).
+
+### Architecture / harness guard
+
+`backend/test/load-test-harness.contract.test.ts`: the two new files added to `REQUIRED_FILES` (existence + no-hardcoded-creds + no-banned-Avito + no-deleteJson scans apply automatically). **NEW §8** (3 tests): the AI smoke gates writes via `requireNotProductionForWrites()` + requires `ensureSession()`; targets ONLY `'worker_skeleton_echo'` and never the `'weekly_report'` quoted literal; references no `anthropic`/`claude.service`/`AI_GATEWAY`/`spendAiCredits`/`chargeAiJobOnSuccess`/`api.anthropic.com`.
+
+### Validation
+
+Static only (no live run): **`k6 inspect ai-runtime-smoke.js`** parses the profile + validates the executors/imports. Backend **1680 → 1691/1691 (+11 harness tests)**; gateway **31/31**; backend+frontend builds clean; `predeploy:local` ✅; `git diff --check` clean; no secrets; **0 deps**; **no backend `src`/schema/migration change**.
+
+### Execution status — NOT RUN (owner-gated, honest)
+
+The smoke was **not executed** here: the agent environment has no running backend with both gates enabled, no auth token, and no migrated target DB. Per the block's rule, **no metrics are fabricated** — runbook §9 is a fill-in template. Missing prerequisites: (1) both migrations applied on the target; (2) `AI_RUNTIME_ENABLED=true` + `AI_RUNTIME_WORKER_ENABLED=true` for the window; (3) `ALLOW_STAGING_WRITES=true`; (4) an env auth token; (5) staging/local `BASE_URL`. The owner runs it and records results in the runbook.
+
+### Файлы (4 + docs)
+
+`load-tests/k6/ai-runtime-smoke.js` (new), `load-tests/k6/scenarios/ai-runtime-echo.js` (new), `ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md` (new), `backend/test/load-test-harness.contract.test.ts` (M — REQUIRED_FILES + §8); plus `load-tests/k6/README.md`, the developer handbook AI-Runtime status section, and the 6 ai-workspace status docs.
+
+### Next
+
+- **Owner:** run the smoke on staging/local (prereqs above), fill runbook §9; then **dashboard cached AI widget** OR **ADMIN-VISIBILITY-1**.
+- **Standing cleanup:** after any run, unset the runtime gates + `LOAD_TEST_BYPASS_IPS`, and rotate the load-test token.
+
 ## AI-RUNTIME-WORKER-BOOT-WIRING-1 / BL-198m — worker wired into backend boot (default-off) ✅ 2026-06-10
 
 **Тип:** first intentional AI-Runtime backend-boot integration — minimal `app.ts` wiring only. No provider/charge/ledger logic in the boot layer; no env values changed; no worker-config default change; no schema/migration/deps/frontend change; AI Runtime stays default-off. `lead_parsing` synchronous.
