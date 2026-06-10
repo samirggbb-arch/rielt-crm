@@ -90,6 +90,13 @@ test('widget shows the 5-credit cost and the honest empty/failed copy', () => {
   assert.ok(/устаревш/.test(src), 'STALE: warns the cached data may be stale')
 })
 
+test('widget disables Generate when the runtime is off but still shows cache (KILL-SWITCH-1)', () => {
+  const src = readF(WIDGET)
+  assert.ok(/runtimeEnabled\s*===\s*false/.test(src), 'derives a runtime-off flag from the read DTO')
+  assert.ok(/disabled=\{isGeneratingView\s*\|\|\s*runtimeOff\}/.test(src), 'Generate is disabled when the runtime is off')
+  assert.ok(/временно отключены администратором/.test(src), 'shows the admin-disabled message; cached report stays readable')
+})
+
 test('widget polls bounded, creates exactly one job per click, cleans up on unmount', () => {
   const src = readF(WIDGET)
   assert.ok(/MAX_POLLS/.test(src), 'polling is bounded by a max attempts constant')

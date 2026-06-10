@@ -1,6 +1,7 @@
 import prisma from '../utils/prisma'
 import {
   aiJobQueue,
+  aiRuntimeSafety,
   isAiRuntimeEnabled,
   isAiRuntimeWorkerEnabled,
   AiJobNotFoundError,
@@ -173,6 +174,8 @@ export interface AdminAiRuntimeDeps {
   cancelAiJob: (input: { jobId: string }) => Promise<unknown>
   isAiRuntimeEnabled: () => boolean
   isAiRuntimeWorkerEnabled: () => boolean
+  /** Provider budget guard status (KILL-SWITCH-1) — flags/limits/spend only, no secrets. */
+  getProviderBudgetStatus: () => Promise<unknown>
   now?: () => Date
 }
 
@@ -256,6 +259,7 @@ export function createAdminAiRuntimeService(deps: AdminAiRuntimeDeps) {
     const countsByTaskType: Record<string, number> = {}
     for (const r of byTaskType) countsByTaskType[String(r.taskType)] = Number((r._count as { _all: number })._all)
     const chargedCount = await deps.prisma.aiJob.count({ where: { chargedLedgerId: { not: null } } })
+    const providerBudget = await deps.getProviderBudgetStatus()
     return {
       countsByStatus,
       countsByTaskType,
@@ -268,6 +272,7 @@ export function createAdminAiRuntimeService(deps: AdminAiRuntimeDeps) {
         .slice(0, 10),
       runtimeEnabled: deps.isAiRuntimeEnabled(),
       workerEnabled: deps.isAiRuntimeWorkerEnabled(),
+      providerBudget,
       generatedAt: now.toISOString(),
     }
   }
@@ -319,4 +324,5 @@ export const adminAiRuntimeService = createAdminAiRuntimeService({
   // Env gates re-read at call time (the functions consult process.env each call).
   isAiRuntimeEnabled: () => isAiRuntimeEnabled(),
   isAiRuntimeWorkerEnabled: () => isAiRuntimeWorkerEnabled(),
+  getProviderBudgetStatus: async () => (await aiRuntimeSafety.getAiRuntimeSafetyStatus()).providerBudget,
 })

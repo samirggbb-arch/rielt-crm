@@ -111,11 +111,12 @@ function makeService(opts: { jobs?: Record<string, unknown>[]; one?: Record<stri
     cancelAiJob: async (input: { jobId: string }) => { calls.cancel.push(input) },
     isAiRuntimeEnabled: () => false,
     isAiRuntimeWorkerEnabled: () => false,
+    getProviderBudgetStatus: async () => ({ guardEnabled: false, available: true, reason: 'disabled', failClosed: true, dailyLimitCents: null, monthlyLimitCents: null, dailySpentCents: null, monthlySpentCents: null }),
   })
   return { service, calls }
 }
 
-test('getQueueHealth returns counts + gates; no enqueue/charge possible', async () => {
+test('getQueueHealth returns counts + safety gates + provider budget; no enqueue/charge possible', async () => {
   const { service } = makeService()
   const health = await service.getQueueHealth()
   assert.equal(health.countsByStatus.FAILED, 3)
@@ -123,6 +124,16 @@ test('getQueueHealth returns counts + gates; no enqueue/charge possible', async 
   assert.equal(health.runtimeEnabled, false)
   assert.equal(health.workerEnabled, false)
   assert.ok(Array.isArray(health.latestErrors))
+  // KILL-SWITCH-1: safety status includes the provider budget guard block.
+  assert.ok(health.providerBudget && typeof (health.providerBudget as { guardEnabled: boolean }).guardEnabled === 'boolean', 'queue-health exposes providerBudget')
+})
+
+test('admin retry is rejected (503) when the runtime is disabled', () => {
+  const ctrl = readB('src/controllers/admin-ai.controller.ts')
+  // retryJob must short-circuit on !isAiRuntimeEnabled() with a 503.
+  const retryBlock = ctrl.match(/export async function retryJob[\s\S]*?\n}/)
+  assert.ok(retryBlock, 'retryJob exists')
+  assert.ok(/isAiRuntimeEnabled\(\)/.test(retryBlock![0]) && /503/.test(retryBlock![0]), 'retry rejects 503 when runtime disabled')
 })
 
 test('requeueFailedAiJob: FAILED + uncharged → guarded re-queue to QUEUED', async () => {
@@ -213,4 +224,10 @@ test('admin AI section loads read-only (no job creation on render) + actions beh
 test('AdminPage mounts the AI Runtime section', () => {
   const src = readF('src/features/admin/AdminPage.tsx')
   assert.ok(/<AdminAiRuntimeSection\s*\/>/.test(src), 'AdminPage renders <AdminAiRuntimeSection />')
+})
+
+test('admin section renders safety badges (runtime/worker/provider budget) — KILL-SWITCH-1', () => {
+  const src = readF('src/features/admin/AdminAiRuntimeSection.tsx')
+  assert.ok(/SafetyBadge/.test(src), 'has safety badges')
+  assert.ok(/providerBudget\.guardEnabled/.test(src) && /providerBudget\.available/.test(src), 'shows provider budget guard status')
 })

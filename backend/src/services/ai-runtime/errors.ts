@@ -130,3 +130,15 @@ export class AiTaskContextError extends Error {
     this.name = 'AiTaskContextError'
   }
 }
+
+// ─── Provider budget guard (KILL-SWITCH-1) ─────────────────────────────────────
+// Thrown immediately BEFORE a provider call when the provider budget guard is
+// enabled and the window spend limit is reached (or unknown + fail-closed). The
+// runner maps it to a terminal, no-charge, no-insight-READY failure.
+
+export class AiProviderBudgetExceededError extends Error {
+  constructor(public readonly reason: string) {
+    super(`AI provider budget guard blocked the call: ${reason}`)
+    this.name = 'AiProviderBudgetExceededError'
+  }
+}

@@ -12657,6 +12657,55 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## KILL-SWITCH-1 / BL-198g — formal AI safety rail (kill switches + provider budget guard) ✅ 2026-06-10
+
+**Тип:** backend + frontend — the AI Runtime safety model centralized before any real-provider rollout. No schema/migration/deps change (reuses the existing `ai_usage_ledger.providerCostUsd` Decimal column); `lead_parsing` synchronous. No secrets in the new module.
+
+### Goal
+Formalize the safety controls before the tiny real `weekly_report` provider smoke: a global runtime kill switch, a worker kill switch, user-level AI-block interplay, **a provider budget guard immediately before the real provider call**, safe admin/runtime status visibility, and strict no-provider-call-when-disabled — with no new schema unless absolutely required (none was).
+
+### What shipped
+- **NEW `backend/src/services/ai-runtime/safety.ts`** — the central safety module:
+  - Re-exports the gates `isAiRuntimeEnabled` / `isAiRuntimeWorkerEnabled` (single source of truth = worker-config; no second env read path).
+  - **Pure** `readProviderBudgetConfig(env = process.env)` → `{ enabled, dailyLimitCents, monthlyLimitCents, failClosed }` (failClosed default **true**).
+  - **Pure** `evaluateProviderBudget(config, spend)` → `available` + `reason` ∈ `disabled` / `ok` / `daily_exceeded` / `monthly_exceeded` / `spend_unknown`. Disabled → available. Spend null → **fail-closed blocks** (`spend_unknown`) / fail-open allows. Daily or monthly spend `>=` its limit → blocked (limit `0` = unlimited for that window, i.e. not enforced).
+  - **DI** `createAiRuntimeSafety(deps)` → `getProviderSpendCents()` (aggregates `prisma.aiUsageLedger._sum.providerCostUsd` for day + month, `toCents(usd)=Math.round(usd*100)`, query error → `null`), `assertProviderBudgetAvailable()` (throws `AiProviderBudgetExceededError` with `reason` when enabled + unavailable; no-op when disabled), `getAiRuntimeSafetyStatus()` (admin snapshot — runtime/worker flags + budget guard flags/limits/spend, **no secrets/keys**), `assertCanCreateAiJob({userId, taskType})` (delegates to billing pre-flight → user AI-block 403 + insufficient-credits 402; never charges or calls the provider).
+  - Default instance `aiRuntimeSafety` bound to the real `prisma` + worker-config gates + `aiJobBilling.checkAiJobBillingPreflight`.
+  - **NEW error** `AiProviderBudgetExceededError` (in `errors.ts`) carrying `reason`.
+- **Env (default OFF, documented in `backend/.env.example`):** `AI_PROVIDER_BUDGET_ENABLED=false`, `AI_PROVIDER_DAILY_SPEND_LIMIT_CENTS=0`, `AI_PROVIDER_MONTHLY_SPEND_LIMIT_CENTS=0`, `AI_PROVIDER_FAIL_CLOSED=true`; plus the existing `AI_RUNTIME_ENABLED=false` / `AI_RUNTIME_WORKER_ENABLED=false` now documented in the same block.
+- **Provider budget guard wired into the weekly_report runner IMMEDIATELY before `requestClaudeJson`** (`weekly-report-runner.ts`). A job can be enqueued before the budget is exhausted, so the guard sits at the runner — not only at the controller pre-flight. On block: terminal **`AI_PROVIDER_BUDGET_EXCEEDED`** — **no provider call, no charge, no READY insight**, `retryable:false`.
+- **Runner now marks the dashboard insight FAILED** on every failure path (budget / provider / invalid-output / context) via a `markInsightFailed(job, errorCode)` helper — previously the insight was set GENERATING at enqueue and never updated on failure (would show GENERATING forever).
+- **Admin retry runtime-gate** (`admin-ai.controller.ts`): when runtime is OFF, `retryJob` short-circuits **503 `AI_RUNTIME_DISABLED`**. Cancel stays allowed (it only prevents work).
+- **Admin safety visibility:** `adminAiRuntime.service.ts` `getQueueHealth` now returns `providerBudget` (from the safety status); `frontend/src/api/admin.ts` adds `AdminAiProviderBudget` + `providerBudget` on `AdminAiQueueHealth`; `AdminAiRuntimeSection.tsx` renders a safety-status badge row (Runtime / Worker / Provider budget guard + spend vs limits + fail-closed).
+- **Dashboard:** `WeeklyReportWidget.tsx` shows a runtime-off banner ("AI-отчёты временно отключены администратором. Кэшированный отчёт доступен только для чтения.") and disables Generate when runtime is OFF; **cached report stays readable**.
+
+### Safety-state matrix (confirmed)
+| State | Behavior |
+|---|---|
+| Runtime OFF | `POST /api/ai/jobs` **503** (existing route gate) · admin retry **503** (NEW) · dashboard Generate disabled + banner · **cached dashboard read still works** · admin reads still work · cancel still allowed |
+| Worker OFF | no processing, no provider call |
+| User `isAiBlocked` | **403** (billing pre-flight) |
+| Insufficient credits | **402** (billing pre-flight) |
+| Provider budget exceeded | provider blocked at the runner · job **FAILED** `AI_PROVIDER_BUDGET_EXCEEDED` · **no charge** · insight FAILED |
+
+### Architecture guard (BL-211)
+- **§7f NEW assertion:** the runner **calls `assertProviderBudgetAvailable()` BEFORE `requestClaudeJson({`** (string-position check). Existing §7b–§7e/§8 invariants intact — adapter/controllers/admin/insights/frontend still make no provider call, no charge, no new-enqueue.
+
+### Tests
+- **NEW `backend/test/ai-runtime-safety.test.ts`** (~16): pure `readProviderBudgetConfig`; full `evaluateProviderBudget` matrix (disabled / ok / daily / monthly / spend-unknown fail-closed + fail-open); DI `getProviderSpendCents` (→ cents, null on query error); `assertProviderBudgetAvailable` (under/over/unknown); `getAiRuntimeSafetyStatus` shape; `assertCanCreateAiJob` delegation.
+- **`ai-runtime-weekly-report.test.ts`** (M): budget-exceeded test — provider NOT called, no upsert, `markAiInsightFailed` called; `makeRunnerDeps` gains `assertProviderBudgetAvailable` + `insightCache.markAiInsightFailed` + `budgetThrows`.
+- **`admin-ai-runtime.contract.test.ts`** (M): `providerBudget` in queue-health; retry-503-when-runtime-disabled (source-scan); admin safety-badge source-scan.
+- **`dashboard-weekly-report-widget.contract.test.ts`** (M): runtime-disabled → Generate disabled + banner.
+
+### Validation
+Backend **1719 → 1737/1737 (+18)**; frontend `tsc -b && vite build` clean; gateway 31/31; predeploy ✅; `git diff --check` clean; **no secrets**; **0 deps**; **no schema/migration change**.
+
+### Known caveat (documented, owner-accepted design)
+ai_job charges don't yet write `providerCostUsd` to the ledger (the charge finalizer / `spendAiCredits` options don't pass it), so the guard's *effective* weekly_report spend is currently **0** — the rail is structurally in place, fail-closed, and correctly positioned before the provider call; tests inject spend to verify blocking. Threading the runner's `providerCostUsd` into the charge is a small follow-up that makes the guard dollar-accurate. This matches the task's "conservative guard given imperfect data" allowance.
+
+### Owner-gated next
+A tiny real `weekly_report` provider smoke (1–3 jobs) — now with the safety rail in place. Optional follow-ups: provider-cost-recording (ledger accuracy), load-test cleanup (unset staging `LOAD_TEST_BYPASS_IPS`, rotate token).
+
 ## ADMIN-VISIBILITY-1 — admin AI Runtime observability/control ✅ 2026-06-10
 
 **Тип:** frontend + backend — first admin operational surface for the AI queue. Read paths + both controls make NO provider call, NO charge, NO new-enqueue. No schema/migration/deps change; `lead_parsing` synchronous.

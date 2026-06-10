@@ -18,6 +18,7 @@ import {
   type WeeklyReportContext,
 } from '../src/services/ai-runtime/tasks/weekly-report-runner'
 import { ProviderUnavailableError } from '../src/services/claude.service'
+import { AiProviderBudgetExceededError } from '../src/services/ai-runtime'
 import { runOneAiRuntimeTick, WORKER_SKELETON_ECHO } from '../src/services/ai-runtime/worker-skeleton'
 
 // ── pure helpers ─────────────────────────────────────────────────────────────
@@ -60,8 +61,8 @@ test('buildWeeklyReportPrompt sends aggregate COUNTS only — no PII tokens', ()
 
 const VALID_JSON = '{"title":"Неделя","summary":"Итоги","highlights":["x"],"risks":[],"nextActions":["y"],"metrics":{"clients":3}}'
 
-function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error } = {}) {
-  const calls = { provider: 0, upsert: [] as Array<Record<string, unknown>>, counts: 0 }
+function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error; budgetThrows?: Error } = {}) {
+  const calls = { provider: 0, upsert: [] as Array<Record<string, unknown>>, failed: [] as Array<Record<string, unknown>>, counts: 0, budget: 0 }
   const prisma = {
     client: { count: async () => { calls.counts++; return 3 } },
     dealTask: { count: async () => { calls.counts++; return 4 } },
@@ -79,9 +80,17 @@ function makeRunnerDeps(opts: { providerText?: string; providerThrows?: Error } 
       calls.upsert.push(input)
       return {} as never
     },
+    markAiInsightFailed: async (input: Record<string, unknown>) => {
+      calls.failed.push(input)
+      return {} as never
+    },
+  }
+  const assertProviderBudgetAvailable = async () => {
+    calls.budget++
+    if (opts.budgetThrows) throw opts.budgetThrows
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const runner = createWeeklyReportRunner({ requestClaudeJson, prisma: prisma as any, insightCache: insightCache as any })
+  const runner = createWeeklyReportRunner({ requestClaudeJson, prisma: prisma as any, insightCache: insightCache as any, assertProviderBudgetAvailable })
   return { runner, calls }
 }
 
@@ -115,6 +124,19 @@ test('runner invalid provider output: safe failure, NO insight write', async () 
   assert.equal(res.ok, false)
   assert.equal((res as { errorCode: string }).errorCode, 'invalid_provider_output')
   assert.equal(calls.upsert.length, 0)
+})
+
+test('runner provider budget exceeded: blocks BEFORE provider call, no charge, no READY insight, marks FAILED', async () => {
+  const { runner, calls } = makeRunnerDeps({ budgetThrows: new AiProviderBudgetExceededError('daily_exceeded') })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, false)
+  assert.equal((res as { errorCode: string }).errorCode, 'AI_PROVIDER_BUDGET_EXCEEDED')
+  assert.equal((res as { retryable: boolean }).retryable, false)
+  assert.equal(calls.budget, 1)
+  assert.equal(calls.provider, 0, 'provider must NOT be called when budget is exceeded')
+  assert.equal(calls.upsert.length, 0, 'no READY insight on budget block')
+  assert.equal(calls.failed.length, 1, 'insight marked FAILED so the dashboard reflects it')
+  assert.equal(calls.failed[0].errorCode, 'AI_PROVIDER_BUDGET_EXCEEDED')
 })
 
 // ── worker dispatch + charge-on-success wiring ───────────────────────────────────

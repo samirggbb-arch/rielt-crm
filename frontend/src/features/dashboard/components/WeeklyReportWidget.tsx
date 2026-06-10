@@ -159,6 +159,9 @@ export function WeeklyReportWidget() {
         </div>
       </header>
 
+      {/* KILL-SWITCH-1: runtime disabled — cached report still shows, Generate disabled. */}
+      {runtimeOff ? <div className="dash-air-stale">AI-отчёты временно отключены администратором. Кэшированный отчёт доступен только для чтения.</div> : null}
+
       {error ? <div className="dash-air-error" role="alert">{error}</div> : null}
 
       {loading ? (

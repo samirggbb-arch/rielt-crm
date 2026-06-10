@@ -169,8 +169,27 @@ runbook `ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md`. Лимитер с�
 без двойного списания). Фронт: `features/admin/AdminAiRuntimeSection.tsx` (read-only на рендере;
 действия через `ConfirmDialog`). Контракт: `admin-ai-runtime.contract.test.ts` + guard §8d.
 
-**Безопасные следующие шаги:** KILL-SWITCH формализация (`AI_RUNTIME_ENABLED` + provider-budget guard),
-FRONTEND-STATUS, тонкий реальный weekly_report smoke — только после owner-approval.
+**AI safety rail (готово, KILL-SWITCH-1 / BL-198g):** центральный модуль `services/ai-runtime/safety.ts` —
+единый источник kill-switch'ей (`isAiRuntimeEnabled`/`isAiRuntimeWorkerEnabled`, реэкспорт worker-config)
++ **provider budget guard**. Pure `readProviderBudgetConfig(env)` + `evaluateProviderBudget(config, spend)`
+(disabled/ok/daily_exceeded/monthly_exceeded/spend_unknown → **fail-closed блокирует** / fail-open пускает).
+DI `createAiRuntimeSafety`: `getProviderSpendCents` (сумма `ai_usage_ledger.providerCostUsd` за день+месяц →
+центы; ошибка запроса → null), `assertProviderBudgetAvailable` (throws `AiProviderBudgetExceededError`),
+`getAiRuntimeSafetyStatus` (admin-снимок флагов/лимитов/spend, **без секретов**), `assertCanCreateAiJob`
+(→ billing pre-flight = user-block 403 + credits 402, без списания/провайдера). Env (default OFF, в `.env.example`):
+`AI_PROVIDER_BUDGET_ENABLED`, `AI_PROVIDER_DAILY/MONTHLY_SPEND_LIMIT_CENTS`, `AI_PROVIDER_FAIL_CLOSED=true`.
+**Guard стоит в weekly_report runner НЕПОСРЕДСТВЕННО перед `requestClaudeJson`** (job может быть поставлен
+в очередь до исчерпания бюджета — поэтому проверка в runner, не только в контроллере); блок → terminal
+`AI_PROVIDER_BUDGET_EXCEEDED`, **без вызова провайдера, без списания, без READY insight**; runner теперь также
+помечает insight FAILED на любом провале. Runtime OFF → `POST /api/ai/jobs` 503 + **admin retry 503** (cancel
+остаётся разрешён) + dashboard Generate disabled + **кэш всё ещё читается**; worker OFF → нет обработки;
+`isAiBlocked` → 403; нет кредитов → 402. Admin queue-health + `AdminAiRuntimeSection` показывают safety-бейджи.
+Контракт: `ai-runtime-safety.test.ts` + guard **§7f** (runner зовёт budget guard ДО провайдера). Без схемы/миграции/deps.
+**Caveat:** ai_job charges пока не пишут `providerCostUsd` в ledger → эффективный weekly_report spend = 0; рельс
+на месте + fail-closed; запись provider-cost в charge — небольшой follow-up для точности в долларах.
+
+**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI) или provider-cost-recording follow-up;
+тонкий реальный weekly_report smoke (1–3 job) — только после owner-approval, теперь с safety rail на месте.
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

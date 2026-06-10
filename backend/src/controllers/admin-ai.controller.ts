@@ -3,7 +3,7 @@ import type { AuthRequest } from '../middleware/auth.middleware'
 import { logger } from '../utils/logger'
 import { respondError } from '../utils/respond-error'
 import { adminAiRuntimeService, type AdminAiJobsFilters } from '../services/adminAiRuntime.service'
-import { AiJobNotFoundError, AiJobInvalidInputError, AiJobAlreadyTerminalError } from '../services/ai-runtime'
+import { AiJobNotFoundError, AiJobInvalidInputError, AiJobAlreadyTerminalError, isAiRuntimeEnabled } from '../services/ai-runtime'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Admin AI Runtime controller (ADMIN-VISIBILITY-1)
@@ -70,6 +70,11 @@ export async function queueHealth(_req: AuthRequest, res: Response): Promise<Res
 }
 
 export async function retryJob(req: AuthRequest, res: Response): Promise<Response> {
+  // KILL-SWITCH-1: re-queue is pointless (and could pile up) while the runtime is
+  // off — reject explicitly. Cancel stays allowed (it prevents work).
+  if (!isAiRuntimeEnabled()) {
+    return respondError(res, 503, 'AI Runtime отключён — перезапуск недоступен', { code: 'AI_RUNTIME_DISABLED' })
+  }
   try {
     const detail = await adminAiRuntimeService.requeueFailedAiJob(String(req.params.id))
     return res.json(detail)

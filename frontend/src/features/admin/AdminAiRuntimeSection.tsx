@@ -39,6 +39,13 @@ function HealthCard({ label, value, warn }: { label: string; value: number; warn
     </div>
   )
 }
+function SafetyBadge({ label, on, offText }: { label: string; on: boolean; offText?: string }) {
+  return (
+    <span className={`rounded px-2 py-0.5 font-medium ${on ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+      {label}: {on ? 'вкл' : (offText ?? 'выкл')}
+    </span>
+  )
+}
 
 export default function AdminAiRuntimeSection() {
   const [health, setHealth] = useState<AdminAiQueueHealth | null>(null)
@@ -105,6 +112,28 @@ export default function AdminAiRuntimeSection() {
       {health && !health.runtimeEnabled ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
           AI Runtime выключен (AI_RUNTIME_ENABLED=false). Историю можно смотреть; новые задачи не выполняются.
+        </div>
+      ) : null}
+
+      {/* Safety status badges (KILL-SWITCH-1) */}
+      {health ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <SafetyBadge label="Runtime" on={health.runtimeEnabled} />
+          <SafetyBadge label="Worker" on={health.workerEnabled} />
+          {health.providerBudget.guardEnabled ? (
+            <SafetyBadge label="Provider budget" on={health.providerBudget.available} offText={`превышен (${health.providerBudget.reason})`} />
+          ) : (
+            <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-500">Provider budget guard: выкл</span>
+          )}
+          {health.providerBudget.guardEnabled && health.providerBudget.failClosed ? (
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-500">fail-closed</span>
+          ) : null}
+          {health.providerBudget.guardEnabled && health.providerBudget.dailyLimitCents != null ? (
+            <span className="text-slate-500">день: {(health.providerBudget.dailySpentCents ?? 0)}/{health.providerBudget.dailyLimitCents}¢</span>
+          ) : null}
+          {health.providerBudget.guardEnabled && health.providerBudget.monthlyLimitCents != null ? (
+            <span className="text-slate-500">месяц: {(health.providerBudget.monthlySpentCents ?? 0)}/{health.providerBudget.monthlyLimitCents}¢</span>
+          ) : null}
         </div>
       ) : null}
 

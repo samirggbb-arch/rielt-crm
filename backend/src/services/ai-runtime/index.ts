@@ -126,3 +126,19 @@ export {
   type WeeklyReportPrismaLike,
   type TaskExecResult,
 } from './tasks/weekly-report-runner'
+
+// ── Safety model (KILL-SWITCH-1) — kill switches + provider budget guard ───────
+// Central runtime safety decisions: gates, create-time pre-flight, the provider
+// budget guard (used immediately before the provider call in the runner), and the
+// admin safety status. No provider call / no charge / no ledger write here.
+export {
+  readProviderBudgetConfig,
+  evaluateProviderBudget,
+  createAiRuntimeSafety,
+  aiRuntimeSafety,
+  type ProviderBudgetConfig,
+  type ProviderBudgetEvaluation,
+  type ProviderSpend,
+  type AiRuntimeSafetyDeps,
+  type AiRuntimeSafetyStatus,
+} from './safety'

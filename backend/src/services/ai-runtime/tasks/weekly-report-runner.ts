@@ -18,7 +18,8 @@ import prisma from '../../../utils/prisma'
 import { logger } from '../../../utils/logger'
 import { requestClaudeJson, ProviderUnavailableError, type ClaudeJsonRequest } from '../../claude.service'
 import { aiInsightCache, computeInsightSourceHash, type AiInsightCache } from '../insights'
-import { AiTaskInvalidOutputError, AiTaskContextError } from '../errors'
+import { AiTaskInvalidOutputError, AiTaskContextError, AiProviderBudgetExceededError } from '../errors'
+import { aiRuntimeSafety } from '../safety'
 import type { ClaimedAiJob } from '../types'
 
 export const WEEKLY_REPORT_TASK_TYPE = 'weekly_report'
@@ -167,7 +168,13 @@ export interface WeeklyReportPrismaLike {
 export interface WeeklyReportRunnerDeps {
   requestClaudeJson: (req: ClaudeJsonRequest) => Promise<{ text: string; model: string }>
   prisma: WeeklyReportPrismaLike
-  insightCache: Pick<AiInsightCache, 'upsertAiInsightFromSucceededJob'>
+  insightCache: Pick<AiInsightCache, 'upsertAiInsightFromSucceededJob' | 'markAiInsightFailed'>
+  /**
+   * Provider budget guard (KILL-SWITCH-1). Called IMMEDIATELY before the provider
+   * call; throws (AiProviderBudgetExceededError) when the guard is enabled and the
+   * spend limit is reached or the spend signal is unknown + fail-closed.
+   */
+  assertProviderBudgetAvailable: () => Promise<void>
   now?: () => Date
 }
 
@@ -219,6 +226,21 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
    * On success the insight is cached READY (the worker then marks the job
    * SUCCEEDED and charges exactly once via the billing finalizer).
    */
+  /** Best-effort: mark the dashboard insight FAILED so the widget reflects the failure (no charge). */
+  async function markInsightFailed(job: Pick<ClaimedAiJob, 'id' | 'userId'>, errorCode: string): Promise<void> {
+    try {
+      await deps.insightCache.markAiInsightFailed({
+        userId: job.userId,
+        scopeType: WEEKLY_REPORT_SCOPE_TYPE,
+        insightType: WEEKLY_REPORT_INSIGHT_TYPE,
+        errorCode,
+        generatedByJobId: job.id,
+      })
+    } catch (err) {
+      logger.error('[ai-runtime] weekly_report FAILED-insight mark failed', { jobId: job.id, error: err instanceof Error ? err.message : err })
+    }
+  }
+
   async function runWeeklyReportTask(job: Pick<ClaimedAiJob, 'id' | 'userId' | 'taskType' | 'payload'>): Promise<TaskExecResult> {
     // 1) Context (counts only).
     let context: WeeklyReportContext
@@ -227,7 +249,21 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
       context = await buildWeeklyReportContext({ userId: job.userId, range })
     } catch (err) {
       logger.error('[ai-runtime] weekly_report context build failed', { jobId: job.id, error: err instanceof Error ? err.message : err })
+      await markInsightFailed(job, 'context_build_failed')
       return { ok: false, errorCode: 'context_build_failed', retryable: false }
+    }
+
+    // 1b) PROVIDER BUDGET GUARD — immediately before the provider call. A job may
+    // have been queued before the budget was exhausted, so the guard sits here
+    // (not only in the controller pre-flight). On block: terminal, NO charge, NO
+    // insight READY — the dashboard shows FAILED.
+    try {
+      await deps.assertProviderBudgetAvailable()
+    } catch (err) {
+      const reason = err instanceof AiProviderBudgetExceededError ? err.reason : 'budget'
+      logger.error('[ai-runtime] weekly_report blocked by provider budget guard', { jobId: job.id, reason })
+      await markInsightFailed(job, 'AI_PROVIDER_BUDGET_EXCEEDED')
+      return { ok: false, errorCode: 'AI_PROVIDER_BUDGET_EXCEEDED', retryable: false }
     }
 
     // 2) Provider call (the only carve-out — delegated to claude.service).
@@ -245,6 +281,7 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
     } catch (err) {
       const code = err instanceof ProviderUnavailableError ? 'provider_unavailable' : 'provider_error'
       logger.error('[ai-runtime] weekly_report provider call failed', { jobId: job.id, code })
+      await markInsightFailed(job, code)
       return { ok: false, errorCode: code, retryable: true }
     }
 
@@ -254,6 +291,7 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
       parsed = parseWeeklyReportResult(rawText)
     } catch {
       logger.error('[ai-runtime] weekly_report invalid provider output', { jobId: job.id })
+      await markInsightFailed(job, 'invalid_provider_output')
       return { ok: false, errorCode: 'invalid_provider_output', retryable: true }
     }
 
@@ -298,4 +336,5 @@ export const weeklyReportRunner = createWeeklyReportRunner({
   requestClaudeJson,
   prisma: prisma as unknown as WeeklyReportPrismaLike,
   insightCache: aiInsightCache,
+  assertProviderBudgetAvailable: () => aiRuntimeSafety.assertProviderBudgetAvailable(),
 })

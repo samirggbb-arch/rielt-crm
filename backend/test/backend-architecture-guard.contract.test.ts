@@ -858,6 +858,14 @@ test('§7f runner does NOT charge/spend/latch and does NOT call gateway/fetch di
   assert.ok(!/AI_GATEWAY_URL|computeGatewaySignature/.test(src), 'runner must not assemble the gateway request itself')
 })
 
+test('§7f runner calls the provider budget guard BEFORE the provider call (KILL-SWITCH-1)', () => {
+  const src = fs.readFileSync(RUNNER_FILE, 'utf8')
+  const budgetAt = src.indexOf('assertProviderBudgetAvailable()')
+  const providerAt = src.indexOf('requestClaudeJson({')
+  assert.ok(budgetAt > -1, 'runner must CALL the provider budget guard')
+  assert.ok(providerAt > -1 && budgetAt < providerAt, 'budget guard must be invoked before the provider call')
+})
+
 test('§7f runner builds context from COUNT aggregates only (no findMany / raw CRM rows / PII)', () => {
   const src = fs.readFileSync(RUNNER_FILE, 'utf8')
   assert.ok(/\.count\s*\(/.test(src), 'runner must use count() aggregates')

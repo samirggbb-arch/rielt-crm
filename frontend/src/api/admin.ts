@@ -167,6 +167,17 @@ export interface AdminAiJobDetail extends AdminAiJobRow {
   insight: { insightIdShort: string | null; status: string; generatedAt: string | null } | null
 }
 
+export interface AdminAiProviderBudget {
+  guardEnabled: boolean
+  available: boolean
+  reason: string
+  failClosed: boolean
+  dailyLimitCents: number | null
+  monthlyLimitCents: number | null
+  dailySpentCents: number | null
+  monthlySpentCents: number | null
+}
+
 export interface AdminAiQueueHealth {
   countsByStatus: Record<string, number>
   countsByTaskType: Record<string, number>
@@ -176,5 +187,6 @@ export interface AdminAiQueueHealth {
   latestErrors: Array<{ errorCode: string; count: number }>
   runtimeEnabled: boolean
   workerEnabled: boolean
+  providerBudget: AdminAiProviderBudget
   generatedAt: string
 }
