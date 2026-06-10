@@ -3,12 +3,19 @@ import rateLimit from 'express-rate-limit'
 import { authMiddleware } from '../middleware/auth.middleware'
 import * as aiController from '../controllers/ai.controller'
 import * as aiJobsController from '../controllers/ai-jobs.controller'
+import * as aiInsightsController from '../controllers/ai-insights.controller'
 
 const router = Router()
 
 router.use(authMiddleware)
 
 router.get('/balance', aiController.getBalance)
+
+// ── Cached AI insight read (DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1) ───────────────
+// Pure cache read for the dashboard weekly_report widget — authed but intentionally
+// NOT runtime-gated (reading ai_insights never enqueues / charges / calls a
+// provider). Generation stays the gated POST /jobs path below.
+router.get('/insights/dashboard/weekly-report', aiInsightsController.getDashboardWeeklyReport)
 
 // ── AI job queue API (AI-RUNTIME-JOB-API-1 / BL-198d) ──────────────────────────
 // Thin authenticated surface over the BL-198b queue adapter. Every /jobs route

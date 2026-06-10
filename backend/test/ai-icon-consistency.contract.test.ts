@@ -152,9 +152,18 @@ test('AI Command Strip сохраняет .ai-cs-dot контейнер + has-al
     /className=\{`ai-cs-dot\$\{hasAlerts\s*\?\s*'\s+has-alerts'\s*:\s*''\}`\}/.test(src),
     '.ai-cs-dot должен сохранить hasAlerts class toggle (animated pulse preserved)',
   )
+  // DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1: the command strip is a NON-AI computed
+  // "what matters" summary — its label was de-AI'd from "AI · что важно" to
+  // "Сводка · что важно" so it no longer implies AI analysis happened. The genuine
+  // AI surface is the new WeeklyReportWidget (clearly labelled AI-generated + dated).
+  // The strip keeps the shared AiIcon as a decorative mark (icon unification intact).
   assert.ok(
-    /className="ai-cs-label"/.test(src) && /AI · что важно/.test(src),
-    'AI Command Strip должен сохранить "AI · что важно" label',
+    /className="ai-cs-label"/.test(src) && /Сводка · что важно/.test(src),
+    'Command Strip должен использовать честный non-AI label "Сводка · что важно"',
+  )
+  assert.ok(
+    !/AI · что важно/.test(src),
+    'Command Strip больше не должен заявлять "AI · что важно" (computed summary, не AI-анализ)',
   )
 })
 

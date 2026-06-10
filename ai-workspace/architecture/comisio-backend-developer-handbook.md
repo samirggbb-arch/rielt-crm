@@ -158,7 +158,9 @@ runbook `ai-workspace/qa/ai-runtime-load-smoke-1-runbook.md`. Лимитер с�
 **Standing cleanup (после любого smoke):** снять `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED`
 если не должны оставаться включёнными; снять `LOAD_TEST_BYPASS_IPS`; ротировать load-test токен.
 
-**Безопасные следующие шаги:** dashboard cached AI widget (generate/refresh API + бар),
+**Dashboard AI widget (готово, DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1):** первый user-facing AI surface — `frontend/.../dashboard/components/WeeklyReportWidget.tsx`. Читает кэш через `GET /api/ai/insights/dashboard/weekly-report` (authed, **НЕ runtime-gated** — read всегда безопасен; safe DTO + `runtimeEnabled`; **рендер НИКОГДА не генерит/не списывает**). Generate/Refresh = explicit `POST /api/ai/jobs` taskType=weekly_report (gated + billed on success). `createJob` помечает insight GENERATING на enqueue. Старый "AI · что важно" strip был non-AI heuristic mislabelled AI → переименован в "Сводка · что важно" (honest). Контракт: `dashboard-weekly-report-widget.contract.test.ts` + guard §8c.
+
+**Безопасные следующие шаги:** ADMIN-VISIBILITY (список AI job для админа),
 ADMIN-VISIBILITY (список AI job для админа), KILL-SWITCH формализация, тонкий реальный
 weekly_report smoke — только после owner-approval.
 

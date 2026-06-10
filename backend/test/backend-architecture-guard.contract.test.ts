@@ -988,6 +988,30 @@ test('§8b AI job API writes NO ledger and does NOT start the worker runtime', (
   }
 })
 
+// ─── §8c. Dashboard AI insight READ controller (WIDGET-1) stays read-only ───────
+// The cached weekly_report read controller may read the insight cache, but it must
+// NOT enqueue a job, charge/spend, call a provider, or boot the worker. (Generation
+// stays the gated POST /api/ai/jobs path — covered by §8b.) Full widget contract:
+// dashboard-weekly-report-widget.contract.test.ts.
+
+test('§8c dashboard insight read controller is read-only — no enqueue/charge/provider/worker', () => {
+  const file = path.join(SRC, 'controllers', 'ai-insights.controller.ts')
+  assert.ok(fs.existsSync(file), 'ai-insights.controller.ts should exist after WIDGET-1')
+  const src = fs.readFileSync(file, 'utf8')
+  assert.ok(/getAiInsightReadState\s*\(/.test(src), 'reads via getAiInsightReadState')
+  for (const fn of ['enqueueAiJob', 'spendAiCredits', 'refundAiCredits', 'chargeAiJobOnSuccess', 'maybeChargeAiJobOnSuccess', 'markAiInsightGenerating', 'startAiRuntimeWorker', 'maybeStartAiRuntimeWorker']) {
+    assert.ok(!new RegExp(`\\b${fn}\\s*\\(`).test(src), `read controller must not call ${fn}()`)
+  }
+  for (const imp of ['@anthropic-ai/sdk', 'anthropic', 'openai', 'claude.service', 'aiModelRouter', 'aiProviderCost']) {
+    assert.ok(
+      !new RegExp(`from\\s+['"][^'"]*${imp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^'"]*['"]`).test(src),
+      `read controller must not import ${imp}`,
+    )
+  }
+  assert.ok(!/\bfetch\s*\(/.test(src), 'read controller must not call fetch()')
+  assert.ok(!/chargedLedgerId\s*:/.test(src), 'read controller must not set the charge latch')
+})
+
 // ─── §9. Prisma / migration sanity ──────────────────────────────────────
 
 test('§9 schema.prisma does NOT introduce a model whose name contains "Encrypt" or "Cipher"', () => {

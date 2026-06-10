@@ -12657,6 +12657,54 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1 — first user-facing AI surface ✅ 2026-06-10
+
+**Тип:** frontend + thin backend — the dashboard's first GENUINE AI surface (cached weekly_report widget) over the BL-198k/l foundation. No provider call from the frontend or the read path; no ledger write from the controller; no second sync-Claude endpoint; no schema/migration/deps change; `lead_parsing` synchronous.
+
+### Existing dashboard AI bar — decision (REQUIRED)
+
+The dashboard's "**AI · что важно**" command strip (`AiCommandStrip` in `DashboardPage.tsx`) is a **non-AI computed heuristic** — it builds its text from real CRM counts (overdue tasks, today's showings), NOT from any AI. It was **mislabelled as "AI"**, implying AI analysis that never happened. **Decision: reframe it as an honest system summary** — relabelled **"AI · что важно" → "Сводка · что важно"** (keeps the useful computed view; no longer claims AI). The **genuine AI surface is the NEW widget** (clearly AI-labelled + dated). The strip keeps the shared `AiIcon` as a decorative mark (icon-unification preserved); a follow-up could swap it for a neutral glyph if a stronger de-AI is wanted. Nothing fake/static was left implying AI.
+
+### Widget design table
+
+| State | Source | User sees | Generate btn? | Refresh btn? | Charges? | Provider? |
+|---|---|---|---|---|---|---|
+| MISSING | cache (no row) | "ИИ-отчёт ещё не создан" | ✅ (5 кред.) | — | ❌ | ❌ |
+| GENERATING | cache GENERATING / active job | "Отчёт создаётся…" + poll | disabled | disabled | ❌ (charge is on success) | ❌ (worker/runner) |
+| READY | cache READY | dated AI report (summary/highlights/risks/nextActions) | — | ✅ (5 кред.) | ❌ (cache read) | ❌ |
+| STALE | cache STALE | cached report + "данные изменились" | — | ✅ (5 кред.) | ❌ | ❌ |
+| FAILED | cache FAILED | "Не удалось… Кредиты не списаны." + retry | ✅ | — | ❌ | ❌ |
+| DISABLED | runtimeEnabled=false | cached report if any; Generate disabled | disabled | disabled | ❌ | ❌ |
+
+### Backend
+
+NEW `controllers/ai-insights.controller.ts` `getDashboardWeeklyReport` + route `GET /api/ai/insights/dashboard/weekly-report` — authed, **intentionally NOT runtime-gated** (justification: reading `ai_insights` never enqueues/charges/calls a provider, so a user should see their last cached report even when generation is disabled; the response carries `runtimeEnabled` so the UI disables Generate). Reads only via `getAiInsightReadState`; returns the safe `AiInsightDto` (already strips sourceHash/chargedLedgerId/idempotencyKey/inputHash/lock+lease) + `runtimeEnabled`. `createJob` now calls `markAiInsightGenerating` on a `weekly_report` enqueue (best-effort try/catch — a status-write failure never fails the enqueue; persistent GENERATING survives a page refresh; no charge/provider — a BL-198k status upsert).
+
+### Frontend
+
+NEW `features/dashboard/components/WeeklyReportWidget.tsx`. **Render is read-only** — the mount effect calls only `getDashboardWeeklyReport` (never `createWeeklyReportJob`). Generate/Refresh is an explicit `onClick → handleGenerate`: `POST /api/ai/jobs` taskType=`weekly_report` → store the job id → **bounded poll** (`MAX_POLLS=40`, ~2s interval, first-delay 1.2s; stops on terminal status, on unmount via `mountedRef`, and when `activeJobIdRef` changes) → on SUCCEEDED re-read the cache (on FAILED show "Кредиты не списаны"). **One job per click:** `if (generating || activeJobIdRef.current) return` + a per-click idempotencyKey `dash-weekly-${Date.now()}` (stable per click, not per render). Cost "5 кредитов"; error codes 402 INSUFFICIENT_CREDITS / 403 AI_BLOCKED / 503 AI_RUNTIME_DISABLED mapped to safe Russian copy. `api/ai.ts` extended (`getDashboardWeeklyReport` / `createWeeklyReportJob` / `getAiJob` + DTO types + `WEEKLY_REPORT_COST=5`). Mounted on `DashboardPage` right after the (relabelled) strip; `dashboard.css` adds `.dash-air-*` (glass card + accent button, matching the strip).
+
+### Provider / charge / page-load confirmation
+
+Page load → cache read only (no enqueue/charge/provider). Cache hit → no charge. Generate/Refresh → explicit user click only → gated `POST /api/ai/jobs` → charge happens **only after** the worker marks the job SUCCEEDED (BL-198e exactly-once); failed/cancelled/expired never charge. No provider call from the frontend or the read path; the only provider call stays in the weekly_report runner; the only charge site stays `billing.ts`.
+
+### Tests / guard
+
+NEW `dashboard-weekly-report-widget.contract.test.ts` (~10): backend — read controller reads via `getAiInsightReadState`, never enqueues/charges/imports a provider, route authed-but-not-gated, generate path stays gated, `createJob` marks GENERATING; frontend — dashboard mounts the widget + strip de-AI'd, render does NOT generate (mount effect has no `createWeeklyReportJob`), 5-credit cost + honest empty/failed copy, bounded poll + one-job-per-click + unmount cleanup, no provider URL/key, read=GET / generate=POST. NEW BL-211 §8c (read controller read-only). Updated `ai-icon-consistency.contract.test.ts` (strip relabel). §8 auto-scans the new controller (no provider import).
+
+### Validation
+
+Backend **1691 → 1702/1702 (+11)**; frontend build clean (`tsc -b && vite build`); gateway **31/31**; `predeploy:local` ✅; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
+### Файлы (9)
+
+NEW `backend/src/controllers/ai-insights.controller.ts`, `backend/test/dashboard-weekly-report-widget.contract.test.ts`, `frontend/src/features/dashboard/components/WeeklyReportWidget.tsx`. M `backend/src/routes/ai.routes.ts`, `backend/src/controllers/ai-jobs.controller.ts`, `backend/test/backend-architecture-guard.contract.test.ts` (§8c), `backend/test/ai-icon-consistency.contract.test.ts`, `frontend/src/api/ai.ts`, `frontend/src/features/dashboard/DashboardPage.tsx`, `frontend/src/features/dashboard/dashboard.css`. (+ docs)
+
+### Next
+
+- **Owner choice:** **ADMIN-VISIBILITY-1** (admin AI jobs list / retry / queue-health) or **KILL-SWITCH-1** (formalize `AI_RUNTIME_ENABLED` + provider-budget guard).
+- **To exercise the widget's Generate path:** both AI-Runtime gates ON + both migrations applied on the target. A tiny real `weekly_report` provider smoke (1–3 jobs) remains owner-gated.
+
 ## AI-RUNTIME-LOAD-SMOKE-EXECUTION-1 — echo smoke ✅ PASSED 2026-06-10 (real owner run; rate-limit saturation caveat)
 
 **Тип:** execution/verification block — run the prepared echo smoke and collect real metrics. **Outcome: PASS** (owner run on staging). Attempt 1 (agent env) was BLOCKED on missing auth (fail-closed verified, 0 requests); Attempt 2 (owner, real token + gates + migrations) PASSED. Docs-only change; no backend/src/schema/deps touched; no metrics fabricated.

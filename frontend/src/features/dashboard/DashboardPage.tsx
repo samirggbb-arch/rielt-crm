@@ -12,6 +12,7 @@ import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
 import TaskQuickView from '@/features/tasks/components/TaskQuickView'
 import { AiIcon } from '@/components/comisio'
+import { WeeklyReportWidget } from '@/features/dashboard/components/WeeklyReportWidget'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Client, ClientStatus } from '@/types/client'
@@ -219,7 +220,7 @@ function AiCommandStrip({ tasks, deals, showings, onRefresh, onCreateDeal }: {
         <div className={`ai-cs-dot${hasAlerts ? ' has-alerts' : ''}`}>
           <AiIcon className="h-3.5 w-3.5" />
         </div>
-        <div className="ai-cs-label">AI · что важно</div>
+        <div className="ai-cs-label">Сводка · что важно</div>
       </div>
 
       <div className="ai-cs-sep" />
@@ -1058,8 +1059,11 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* ── AI Command Strip ─────────────────────────────────── */}
+            {/* ── Summary strip (non-AI computed "what matters" view) ── */}
             <AiCommandStrip tasks={tasks} deals={deals} showings={upcomingShowings} onRefresh={loadDashboard} onCreateDeal={() => setCreateOpen(true)} />
+
+            {/* ── AI weekly report (the genuine cached AI surface) ───── */}
+            <WeeklyReportWidget />
 
             {/* ── KPI Cubes ────────────────────────────────────────── */}
             <KpiCubesRow

@@ -5,7 +5,11 @@ import { respondError, respondValidationError } from '../utils/respond-error'
 import {
   aiJobQueue,
   aiJobBilling,
+  aiInsightCache,
   isAiRuntimeEnabled,
+  WEEKLY_REPORT_TASK_TYPE,
+  WEEKLY_REPORT_SCOPE_TYPE,
+  WEEKLY_REPORT_INSIGHT_TYPE,
   AiJobNotFoundError,
   AiJobForbiddenError,
   AiJobInvalidInputError,
@@ -90,6 +94,25 @@ export async function createJob(req: AuthRequest, res: Response): Promise<Respon
       priority: body.priority,
       runAfter: body.runAfter ? new Date(body.runAfter) : undefined,
     })
+    // weekly_report feeds the dashboard insight cache — mark it GENERATING on an
+    // explicit create so a page refresh shows the in-progress state (persistent,
+    // survives reload). Best-effort: a cache-status write must never fail the
+    // enqueue response. NO charge, NO provider — just a status upsert (BL-198k).
+    if (body.taskType === WEEKLY_REPORT_TASK_TYPE) {
+      try {
+        await aiInsightCache.markAiInsightGenerating({
+          userId: req.userId!,
+          scopeType: WEEKLY_REPORT_SCOPE_TYPE,
+          insightType: WEEKLY_REPORT_INSIGHT_TYPE,
+          generatedByJobId: result.id,
+        })
+      } catch (markErr) {
+        logger.error('Не удалось пометить AI-инсайт как GENERATING (job создан)', {
+          jobId: result.id,
+          error: markErr instanceof Error ? markErr.message : markErr,
+        })
+      }
+    }
     // Return the full safe DTO (taskType/status/createdAt/…) for the new or
     // deduped job. getAiTaskStatus is ownership-scoped to the same user.
     const dto = await aiJobQueue.getAiTaskStatus({ jobId: result.id, userId: req.userId! })
