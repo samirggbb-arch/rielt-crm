@@ -201,9 +201,29 @@ charge, нет стоимости. Без схемы/миграции/deps (ко
 Контракт: billing cost-threading + null + already-charged-no-recount + echo-no-cost + source-scan; runner/worker
 forwarding; **end-to-end** safety-тест (два charged $6 weekly_report → $12 → guard блокирует на $10/день).
 
-**Безопасные следующие шаги:** FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI с
-`providerCostUsd` (округлённо; raw usage/prompt не показывать); тонкий реальный weekly_report smoke (1–3 job) —
-только после owner-approval, теперь с safety rail + dollar-accurate budget guard на месте.
+**Provider output hardening (готово, WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1):** первый реальный
+`weekly_report` provider smoke (1 UI-job `cmq7urdxw…`) **дошёл до провайдера и упал БЕЗОПАСНО** —
+3/3 attempts, `invalid_provider_output`, **без charge / без ledger / insight FAILED** (логи
+`09:14:48.101Z`/`09:14:57.571Z`/`09:15:10.171Z`) → доказал движок end-to-end + safe-failure. **Причина:**
+наивный парсер `indexOf('{')…lastIndexOf('}')` склеивал два brace-региона, когда модель оборачивала JSON
+(markdown-fence / prose-преамбула / schema-echo) → детерминированный fail. **Фикс:** усиленная JSON-only
+инструкция; tolerant **dependency-free** `extractJsonObjectFromModelOutput` (already-object / plain / fenced /
+prose / BOM; сначала whole-parse — отвергает top-level array; затем сканирует ВСЕ сбалансированные `{…}` спаны
+и берёт первый, который парсится в объект → пропускает невалидный schema-echo); строгий
+`parseWeeklyReportProviderOutput` (summary обязателен; списки capped; safe normalization) с **content-free
+reason-токенами** (`invalid_json`, `missing_required_field:summary`, `top_level_array`, …), которые кладутся в
+safe `errorMessage` и показываются в admin **обрезанными**. **Raw provider output нигде не логируется/не
+хранится/не отдаётся** (§7f усилен). Invalid output остаётся **без списания** (нет ledger, нет chargedLedgerId,
+нет READY insight, insight FAILED); `providerCostUsd` по-прежнему пишется на success; budget guard по-прежнему
+блокирует до вызова провайдера. Без схемы/миграции/deps. +13 тестов (без реального провайдера). backend 1758/1758.
+
+**⚠️ Cleanup (owner, после smoke-окна):** на staging `LOAD_TEST_BYPASS_IPS` оставался активным — снять;
+вернуть `AI_RUNTIME_ENABLED`/`AI_RUNTIME_WORKER_ENABLED` в `false`; ротировать любой засветившийся токен.
+
+**Безопасные следующие шаги:** повторный owner-gated тонкий `weekly_report` provider smoke (1 job) после
+редеплоя dev с этим фиксом (real-ответ должен распарситься → SUCCEEDED → charge once → `providerCostUsd` →
+insight READY) ИЛИ FRONTEND-STATUS (user-facing job-status UI); опционально admin-finance UI с `providerCostUsd`
+(округлённо; raw usage/prompt не показывать).
 
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 

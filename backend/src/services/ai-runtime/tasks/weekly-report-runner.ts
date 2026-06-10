@@ -51,7 +51,9 @@ export interface TaskProviderUsage {
 /** Worker-facing execution result — same shape the skeleton echo returns. */
 export type TaskExecResult =
   | { ok: true; result: unknown; providerUsage?: TaskProviderUsage }
-  | { ok: false; errorCode: string; retryable: boolean }
+  // `errorMessage` is an OPTIONAL safe, content-free reason token (e.g.
+  // `missing_required_field:summary`) — never raw provider output/prompt/PII.
+  | { ok: false; errorCode: string; retryable: boolean; errorMessage?: string }
 
 export interface WeeklyReportRange {
   start: Date
@@ -107,30 +109,118 @@ function safeList(value: unknown): string[] {
   return value.filter((x) => typeof x === 'string').slice(0, MAX_LIST).map((x) => (x as string).trim().slice(0, MAX_LIST_ITEM))
 }
 
-/** Extract the first {...} JSON object from raw model text. */
-function extractJsonObject(text: string): string {
-  const trimmed = text.trim()
-  const start = trimmed.indexOf('{')
-  const end = trimmed.lastIndexOf('}')
-  if (start === -1 || end === -1 || end <= start) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'no JSON object in provider output')
-  return trimmed.slice(start, end + 1)
+/** Strip a leading BOM (U+FEFF) and trim. */
+function stripBom(text: string): string {
+  return (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim()
 }
 
 /**
- * Parse + sanitize the provider's raw JSON text into the structured weekly
- * report content. Throws AiTaskInvalidOutputError on unparseable/empty output.
+ * Strip the FIRST markdown code fence wrapper (```json … ``` or ``` … ```) and
+ * return its inner body. If there is no fence, returns the input unchanged. Only
+ * the fence markers are removed — the content is left for the JSON scanner.
  */
-export function parseWeeklyReportResult(rawText: string): WeeklyReportContent {
-  let obj: Record<string, unknown>
+function stripCodeFence(text: string): string {
+  const fence = text.match(/```[a-zA-Z0-9_-]*\s*\n?([\s\S]*?)```/)
+  return fence ? fence[1].trim() : text
+}
+
+/**
+ * Scan `text` for ALL syntactically-balanced top-level `{...}` spans, in order,
+ * respecting JSON string literals + escapes (so braces inside strings don't
+ * confuse the matcher). This is what lets the parser skip a preamble that echoes
+ * the schema (invalid JSON) and pick the first span that actually parses.
+ */
+function balancedJsonObjectCandidates(text: string): string[] {
+  const out: string[] = []
+  let i = 0
+  while (i < text.length) {
+    const start = text.indexOf('{', i)
+    if (start === -1) break
+    let depth = 0
+    let inString = false
+    let escaped = false
+    let end = -1
+    for (let j = start; j < text.length; j++) {
+      const ch = text[j]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (ch === '\\') escaped = true
+        else if (ch === '"') inString = false
+        continue
+      }
+      if (ch === '"') inString = true
+      else if (ch === '{') depth++
+      else if (ch === '}') {
+        depth--
+        if (depth === 0) { end = j; break }
+      }
+    }
+    if (end === -1) break // unbalanced/truncated tail — no further complete object
+    out.push(text.slice(start, end + 1))
+    i = end + 1
+  }
+  return out
+}
+
+/**
+ * Tolerantly extract a single JSON OBJECT from a real LLM response. Accepts:
+ *   - an already-parsed object (returned as-is);
+ *   - a plain JSON string;
+ *   - markdown-fenced JSON (```json … ```);
+ *   - prose before/after the JSON ("Here is the report: { … }");
+ *   - a schema-echo preamble followed by the real object (skips the unparseable echo);
+ *   - leading BOM / extra whitespace.
+ * Rejects (with a SAFE, content-free reason): empty output, no JSON object,
+ * unparseable JSON, a top-level array, or a non-object JSON value. NEVER returns
+ * or logs the raw text.
+ */
+export function extractJsonObjectFromModelOutput(input: unknown): Record<string, unknown> {
+  // Already an object (some transports may pre-parse) — accept objects, reject arrays.
+  if (input !== null && typeof input === 'object') {
+    if (Array.isArray(input)) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'top_level_array')
+    return input as Record<string, unknown>
+  }
+  if (typeof input !== 'string') throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'empty_output')
+  const cleaned = stripCodeFence(stripBom(input))
+  if (!cleaned) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'empty_output')
+
+  // 1) Whole-string parse first — the correct place to reject a TOP-LEVEL array
+  // (an array embedded after prose is a different, ignorable thing).
   try {
-    obj = JSON.parse(extractJsonObject(rawText)) as Record<string, unknown>
+    const whole = JSON.parse(cleaned)
+    if (Array.isArray(whole)) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'top_level_array')
+    if (whole !== null && typeof whole === 'object') return whole as Record<string, unknown>
+    throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'not_an_object')
   } catch (err) {
     if (err instanceof AiTaskInvalidOutputError) throw err
-    throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'provider output was not valid JSON')
+    // Not whole-JSON (prose/fence/preamble wrapper) → fall through to the scanner.
   }
+
+  // 2) Scan for the first balanced {...} span that parses to a plain object.
+  const candidates = balancedJsonObjectCandidates(cleaned)
+  if (candidates.length === 0) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'no_json_object')
+  for (const candidate of candidates) {
+    let parsed: unknown
+    try { parsed = JSON.parse(candidate) } catch { continue }
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  }
+  throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'invalid_json')
+}
+
+/**
+ * Extract + strictly validate + safely normalize a weekly_report provider
+ * response into structured content. Throws AiTaskInvalidOutputError (with a safe
+ * reason) when the required `summary` is absent. Optional arrays default to [],
+ * strings are trimmed/capped, array lengths are capped — total schema mismatch is
+ * never silently accepted.
+ */
+export function parseWeeklyReportProviderOutput(raw: unknown): WeeklyReportContent {
+  const obj = extractJsonObjectFromModelOutput(raw)
   const title = safeText(obj['title'], 200) || 'Еженедельный отчёт'
   const summary = safeText(obj['summary'])
-  if (!summary) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'missing summary')
+  if (!summary) throw new AiTaskInvalidOutputError(WEEKLY_REPORT_TASK_TYPE, 'missing_required_field:summary')
   const metrics = obj['metrics'] && typeof obj['metrics'] === 'object' && !Array.isArray(obj['metrics'])
     ? (obj['metrics'] as Record<string, unknown>)
     : {}
@@ -144,12 +234,24 @@ export function parseWeeklyReportResult(rawText: string): WeeklyReportContent {
   }
 }
 
+/**
+ * Back-compat wrapper (kept for existing callers/tests) — delegates to the
+ * tolerant `parseWeeklyReportProviderOutput`.
+ */
+export function parseWeeklyReportResult(rawText: string): WeeklyReportContent {
+  return parseWeeklyReportProviderOutput(rawText)
+}
+
 /** Build the (bounded, PII-free) prompt. Counts only — no names/notes/phones. */
 export function buildWeeklyReportPrompt(context: WeeklyReportContext): { systemPrompt: string; userPrompt: string } {
   const systemPrompt =
     'Ты — ассистент риелторской CRM. На основе агрегированных числовых метрик за период составь краткий еженедельный отчёт. ' +
-    'Верни СТРОГО JSON без markdown по схеме: ' +
+    'ВЕРНИ ТОЛЬКО ОДИН JSON-ОБЪЕКТ и НИЧЕГО больше: ' +
+    'без markdown, без ``` код-блоков, без пояснений и текста до или после JSON. ' +
+    'Точная схема верхнего уровня (все ключи обязательны): ' +
     '{"title":string,"summary":string,"highlights":string[],"risks":string[],"nextActions":string[],"metrics":object}. ' +
+    'Поля highlights, risks, nextActions — ВСЕГДА массивы строк (пустой массив [], если данных нет); ' +
+    'title и summary — ВСЕГДА непустые строки; metrics — объект. ' +
     'Не придумывай персональные данные клиентов. Пиши по-русски, кратко и по делу.'
   // Only aggregate counts are sent — never raw CRM rows / PII.
   const userPrompt = `Метрики за период ${context.rangeStart}…${context.rangeEnd} (${context.days} дн.):\n${JSON.stringify({
@@ -324,14 +426,16 @@ export function createWeeklyReportRunner(deps: WeeklyReportRunnerDeps): WeeklyRe
       return { ok: false, errorCode: code, retryable: true }
     }
 
-    // 3) Parse + sanitize (invalid output → retryable, no charge).
+    // 3) Tolerant extract + strict validate (invalid output → retryable, no charge).
+    // Only the SAFE reason token is logged/returned — never the raw provider output.
     let parsed: WeeklyReportContent
     try {
-      parsed = parseWeeklyReportResult(rawText)
-    } catch {
-      logger.error('[ai-runtime] weekly_report invalid provider output', { jobId: job.id })
+      parsed = parseWeeklyReportProviderOutput(rawText)
+    } catch (err) {
+      const reason = err instanceof AiTaskInvalidOutputError ? err.reason : 'invalid_provider_output'
+      logger.error('[ai-runtime] weekly_report invalid provider output', { jobId: job.id, reason })
       await markInsightFailed(job, 'invalid_provider_output')
-      return { ok: false, errorCode: 'invalid_provider_output', retryable: true }
+      return { ok: false, errorCode: 'invalid_provider_output', errorMessage: reason, retryable: true }
     }
 
     // 4) Cache the result (READY). This does NOT charge.

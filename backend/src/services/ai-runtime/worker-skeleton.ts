@@ -169,16 +169,20 @@ export async function runOneAiRuntimeTick(adapter: WorkerAdapter, opts: RunTickO
       return { status: 'succeeded', jobId: claimed.id }
     }
 
+    // `errorMessage` is an optional SAFE reason token (e.g. `missing_required_field:summary`)
+    // — never raw provider output/prompt/PII; the adapter + admin DTO truncate it.
     await adapter.finishAiJobAttempt({
       attemptId: attempt.id,
       status: 'FAILED',
       provider: providerLabel,
       errorCode: exec.errorCode,
+      errorMessage: exec.errorMessage,
       now: opts.now,
     })
     await adapter.markJobFailedOrRetrying({
       jobId: claimed.id,
       errorCode: exec.errorCode,
+      errorMessage: exec.errorMessage,
       retryable: exec.retryable,
       now: opts.now,
     })

@@ -878,6 +878,23 @@ test('§7f runner builds context from COUNT aggregates only (no findMany / raw C
   }
 })
 
+test('§7f runner hardens provider output parsing but NEVER logs/returns the raw provider text (OUTPUT-HARDENING-1)', () => {
+  const src = fs.readFileSync(RUNNER_FILE, 'utf8')
+  // Tolerant extractor + strict parser are in use (dependency-free, in the runner).
+  assert.ok(/parseWeeklyReportProviderOutput\s*\(/.test(src), 'runner must use the tolerant strict parser')
+  assert.ok(/function extractJsonObjectFromModelOutput\b/.test(src), 'runner must define the tolerant JSON extractor')
+  // No logger call may reference the raw provider text (rawText / res.text) — only
+  // safe reason tokens are logged.
+  for (const line of src.split('\n')) {
+    if (/\blogger\s*\.\s*(error|warn|info|debug)\s*\(/.test(line)) {
+      assert.ok(!/\brawText\b|res\.text/.test(line), `runner must not log raw provider output: ${line.trim().slice(0, 80)}`)
+    }
+  }
+  // The sanitized job result must not carry the raw provider text.
+  const resultBlock = src.match(/return\s*\{\s*\n\s*ok:\s*true[\s\S]*?\n\s*\}/)
+  if (resultBlock) assert.ok(!/\brawText\b|res\.text/.test(resultBlock[0]), 'success result must not include raw provider output')
+})
+
 // ─── §7g. AI Runtime worker BOOT wiring (WORKER-BOOT-WIRING-1) — default-off ─────
 // app.ts is the ONLY place allowed to wire the worker into boot, via
 // maybeStartAiRuntimeWorker() (self-gating, default-off) + stopAiRuntimeWorker()

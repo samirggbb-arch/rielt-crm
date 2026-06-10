@@ -12657,6 +12657,40 @@ A future agent who tries to undo any part of the refactor (re-create `avito.serv
 - **BACKEND-REFACTOR-CLOSURE-1** — the final closure report for backend refactor phase #1 (architecture-complete after BL-211). After closure, in order: **STAGING-SMOKE-AFTER-REFACTOR-1** → **AVITO-INTEGRATION-SMOKE-1** → **BACKEND-LOAD-TEST-PLAN-1**.
 - **NOT immediate next (deferred, do NOT mix into closure):** AVITO-TOKEN-ENCRYPT-AT-REST-1 (security hardening; owner-gated; BL-211 §6 sweep + `security-hardening.contract.test.ts` PINNED DEFERRED remain the migration gates); APIKEY-HASH-AT-REST-1; AI-RUNTIME-QUEUE-READINESS-PLAN-1 (BL-198, planning-only); Redis/Arq/worker runtime; AI Runtime; Prisma schema changes (BL-174 PROPERTY-LISTING-CATEGORY-PERSISTENCE-1); Telegram/Settings/Deals/Clients/Properties/Admin second-wave hardening; EMPTY-ANALYTICS-REVENUE-CHART-SHAPE-1 (frontend audit + owner approval).
 
+## WEEKLY-REPORT-PROVIDER-OUTPUT-HARDENING-1 — harden real-LLM JSON parsing after the first safe-failure smoke ✅ 2026-06-10
+
+**Тип:** backend — fixes the first real `weekly_report` provider smoke failure. No schema/migration/deps change; `lead_parsing` synchronous; no real provider call in tests; no raw provider output exposed anywhere.
+
+### Real staging evidence (owner-observed)
+1 `weekly_report` job from the dashboard UI (id `cmq7urdxw…`) reached the provider and **FAILED SAFELY**: **3/3 attempts**, error **`invalid_provider_output`**; admin showed **no charge, no ledger, insight FAILED**; logs at `2026-06-10T09:14:48.101Z` / `09:14:57.571Z` / `09:15:10.171Z`. The smoke **proved the engine end-to-end** (queue → worker → runner → provider) and the **safe-failure contract** (bad output never charged) — only the output parser needed hardening.
+
+### Root cause
+The runner's `extractJsonObject` used naive `indexOf('{')` … `lastIndexOf('}')`. A real model response that wraps the JSON — a markdown ```json fence, a prose preamble, or a **schema-echo** (`{"title":string,…}`) before the real object — makes first-`{` and last-`}` span two brace regions, producing an unparseable substring → deterministic `invalid_provider_output`.
+
+### Fix
+- **Stronger provider instruction** (`buildWeeklyReportPrompt`): return ONE JSON object only — no markdown, no ``` fences, no prose before/after; exact top-level shape; `highlights`/`risks`/`nextActions` ALWAYS arrays ([] if empty); `title`/`summary` always non-empty strings; `metrics` an object. No IDs/secrets.
+- **Tolerant extractor** `extractJsonObjectFromModelOutput(input)` (dependency-free, exported): accepts an already-parsed object / plain JSON string / fenced JSON / prose-wrapped JSON / BOM + whitespace. **Whole-string parse first** (the correct place to reject a TOP-LEVEL array → `top_level_array`); on failure it scans **all** balanced `{…}` spans (string/escape-aware) and returns the **first that parses to a plain object** — so an invalid schema-echo preamble is skipped and the real report is picked (the observed failure mode).
+- **Strict validation** `parseWeeklyReportProviderOutput(raw)`: extract → require `summary` (`missing_required_field:summary`) → normalize via existing `safeText`/`safeList` (trim/cap strings, cap array lengths, missing optional arrays → []). `parseWeeklyReportResult` kept as a thin back-compat wrapper.
+- **Safe errors**: `AiTaskInvalidOutputError` now carries a **content-free `reason` token** (`empty_output` / `no_json_object` / `invalid_json` / `not_an_object` / `top_level_array` / `missing_required_field:summary`). The runner threads it as `TaskExecResult.errorMessage`; the worker forwards it to `markJobFailedOrRetrying` + `finishAiJobAttempt` (existing `errorMessage` columns); the admin DTO surfaces it **truncated**, and `SAFE_JOB_SELECT` still excludes `payload`/`result`. **Raw provider output is never logged, stored, or exposed** — only the safe reason token + a safe log line.
+
+### Safety (unchanged)
+Invalid output → job FAILED, **no charge, no `ai_usage_ledger` row, no `chargedLedgerId`, no READY insight, insight FAILED**. `providerCostUsd` still threads on success (AI-PROVIDER-COST-LEDGER-1). The provider budget guard still blocks before the provider call (KILL-SWITCH-1).
+
+### Architecture guard (BL-211)
+§7f strengthened: the runner uses `parseWeeklyReportProviderOutput` + defines `extractJsonObjectFromModelOutput`, and **no `logger.*` line and no success `result` carries `rawText`/`res.text`** (raw provider output never leaves the runner).
+
+### Tests
++13 (no real provider call): pure extractor/parser — fenced, prose, already-object, BOM, **schema-echo skip-to-real-object**, invalid_json, missing_required_field:summary, top_level_array, empty/no-object reason tokens; runner — fenced+prose success (providerUsage threads), invalid → FAILED with safe `errorMessage` + insight FAILED; worker — failure forwards the safe reason token (no charge).
+
+### Validation
+backend **1745 → 1758/1758 (+13)**; backend `tsc --noEmit` clean; frontend `tsc -b && vite build` clean; gateway 31/31; `git diff --check` clean; no secrets; **0 deps**; **no schema/migration change**.
+
+### Cleanup reminders (owner — from the smoke window) + next
+- **`LOAD_TEST_BYPASS_IPS` was still active on staging — unset it.**
+- Return staging AI gates to `AI_RUNTIME_ENABLED=false` / `AI_RUNTIME_WORKER_ENABLED=false`.
+- Rotate/invalidate any token exposed in a screenshot/log.
+- **A repeat tiny `weekly_report` provider smoke (1 job) remains owner-gated** — rerun after redeploying dev with this fix to confirm a real response now parses → SUCCEEDED → charge once → `providerCostUsd` stored → insight READY → dashboard cached.
+
 ## AI-PROVIDER-COST-LEDGER-1 — provider budget guard made dollar-accurate ✅ 2026-06-10
 
 **Тип:** backend — threads real provider usage/cost from the weekly_report runner into the existing AiUsageLedger so the KILL-SWITCH-1 provider budget guard becomes dollar-accurate. **No schema/migration/deps change** (the `providerCostUsd` Decimal column + `SpendOptions.providerCostUsd` already existed); `lead_parsing` synchronous; no secrets; no provider calls in tests.

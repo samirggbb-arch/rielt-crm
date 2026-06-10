@@ -116,6 +116,8 @@ export {
   WEEKLY_REPORT_INSIGHT_TYPE,
   computeWeeklyReportRange,
   buildWeeklyReportPrompt,
+  extractJsonObjectFromModelOutput,
+  parseWeeklyReportProviderOutput,
   parseWeeklyReportResult,
   toWeeklyReportInsightContent,
   createWeeklyReportRunner,

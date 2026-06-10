@@ -118,9 +118,16 @@ export class AiInsightInvalidTypeError extends Error {
 // job failure; charging never happens on failure.
 
 export class AiTaskInvalidOutputError extends Error {
-  constructor(public readonly taskType: string, message = 'invalid provider output') {
-    super(`AI task ${taskType}: ${message}`)
+  /**
+   * A SAFE, content-free reason token for ops/admin (e.g. `invalid_json`,
+   * `missing_required_field:summary`, `top_level_array`). It NEVER contains the
+   * raw provider output, prompt, or PII — only the validation failure category.
+   */
+  public readonly reason: string
+  constructor(public readonly taskType: string, reason = 'invalid provider output') {
+    super(`AI task ${taskType}: ${reason}`)
     this.name = 'AiTaskInvalidOutputError'
+    this.reason = reason
   }
 }
 

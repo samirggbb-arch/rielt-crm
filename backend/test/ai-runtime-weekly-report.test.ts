@@ -11,12 +11,15 @@ import { test } from 'node:test'
 import {
   computeWeeklyReportRange,
   parseWeeklyReportResult,
+  parseWeeklyReportProviderOutput,
+  extractJsonObjectFromModelOutput,
   buildWeeklyReportPrompt,
   createWeeklyReportRunner,
   WEEKLY_REPORT_TASK_TYPE,
   WEEKLY_REPORT_SCOPE_TYPE,
   type WeeklyReportContext,
 } from '../src/services/ai-runtime/tasks/weekly-report-runner'
+import { AiTaskInvalidOutputError } from '../src/services/ai-runtime/errors'
 import { ProviderUnavailableError } from '../src/services/claude.service'
 import { AiProviderBudgetExceededError } from '../src/services/ai-runtime'
 import { runOneAiRuntimeTick, WORKER_SKELETON_ECHO } from '../src/services/ai-runtime/worker-skeleton'
@@ -41,6 +44,91 @@ test('parseWeeklyReportResult parses valid JSON and sanitizes; throws on invalid
   assert.deepEqual(ok.metrics, { x: 1 })
   assert.throws(() => parseWeeklyReportResult('not json at all'))
   assert.throws(() => parseWeeklyReportResult('{"title":"T"}')) // missing summary
+})
+
+// ── OUTPUT-HARDENING-1: tolerant extraction of real LLM wrappers ────────────────
+
+const WR_OK = '{"title":"Неделя","summary":"Итоги недели","highlights":["x"],"risks":[],"nextActions":["y"],"metrics":{"clients":3}}'
+
+test('hardening: fenced ```json output parses and validates', () => {
+  const out = parseWeeklyReportProviderOutput('```json\n' + WR_OK + '\n```')
+  assert.equal(out.summary, 'Итоги недели')
+  assert.deepEqual(out.highlights, ['x'])
+})
+
+test('hardening: prose before/after the JSON parses (preamble + trailer)', () => {
+  const out = parseWeeklyReportProviderOutput('Вот ваш отчёт: ' + WR_OK + '\nНадеюсь, помог!')
+  assert.equal(out.title, 'Неделя')
+})
+
+test('hardening: schema-echo preamble (the real smoke failure mode) skips the invalid echo and parses the real object', () => {
+  // The model echoes the schema example ("string"/"string[]" — invalid JSON), THEN the real
+  // object. The naive first-{/last-} spliced both and failed (this was the staging failure).
+  // The scanner skips the unparseable echo and returns the first span that parses.
+  const schemaEcho = '{"title":string,"summary":string,"highlights":string[]}'
+  const out = parseWeeklyReportProviderOutput('Формат: ' + schemaEcho + ' Отчёт: ' + WR_OK)
+  assert.equal(out.summary, 'Итоги недели')
+  assert.equal(out.title, 'Неделя')
+})
+
+test('hardening: already-parsed object input is accepted', () => {
+  const obj = JSON.parse(WR_OK)
+  const out = parseWeeklyReportProviderOutput(obj)
+  assert.equal(out.summary, 'Итоги недели')
+})
+
+test('hardening: BOM + leading whitespace parses', () => {
+  const out = parseWeeklyReportProviderOutput('﻿\n   ' + WR_OK)
+  assert.equal(out.title, 'Неделя')
+})
+
+test('hardening: extractor rejects with SAFE reason tokens (no raw content)', () => {
+  const cases: Array<[unknown, string]> = [
+    ['', 'empty_output'],
+    ['no json here at all', 'no_json_object'],
+    ['[1,2,3]', 'top_level_array'],
+    [['a'], 'top_level_array'],
+    [42, 'empty_output'],
+  ]
+  for (const [input, reason] of cases) {
+    try {
+      extractJsonObjectFromModelOutput(input)
+      assert.fail(`expected throw for ${JSON.stringify(input)}`)
+    } catch (err) {
+      assert.ok(err instanceof AiTaskInvalidOutputError)
+      assert.equal((err as AiTaskInvalidOutputError).reason, reason)
+    }
+  }
+})
+
+test('hardening: invalid JSON object → invalid_json reason', () => {
+  try {
+    parseWeeklyReportProviderOutput('{ this is not: valid json }')
+    assert.fail('expected throw')
+  } catch (err) {
+    assert.ok(err instanceof AiTaskInvalidOutputError)
+    assert.equal((err as AiTaskInvalidOutputError).reason, 'invalid_json')
+  }
+})
+
+test('hardening: missing summary → missing_required_field:summary reason', () => {
+  try {
+    parseWeeklyReportProviderOutput('{"title":"T","highlights":[]}')
+    assert.fail('expected throw')
+  } catch (err) {
+    assert.ok(err instanceof AiTaskInvalidOutputError)
+    assert.equal((err as AiTaskInvalidOutputError).reason, 'missing_required_field:summary')
+  }
+})
+
+test('hardening: top-level array → top_level_array reason (object expected)', () => {
+  try {
+    parseWeeklyReportProviderOutput('[{"summary":"x"}]')
+    assert.fail('expected throw')
+  } catch (err) {
+    assert.ok(err instanceof AiTaskInvalidOutputError)
+    assert.equal((err as AiTaskInvalidOutputError).reason, 'top_level_array')
+  }
 })
 
 test('buildWeeklyReportPrompt sends aggregate COUNTS only — no PII tokens', () => {
@@ -142,12 +230,35 @@ test('runner provider failure: retryable, NO insight write (so nothing to charge
   assert.equal(calls.upsert.length, 0)
 })
 
-test('runner invalid provider output: safe failure, NO insight write', async () => {
+test('runner invalid provider output: safe failure, NO insight write, safe errorMessage reason, insight FAILED', async () => {
   const { runner, calls } = makeRunnerDeps({ providerText: 'totally not json' })
   const res = await runner.runWeeklyReportTask(JOB)
   assert.equal(res.ok, false)
   assert.equal((res as { errorCode: string }).errorCode, 'invalid_provider_output')
+  // Safe, content-free reason token threaded for ops/admin — never raw output.
+  assert.equal((res as { errorMessage?: string }).errorMessage, 'no_json_object')
   assert.equal(calls.upsert.length, 0)
+  assert.equal(calls.failed.length, 1, 'insight marked FAILED')
+  assert.equal(calls.failed[0].errorCode, 'invalid_provider_output')
+})
+
+test('runner success on FENCED + prose provider output (real LLM wrapper) → ok, insight cached, providerUsage threads', async () => {
+  const fenced = '```json\n' + VALID_JSON + '\n```'
+  const { runner, calls } = makeRunnerDeps({ providerText: 'Вот отчёт:\n' + fenced + '\nГотово.' })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, true)
+  assert.equal(calls.provider, 1)
+  assert.equal(calls.upsert.length, 1)
+  const usage = (res as { providerUsage?: { providerCostUsd: number | null } }).providerUsage
+  assert.equal(usage!.providerCostUsd, 0.0042)
+})
+
+test('runner invalid output (missing summary) → FAILED with missing_required_field:summary, no charge path', async () => {
+  const { runner, calls } = makeRunnerDeps({ providerText: '{"title":"T","highlights":[]}' })
+  const res = await runner.runWeeklyReportTask(JOB)
+  assert.equal(res.ok, false)
+  assert.equal((res as { errorMessage?: string }).errorMessage, 'missing_required_field:summary')
+  assert.equal(calls.upsert.length, 0) // no READY insight → nothing to charge
 })
 
 test('runner provider budget exceeded: blocks BEFORE provider call, no charge, no READY insight, marks FAILED', async () => {
@@ -179,6 +290,32 @@ function makeFakeAdapter(job: FakeJob | null) {
   }
 }
 const TICK = { lockedBy: 'w1', leaseMs: 60_000 }
+
+test('worker: invalid-output failure forwards the SAFE errorMessage reason to the adapter (no charge)', async () => {
+  const failCalls: Array<{ errorCode?: string; errorMessage?: string }> = []
+  const adapter = {
+    calls: [] as string[],
+    _claimed: false,
+    async claimNextAiJob() { if (this._claimed) return null; this._claimed = true; return { id: 'jx', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 2 } },
+    async createAiJobAttempt() { return { id: 'att_x' } },
+    async finishAiJobAttempt(input: { errorCode?: string; errorMessage?: string }) { failCalls.push({ errorCode: input.errorCode, errorMessage: input.errorMessage }) },
+    async markJobSucceeded() { /* unused */ },
+    async markJobFailedOrRetrying(input: { errorCode?: string; errorMessage?: string }) { failCalls.push({ errorCode: input.errorCode, errorMessage: input.errorMessage }) },
+  }
+  const charged: string[] = []
+  const res = await runOneAiRuntimeTick(adapter as never, {
+    ...TICK,
+    runWeeklyReport: async () => ({ ok: false, errorCode: 'invalid_provider_output', errorMessage: 'invalid_json', retryable: true }),
+    chargeOnSuccess: async (id) => { charged.push(id) },
+  })
+  assert.equal(res.status, 'retrying')
+  assert.equal(charged.length, 0) // no charge on failure
+  assert.ok(failCalls.length >= 1)
+  for (const c of failCalls) {
+    assert.equal(c.errorCode, 'invalid_provider_output')
+    assert.equal(c.errorMessage, 'invalid_json') // safe reason token forwarded
+  }
+})
 
 test('worker: weekly_report success → markJobSucceeded then charge finalizer called once', async () => {
   const adapter = makeFakeAdapter({ id: 'j1', userId: 'u1', taskType: WEEKLY_REPORT_TASK_TYPE, payload: {}, attemptsCount: 0 })
