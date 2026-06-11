@@ -14865,3 +14865,23 @@ Guardrails to prevent accidental manual Telegram bot processes outside the manag
 **Tests:** NEW `telegram-bot/test/runtimeGuard.test.js` (+9): detectEnv classification; local/dev never strict (no warn/fail); staging-outside-container → warn; prod-outside-container + `TELEGRAM_REQUIRE_CONTAINER=1` → fail; inside-container → ok; container detection via env/HOSTNAME; falsey `TELEGRAM_REQUIRE_CONTAINER` doesn't force fail; startup line + descriptor expose NO token/secret; purity. telegram-bot **165 → 174 (+9)**, all pass. `package.json` typecheck extended with `runtimeGuard.js` + `textRouter.js`; `node --check` + `sh -n` clean. No backend touched (no backend test/build needed).
 
 **Confirmed:** local dev/test not broken (local = non-strict); no token exposure (verified by test); main/prod/env/runtime untouched. Owner commits/pushes manually after review.
+
+---
+
+## TELEGRAM-DUPLICATE-POLLING-GUARD-1 ✅ (2026-06-11, telegram-bot runtime — degrade + stop polling on 409)
+
+Runtime behavior when `TELEGRAM_409` (another consumer polling the same bot token) actually occurs: fail loud, stop polling, expose a clear secret-free reason — instead of limping in a half-broken state with duplicate replies + unsafe in-memory drafts. **telegram-bot-only — NO backend/env/runtime/migration/provider/ledger change; main (`ae33e37`) + prod untouched; old RU containers untouched.** Scope honored: NOT distributed locking (TELEGRAM-RUNTIME-LEASE-LOCK-1), NOT draft persistence (TELEGRAM-DRAFT-PERSISTENCE-1).
+
+**Detection:** the existing `runtimeHealth.classifyError` already maps a 409 (`/\b409\b|conflict|terminated by other getUpdates/`) → `TELEGRAM_409`. The poll-loop catch now checks `health.classifyError(err).code === 'TELEGRAM_409'` BEFORE the transient-error path.
+
+**On 409 (`stopPollingForDuplicate` in bot.js):** sets a `pollingStopped` gate (the loop is now `while (!pollingStopped)` and `break`s), calls `health.recordDuplicatePolling(err)`, clears the `automationTimer` interval (so the degraded runtime sends no duplicate user messages), and logs a clear secret-free line (*"Telegram duplicate polling consumer detected (TELEGRAM_409). Stopping polling for this runtime…"* + operator hint: docker ps · ps aux · getWebhookInfo · restart). No aggressive retry. The process stays alive so `/health` exposes the degraded state for the operator.
+
+**Health — NEW in `runtimeHealth.js`:** state fields `duplicatePollingDetected` / `duplicatePollingDetectedAt` / `pollingStoppedReason`; method `recordDuplicatePolling(err)` (classifies 409 → lastError, sets `pollingActive=false`, `duplicatePollingDetected=true`, `pollingStoppedReason='duplicate_polling_consumer'`; terminal — does NOT inflate the transient `pollingErrorCount`; idempotent). Snapshot (and the slim `/health/telegram` body) now include these fields. **Shape after 409:** `{ status:"down", pollingActive:false, duplicatePollingDetected:true, pollingStoppedReason:"duplicate_polling_consumer", lastError:{ code:"TELEGRAM_409", message:"Telegram API: conflict (another getUpdates / webhook active)" } }` — `status:"down"` (=unhealthy) → `/health` returns 503. NO token/secret (redacted; test asserts a planted token never leaks).
+
+**Non-409 errors:** unchanged — ordinary transient Telegram/network errors still go through `recordPollingError` + 3s backoff and do NOT permanently stop polling or set the duplicate state.
+
+**Docs:** smoke QA §11 — what 409 means, the new fail-loud behavior, the exact health shape, the operator recovery steps (docker ps → ps aux for manual `node src/bot.js` → webhook → stop duplicate → restart container), and the restart/in-memory-draft caveat (re-degrades if the duplicate is still active; persistence is DRAFT-PERSISTENCE-1, single-consumer enforcement is LEASE-LOCK-1).
+
+**Tests:** NEW `telegram-bot/test/duplicatePollingGuard.test.js` (+7): 409 classification; `recordDuplicatePolling` stop-state; health unhealthy + secret-free reason; planted-token never leaks; non-409 transient does not stop / does not set duplicate state; terminal + idempotent (no counter inflation); bot.js wiring source-scan (`while (!pollingStopped)`, 409→`stopPollingForDuplicate`+`break`, `clearInterval(automationTimer)`, no token read). telegram-bot **174 → 181 (+7)**, all pass; `node --check` clean. No backend touched.
+
+**Confirmed:** simulated 409 → degraded/stop-polling state; health exposes the duplicate reason; no token/secret exposure; local dev/test unaffected (pure health module, no env dependency); main/prod/env/runtime untouched. Owner commits/pushes manually after review.

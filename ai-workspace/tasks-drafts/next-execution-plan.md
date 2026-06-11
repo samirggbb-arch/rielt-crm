@@ -60,13 +60,13 @@ runtime-level (multiple pollers), motivating the runtime guards below.
 ### Immediate priority order (Telegram runtime hardening) — updated 2026-06-11
 > Staging core smoke is closed. Runtime guards address the *runtime-level* duplicate causes (multiple pollers / manual processes).
 - ✅ **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** — done 2026-06-11. NEW pure `telegram-bot/src/runtimeGuard.js` (runtime self-ID; warns by default / hard-fails with `TELEGRAM_REQUIRE_CONTAINER=1` when a staging/prod runtime runs OUTSIDE a managed container) wired into startup; NEW non-destructive `telegram-bot/scripts/check-runtime-processes.sh`; pre-smoke checklist + no-manual-npm-start rule in the smoke QA doc §10; +9 tests (telegram-bot 165→174). Local/dev unaffected; no token exposure.
-1. **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ ↑ raised` — guard against `TELEGRAM_409` / multiple consumers on one token causing duplicate replies + invalid drafts.
-2. **TELEGRAM-DRAFT-PERSISTENCE-1** `⬜ ↑ raised` — persist Draft Actions so buttons survive restarts / multiple consumers (in-memory Map currently breaks across restarts — root of «Черновик не найден или устарел»).
-3. **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜` — audit trail for draft create/confirm/cancel/expire events.
-4. **TELEGRAM-INBOX-EVENT-LOG-1** `⬜` — persistent inbound-event log for the bot.
-5. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
-6. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
-7. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
+- ✅ **TELEGRAM-DUPLICATE-POLLING-GUARD-1** — done 2026-06-11. On `TELEGRAM_409` the runtime degrades + STOPS polling for this runtime (no aggressive retry, no double-processing) and stops the automation push interval (no duplicate user messages); health exposes `status:down · pollingActive:false · duplicatePollingDetected:true · pollingStoppedReason:duplicate_polling_consumer · lastError.code:TELEGRAM_409` (no secrets). `runtimeHealth.js` `recordDuplicatePolling()` + bot.js poll-loop gate. Operator recovery in smoke QA §11. +7 tests (telegram-bot 174→181). Distributed lock = LEASE-LOCK-1; draft persistence = DRAFT-PERSISTENCE-1.
+1. **TELEGRAM-DRAFT-PERSISTENCE-1** `⬜ ↑ raised` — persist Draft Actions so buttons survive restarts / multiple consumers (in-memory Map currently breaks across restarts — root of «Черновик не найден или устарел»).
+2. **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜` — audit trail for draft create/confirm/cancel/expire events.
+3. **TELEGRAM-INBOX-EVENT-LOG-1** `⬜` — persistent inbound-event log for the bot.
+4. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
+5. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
+6. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
 
 Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc (started in smoke QA §10): the
 bot runs ONLY via managed Docker containers; never manual `npm`/`node` background processes. **Recommended pre-release

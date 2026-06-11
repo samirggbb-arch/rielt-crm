@@ -87,8 +87,12 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   `node src/bot.js`; никогда не убивает). Pre-smoke checklist + правило no-manual-npm-start в §10 QA-дока. +9 тестов
   (`runtimeGuard.test.js`), telegram-bot 165→174; local/dev не ломается; токен не светится. См.
   `ai-workspace/history/completed-work.md`.
-- **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ planned · immediate #3 · P1 ↑ raised` — защита от `TELEGRAM_409` /
-  нескольких consumers на одном токене (дубли ответов + невалидные черновики).
+- **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `✅ done 2026-06-11` — защита от `TELEGRAM_409` / нескольких consumers на
+  одном токене. На 409 рантайм деградирует и ОСТАНАВЛИВАЕТ polling (без агрессивных ретраев, без двойной обработки) +
+  останавливает интервал автоматизаций (без дублей сообщений); health отдаёт `status:down · pollingActive:false ·
+  duplicatePollingDetected:true · pollingStoppedReason:duplicate_polling_consumer · lastError.code:TELEGRAM_409` (без
+  секретов). `runtimeHealth.recordDuplicatePolling()` + гейт poll-цикла в bot.js. Recovery owner'а — §11 QA-дока. +7
+  тестов (telegram-bot 174→181). См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜ planned · immediate #5` — аудит событий черновиков
   (create/confirm/cancel/expire) — основа под persistence + диагностику.
 - **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ planned · immediate #8 · P1 ↑ raised` — распределённый lease: ровно один

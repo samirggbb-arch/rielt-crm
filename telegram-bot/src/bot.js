@@ -229,6 +229,11 @@ const health = createRuntimeHealth()
 // chatId → draftId of a draft awaiting an ambiguity selection (state-aware fallback).
 const pendingAmbiguityByChat = new Map()
 let lastLoggedPollErrorCode = null
+// TELEGRAM-DUPLICATE-POLLING-GUARD-1 — once a TELEGRAM_409 (another consumer on the
+// same bot token) is seen, polling stops for this runtime and these guard the loop
+// + the automation push interval so the degraded runtime never sends duplicate msgs.
+let pollingStopped = false
+let automationTimer = null
 
 // Non-silent fallback for free text / non-text the bot can't act on (fires only
 // after existing command/session/text-to-task/lead-intake handlers decline).
@@ -1953,7 +1958,7 @@ function startHealthServer() {
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/health/telegram')) {
       const snap = health.snapshot() // safe JSON only — no secrets
       const body = req.url === '/health/telegram'
-        ? { status: snap.status, pollingActive: snap.pollingActive, telegramApi: snap.telegramApi, updates: snap.updates, consecutivePollingErrors: snap.consecutivePollingErrors, lastError: snap.lastError }
+        ? { status: snap.status, pollingActive: snap.pollingActive, telegramApi: snap.telegramApi, updates: snap.updates, consecutivePollingErrors: snap.consecutivePollingErrors, duplicatePollingDetected: snap.duplicatePollingDetected, pollingStoppedReason: snap.pollingStoppedReason, lastError: snap.lastError }
         : snap
       res.writeHead(snap.status === 'down' ? 503 : 200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))
@@ -1966,18 +1971,36 @@ function startHealthServer() {
   server.listen(Number(port), () => console.log(`[telegram-bot] health endpoint on :${port} (GET /health, /health/telegram)`))
 }
 
+// TELEGRAM-DUPLICATE-POLLING-GUARD-1 — another consumer is polling the same bot
+// token (TELEGRAM_409). Stop polling for THIS runtime, mark health unhealthy with a
+// clear secret-free reason, and stop the automation push interval so this degraded
+// runtime never sends duplicate user messages. The process stays alive so the
+// /health endpoint can expose the degraded state for the operator. NOT a distributed
+// lock (TELEGRAM-RUNTIME-LEASE-LOCK-1) and NOT draft persistence (DRAFT-PERSISTENCE-1).
+function stopPollingForDuplicate(err) {
+  if (pollingStopped) return
+  pollingStopped = true
+  health.recordDuplicatePolling(err) // sets pollingActive=false + duplicatePollingDetected + reason; classifies TELEGRAM_409
+  if (automationTimer) { clearInterval(automationTimer); automationTimer = null }
+  console.error(
+    '[telegram-bot] ✖ Telegram duplicate polling consumer detected (TELEGRAM_409). Stopping polling for this runtime. ' +
+    'Another consumer is using the same bot token — remove the duplicate (docker ps · ps aux for manual node src/bot.js · ' +
+    'getWebhookInfo) and restart the intended Docker container. Health: status=down, pollingStoppedReason=duplicate_polling_consumer.',
+  )
+}
+
 async function poll() {
   console.log('Telegram bot polling started')
   // TELEGRAM-BOT-RUNTIME-PORTABILITY-1: only ONE instance may poll per BOT_TOKEN.
   // Running a second poller for the same token causes 409 Conflict / instability.
-  // (Distributed active-passive locking is a future task; this is a reminder only.)
+  // TELEGRAM-DUPLICATE-POLLING-GUARD-1 now degrades + stops this runtime on 409.
   console.warn('[telegram-bot] ⚠ Ensure only ONE telegram-bot instance is polling for this BOT_TOKEN (duplicate polling → 409 Conflict).')
   health.setPollingActive(true)
   startHealthServer()
   await startupDiagnostics()
   void registerBotCommands()
   void configureBotMenuButton()
-  setInterval(sendAutomations, 5 * 60 * 1000)
+  automationTimer = setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
 
   await ensurePollingMode()
@@ -1986,7 +2009,7 @@ async function poll() {
   // after crash/deploy. Trade-off: messages sent while bot was down are ignored.
   let offset = await drainPendingUpdates()
 
-  for (;;) {
+  while (!pollingStopped) {
     try {
       const updates = await tg('getUpdates', {
         timeout: 30,
@@ -2011,6 +2034,12 @@ async function poll() {
         }
       }
     } catch (err) {
+      // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — a 409 means another consumer owns this
+      // token: stop (don't retry aggressively, don't double-process). Terminal state.
+      if (health.classifyError(err).code === 'TELEGRAM_409') {
+        stopPollingForDuplicate(err)
+        break
+      }
       const c = health.recordPollingError(err)
       // Throttle noisy logs: log on first occurrence / code change, then every 10th.
       if (c.code !== lastLoggedPollErrorCode || health.snapshot().consecutivePollingErrors % 10 === 0) {

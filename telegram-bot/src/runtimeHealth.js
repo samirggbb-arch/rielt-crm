@@ -74,6 +74,11 @@ function createRuntimeHealth(opts = {}) {
     pollingActive: false,
     lastErrorCode: null,
     lastErrorMessage: null,
+    // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — set when a TELEGRAM_409 (another consumer
+    // on the same bot token) stops polling for this runtime.
+    duplicatePollingDetected: false,
+    duplicatePollingDetectedAt: null,
+    pollingStoppedReason: null,
   }
 
   function setError(err) {
@@ -99,6 +104,21 @@ function createRuntimeHealth(opts = {}) {
       return setError(err)
     },
     setPollingActive(active) { s.pollingActive = !!active },
+
+    // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — record that another consumer is polling
+    // the same bot token (TELEGRAM_409). Stops polling for THIS runtime (sets
+    // pollingActive=false) and marks the runtime unhealthy with a clear, secret-free
+    // reason. Does NOT increment the transient poll-error counters (it is a terminal
+    // state, not a retryable blip). Idempotent.
+    recordDuplicatePolling(err) {
+      const c = setError(err || { message: '409 Conflict: terminated by other getUpdates' })
+      s.duplicatePollingDetected = true
+      s.duplicatePollingDetectedAt = clock()
+      s.pollingStoppedReason = 'duplicate_polling_consumer'
+      s.pollingActive = false
+      s.lastTelegramApiErrorAt = clock()
+      return c
+    },
     classifyError,
 
     /** Safe JSON snapshot for logs / a /health endpoint. No secrets. */
@@ -119,6 +139,9 @@ function createRuntimeHealth(opts = {}) {
         sendMessage: { lastOkAt: iso(s.lastSendMessageOkAt), lastErrorAt: iso(s.lastSendMessageErrorAt) },
         backend: { lastOkAt: iso(s.lastBackendOkAt), lastErrorAt: iso(s.lastBackendErrorAt) },
         lastError: { code: s.lastErrorCode, message: s.lastErrorMessage },
+        duplicatePollingDetected: s.duplicatePollingDetected,
+        duplicatePollingDetectedAt: iso(s.duplicatePollingDetectedAt),
+        pollingStoppedReason: s.pollingStoppedReason,
         serviceStartedAt: iso(s.serviceStartedAt),
         generatedAt: iso(now),
       }

@@ -314,3 +314,42 @@ set **`TELEGRAM_REQUIRE_CONTAINER=1`** to hard-fail (exit) instead. Local/dev is
 unaffected). The guard is pure + unit-tested (`telegram-bot/test/runtimeGuard.test.js`, 9 tests) and never reads/prints
 the token. Diagnostics script: `telegram-bot/scripts/check-runtime-processes.sh` (non-destructive; never auto-kills).
 > Strict server-policy doc is tracked by **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1**.
+
+---
+
+## 11. Duplicate-polling runtime guard (TELEGRAM-DUPLICATE-POLLING-GUARD-1, 2026-06-11)
+
+**What `TELEGRAM_409` means:** another consumer is calling `getUpdates` with the **same bot token** (a second Docker
+container, a manual `node src/bot.js`/`npm start` outside Docker, or an active webhook). Two consumers make in-memory
+drafts + callback ownership unsafe → duplicate replies + «Черновик не найден или устарел».
+
+**New runtime behavior on 409 (fail loud, don't limp):** the bot
+1. classifies the polling error as `TELEGRAM_409`,
+2. logs a clear, secret-free line: *"Telegram duplicate polling consumer detected (TELEGRAM_409). Stopping polling for this runtime…"*,
+3. **stops polling for this runtime** (`pollingStopped`, loop breaks — no aggressive retry, no further `getUpdates`),
+4. **stops the automation push interval** (so the degraded runtime never sends duplicate user messages),
+5. marks health **unhealthy** with a clear reason. The process stays alive so `/health` can expose the degraded state.
+
+**Health shape after a simulated 409** (`GET /health` / `/health/telegram`; NO token/secret):
+```json
+{
+  "status": "down",
+  "pollingActive": false,
+  "duplicatePollingDetected": true,
+  "pollingStoppedReason": "duplicate_polling_consumer",
+  "lastError": { "code": "TELEGRAM_409", "message": "Telegram API: conflict (another getUpdates / webhook active)" }
+}
+```
+(`status: "down"` = unhealthy in this runtime's vocabulary → `/health` returns HTTP 503.)
+
+**Operator recovery (EU server):**
+1. `docker ps` — confirm only the intended `comisio-telegram-bot-staging` / `-prod` containers run.
+2. `ps aux | grep -E 'node .*src/bot.js|telegram-bot|npm start' | grep -v grep` — kill any stray manual bot process (`kill <PID>`). (Or run `telegram-bot/scripts/check-runtime-processes.sh`.)
+3. Check webhook is empty: `getWebhookInfo` → `"url":""` (delete it if set).
+4. Stop the duplicate consumer (extra container / manual process / webhook).
+5. Restart the intended Docker container: `docker restart comisio-telegram-bot-staging`.
+
+**Restart note:** a normal container restart clears the degraded state and resumes polling — **but if the other
+consumer is still active it will degrade again**; the operator MUST remove the duplicate first. **In-memory drafts can
+still be invalidated by duplicate consumers/restarts until TELEGRAM-DRAFT-PERSISTENCE-1.** Distributed single-consumer
+enforcement is TELEGRAM-RUNTIME-LEASE-LOCK-1.
