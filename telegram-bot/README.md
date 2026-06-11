@@ -4,20 +4,28 @@
 
 ## Переменные
 
-Создайте `telegram-bot/.env`:
+Шаблон со всеми ключами и комментариями: **`telegram-bot/.env.example`** (без секретов).
+Скопируйте его в реальный env-файл (НЕ коммитить; `chmod 600`):
+- staging → `.env.telegram-bot.staging`
+- prod → `.env.telegram-bot.prod`
 
-```env
-TELEGRAM_BOT_TOKEN=токен_из_BotFather
-TELEGRAM_BOT_SECRET=одинаковый_секрет_с_backend
-CRM_API_URL=http://127.0.0.1:5001/api
-```
+| Переменная | Назначение |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | токен из @BotFather (секрет; **разный** для staging и prod) |
+| `TELEGRAM_BOT_SECRET` | общий секрет, отправляется как `x-telegram-bot-secret`; **должен совпадать** с backend |
+| `CRM_API_URL` | базовый URL backend API (staging `https://staging.evometr.ru/api`, prod `https://comisio.ru/api`, local `http://127.0.0.1:5001/api`) |
+| `CRM_APP_URL` | базовый URL приложения для Mini-App/ссылок (staging `https://staging.evometr.ru`, prod `https://comisio.ru`) |
+| `NODE_ENV` | `production` в развёрнутых рантаймах |
+| `BOT_HEALTH_PORT` | опц. health-эндпоинт (staging `3001`, prod `3002`); держать внутренним |
+| `NODE_OPTIONS` | рекомендуется `--dns-result-order=ipv4first` для EU-рантайма |
 
-В `backend/.env` добавьте тот же секрет:
+Staging и prod используют **разные** Telegram-токены и работают параллельно — не переиспользуйте staging-токен/env для prod.
 
-```env
-TELEGRAM_BOT_SECRET=одинаковый_секрет_с_bot_env
-TELEGRAM_BOT_USERNAME=имя_бота_без_@
-```
+В `backend/.env` должен быть тот же `TELEGRAM_BOT_SECRET` (+ `TELEGRAM_BOT_USERNAME=имя_бота_без_@`).
+
+> ⚠️ `OPENAI_API_KEY` ботом **не используется** (бот не делает прямых вызовов провайдера/LLM) — не добавляйте его в env бота.
+
+EU-рантайм и эксплуатация: `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md`.
 
 ## Запуск
 

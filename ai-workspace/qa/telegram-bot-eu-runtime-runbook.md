@@ -52,6 +52,20 @@ instant**. Old RU staging polling containers were **stopped**: `1e4935c2e405`, `
 
 ---
 
+## 2a. Environment files
+
+- The committed template is **`telegram-bot/.env.example`** (no secrets) — copy it per environment.
+- **`.env.telegram-bot.staging`** lives **on the EU server** (`/root/comisio/telegram-bot/`), **NOT in git**.
+- **`.env.telegram-bot.prod`** will live **on the EU server** for prod, **NOT in git**.
+- **Never commit** `.env.telegram-bot.*`; **never print** env file contents in logs/chat/screenshots.
+- `chmod 600 .env.telegram-bot.*` (owner-only read/write).
+- Required keys (see `.env.example` for the canonical list + staging/prod values): `TELEGRAM_BOT_TOKEN`,
+  `TELEGRAM_BOT_SECRET`, `CRM_API_URL`, `CRM_APP_URL`, `NODE_ENV`, `BOT_HEALTH_PORT`, `NODE_OPTIONS`.
+- **Obsolete:** `OPENAI_API_KEY` is **not** used by the bot — do not add it to the bot env.
+- Staging & prod use **different** `TELEGRAM_BOT_TOKEN` and run in parallel — see §9.
+
+---
+
 ## 3. Safe operational commands (run on `ams-1-vm-3rua`)
 
 ### Check status
@@ -184,6 +198,7 @@ Each has its own container, env file, and health port. Prod rollout is a future 
 ---
 
 ## 11. Related docs
+- `ai-workspace/qa/telegram-bot-eu-latency-baseline.md` — EU staging latency baseline (run `npm run measure-latency` + the §2 curls on the server to fill the numbers).
 - `ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md` — generic standalone/portability reference (env, network, latency probe `npm run measure-latency`, single-instance rule).
 - `ai-workspace/architecture/telegram-ai-operator-architecture.md` §5a/§5b — reliability + runtime portability.
 - Future reliability follow-ups: TELEGRAM-RUNTIME-WATCHDOG-1, TELEGRAM-ACTIVE-PASSIVE-RUNTIME-1, AI-CONTROLLER-TELEGRAM-RUNTIME-STATUS-1.

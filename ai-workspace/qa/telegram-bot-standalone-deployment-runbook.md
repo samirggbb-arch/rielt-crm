@@ -51,11 +51,12 @@ diagnostics + non-silent fallbacks; this runbook makes the bot portable to a bet
 | `CRM_APP_URL` | optional | base for Mini-App / app deep links | falls back to `CRM_API_URL` with `/api` stripped |
 | `NODE_ENV` | optional | gates the dev-only `/draft_test_task` probe (disabled when `production`) | set `production` in prod |
 | `BOT_HEALTH_PORT` | optional | when set, exposes `GET /health` + `/health/telegram` | keep internal/protected (see §3) |
-| `NODE_OPTIONS` | optional | standard Node tuning (not read by the bot directly) | e.g. memory flags if needed |
+| `NODE_OPTIONS` | recommended (EU) | `--dns-result-order=ipv4first` for reliable EU egress to Telegram | the RU egress timed out over IPv4+IPv6; IPv4-first is more reliable |
 
-**⚠ env-file follow-up (do NOT fix here — env files are out of scope):** `telegram-bot/.env.example` is **stale** —
-it lists an unused `OPENAI_API_KEY` and omits `CRM_APP_URL` / `NODE_ENV` / `BOT_HEALTH_PORT`. Recommend a separate
-tiny cleanup to align it with the table above (no code impact).
+**✅ env example (canonical):** `telegram-bot/.env.example` now lists the full current keys with staging/prod
+conventions and **no secrets** (the obsolete `OPENAI_API_KEY` was removed — the bot makes no direct provider/LLM
+call). Per-env real files (`.env.telegram-bot.staging` / `.env.telegram-bot.prod`) live on the server, are
+`chmod 600`, and are **never committed** (cleaned up in TELEGRAM-BOT-ENV-DOCS-CLEANUP-1).
 
 ---
 
