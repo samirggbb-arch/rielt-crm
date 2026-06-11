@@ -230,3 +230,32 @@ with no write (documents the in-memory limitation). telegram-bot **163 → 165**
 - **Draft-expired:** expected for restart/old-button/>30-min; safe (no write); persistence is a future task.
 - **Action:** owner runs the §2 rebuild to `8d51a64`, then §3 health + §4 A–J. Do NOT mark smoke complete until A–J pass
   on the rebuilt staging.
+
+---
+
+## 9. Staging runtime incident — consolidated + roadmap sync (TELEGRAM-PLAN-SYNC-AFTER-STAGING-RUNTIME-INCIDENT-1, 2026-06-11)
+
+Builds on §8. After the owner ran the §2 rebuild, the **full** root-cause set for the staging duplicates is:
+1. **Stale staging image** before rebuild (old pre-single-owner code → deterministic draft + AI card).
+2. **Extra manual `node src/bot.js` / `npm start` processes** running OUTSIDE Docker on the EU server (a second/third
+   poller for the same staging bot token).
+3. **`TELEGRAM_409`** while multiple consumers polled the same staging token → duplicate replies / invalid drafts.
+4. **Draft-expiry** («Черновик не найден или устарел») is EXPECTED for in-memory drafts after restart / old button / >30-min TTL — safe (no write).
+5. **Resolved** after killing the manual node processes + rebuilding `comisio-telegram-bot-staging` from dev: staging
+   health OK and the new product-layer files present in the container.
+
+**App-layer vs runtime-layer:** `TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1` already removes the in-app duplicate-AI path
+(one message = one owner). The *remaining* duplicates were **runtime-level** (multiple pollers on one token) — these
+need runtime guards, not app changes.
+
+### Roadmap follow-ups raised by this incident (see `next-execution-plan.md` immediate order)
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1** (#1) — owner records final A–J on the rebuilt staging.
+- **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** (#2) — detect/prevent manual bot processes outside Docker.
+- **TELEGRAM-DUPLICATE-POLLING-GUARD-1** (#3, ↑) — guard against 409 / multiple consumers.
+- **TELEGRAM-DRAFT-PERSISTENCE-1** (#4, ↑) — drafts survive restarts / multiple consumers.
+- **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** (#5) · **TELEGRAM-INBOX-EVENT-LOG-1** (#6) · **TELEGRAM-OUTBOX-RETRY-1** (#7).
+- **TELEGRAM-RUNTIME-LEASE-LOCK-1** (#8, ↑) — distributed lease: exactly one active consumer per token.
+- **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** (docs) — bot runs ONLY via managed Docker; never manual npm/node.
+
+**Not complete:** this smoke (no A–J evidence yet), DRAFT-PERSISTENCE-1, DUPLICATE-POLLING-GUARD-1, RUNTIME-LEASE-LOCK-1,
+and TELEGRAM-BOT-LATENCY-AFTER-MOVE-1 (post-move latency still unmeasured).

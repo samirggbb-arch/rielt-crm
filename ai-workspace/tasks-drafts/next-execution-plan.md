@@ -40,10 +40,43 @@ endpoints return 401 (not 404). Operational docs: `ai-workspace/qa/telegram-bot-
 - ✅ **TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1** — done 2026-06-11. Deterministic draft-confirm client update (`telegram-bot/src/textToClientUpdate.js` + `clientUpdateIntent.js`, `update_client` intent); safe structured fields (phone/budget/status) + appended note via NEW minimal bot-secret `POST /telegram/bot/clients/update` (only existing columns, no migration); reuses ambiguity foundation; provider/Coin/ledger-free. telegram-bot 151/151, backend 1885/1885.
 - ✅ **TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1** — done 2026-06-11. Strict single-owner text routing (NEW pure `telegram-bot/src/textRouter.js` `runTextPipeline`): first deterministic handler to return true owns the message; AI intake runs ONLY as fallback when all decline; a thrown handler terminates without AI. Order: task → lead → note → showing → update_client → AI. Fixes the deterministic-draft-AND-AI-card double response. telegram-bot 163/163, backend 1888/1888.
 - ✅ **TELEGRAM-STAGING-DUPLICATE-AI-AND-DRAFT-EXPIRED-DIAGNOSTICS-1** — diagnosed 2026-06-11. Root cause = STALE staging container (not a current-dev bug): current dev `d96e71e` has `handleIntakeLead` only as `aiFallback` (no AI path after `runTextPipeline`), 165/165 tests → the double «Создать лида?»+«Распознано AI» can't happen on current code ⇒ staging runs old pre-`82134d7` code. «Черновик не найден или устарел» = expected in-memory draft loss on restart / >30-min TTL (future: TELEGRAM-DRAFT-PERSISTENCE-1). Fix = rebuild staging (§2 → `8d51a64`); +2 regression tests, no src change. Details: `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §8.
-- 🟡 **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** — prepared 2026-06-11 (no deploy executed; agent has no EU SSH). Owner-safe STAGING-ONLY rebuild runbook (probe → record-rollback → rebuild `-f telegram-bot/Dockerfile` → recreate preserving inspected options → verify → rollback) in `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §2. Deploy SHA `8d51a64` (dev only; main `ae33e37`/prod untouched). **Next action (owner): run §2 on `ams-1-vm-3rua` (staging container only), then §3/§4.**
-- 🟡 **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** — BLOCKED 2026-06-11. Automated layer PASS (telegram-bot 163/163, backend 1888/1888, builds clean). Manual staging A–J smoke + runtime-health NOT run (agent has no EU SSH/Telegram access; the 5 flow commits are dev-only and likely not rebuilt into `comisio-telegram-bot-staging`). QA doc + runnable matrix + deploy steps: `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`. **Next action (owner): verify/rebuild staging from dev @ `82134d7`, run health + A–J.**
-- ⬜ **TELEGRAM-INBOX-EVENT-LOG-1** — persistent inbound-event log for the bot.
-- ⬜ **TELEGRAM-OUTBOX-RETRY-1** — retry/outbox for outbound bot messages.
+- ✅ **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** — done 2026-06-11. Owner-safe STAGING-ONLY rebuild runbook authored (probe → record-rollback → rebuild `-f telegram-bot/Dockerfile` → recreate preserving inspected options → verify → rollback) in `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §2; **owner executed the staging rebuild manually** — after killing stray manual node processes and rebuilding from dev, staging health OK and the new product-layer files are present in the container. main/prod untouched.
+- 🟡 **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** — still PENDING (NOT complete). Automated layer PASS; staging is now rebuilt + healthy, but the manual A–J matrix result is still owner-recorded → tracked by the new **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1**. Do not mark complete without A–J evidence.
+
+---
+
+## Telegram — staging runtime incident (2026-06-11) + synced priority
+
+**Incident (staging only; prod untouched):** during staging smoke the bot produced duplicate deterministic lead drafts
+(and earlier AI duplicates). Root causes: (1) the staging **image was stale** before rebuild; (2) **extra manual
+`node src/bot.js` / `npm start` processes were running outside Docker** on the EU server; (3) **`TELEGRAM_409`** while
+multiple consumers polled the same staging bot token; (4) the **draft-expiry** message is expected with in-memory
+drafts after restart/old-button/>TTL; (5) after **killing the manual node processes + rebuilding staging from dev**,
+staging health became OK and the new product-layer files were present in the container. Single-owner routing
+(`TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1`) already removes the in-app duplicate-AI path; the remaining duplicates were
+runtime-level (multiple pollers), motivating the runtime guards below.
+
+### Immediate priority order (Telegram runtime hardening)
+1. **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1** `⬜` — owner records final A–J staging smoke after rebuilt staging is verified healthy.
+2. **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** `⬜` — detect/prevent manual `node src/bot.js` / `npm start` bot processes outside the managed Docker runtime (operational checks/runbook + optional startup guard).
+3. **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ ↑ raised` — guard against `TELEGRAM_409` / multiple consumers on one token causing duplicate replies + invalid drafts.
+4. **TELEGRAM-DRAFT-PERSISTENCE-1** `⬜ ↑ raised` — persist Draft Actions so buttons survive restarts / multiple consumers (in-memory Map currently breaks across restarts).
+5. **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜` — audit trail for draft create/confirm/cancel/expire events.
+6. **TELEGRAM-INBOX-EVENT-LOG-1** `⬜` — persistent inbound-event log for the bot.
+7. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
+8. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
+
+Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc: the bot runs ONLY via managed
+Docker containers; never manual `npm`/`node` background processes.
+
+### Then — Telegram product continuation
+- **TELEGRAM-PARSE-FORWARDED-LEAD-1** — forwarded message → lead draft.
+- **TELEGRAM-TRAVEL-BUFFER-1** — travel-time buffer around showings.
+- **TELEGRAM-PROPERTY-FROM-TEXT-1** — create a property from text (draft-confirm).
+- **TELEGRAM-PROPERTY-LINKING-1** — safe property search/linking over the ambiguity foundation (needs `/bot/properties/search`).
+
+> Full descriptions/statuses in `backlog.md`. NOT to be marked complete here: STAGING-SMOKE-PRODUCT-LAYER-1 (no A–J
+> evidence yet), DRAFT-PERSISTENCE-1, DUPLICATE-POLLING-GUARD-1, RUNTIME-LEASE-LOCK-1, BOT-LATENCY-AFTER-MOVE-1 (unmeasured).
 
 ---
 

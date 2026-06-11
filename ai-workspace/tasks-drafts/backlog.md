@@ -52,22 +52,51 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   in-memory черновиков при рестарте / TTL 30 мин (будущее: TELEGRAM-DRAFT-PERSISTENCE-1, не чинить сейчас). Фикс =
   пересборка staging (§2 → `8d51a64`); +2 регресс-теста, без изменения src. Детали: §8 в
   `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`.
-- **TELEGRAM-DRAFT-PERSISTENCE-1** `📋 planned` — персистентность Draft Action (drafts переживают рестарт контейнера),
-  чтобы кнопки старых сообщений не давали «Черновик не найден или устарел». Сейчас drafts в in-memory Map (TTL 30 мин).
-- **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** `🟡 prepared 2026-06-11` — owner-safe STAGING-ONLY пересборка бота из
-  dev (без main/prod). Локальные проверки выполнены (branch dev, HEAD `8d51a64`=origin/dev, все 5 flow-файлов на месте,
-  Dockerfile `telegram-bot/Dockerfile` standalone). Runbook (probe → запись rollback → build `-f telegram-bot/Dockerfile`
-  → recreate с сохранением inspected опций → verify → rollback) в `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`
-  §2. Deploy SHA `8d51a64` (только dev; main `ae33e37`/prod не трогаем). Агент не имеет SSH к EU — деплой выполняет owner.
-  **Следующее действие (owner): §2 на `ams-1-vm-3rua` (только staging-контейнер), затем §3/§4.**
-- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** `🟡 blocked 2026-06-11` — staging smoke / QA продуктового слоя.
-  Автоматический слой ЗЕЛЁНЫЙ (telegram-bot 163/163, backend 1888/1888, сборки чистые). Ручной A–J смоук на staging
-  и runtime-health НЕ выполнены (у агента нет SSH к EU и отправки сообщений в Telegram; 5 flow-коммитов dev-only и,
-  вероятно, ещё не пересобраны в `comisio-telegram-bot-staging`). QA-док + runnable-матрица + шаги деплоя:
-  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`. **Следующее действие (owner): проверить/пересобрать
-  staging из dev @ `82134d7`, прогнать health + A–J.** Не помечать completed, пока ручной смоук не пройден.
-- **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
-- **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).
+- **TELEGRAM-DRAFT-PERSISTENCE-1** `📋 planned · P1 ↑ raised (2026-06-11 incident)` — персистентность Draft Action
+  (drafts переживают рестарт контейнера И нескольких consumers), чтобы кнопки старых сообщений не давали «Черновик не
+  найден или устарел». Сейчас drafts в in-memory Map (TTL 30 мин) → теряются при рестарте/пересборке.
+- **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** `✅ done 2026-06-11` — owner-safe STAGING-ONLY пересборка бота из dev
+  (без main/prod). Runbook (probe → запись rollback → build `-f telegram-bot/Dockerfile` → recreate с сохранением
+  inspected опций → verify → rollback) в `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §2.
+  **Owner вручную пересобрал staging из dev** (после остановки stray manual node-процессов) → health OK, новые
+  product-layer файлы присутствуют в контейнере. main `ae33e37`/prod не тронуты.
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** `🟡 pending 2026-06-11` — staging smoke / QA продуктового слоя.
+  Автоматический слой ЗЕЛЁНЫЙ (telegram-bot 163/163, backend 1888/1888, сборки чистые). Staging **пересобран и
+  healthy** (см. STAGING-ONLY-DEPLOY ✅), но ручной A–J матрица ещё не зафиксирована owner'ом → ведётся новой задачей
+  **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1**. QA-док + runnable-матрица:
+  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`. Не помечать completed без A–J evidence.
+
+### Telegram runtime hardening — приоритет после инцидента staging (2026-06-11)
+> Инцидент (только staging; prod не тронут): дубли детерминированных черновиков лида (+ ранее дубли AI). Причины:
+> (1) staging-образ был устаревший до пересборки; (2) **вне Docker** на EU крутились ручные `node src/bot.js` / `npm start`
+> процессы; (3) `TELEGRAM_409` при нескольких consumers на одном staging-токене; (4) draft-expiry — ожидаемо для
+> in-memory drafts после рестарта/старой кнопки/>TTL; (5) после остановки ручных процессов + пересборки staging из dev
+> health стал OK, новые файлы присутствуют. Single-owner routing уже убирает дубль AI внутри приложения; оставшиеся
+> дубли — рантайм-уровень (несколько pollers).
+
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1** `⬜ planned · immediate #1` — owner фиксирует финальные
+  результаты A–J staging-смоука после того как пересобранный staging-бот подтверждён healthy.
+- **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** `⬜ planned · immediate #2` — обнаружение/предотвращение ручных
+  `node src/bot.js` / `npm start` процессов бота вне управляемого Docker-рантайма (операционные проверки/runbook +
+  опциональный startup-guard, напр. отказ старта при обнаружении второго поллера на том же токене).
+- **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ planned · immediate #3 · P1 ↑ raised` — защита от `TELEGRAM_409` /
+  нескольких consumers на одном токене (дубли ответов + невалидные черновики).
+- **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜ planned · immediate #5` — аудит событий черновиков
+  (create/confirm/cancel/expire) — основа под persistence + диагностику.
+- **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ planned · immediate #8 · P1 ↑ raised` — распределённый lease: ровно один
+  активный consumer на BOT_TOKEN (более сильный архитектурный фикс против нескольких поллеров; долгосрочно заменяет
+  manual-process-guard).
+- **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜ planned · docs` — строгое правило: Telegram-бот на серверах
+  запускается ТОЛЬКО через управляемые Docker-контейнеры; никаких ручных `npm`/`node` фоновых процессов.
+- **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned · immediate #6` — персистентный лог входящих событий бота (аудит/диагностика).
+- **TELEGRAM-OUTBOX-RETRY-1** `📋 planned · immediate #7` — outbox/retry для исходящих сообщений бота (надёжная доставка).
+
+### Telegram продуктовое продолжение (после рантайм-hardening)
+- **TELEGRAM-PARSE-FORWARDED-LEAD-1** `📋 planned` — форвард-сообщение → черновик лида.
+- **TELEGRAM-TRAVEL-BUFFER-1** `💡 idea` — буфер времени на дорогу вокруг показов.
+- **TELEGRAM-PROPERTY-FROM-TEXT-1** `💡 idea` — создание объекта из текста (draft-confirm).
+- **TELEGRAM-PROPERTY-LINKING-1** `💡 idea` — безопасный поиск/связывание объектов поверх ambiguity foundation
+  (нужен `/bot/properties/search`).
 
 ---
 
