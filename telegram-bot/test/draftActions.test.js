@@ -139,6 +139,42 @@ test('unknown draft id is handled safely (no throw, no write)', async () => {
   assert.equal(handleDraftEdit(store, 'nope').ok, false)
 })
 
+// TELEGRAM-STAGING-DUPLICATE-AI-AND-DRAFT-EXPIRED-DIAGNOSTICS-1 — pin the EXACT
+// user-facing message for an unknown/expired draft (the string seen on staging:
+// "Черновик не найден или устарел"), so the "draft expired" path stays a safe,
+// no-write outcome and is recognizable in diagnostics.
+test('unknown draft confirm returns the exact "не найден или устарел" message (no write)', async () => {
+  const { store } = makeStore()
+  const registry = createIntentRegistry()
+  let writes = 0
+  registry.register('demo_write', { renderPreview: () => 'x', execute: async () => { writes++; return {} } })
+  const conf = await handleDraftConfirm(store, registry, 'ghost-id', { crm: () => { writes++ } })
+  assert.equal(conf.ok, false)
+  assert.equal(conf.status, 'unknown')
+  assert.match(conf.message, /Черновик не найден или устарел/)
+  assert.equal(writes, 0, 'no CRM write for an unknown/expired draft')
+})
+
+// Simulated CONTAINER RESTART: in-memory drafts live in the draftStore Map, so a
+// restart/rebuild clears them. A button tapped on a message from BEFORE the
+// restart resolves against a FRESH (empty) store → safe "expired", no write.
+// Documents the known in-memory limitation (future: TELEGRAM-DRAFT-PERSISTENCE-1).
+test('draft button after a container restart (fresh empty store) expires safely, no write', async () => {
+  const registry = createIntentRegistry()
+  let writes = 0
+  registry.register('demo_write', { renderPreview: () => 'x', execute: async () => { writes++; return {} } })
+  // store BEFORE restart — a draft is created and would render a confirm button.
+  const before = makeStore().store
+  const draft = createDraftAction(before, registry, { chatId: 1, intentType: 'demo_write', payload: {} })
+  // ... container restarts → a brand-new, empty store (drafts are in-memory only).
+  const after = makeStore().store
+  const conf = await handleDraftConfirm(after, registry, draft.id, { crm: () => { writes++ } })
+  assert.equal(conf.ok, false)
+  assert.equal(conf.status, 'unknown') // not present in the post-restart store
+  assert.match(conf.message, /устарел/)
+  assert.equal(writes, 0, 'a stale post-restart button must never write')
+})
+
 test('confirm of an unsupported intent fails safely (no handler)', async () => {
   const { store } = makeStore()
   const registry = createIntentRegistry() // no intents registered

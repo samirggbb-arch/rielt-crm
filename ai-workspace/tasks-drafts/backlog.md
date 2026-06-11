@@ -45,6 +45,15 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   (защита от двойного ответа). Порядок: task → lead → note → showing → update_client → AI. Чинит баг
   «детерминированный черновик И карточка „Распознано AI“ одновременно». telegram-bot 163/163, backend 1888/1888.
   См. `ai-workspace/history/completed-work.md`.
+- **TELEGRAM-STAGING-DUPLICATE-AI-AND-DRAFT-EXPIRED-DIAGNOSTICS-1** `✅ diagnosed 2026-06-11` — причина = СТАРЫЙ
+  staging-контейнер, а не баг текущего dev. В dev `d96e71e` `handleIntakeLead` вызывается ТОЛЬКО как `aiFallback`
+  (нет AI-пути после `runTextPipeline`), 165/165 тестов → двойная карточка «Создать лида?»+«Распознано AI» на текущем
+  коде невозможна ⇒ staging крутит старый код (до `82134d7`). «Черновик не найден или устарел» = ожидаемая потеря
+  in-memory черновиков при рестарте / TTL 30 мин (будущее: TELEGRAM-DRAFT-PERSISTENCE-1, не чинить сейчас). Фикс =
+  пересборка staging (§2 → `8d51a64`); +2 регресс-теста, без изменения src. Детали: §8 в
+  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`.
+- **TELEGRAM-DRAFT-PERSISTENCE-1** `📋 planned` — персистентность Draft Action (drafts переживают рестарт контейнера),
+  чтобы кнопки старых сообщений не давали «Черновик не найден или устарел». Сейчас drafts в in-memory Map (TTL 30 мин).
 - **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** `🟡 prepared 2026-06-11` — owner-safe STAGING-ONLY пересборка бота из
   dev (без main/prod). Локальные проверки выполнены (branch dev, HEAD `8d51a64`=origin/dev, все 5 flow-файлов на месте,
   Dockerfile `telegram-bot/Dockerfile` standalone). Runbook (probe → запись rollback → build `-f telegram-bot/Dockerfile`

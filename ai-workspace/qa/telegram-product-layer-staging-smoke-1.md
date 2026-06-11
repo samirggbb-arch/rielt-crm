@@ -176,3 +176,57 @@ endpoints, 500 on confirm, unexpected ownership errors, raw stack traces).
 No code changed (no smoke blocker reachable by the agent). No commit/push/merge. Prod runtime untouched. RU containers
 untouched (stay stopped, `restart=no`). No env/migration. No provider/Coin/ledger calls (deterministic flows are
 provider-free by construction — proven by tests). Out-of-scope local artifacts not staged.
+
+---
+
+## 8. Duplicate-AI + draft-expired diagnostics (TELEGRAM-STAGING-DUPLICATE-AI-AND-DRAFT-EXPIRED-DIAGNOSTICS-1, 2026-06-11)
+
+**Reported staging symptom** (msg `Анна, хочет снять 2к квартиру до 70 тысяч, район центр, телефон +7 999 111 22 33`):
+(1) deterministic «Создать лида?» draft, (2) ALSO an AI «Распознано AI» card, (3) later «Черновик не найден или устарел».
+
+### Verdict: NOT a current-dev code bug → staging is running OLD code (pre-single-owner-routing)
+**Current dev `d96e71e` (= origin/dev) cannot produce symptoms (1)+(2).** Agent-verified:
+- `grep handleIntakeLead telegram-bot/src` → referenced ONLY at its definition, one comment, and
+  `aiFallback: async () => await handleIntakeLead(message)`. **There is NO direct AI call after `runTextPipeline`.**
+- `«Распознано AI»` (`bot.js:681`, `buildLeadCardLines`) is reachable ONLY via `handleIntakeLead`, i.e. ONLY as the
+  pipeline's `aiFallback`, which runs ONLY when every deterministic handler returned false.
+- For the reported lead (name + phone), `maybeHandleTextToLead` returns true → `runTextPipeline` stops → `aiFallback`
+  never runs. `textRouter.test.js` proves first-true-stops + AI-not-called + thrown-handler-no-AI.
+- Single-owner routing is centralized; `if (routed.handled) return` then the generic fallback. Tests: **165/165**.
+
+Because the symptom needs BOTH a deterministic draft AND the AI card for one message — which the current single-owner
+pipeline forbids — the staging container must be running an **older image** (the inline-chain era, before
+TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 `82134d7`). **This is consistent with §2: the dev flow commits were never
+confirmed rebuilt into `comisio-telegram-bot-staging`.**
+
+### Owner confirmation probe (Part B — run on `ams-1-vm-3rua`)
+```bash
+docker exec comisio-telegram-bot-staging node -e "const fs=require('fs');for(const f of ['src/textRouter.js','src/textToLead.js','src/textToNote.js','src/textToShowing.js','src/textToClientUpdate.js'])console.log(f,fs.existsSync(f))"
+docker exec comisio-telegram-bot-staging ls -1 src/ | grep -E 'textRouter|textToLead|textToNote|textToShowing|textToClientUpdate'
+curl -s http://127.0.0.1:3001/health ; docker logs --since 10m comisio-telegram-bot-staging
+```
+- **Any `false` / missing files → staging is OLD → duplicate-AI is the old code.** Rebuild via **§2** (deploy `8d51a64`),
+  then re-test the exact lead message. Do NOT debug current-dev code further — it is correct.
+- **All `true` → staging already on new dev →** then (and only then) a duplicate AI would indicate a real bug; collect
+  fresh logs and re-open. (Not expected, given the routing audit above.)
+
+### "Черновик не найден или устарел" — expected in-memory limitation, NOT a fresh-draft bug
+Drafts live in a single in-memory `draftStore` Map (`bot.js:164`), shared by creation (`createDraftAction(draftStore,…)`)
+and the callback (`handleDraftConfirm(draftStore,…)`); TTL = 30 min. `draftStore.get(id)` returns null → that exact
+message — which happens when: the **container was restarted/rebuilt** between draft creation and the button tap (Map
+cleared), the draft is **>30 min** old, or the button came from the **old image's** registry. A **fresh** draft confirm
+works (proven: `leadIntent.test.js` / `draftActions.test.js` "confirm executes exactly once"). So if the expired message
+followed a rebuild/restart or an old button, it is **expected** — do NOT overfix. Future: **TELEGRAM-DRAFT-PERSISTENCE-1**
+(persist drafts so buttons survive restarts) — separate, owner-approved task.
+
+### Tests added (regression, tests-only — no src change)
+`telegram-bot/test/draftActions.test.js` (+2): unknown draft confirm returns the EXACT «Черновик не найден или устарел»
+message with no CRM write; a draft button after a **simulated container restart** (fresh empty store) expires safely
+with no write (documents the in-memory limitation). telegram-bot **163 → 165**.
+
+### Outcome
+- **Duplicate AI:** caused by OLD staging code; FIXED in dev (`82134d7`); resolves on staging rebuild (§2). No current
+  code bug.
+- **Draft-expired:** expected for restart/old-button/>30-min; safe (no write); persistence is a future task.
+- **Action:** owner runs the §2 rebuild to `8d51a64`, then §3 health + §4 A–J. Do NOT mark smoke complete until A–J pass
+  on the rebuilt staging.
