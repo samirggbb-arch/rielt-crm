@@ -25,6 +25,11 @@ router.post('/bot/notes', telegramController.botAddNote)
 router.get('/bot/deals/search', telegramController.botSearchDeals)
 // TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — safe structured client updates (post-confirmation).
 router.post('/bot/clients/update', telegramController.botUpdateClient)
+// TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action lifecycle (survives bot restarts).
+router.post('/bot/drafts', telegramController.botCreateDraft)
+router.get('/bot/drafts/:draftId', telegramController.botGetDraft)
+router.post('/bot/drafts/:draftId/confirm', telegramController.botConfirmDraft)
+router.post('/bot/drafts/:draftId/cancel', telegramController.botCancelDraft)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)

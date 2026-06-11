@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as telegramService from '../services/telegram.service'
+import * as telegramDraftService from '../services/telegram-draft.service'
 import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
@@ -168,6 +169,82 @@ export async function botAddNote(req: Request, res: Response) {
       noteText: String(noteText),
     })
     res.status(201).json(note)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action endpoints (bot-secret guarded).
+// Drafts live in Postgres so confirm/cancel survive bot restarts; confirm is atomic
+// exactly-once + executes via the existing services. chatId-scoped ownership; no secrets.
+export async function botCreateDraft(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, draftId, intent, payload, expiresAt, telegramUserId, sourceMessageId } = req.body ?? {}
+    if (!chatId || !draftId || !intent || !expiresAt || payload == null || typeof payload !== 'object') {
+      res.status(400).json({ error: 'chatId, draftId, intent, payload and expiresAt are required' })
+      return
+    }
+    const result = await telegramDraftService.createBotDraft({
+      draftId: String(draftId),
+      chatId: String(chatId),
+      intent: String(intent),
+      payload,
+      expiresAt: String(expiresAt),
+      telegramUserId: telegramUserId ? String(telegramUserId) : null,
+      sourceMessageId: sourceMessageId ? String(sourceMessageId) : null,
+    })
+    res.status(201).json(result)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botGetDraft(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId } = req.query
+    const { draftId } = req.params
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const draft = await telegramDraftService.getBotDraft(String(draftId), String(chatId))
+    if (!draft) {
+      res.status(404).json({ error: 'draft not found' })
+      return
+    }
+    res.json(draft)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botConfirmDraft(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId } = req.body ?? {}
+    const { draftId } = req.params
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramDraftService.confirmBotDraft(String(draftId), String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botCancelDraft(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId } = req.body ?? {}
+    const { draftId } = req.params
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    res.json(await telegramDraftService.cancelBotDraft(String(draftId), String(chatId)))
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }

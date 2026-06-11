@@ -353,3 +353,35 @@ drafts + callback ownership unsafe → duplicate replies + «Черновик н
 consumer is still active it will degrade again**; the operator MUST remove the duplicate first. **In-memory drafts can
 still be invalidated by duplicate consumers/restarts until TELEGRAM-DRAFT-PERSISTENCE-1.** Distributed single-consumer
 enforcement is TELEGRAM-RUNTIME-LEASE-LOCK-1.
+
+---
+
+## 12. Durable draft persistence (TELEGRAM-DRAFT-PERSISTENCE-1, 2026-06-11)
+
+**Drafts are no longer process-memory-only.** Telegram Draft Actions are now persisted in Postgres
+(`telegram_drafts` table, additive migration `20260611120000_add_telegram_drafts`) via bot-secret-guarded backend
+endpoints. The in-memory Map is now only a short-lived write-through cache + ambiguity working copy.
+
+**Lifecycle:** the bot builds the draft → `POST /telegram/bot/drafts` (status `pending`, `expiresAt`) BEFORE showing
+the confirm button. Confirm/cancel resolve against the durable store:
+- `POST /telegram/bot/drafts/:id/confirm` — **atomic exactly-once**: an `updateMany(... status:'pending' → 'confirmed')`
+  claim gates execution; the winner dispatches to the EXISTING `*FromTelegram` services (task/lead/note/showing/update)
+  and the CRM write happens **server-side**. A double-tap / Telegram retry / lost-race gets a safe "already confirmed",
+  with **no second CRM write**.
+- `POST /telegram/bot/drafts/:id/cancel` — `pending → cancelled` (a confirmed draft can't be cancelled).
+- Expired pending drafts (`expiresAt <=` now, TTL ~30 min) → `expired`, safe "Черновик устарел", no write.
+
+**Restart/rebuild survival:** because the source of truth is Postgres, a fresh draft button still works after a bot
+container restart/rebuild (within TTL) — the durable store has it. **Old pre-persistence in-memory button ids** (from
+before this change) aren't in the DB and resolve safely to "Черновик не найден или устарел" (no write).
+
+**Exactly-once confirm:** the atomic `pending→confirmed` claim is the single gate. If post-claim execution fails, the
+draft is marked `failed` (no retry-double-write); the user re-sends. (Narrow at-most-once window only if the backend
+crashes mid-request — acceptable; strictly better than the old "in-memory loses everything on restart".)
+
+**Ownership / safety:** drafts are chatId-scoped — a draft created in one chat is **not** confirmable from another
+chat (lookups are `where: { id, chatId }`). `userId` is never trusted from the callback; it's resolved server-side by
+the dispatched services (chatId→settings). Payload is intent fields only — no tokens/secrets stored or logged.
+
+**Remaining open (this task does NOT implement):** TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 (lifecycle audit trail),
+TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1 (single active consumer per token).

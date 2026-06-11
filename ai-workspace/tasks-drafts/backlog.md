@@ -52,9 +52,13 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   in-memory черновиков при рестарте / TTL 30 мин (будущее: TELEGRAM-DRAFT-PERSISTENCE-1, не чинить сейчас). Фикс =
   пересборка staging (§2 → `8d51a64`); +2 регресс-теста, без изменения src. Детали: §8 в
   `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`.
-- **TELEGRAM-DRAFT-PERSISTENCE-1** `📋 planned · P1 ↑ raised (2026-06-11 incident)` — персистентность Draft Action
-  (drafts переживают рестарт контейнера И нескольких consumers), чтобы кнопки старых сообщений не давали «Черновик не
-  найден или устарел». Сейчас drafts в in-memory Map (TTL 30 мин) → теряются при рестарте/пересборке.
+- **TELEGRAM-DRAFT-PERSISTENCE-1** `✅ done 2026-06-11` — Draft Actions персистентны в Postgres (`telegram_drafts`,
+  additive-миграция `20260611120000_add_telegram_drafts`) через bot-secret эндпоинты (НОВЫЙ
+  `backend/src/services/telegram-draft.service.ts` + `telegram-bot/src/draftClient.js`). Confirm — атомарный
+  exactly-once (claim `pending→confirmed` через `updateMany`) + исполнение на сервере через существующие
+  `*FromTelegram` сервисы; переживает рестарт бота (источник истины — БД); chatId-scoped ownership; старые in-memory
+  id отвечают безопасно «не найден/устарел». In-memory Map теперь только write-through кэш. +9 backend + +8 bot
+  тестов (backend 1888→1897, telegram-bot 181→189). Детали: §12 QA-дока. См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1** `✅ done 2026-06-11` — owner-safe STAGING-ONLY пересборка бота из dev
   (без main/prod). Runbook (probe → запись rollback → build `-f telegram-bot/Dockerfile` → recreate с сохранением
   inspected опций → verify → rollback) в `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §2.

@@ -14885,3 +14885,29 @@ Runtime behavior when `TELEGRAM_409` (another consumer polling the same bot toke
 **Tests:** NEW `telegram-bot/test/duplicatePollingGuard.test.js` (+7): 409 classification; `recordDuplicatePolling` stop-state; health unhealthy + secret-free reason; planted-token never leaks; non-409 transient does not stop / does not set duplicate state; terminal + idempotent (no counter inflation); bot.js wiring source-scan (`while (!pollingStopped)`, 409→`stopPollingForDuplicate`+`break`, `clearInterval(automationTimer)`, no token read). telegram-bot **174 → 181 (+7)**, all pass; `node --check` clean. No backend touched.
 
 **Confirmed:** simulated 409 → degraded/stop-polling state; health exposes the duplicate reason; no token/secret exposure; local dev/test unaffected (pure health module, no env dependency); main/prod/env/runtime untouched. Owner commits/pushes manually after review.
+
+---
+
+## TELEGRAM-DRAFT-PERSISTENCE-1 ✅ (2026-06-11, durable Draft Actions in Postgres)
+
+Telegram Draft Actions now persist in PostgreSQL so confirm/cancel survive bot process restarts (was an in-memory Map). **No provider/LLM/EU-gateway, no Coin/ledger; no env/runtime/main/prod change; main (`ae33e37`) + prod untouched; old RU containers untouched.** Migration is **additive only**.
+
+**Storage architecture:** backend/Postgres is the source of truth; the bot's in-memory `draftStore` is now only a short-lived write-through cache + ambiguity working copy. The bot talks to durable storage through bot-secret-guarded backend endpoints (consistent with the existing `/telegram/bot/*` pattern) — the bot stays thin.
+
+**Prisma/model/migration:** NEW model `TelegramDraft` → table `telegram_drafts` (id [bot-provided], chatId, telegramUserId?, userId?, intent, payload Json, status [pending|confirmed|cancelled|expired|failed], expiresAt, confirmedAt?, cancelledAt?, sourceMessageId?, resultType?, resultId?, errorCode?, createdAt, updatedAt; `@@index([chatId,status])`, `@@index([status,expiresAt])`). Migration `20260611120000_add_telegram_drafts` = a single `CREATE TABLE` + 2 indexes — **no change to existing tables, no relation added to existing models, non-destructive.** `prisma generate` + backend `tsc` clean.
+
+**Endpoints (NEW, bot-secret guarded):** `POST /api/telegram/bot/drafts` (persist pending), `GET /api/telegram/bot/drafts/:draftId` (chatId-scoped view), `POST /api/telegram/bot/drafts/:draftId/confirm`, `POST /api/telegram/bot/drafts/:draftId/cancel`. Service `backend/src/services/telegram-draft.service.ts`; the 3 POSTs are documented mutation exceptions.
+
+**Draft lifecycle:** bot builds payload → `draftClient.persist` (status pending, ~30-min TTL) BEFORE showing the confirm button → confirm/cancel resolve durably. Expired pending → `expired` (safe message, no write). For ambiguity, the pre-resolution draft stays in-memory (no write possible) and is persisted on resolution (link-select) before the confirm keyboard.
+
+**Exactly-once confirm:** `confirmBotDraft` does an atomic `updateMany({ where:{id,chatId,status:'pending'}, data:{status:'confirmed'} })` claim; only the call with `count===1` wins and then dispatches to the EXISTING `*FromTelegram` services (`createTaskFromTelegram`/`createLeadFromTelegram`/`addNoteFromTelegram`/`scheduleShowingFromTelegram`/`updateClientFromTelegram` — no business-logic duplication). A double-tap / Telegram retry / lost race / another chat gets a safe "already confirmed/expired/not-found" with NO second CRM write. Post-claim execution failure → status `failed` (no retry-double-write). Create is idempotent on the same id; intent allowlist enforced.
+
+**Restart-survival:** because state lives in Postgres, a fresh draft button works after a bot container restart/rebuild (within TTL). Old pre-persistence in-memory ids aren't in the DB → resolve safely to «Черновик не найден или устарел» (no write).
+
+**Existing flows migrated:** task, lead, note, showing, client-update — all route confirm-ready drafts through `sendDurableDraftConfirm` (persist → confirm keyboard) and the `draft:` callback through `draftClient.confirm/cancel`. The dev-only `/draft_test_task` demo flows through the durable path via a no-op `test_noop` intent.
+
+**Security/ownership:** chatId-scoped (`findFirst where {id, chatId}` — a draft is invisible/unconfirmable from another chat); `userId` never trusted from the callback (resolved server-side by the dispatched services via chatId→settings); payload stores intent fields only — no tokens/secrets; logs use draft id/intent/status.
+
+**Tests:** backend **1888 → 1897 (+9)** — `telegram-draft-persistence.contract.test.ts` (additive model + migration; secret-guarded endpoints requiring chatId + never trusting body.userId; atomic pending→confirmed claim with count gate; dispatch reuses the 5 existing services; chatId-scoped + expiry-safe + no provider/ledger; idempotent create + intent allowlist; the 3 mutation exceptions) + updated `telegram-draft-action.contract.test.ts` to the durable wiring. telegram-bot **181 → 189 (+8)** — `draftClient.test.js` against a fake durable backend (persist; **confirm exactly-once / no double write**; **restart survival via a new client instance**; cross-chat ownership rejection; cancel blocks confirm; unknown id safe; correct routes + no secret; requires a crm fn). Backend build ✅ (tsc), frontend build ✅ (untouched), typecheck + `node --check` clean.
+
+**Remaining open (NOT in this task):** TELEGRAM-DRAFT-AUDIT-FOUNDATION-1, TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1. **Owner deploy note:** apply the additive migration via `prisma migrate deploy` on the target DB before/with the bot rollout. Owner commits/pushes manually after review.

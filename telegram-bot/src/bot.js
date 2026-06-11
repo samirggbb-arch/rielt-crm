@@ -204,6 +204,12 @@ draftRegistry.register('update_client', buildUpdateClientIntent())
 // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
 const { runTextPipeline } = require('./textRouter')
 
+// TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action store (Postgres via backend).
+// The in-memory draftStore above is now only a write-through cache / ambiguity
+// working copy; confirm/cancel resolve against the backend so they survive restarts.
+const { createDraftClient } = require('./draftClient')
+const draftClient = createDraftClient(crm)
+
 // TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1 — runtime self-identification + guard against
 // running in staging/prod mode OUTSIDE the managed Docker container (a manual poller
 // alongside the container → TELEGRAM_409 + duplicate replies).
@@ -946,16 +952,21 @@ async function handleCallback(callback) {
   const data = callback.data || ''
   const [type, dealId] = data.split(':')
 
-  // TELEGRAM-DRAFT-ACTION-FLOW-1 — confirm/edit/cancel for an action draft.
-  // Namespaced `draft:<action>:<draftId>`; safe-parsed; CRM write (when a real
-  // intent is registered) happens ONLY inside handleDraftConfirm's executor.
+  // TELEGRAM-DRAFT-ACTION-FLOW-1 + TELEGRAM-DRAFT-PERSISTENCE-1 — confirm/edit/cancel
+  // for an action draft. Namespaced `draft:<action>:<draftId>`; safe-parsed. The
+  // CRM write happens server-side: confirm is an ATOMIC exactly-once claim on the
+  // DURABLE store (backend), so a double-tap / Telegram retry / post-restart button
+  // never double-writes. Cancel transitions pending→cancelled durably. Edit is a
+  // placeholder. An old in-memory id from before persistence resolves to a safe
+  // "not found / expired" message.
   if (type === 'draft') {
     const parsed = parseDraftCallback(data)
     if (!parsed) {
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
       return
     }
-    // Ambiguity guard: never write while an entity link is still unresolved.
+    // Ambiguity guard: a pre-resolution (in-memory, not yet persisted) draft must
+    // resolve its entity link before any confirm.
     if (parsed.action === 'confirm') {
       const pending = draftStore.get(parsed.draftId)
       if (pending && pending.status === DRAFT_STATUS.AWAITING && hasPendingAmbiguity(pending)) {
@@ -965,16 +976,23 @@ async function handleCallback(callback) {
         return
       }
     }
-    let res
-    if (parsed.action === 'confirm') {
-      res = await handleDraftConfirm(draftStore, draftRegistry, parsed.draftId, { tg, crm, chatId })
-    } else if (parsed.action === 'cancel') {
-      res = handleDraftCancel(draftStore, parsed.draftId)
-    } else {
-      res = handleDraftEdit(draftStore, parsed.draftId)
+    let message
+    try {
+      if (parsed.action === 'confirm') {
+        const res = await draftClient.confirm(parsed.draftId, chatId) // atomic exactly-once + server-side execute
+        message = (res && res.message) || 'Готово.'
+      } else if (parsed.action === 'cancel') {
+        const res = await draftClient.cancel(parsed.draftId, chatId)
+        message = (res && res.message) || 'Черновик отменён.'
+      } else {
+        message = handleDraftEdit(draftStore, parsed.draftId).message // edit placeholder (no write)
+      }
+    } catch (err) {
+      console.error('[telegram-bot] draft action failed:', err.message)
+      message = 'Черновик не найден или устарел. Отправьте запрос заново.'
     }
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
-    await send(chatId, res.message)
+    await send(chatId, message)
     return
   }
 
@@ -1015,7 +1033,8 @@ async function handleCallback(callback) {
     }
     pendingAmbiguityByChat.delete(chatId) // ambiguity resolved
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
-    await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+    // TELEGRAM-DRAFT-PERSISTENCE-1 — entity now resolved → persist the durable draft + show confirm.
+    await sendDurableDraftConfirm(chatId, draft)
     return
   }
 
@@ -1248,6 +1267,28 @@ async function handleCallback(callback) {
   await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Неизвестное действие' })
 }
 
+// TELEGRAM-DRAFT-PERSISTENCE-1 — persist a confirm-ready draft to the durable store
+// (Postgres via backend) BEFORE showing the confirm button, then render the preview +
+// confirm keyboard. The button's draftId resolves against the backend, so confirm/
+// cancel survive a bot restart. The in-memory `draftStore` remains only a cache.
+async function sendDurableDraftConfirm(chatId, draft) {
+  try {
+    await draftClient.persist({
+      chatId: String(chatId),
+      draftId: draft.id,
+      intent: draft.intentType,
+      payload: draft.payload || {},
+      expiresAt: new Date(draft.expiresAt).toISOString(),
+      sourceMessageId: draft.sourceMessageId != null ? String(draft.sourceMessageId) : null,
+    })
+  } catch (err) {
+    console.error('[telegram-bot] draft persist failed:', err.message)
+    await send(chatId, 'Не удалось подготовить черновик. Попробуйте ещё раз.')
+    return
+  }
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+}
+
 // TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and
 // send a confirm-before-save draft. Returns true if it handled the message.
 // Deterministic only — NO provider call. Returns false → let other handlers run.
@@ -1315,7 +1356,7 @@ async function maybeHandleTextToTask(message, chatId, text) {
     return true
   }
 
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  await sendDurableDraftConfirm(chatId, draft)
   return true
 }
 
@@ -1351,7 +1392,7 @@ async function maybeHandleTextToLead(message, chatId, text) {
     missingFields: parsed.missingFields,
   })
 
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  await sendDurableDraftConfirm(chatId, draft)
   return true
 }
 
@@ -1430,7 +1471,7 @@ async function maybeHandleTextToNote(message, chatId, text) {
     return true
   }
 
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  await sendDurableDraftConfirm(chatId, draft)
   return true
 }
 
@@ -1504,7 +1545,7 @@ async function maybeHandleTextToShowing(message, chatId, text) {
     return true
   }
 
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  await sendDurableDraftConfirm(chatId, draft)
   return true
 }
 
@@ -1573,7 +1614,7 @@ async function maybeHandleTextToClientUpdate(message, chatId, text) {
     return true
   }
 
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  await sendDurableDraftConfirm(chatId, draft)
   return true
 }
 
@@ -1643,7 +1684,7 @@ async function handleMessage(message) {
       intentType: TEST_NOOP_INTENT,
       payload: { note: 'demo' },
     })
-    await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+    await sendDurableDraftConfirm(chatId, draft) // durable path (backend test_noop → no-op execute)
     return
   }
 

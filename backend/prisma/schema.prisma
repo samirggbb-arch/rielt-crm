@@ -529,3 +529,32 @@ model AiRuntimeControl {
 
   @@map("ai_runtime_control")
 }
+
+// TELEGRAM-DRAFT-PERSISTENCE-1 — durable Telegram Draft Action state so confirm/
+// cancel survive bot process restarts (was an in-memory Map). The id is provided
+// by the bot (callback-safe short hex). status: pending|confirmed|cancelled|
+// expired|failed. payload is the intent's draft payload (NO secrets). Ownership is
+// tied to chatId — a draft is only resolvable from the chat that created it.
+// Additive: a single new table, no relation added to existing models.
+model TelegramDraft {
+  id              String    @id
+  chatId          String
+  telegramUserId  String?
+  userId          String?
+  intent          String
+  payload         Json
+  status          String    @default("pending")
+  expiresAt       DateTime
+  confirmedAt     DateTime?
+  cancelledAt     DateTime?
+  sourceMessageId String?
+  resultType      String?
+  resultId        String?
+  errorCode       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([chatId, status])
+  @@index([status, expiresAt])
+  @@map("telegram_drafts")
+}

@@ -63,16 +63,19 @@ test('edit is a safe placeholder; usage hook is non-sensitive', () => {
   assert.ok(!/payload/.test(hook![0]), 'usage hook never includes payload/PII')
 })
 
-test('bot.js wires the draft flow safely (namespaced branch, dev-gated demo, confirm deps)', () => {
+test('bot.js wires the draft flow safely (namespaced branch, dev-gated demo, durable confirm)', () => {
   const src = readBot(BOT)
   assert.ok(/require\(['"]\.\/draftActions['"]\)/.test(src), 'bot requires the draft module')
   assert.ok(/if \(type === 'draft'\)/.test(src), 'callback dispatcher has a namespaced draft branch')
   assert.ok(/parseDraftCallback\(data\)/.test(src), 'draft callbacks are safe-parsed')
-  assert.ok(/handleDraftConfirm\(draftStore, draftRegistry, parsed\.draftId/.test(src), 'confirm routed to the handler')
-  assert.ok(/handleDraftCancel\(draftStore, parsed\.draftId\)/.test(src), 'cancel routed to the handler')
-  assert.ok(/handleDraftEdit\(draftStore, parsed\.draftId\)/.test(src), 'edit routed to the handler')
-  // Real deps injected ONLY at the confirm executor boundary.
-  assert.ok(/handleDraftConfirm\([^)]*\{ tg, crm, chatId \}\)/.test(src), 'confirm executor receives { tg, crm }')
+  // TELEGRAM-DRAFT-PERSISTENCE-1 — confirm/cancel now resolve against the DURABLE
+  // backend store (atomic exactly-once + server-side execute), not the in-memory Map.
+  assert.ok(/draftClient\.confirm\(parsed\.draftId, chatId\)/.test(src), 'confirm routed to the durable draft client')
+  assert.ok(/draftClient\.cancel\(parsed\.draftId, chatId\)/.test(src), 'cancel routed to the durable draft client')
+  assert.ok(/handleDraftEdit\(draftStore, parsed\.draftId\)/.test(src), 'edit is still the in-memory placeholder')
+  // Drafts are persisted to the durable store BEFORE the confirm keyboard is shown.
+  assert.ok(/sendDurableDraftConfirm\(chatId, draft\)/.test(src), 'confirm-ready drafts persisted via sendDurableDraftConfirm')
+  assert.ok(/draftClient\.persist\(\{/.test(src), 'persist writes the draft to the durable backend store')
   // The demo command is dev-gated and never marketed.
   assert.ok(/text === '\/draft_test_task'/.test(src), 'dev demo command exists')
   assert.ok(/\/draft_test_task[\s\S]{0,200}NODE_ENV === 'production'/.test(src), 'demo command is disabled in production')
