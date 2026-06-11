@@ -1,7 +1,11 @@
 # Telegram bot — EU/Amsterdam runtime runbook (TELEGRAM-BOT-EU-RUNTIME-DOCS-1)
 
-**Status:** ✅ **Canonical operational runbook for the live STAGING Telegram bot runtime (EU/Amsterdam).**
-**Snapshot:** 2026-06-11. **Scope:** operate the standalone `telegram-bot` container that now runs on the EU VPS.
+**Status:** ✅ **Canonical operational runbook for the live STAGING + PRODUCTION Telegram bot runtimes (EU/Amsterdam).**
+**Snapshot:** 2026-06-11. **Scope:** operate the standalone `telegram-bot` containers that now run on the EU VPS.
+
+> **2026-06-11 — PRODUCTION is LIVE.** `comisio-telegram-bot-prod` (@Comisio_bot, port 3002, `https://comisio.ru/api`)
+> now runs alongside staging — see **§2b**. The prod-rollout + duplicate-polling resolution are recorded in
+> `ai-workspace/qa/telegram-409-runtime-recheck-1.md` and `telegram-duplicate-polling-diagnostics-1.md`.
 Backend / frontend / database / EU AI Gateway are **unchanged** by this move. Docs only — no runtime/code change.
 
 > Portability background (how we got here): `ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md`
@@ -49,6 +53,69 @@ Backend / frontend / database / EU AI Gateway are **unchanged** by this move. Do
 `consecutivePollingErrors: 0` · `telegramApi.lastErrorAt: null` · `backend.lastErrorAt: null` · Telegram `getMe` OK ·
 backend `/api/health` OK · commands registered · menu button configured · no active webhook · **Telegram response is
 instant**. Old RU staging polling containers were **stopped**: `1e4935c2e405`, `e16052712496`.
+
+---
+
+## 2b. PRODUCTION runtime summary — LIVE (verified 2026-06-11)
+
+| Item | Value |
+|---|---|
+| Server | `ams-1-vm-3rua` (EU/Amsterdam) |
+| Container | `comisio-telegram-bot-prod` (image `comisio-telegram-bot:prod`) |
+| Env file (server) | `.env.telegram-bot.prod` (NOT in git) |
+| Health bind | `127.0.0.1:3002` (loopback only) · `BOT_HEALTH_PORT=3002` |
+| `CRM_API_URL` | `https://comisio.ru/api` |
+| `CRM_APP_URL` | `https://comisio.ru` |
+| Bot | `getMe` OK → **@Comisio_bot** (separate prod token; different from staging) |
+
+**Verified healthy (2026-06-11):** `status: ok` · `pollingActive: true` · `pollingErrorCount: 0` ·
+`consecutivePollingErrors: 0` · `telegramApi.lastErrorAt: null` · `backend.lastErrorAt: null` ·
+`lastError: {code: null, message: null}`.
+
+### Backend compatibility — confirmed (prod backend @ `bcd2ffb`)
+The prod backend now serves the bot endpoints (earlier 404 is gone):
+- `GET https://comisio.ru/api/health` → **200**
+- `GET https://comisio.ru/api/telegram/bot/clients/search?q=test` → **401** (not 404)
+- `POST https://comisio.ru/api/telegram/bot/tasks` with `{}` → **401** `{"error":"Telegram bot is not authorized"}` (not 404)
+
+**401 without the Telegram bot secret is the EXPECTED authorized-gate response** — it proves the route exists and is
+reachable. A `404` would mean the prod backend is back on incompatible code.
+
+### Duplicate-polling resolution (the 409 fix)
+The OLD **RU** server ran old bot containers polling **both** tokens — staging `fc060ed699ac` (bot id 8675719666) and
+prod `0f8cf45b7d09` (bot id 8828278195) — which competed with the EU pollers and caused `TELEGRAM_409` (and
+occasional duplicate replies). They are **stopped, not deleted**: `docker update --restart=no` + `docker stop`, final
+`restart=no running=false exit=1`. **Rule:** exactly **one** polling process per token — the RU containers MUST stay
+stopped while the EU bots run; do not start them. Coolify must not run a separate Telegram polling bot service.
+
+### Pre-start safety guard — run BEFORE starting ANY bot container
+```bash
+docker ps -a --format "table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}" | grep -Ei "telegram|bot|comisio|rielt"
+ps aux | grep -Ei "telegram|bot\.js|node src/bot|npm start" | grep -v grep
+```
+Confirm no OTHER poller is `Up` for the same token (RU containers `Exited`, `restart=no`) before `docker start`.
+
+### Health verification (run on the server / via SSH tunnel)
+```bash
+curl -s http://127.0.0.1:3001/health ; curl -s http://127.0.0.1:3001/health/telegram   # staging
+curl -s http://127.0.0.1:3002/health ; curl -s http://127.0.0.1:3002/health/telegram   # prod
+```
+**Expected healthy:** `status ok` · `pollingActive true` · `consecutivePollingErrors 0` ·
+`telegramApi.lastErrorAt null` · `backend.lastErrorAt null` · `lastError {null, null}`.
+
+### Reading logs — current truth, not history
+`docker logs --tail N` can show **historical** 404/409 lines from before the fix. For current state use a time window
+plus the health endpoints:
+```bash
+docker logs --since 3m comisio-telegram-bot-prod
+docker logs --since 3m comisio-telegram-bot-staging
+```
+
+### Stop condition
+If `TELEGRAM_409` reappears and **persists past 2–3 minutes**, stop the affected bot and hunt the duplicate poller
+(RU restart policy flipped back, a Coolify bot service, another host) **before** restarting — see
+`telegram-409-runtime-recheck-1.md`. A brief 409 only in the first ~60–90 s after a restart is the old long-poll lease
+draining and self-clears.
 
 ---
 
@@ -164,9 +231,11 @@ When in doubt, `docker logs --tail 20 <name>` and match the signature log line a
 
 ---
 
-## 9. Production (future) — separate runtime, do NOT reuse staging
+## 9. Production — LIVE (2026-06-11) — separate runtime, do NOT reuse staging
 
-Prod has a **different bot token** and must run **in parallel** with staging (it is **not** a replacement). Use a
+> Prod is now **live** — operational summary in **§2b**. This section keeps the separation conventions.
+
+Prod has a **different bot token** and runs **in parallel** with staging (it is **not** a replacement). It uses a
 fully separate container / env file / port / backend URL:
 
 | Item | STAGING (live) | PROD (future) |

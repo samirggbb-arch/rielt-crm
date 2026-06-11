@@ -10,6 +10,21 @@
 
 ---
 
+## Telegram — следующие продуктовые задачи (после prod-runtime LIVE 2026-06-11)
+
+Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @rielt_crm_bot :3001), backend совместим
+(endpoints отдают 401, не 404), duplicate-polling 409 устранён (старые RU поллеры остановлены, `restart=no`). См.
+`ai-workspace/qa/telegram-bot-eu-runtime-runbook.md` §2b. Следующие задачи:
+
+- **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** `📋 planned` — детерминированный Draft-Action разбор входящего лида из
+  свободного текста (отдельно от существующего AI-intake; confirm-before-save).
+- **TELEGRAM-ADD-NOTE-1** `📋 planned` — добавить заметку к клиенту/сделке из чата.
+- **TELEGRAM-CREATE-SHOWING-1** `📋 planned` — создать показ/просмотр объекта из чата.
+- **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
+- **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).
+
+---
+
 ## Как пользоваться
 
 1. **Добавить задачу** — скопируй карточку ниже, заполни поля, выбери статус и приоритет.

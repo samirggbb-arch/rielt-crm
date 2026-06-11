@@ -23,6 +23,25 @@
 
 ---
 
+## Telegram production runtime — LIVE 🎉 (2026-06-11)
+
+**Status:** Production EU Telegram bot is **live and healthy**. `DEV-TO-MAIN-PROD-ROLLOUT-1` ✅,
+`TELEGRAM-BOT-PROD-EU-RUNTIME-DEPLOY-1` ✅, `TELEGRAM-DUPLICATE-POLLING-DIAGNOSTICS-1` ✅,
+`TELEGRAM-409-RUNTIME-RECHECK-1` ✅ — all 2026-06-11. `main` @ `bcd2ffb` (= dev = origin). Prod bot
+`comisio-telegram-bot-prod` (@Comisio_bot, :3002, `https://comisio.ru/api`) + staging `comisio-telegram-bot-staging`
+(@rielt_crm_bot, :3001) both healthy; old RU duplicate pollers stopped (`restart=no`, MUST stay stopped). Backend
+endpoints return 401 (not 404). Operational docs: `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md` §2b +
+`telegram-409-runtime-recheck-1.md` + `telegram-duplicate-polling-diagnostics-1.md`.
+
+**Next recommended Telegram product tasks** (queued; full descriptions in `backlog.md`):
+- ⬜ **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** — deterministic Draft-Action lead intake from free text.
+- ⬜ **TELEGRAM-ADD-NOTE-1** — add a note to a client/deal from chat.
+- ⬜ **TELEGRAM-CREATE-SHOWING-1** — create a showing/viewing from chat.
+- ⬜ **TELEGRAM-INBOX-EVENT-LOG-1** — persistent inbound-event log for the bot.
+- ⬜ **TELEGRAM-OUTBOX-RETRY-1** — retry/outbox for outbound bot messages.
+
+---
+
 ## Backend Refactor Phase #1 — CLOSED 🎉 (2026-06-07)
 
 **Status:** Backend Refactor Phase #1 is **CLOSED** as of 2026-06-07 via `BACKEND-REFACTOR-CLOSURE-1`. Backend tests baseline **1416/1416** (+663 from the 753 pre-refactor baseline). Avito split finalized (avito.service.ts deleted; services/avito/index.ts canonical surface; 12 modules). Architecture guard tests installed (`backend/test/backend-architecture-guard.contract.test.ts`, 41 tests). Docs synchronized via BACKEND-DOCS-SYNC-2 ✅ 2026-06-07.

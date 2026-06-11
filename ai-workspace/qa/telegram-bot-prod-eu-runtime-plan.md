@@ -1,8 +1,11 @@
 # Telegram bot — PRODUCTION EU runtime rollout plan (TELEGRAM-BOT-PROD-RUNTIME-PLAN-1)
 
-**Status:** 📋 **PLAN — NOT YET DEPLOYED.** Planning/documentation only. **Do NOT deploy or run the prod bot from
-this task.** All commands below are **owner-executed on the EU server** when prod rollout is approved. The staging
-bot is unaffected. **Snapshot:** 2026-06-11.
+**Status:** ✅ **DEPLOYED 2026-06-11 — TELEGRAM-BOT-PROD-EU-RUNTIME-DEPLOY-1 COMPLETE.** Prod bot
+`comisio-telegram-bot-prod` (@Comisio_bot, port 3002, `https://comisio.ru/api`) is **live and healthy** (status ok ·
+pollingActive true · 0 polling errors · lastError null). Backend compat confirmed (endpoints return 401 not 404) and
+the `TELEGRAM_409` duplicate-polling blocker was resolved (old RU pollers stopped, `restart=no`). **Live operational
+summary now lives in the canonical runbook §2b** (`telegram-bot-eu-runtime-runbook.md`); this file is retained as the
+rollout-plan record. The plan/commands below were the basis for the executed rollout. **Snapshot:** 2026-06-11.
 
 > Canonical operational doc for the live staging runtime: `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md`.
 > Standalone/portability reference: `ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md`.
