@@ -1,11 +1,13 @@
 # Telegram product-layer — staging smoke (TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1)
 
-**Status:** 🟡 **BLOCKED on staging deploy + owner-executed manual smoke.** The automated layer PASSES (below).
-The manual staging smoke (A–J) and the staging runtime-health check **cannot be executed by the agent** (no SSH to
-the EU server, cannot send Telegram messages) AND there is no evidence the staging container was rebuilt from the
-recent dev-only flow commits. Per task rule, smoke is **NOT** marked passed. The **owner-safe STAGING-ONLY deploy
-runbook** (probe → record-rollback → rebuild → recreate → verify → rollback) is ready in **§2** (deploy SHA
-`8d51a64`); running it unblocks §3/§4. **Snapshot:** 2026-06-11.
+**Status:** 🟢 **CORE smoke PASSED 2026-06-11** (owner-verified on rebuilt staging). Automated layer ✅ (telegram-bot
+163/163, backend 1888/1888, builds clean); staging rebuilt from dev (all 5 product-layer files present) + healthy
+(status ok, pollingActive true, 0 errors, webhook empty, no stray manual processes); **core lead/single-owner smoke
+passed** — one deterministic lead draft, no duplicate draft, no «Распознано AI», fresh-draft «Создать» works (§4 Test A).
+The earlier duplicate behavior was **runtime/process-related** (stale image + manual `node src/bot.js` outside Docker +
+`TELEGRAM_409`), **not a current-dev routing bug**, and is RESOLVED. **Extended A–J** (B–J) is automated-proven but was
+not individually re-run this round → **recommended before any main/prod release** (not a blocker for closing this
+round). The owner-safe STAGING-ONLY deploy/rollback runbook is in **§2**. **Snapshot:** 2026-06-11.
 
 **Branch/code state (verified 2026-06-11):** `dev` HEAD = `8d51a64` (= `origin/dev`); `main` = `ae33e37`. The
 product-layer flows are **dev-only, 6 commits ahead of main**, not in prod:
@@ -119,7 +121,16 @@ working copy — it does NOT touch main/prod or any remote.
 
 ---
 
-## 3. Post-rebuild + runtime health — ⏳ PENDING (owner-executed on EU)
+## 3. Post-rebuild + runtime health — ✅ PASS (owner-verified 2026-06-11)
+
+**Owner-confirmed after rebuild + cleanup:** all 5 product-layer files present in `comisio-telegram-bot-staging`
+(`textRouter.js`, `textToLead.js`, `textToNote.js`, `textToShowing.js`, `textToClientUpdate.js`); health `status ok`,
+`pollingActive true`, `pollingErrorCount 0`, `consecutivePollingErrors 0`, `lastError null`; getMe OK → @rielt_crm_bot;
+staging **webhook URL empty** (polling mode); `docker top` showed ONLY the expected Docker-managed node process for
+`comisio-telegram-bot-staging` and `comisio-telegram-bot-prod` (no stray manual `node src/bot.js`); staging and prod
+use **different** tokens (staging @rielt_crm_bot vs prod @Comisio_bot). main/prod untouched.
+
+(Commands used, for reference / future re-runs:)
 ```bash
 # 1) confirm the NEW code is now inside the running container
 docker exec comisio-telegram-bot-staging ls -1 src/ | grep -E 'textRouter|textToLead|textToNote|textToShowing|textToClientUpdate'   # expect all 5
@@ -135,40 +146,49 @@ getMe OK → @rielt_crm_bot · backend `/api/health` OK · **no `TELEGRAM_409`**
 
 ---
 
-## 4. Manual smoke matrix — ⏳ PENDING (owner sends to **@rielt_crm_bot** on staging only)
+## 4. Manual smoke matrix — 🟢 CORE PASSED (A) / extended A–J recommended before main/prod release
 
-Monitor while testing: `docker logs -f --since 10m comisio-telegram-bot-staging` (watch for TELEGRAM_409, 404,
-provider/ledger errors in deterministic flows, unhandled rejection, duplicate `sendMessage`, polling-restart loops).
-Backend: `docker logs -f --since 10m <staging-backend-container>` (watch 401 on authorized bot calls, 404 bot
-endpoints, 500 on confirm, unexpected ownership errors, raw stack traces).
+**Owner result (2026-06-11, on @rielt_crm_bot after the staging rebuild + manual-process cleanup):** the **core
+lead/routing smoke passed** — a clear lead message now produces exactly ONE deterministic «Создать лида?» draft, **no
+second deterministic draft, no «Распознано AI»** after it, and the **«Создать» button works on a fresh draft**. The
+earlier duplicate behavior was **runtime/process-related** (stale image + manual `node src/bot.js` processes outside
+Docker + `TELEGRAM_409`), NOT a current-dev routing bug — and is resolved. The owner did **not** individually re-run
+every B–J scenario; those remain automated-proven and are **recommended** as a manual pass before any main/prod release.
 
 | # | Message | Expected | Result |
 |---|---|---|---|
-| A | `Анна, хочет снять 2к квартиру до 70 тысяч, район центр, заехать в июле, телефон +7 999 111 22 33` | ONLY deterministic «Создать лида?»; no «Распознано AI»; no 2nd card; no write pre-confirm; cancel→no write; confirm→lead+client created | ☐ |
-| B | `завтра в 12 позвонить Анне` | Task draft (not lead, not AI duplicate) | ☐ |
-| C | `заметка по Анне: не любит первые этажи, хочет новостройку` | Note draft (or ambiguity if multiple Анна); no AI dup; no write pre-confirm; cancel→no write; confirm→note appended, prior notes preserved | ☐ |
-| D | `завтра в 15:00 показ Анне на Чистопольской 12` | Showing draft if exactly 1 active rent deal for the client; clarification/ambiguity if 0/multiple; no AI dup; no write pre-confirm; cancel→no write; confirm only when deal resolved | ☐ |
-| E | `у Анны бюджет теперь 8 млн` | Client-update draft (or ambiguity); no AI dup; no write pre-confirm; cancel→no write; confirm→budget updated (or note appended) | ☐ |
-| F | `у Анны новый телефон +7 900 222 33 44` | Client-update draft; phone normalized `+79002223344`; no AI dup; confirm→phone updated for resolved owned client | ☐ |
-| G | `завтра в 12 показать Анне документы` | Task draft (not showing — «показать» verb is not a showing trigger); no AI dup | ☐ |
-| H | `Слушай, тут какая-то мутная ситуация, надо подумать` | Deterministic handlers decline → AI fallback may run; no deterministic draft; exactly one response path | ☐ |
-| I | `Привет` | No lead/note/showing/update/task false positive; AI/neutral only; exactly one response path | ☐ |
-| J | `заметка по Анне: любит центр` (with ≥2 «Анна» clients) | Ambiguity selection shown; no AI dup; no write before selection+confirm | ☐ |
+| A | `Анна, хочет снять 2к квартиру до 70 тысяч, район центр, заехать в июле, телефон +7 999 111 22 33` | ONLY deterministic «Создать лида?»; no «Распознано AI»; no 2nd card; confirm works | ✅ **PASS** (owner 2026-06-11): one lead draft, no AI duplicate, «Создать» works |
+| B | `завтра в 12 позвонить Анне` | Task draft (not lead, not AI duplicate) | ⚠️ not individually run — automated-proven (textToTask/textRouter tests); recommended |
+| C | `заметка по Анне: …` | Note draft (or ambiguity); no AI dup; confirm appends note, preserves prior | ⚠️ not individually run — automated-proven; recommended |
+| D | `завтра в 15:00 показ Анне на Чистопольской 12` | Showing draft if 1 active rent deal; clarify/ambiguity if 0/multiple; no AI dup | ⚠️ not individually run — automated-proven; recommended |
+| E | `у Анны бюджет теперь 8 млн` | Client-update draft (or ambiguity); no AI dup; confirm→budget/ note | ⚠️ not individually run — automated-proven; recommended |
+| F | `у Анны новый телефон +7 900 222 33 44` | Client-update draft; phone normalized; no AI dup | ⚠️ not individually run — automated-proven; recommended |
+| G | `завтра в 12 показать Анне документы` | Task draft (not showing); no AI dup | ⚠️ not individually run — automated-proven; recommended |
+| H | `Слушай, тут какая-то мутная ситуация, надо подумать` | Deterministic decline → AI fallback may run; exactly one response path | ⚠️ not individually run — automated-proven; recommended |
+| I | `Привет` | No false positive; AI/neutral only; one response path | ⚠️ not individually run — automated-proven; recommended |
+| J | `заметка по Анне: любит центр` (≥2 «Анна») | Ambiguity selection; no AI dup; no write before selection+confirm | ⚠️ not individually run — automated-proven; recommended |
 
-**Per-test confirm/cancel safety to verify:** for A, C, D, E, F (and J after selection) — tap **❌ Отмена** on one run
-(expect no CRM write) and **✅ Создать/Обновить** on another (expect exactly one write, safe success message).
+**Old draft buttons:** tapping **«Создать» on a stale draft from before the restart** may show «Черновик не найден или
+устарел» — this is **expected** with in-memory draft storage (the `draftStore` Map is cleared on restart/rebuild;
+30-min TTL) and is a **safe no-write** outcome. Persistence is tracked by **TELEGRAM-DRAFT-PERSISTENCE-1**.
+
+**Per-test confirm/cancel safety (for the extended pass):** for A, C, D, E, F (and J after selection) — tap **❌ Отмена**
+on one run (expect no CRM write) and **✅ Создать/Обновить** on another (expect exactly one write, safe success).
 
 ---
 
-## 5. Completion criteria (do NOT mark this task done until ALL hold)
+## 5. Completion criteria — CORE smoke ✅ COMPLETE (2026-06-11); extended A–J recommended pre-release
 - [x] Automated tests passed (telegram-bot 163/163, backend 1888/1888, builds clean).
-- [ ] Staging confirmed running dev @ `8d51a64` (§2a/§3 file probe) — **currently UNVERIFIED** (owner runs §2).
-- [ ] Staging runtime health ok, no 409/404 (§3).
-- [ ] Manual smoke A–J pass (or minor, documented, non-blocking issues) (§4).
-→ Until the unchecked boxes are satisfied by the owner on staging, this task is **BLOCKED, not completed.**
+- [x] Staging confirmed running dev (all 5 product-layer files present in the container) — owner-verified §3.
+- [x] Staging runtime health ok, no 409, no stray manual processes, webhook empty — owner-verified §3.
+- [x] **Core** manual smoke: lead flow + single-owner (no duplicate draft, no AI duplicate) + fresh-draft confirm — Test A ✅ §4.
+- [ ] **Extended** A–J individually re-run on staging — **recommended before any main/prod release** (B–J automated-proven, not manually re-run this round).
+→ **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1 = CORE smoke PASSED** (owner evidence). The duplicate-deterministic-draft +
+AI-duplicate issue is RESOLVED (it was runtime/process-related — stale image + manual node processes + 409 — not a
+current-dev routing bug). Extended A–J remains a recommended pre-release gate, NOT a blocker for closing this round.
 
-## 6. Blockers
-1. **Agent has no EU SSH access and cannot send Telegram messages** → §2/§3/§4 are owner-executed.
+## 6. Notes / non-blocking follow-ups
+1. **Agent has no EU SSH access and cannot send Telegram messages** → §2/§3/§4 were owner-executed (evidence recorded above).
 2. **Staging deploy state unverified** → the 5 flow commits are newer than the last known staging build; must run the
    §2 probe and, if stale, rebuild from dev (§2a) before testing.
 

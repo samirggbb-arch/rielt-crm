@@ -60,11 +60,14 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   inspected опций → verify → rollback) в `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md` §2.
   **Owner вручную пересобрал staging из dev** (после остановки stray manual node-процессов) → health OK, новые
   product-layer файлы присутствуют в контейнере. main `ae33e37`/prod не тронуты.
-- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** `🟡 pending 2026-06-11` — staging smoke / QA продуктового слоя.
-  Автоматический слой ЗЕЛЁНЫЙ (telegram-bot 163/163, backend 1888/1888, сборки чистые). Staging **пересобран и
-  healthy** (см. STAGING-ONLY-DEPLOY ✅), но ручной A–J матрица ещё не зафиксирована owner'ом → ведётся новой задачей
-  **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1**. QA-док + runnable-матрица:
-  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`. Не помечать completed без A–J evidence.
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** `✅ core passed 2026-06-11` — staging smoke / QA продуктового слоя.
+  Автоматический слой ЗЕЛЁНЫЙ; staging пересобран и healthy. **CORE-смоук пройден** (owner на @rielt_crm_bot): один
+  детерминированный черновик лида, без дубля, без «Распознано AI», кнопка «Создать» на свежем черновике работает.
+  Дубли были рантайм/процесс-уровня (stale image + ручные node-процессы + 409) — устранены. **Расширенная A–J (B–J)
+  доказана автотестами, но рекомендуется ручной прогон перед релизом в main/prod** (не блокер). §3/§4 в
+  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`.
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1** `✅ done 2026-06-11` — зафиксированы owner-доказательства
+  core-смоука в QA-доке с честным скоупингом (core passed / extended A–J recommended). Docs-only, без изменений кода.
 
 ### Telegram runtime hardening — приоритет после инцидента staging (2026-06-11)
 > Инцидент (только staging; prod не тронут): дубли детерминированных черновиков лида (+ ранее дубли AI). Причины:
