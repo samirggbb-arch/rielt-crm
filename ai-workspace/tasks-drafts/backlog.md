@@ -21,7 +21,11 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   переиспользует существующий bot-secret `/telegram/bot/leads` (без нового эндпоинта/миграции); без provider/Coin/ledger.
   Срабатывает только при распознанных имени+телефоне, иначе передаёт существующему AI-intake без изменений.
   telegram-bot 78/78, backend 1860/1860. См. `ai-workspace/history/completed-work.md`.
-- **TELEGRAM-ADD-NOTE-1** `📋 planned` — добавить заметку к клиенту/сделке из чата.
+- **TELEGRAM-ADD-NOTE-1** `✅ done 2026-06-11` — детерминированный Draft-Action разбор «заметки» из текста
+  (confirm-before-save). `telegram-bot/src/textToNote.js` + `noteIntent.js`, интент `add_note`; НОВЫЙ минимальный
+  bot-secret `POST /telegram/bot/notes` дописывает в существующее поле `notes` Client/Deal (без Note-модели/миграции);
+  переиспользует ambiguity-foundation (MVP — заметки по клиенту; объект/сделка → уточнение); без provider/Coin/ledger.
+  telegram-bot 100/100, backend 1868/1868. См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-CREATE-SHOWING-1** `📋 planned` — создать показ/просмотр объекта из чата.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
 - **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).

@@ -178,6 +178,13 @@ const { parseLeadText } = require('./textToLead')
 const { buildCreateLeadIntent } = require('./leadIntent')
 draftRegistry.register('parse_lead', buildCreateLeadIntent())
 
+// TELEGRAM-ADD-NOTE-1 — deterministic note intent: rules-based text → add_note draft
+// → confirm → CRM write (appends to the owned client's notes via the bot-secret
+// /telegram/bot/notes endpoint). Deterministic only — NO provider/LLM/tokens/ledger.
+const { parseNoteText } = require('./textToNote')
+const { buildAddNoteIntent } = require('./noteIntent')
+draftRegistry.register('add_note', buildAddNoteIntent())
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1319,6 +1326,85 @@ async function maybeHandleTextToLead(message, chatId, text) {
   return true
 }
 
+// TELEGRAM-ADD-NOTE-1 — detect a note message, resolve the target client (safely,
+// via the existing search + ambiguity foundation), and send a confirm-before-save
+// draft. Returns true if it handled the message. Deterministic only — NO provider
+// call, NO Coin/ledger spend. MVP links CLIENT notes; property/deal/unknown targets
+// get a clarification (never a silent write). Returns false → let other handlers run.
+const NOTE_CLARIFY_TEXT =
+  'Не разобрал заметку. Пример: «заметка по Анне: хочет новостройку» или «запиши по Ивану, что перезвонить после обеда».'
+
+async function maybeHandleTextToNote(message, chatId, text) {
+  const parsed = parseNoteText(text)
+  if (!parsed) return false
+
+  if (!parsed.noteText) {
+    await send(chatId, NOTE_CLARIFY_TEXT)
+    return true
+  }
+  // MVP: the bot links CLIENT notes only. property/deal/unknown → clarify (no write).
+  if (parsed.entityType !== 'client' || !parsed.targetQuery) {
+    if (parsed.entityType === 'property' || parsed.entityType === 'deal') {
+      await send(chatId, 'Пока умею добавлять заметки только по клиенту. Пример: «заметка по Анне: ...». Для объектов и сделок добавьте заметку в CRM.')
+    } else {
+      await send(chatId, NOTE_CLARIFY_TEXT)
+    }
+    return true
+  }
+
+  // Resolve the target client via the safe search endpoint (no silent wrong link).
+  let candidates = []
+  try {
+    const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.targetQuery)}`)
+    candidates = Array.isArray(res.clients) ? res.clients : []
+  } catch (err) {
+    console.error('[telegram-bot] note client search failed:', err.message)
+    candidates = []
+  }
+  if (candidates.length === 0) {
+    await send(chatId, `Не нашёл клиента «${parsed.targetQuery}». Уточните имя или добавьте клиента: /lead`)
+    return true
+  }
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'add_note',
+    payload: {
+      entityType: 'client',
+      clientId: candidates.length === 1 ? candidates[0].id : null,
+      clientName: candidates.length === 1 ? candidates[0].fullName : null,
+      noteText: parsed.noteText,
+      rawText: parsed.rawText,
+      targetQuery: parsed.targetQuery,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence,
+    missingFields: parsed.missingFields,
+  })
+
+  // Several clients matched → ask via the reusable ambiguity foundation (a note
+  // MUST attach to a client, so "Без привязки" is disabled).
+  if (candidates.length > 1) {
+    const state = buildAmbiguousLinkingState({
+      entityType: 'client',
+      query: parsed.targetQuery,
+      candidates,
+      allowNone: false,
+    })
+    attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
+    )
+    return true
+  }
+
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  return true
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
@@ -1535,6 +1621,10 @@ async function handleMessage(message) {
   // draft-confirm). Only fires for clearly-parseable leads with a name + phone; everything
   // else falls through to the existing AI intake below, unchanged.
   if (await maybeHandleTextToLead(message, chatId, text)) return
+
+  // TELEGRAM-ADD-NOTE-1 — deterministic note intake (provider-free, draft-confirm). Only
+  // fires for note-trigger / target-marker messages; everything else falls through.
+  if (await maybeHandleTextToNote(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 

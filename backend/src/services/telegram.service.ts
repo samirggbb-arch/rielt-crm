@@ -873,3 +873,35 @@ export async function searchClientsForChat(chatId: string, query: string) {
     phoneMasked: maskPhoneForDisplay(c.phone),
   }))
 }
+
+// TELEGRAM-ADD-NOTE-1 — append a note to an OWNED client/deal AFTER a confirmed
+// Draft Action. chatId→userId resolved here (never trusted from the request);
+// ownership enforced by getClient/getDeal (they filter by userId). Appends to the
+// existing notes field — no new Note model / migration. No provider/ledger/tokens.
+function appendNote(existing: string | null | undefined, addition: string) {
+  const prev = (existing || '').trim()
+  const next = addition.trim()
+  return prev ? `${prev}\n${next}` : next
+}
+
+export async function addNoteFromTelegram(input: {
+  chatId: string
+  entityType: 'client' | 'deal'
+  entityId: string
+  noteText: string
+}) {
+  const settings = await findSettingsByChatId(input.chatId)
+  const note = input.noteText.trim().slice(0, 2000)
+  if (input.entityType === 'client') {
+    const client = (await clientsService.getClient(input.entityId, settings.userId)) as { fullName?: string; notes?: string | null }
+    const updated = (await clientsService.updateClient(input.entityId, settings.userId, {
+      notes: appendNote(client.notes, note),
+    })) as { fullName?: string }
+    return { entityType: 'client' as const, id: input.entityId, name: updated.fullName ?? client.fullName ?? null }
+  }
+  const deal = (await dealsService.getDeal(input.entityId, settings.userId)) as { title?: string; notes?: string | null }
+  const updated = (await dealsService.updateDeal(input.entityId, settings.userId, {
+    notes: appendNote(deal.notes, note),
+  })) as { title?: string }
+  return { entityType: 'deal' as const, id: input.entityId, name: updated.title ?? deal.title ?? null }
+}

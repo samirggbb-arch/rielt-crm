@@ -19,6 +19,8 @@ router.post('/bot/showings', telegramController.botScheduleShowing)
 // client search for linking. Bot-secret guarded; chatId→userId in the service.
 router.post('/bot/tasks', telegramController.botCreateTask)
 router.get('/bot/clients/search', telegramController.botSearchClients)
+// TELEGRAM-ADD-NOTE-1 — append a note to an owned client/deal (post-confirmation).
+router.post('/bot/notes', telegramController.botAddNote)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)

@@ -146,6 +146,33 @@ export async function botCreateTask(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-ADD-NOTE-1 — append a note to an OWNED client/deal AFTER the user
+// confirms a Draft Action. Bot-secret guarded; chatId→userId resolved + ownership
+// enforced in the service. Rules-based: no provider call, no ledger, no token spend.
+export async function botAddNote(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, entityType, entityId, noteText } = req.body ?? {}
+    if (!chatId || !entityType || !entityId || !noteText || typeof noteText !== 'string' || !noteText.trim()) {
+      res.status(400).json({ error: 'chatId, entityType, entityId and noteText are required' })
+      return
+    }
+    if (entityType !== 'client' && entityType !== 'deal') {
+      res.status(400).json({ error: 'entityType must be client or deal' })
+      return
+    }
+    const note = await telegramService.addNoteFromTelegram({
+      chatId: String(chatId),
+      entityType,
+      entityId: String(entityId),
+      noteText: String(noteText),
+    })
+    res.status(201).json(note)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 // TELEGRAM-TEXT-TO-TASK-1 — safe client-name search for confident/ambiguous
 // linking. Returns minimal masked fields only. No provider, no ledger.
 export async function botSearchClients(req: Request, res: Response) {
