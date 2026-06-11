@@ -1287,6 +1287,8 @@ async function sendDurableDraftConfirm(chatId, draft) {
     return
   }
   await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  // TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — record preview_sent (best-effort; never breaks the flow).
+  try { await draftClient.markPreviewSent(draft.id, chatId) } catch (err) { console.error('[telegram-bot] preview_sent audit failed:', err.message) }
 }
 
 // TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and

@@ -32,6 +32,13 @@ function createDraftClient(crm) {
         body: JSON.stringify({ chatId: String(chatId) }),
       })
     },
+    /** TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — report that the preview/buttons were delivered. */
+    async markPreviewSent(draftId, chatId) {
+      return crm(`/telegram/bot/drafts/${encodeURIComponent(draftId)}/events`, {
+        method: 'POST',
+        body: JSON.stringify({ chatId: String(chatId), eventType: 'preview_sent' }),
+      })
+    },
   }
 }
 

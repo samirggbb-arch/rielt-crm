@@ -385,3 +385,35 @@ the dispatched services (chatId→settings). Payload is intent fields only — n
 
 **Remaining open (this task does NOT implement):** TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 (lifecycle audit trail),
 TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1 (single active consumer per token).
+
+---
+
+## 13. Draft lifecycle audit (TELEGRAM-DRAFT-AUDIT-FOUNDATION-1, 2026-06-11)
+
+**The draft lifecycle is now auditable.** An **append-only** event table `telegram_draft_events` (additive migration
+`20260611130000_add_telegram_draft_events`, model `TelegramDraftEvent`) records each lifecycle transition, written
+by the backend draft service alongside the existing persistence flow.
+
+**Events recorded:** `draft_created` · `preview_sent` (bot-reported after the keyboard is delivered) ·
+`confirm_requested` · `confirm_claimed` · `crm_write_started` · `crm_write_succeeded` (with `crmEntityType`/`crmEntityId`)
+· `crm_write_failed` (sanitized `errorCode`/`errorMessage`) · `cancel_requested` · `cancelled` · `expired` ·
+`already_processed` (double-tap / lost-race / terminal-status) · `ownership_rejected` (cross-chat attempt) · `not_found`.
+
+**Exactly-once preserved.** `crm_write_started`/`crm_write_succeeded` are recorded ONLY after the atomic
+`pending→confirmed` claim wins; the lost-race / double-tap path records `already_processed` and never dispatches a
+second CRM write. **Audit is best-effort and NON-CRITICAL**: `recordDraftEvent` wraps the write in try/catch and only
+logs a warning on failure — a failed audit write never throws into the lifecycle, never fails the confirm, and never
+causes a duplicate action.
+
+**Secret/PII safety.** No tokens / `x-telegram-bot-secret` header / auth data are ever stored. The full PII payload is
+NOT duplicated into events (it already lives on `TelegramDraft`); `meta` holds only minimal safe fields (action,
+sourceMessageId, mismatch flag, lostRace flag). `errorMessage` is sanitized (token-like substrings redacted +
+truncated). Events are chatId-scoped.
+
+**Bot integration (minimal).** The only bot-reported event is `preview_sent`, sent best-effort via
+`POST /telegram/bot/drafts/:id/events` (allowlisted server-side to `preview_sent` only) after the confirm keyboard is
+delivered; a failure there logs and is ignored (never breaks the user flow). All other events are recorded internally
+by the backend service. `listDraftEvents(draftId, chatId)` exists for tests/future admin (no public UI endpoint added).
+
+**Foundation only** — this is a draft lifecycle trail for debugging/trust, NOT yet a user-facing or full-agency audit
+UI. **Remaining open:** TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1, AGENCY-AUDIT-LOG-1.

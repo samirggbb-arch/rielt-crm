@@ -250,6 +250,23 @@ export async function botCancelDraft(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — record a bot-reported lifecycle event
+// (allowlisted, e.g. preview_sent after the keyboard is delivered). chatId-scoped.
+export async function botRecordDraftEvent(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, eventType, meta } = req.body ?? {}
+    const { draftId } = req.params
+    if (!chatId || !eventType) {
+      res.status(400).json({ error: 'chatId and eventType are required' })
+      return
+    }
+    res.json(await telegramDraftService.recordBotDraftEvent(String(draftId), String(chatId), String(eventType), meta && typeof meta === 'object' ? meta : undefined))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 // TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — apply SAFE structured updates to an OWNED
 // client AFTER the user confirms a Draft Action. Bot-secret guarded; chatId→userId
 // resolved + ownership enforced in the service. Rules-based: no provider, no ledger.

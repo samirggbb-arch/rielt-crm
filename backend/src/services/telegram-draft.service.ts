@@ -1,5 +1,73 @@
 import prisma from '../utils/prisma'
 import * as telegramService from './telegram.service'
+import { logger } from '../utils/logger'
+
+// TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — append-only draft lifecycle audit. Recording
+// is BEST-EFFORT and NON-CRITICAL: it never throws into the lifecycle and never
+// affects exactly-once / the CRM write. Secret-safe: no tokens/headers/full PII.
+const BOT_REPORTABLE_EVENTS = new Set(['preview_sent'])
+
+/** Strip token-like substrings + truncate so an audit message can never leak a secret. */
+function sanitizeMessage(text: unknown): string {
+  return String(text ?? '')
+    .replace(/bot\d+:[A-Za-z0-9_-]{20,}/gi, 'bot***:***')
+    .replace(/[A-Za-z0-9_-]{30,}/g, '***')
+    .slice(0, 200)
+}
+
+async function recordDraftEvent(input: {
+  draftId: string
+  chatId: string
+  eventType: string
+  telegramUserId?: string | null
+  intent?: string | null
+  statusBefore?: string | null
+  statusAfter?: string | null
+  crmEntityType?: string | null
+  crmEntityId?: string | null
+  errorCode?: string | null
+  errorMessage?: string | null
+  meta?: Record<string, unknown> | null
+}): Promise<void> {
+  try {
+    await prisma.telegramDraftEvent.create({
+      data: {
+        draftId: input.draftId,
+        chatId: input.chatId,
+        telegramUserId: input.telegramUserId ?? null,
+        eventType: input.eventType,
+        intent: input.intent ?? null,
+        statusBefore: input.statusBefore ?? null,
+        statusAfter: input.statusAfter ?? null,
+        crmEntityType: input.crmEntityType ?? null,
+        crmEntityId: input.crmEntityId ?? null,
+        errorCode: input.errorCode ?? null,
+        errorMessage: input.errorMessage ? sanitizeMessage(input.errorMessage) : null,
+        meta: (input.meta ?? undefined) as object | undefined,
+      },
+    })
+  } catch (err) {
+    // Audit is non-critical — a failed event write must NEVER break the draft flow.
+    logger.warn('[telegram-draft] audit event write failed', { eventType: input.eventType, draftId: input.draftId })
+  }
+}
+
+/** List the append-only lifecycle events for a draft (chatId-scoped). For tests/admin. */
+export async function listDraftEvents(draftId: string, chatId: string) {
+  return prisma.telegramDraftEvent.findMany({
+    where: { draftId, chatId },
+    orderBy: { createdAt: 'asc' },
+  })
+}
+
+/** Record a bot-reported lifecycle event (allowlisted; e.g. preview_sent). chatId-scoped. */
+export async function recordBotDraftEvent(draftId: string, chatId: string, eventType: string, meta?: Record<string, unknown>) {
+  if (!BOT_REPORTABLE_EVENTS.has(eventType)) throw new Error('UNSUPPORTED_EVENT')
+  const draft = await prisma.telegramDraft.findFirst({ where: { id: draftId, chatId } }) // chatId-scoped: ignore foreign
+  if (!draft) return { ok: false, status: 'unknown' }
+  await recordDraftEvent({ draftId, chatId, eventType, intent: draft.intent, meta: meta ?? null })
+  return { ok: true }
+}
 
 // TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action storage + lifecycle.
 // PostgreSQL/Prisma is the source of truth so confirm/cancel survive bot restarts.
@@ -131,6 +199,15 @@ export async function createBotDraft(input: {
       sourceMessageId: input.sourceMessageId ?? null,
     },
   })
+  await recordDraftEvent({
+    draftId: created.id,
+    chatId: created.chatId,
+    telegramUserId: input.telegramUserId ?? null,
+    eventType: 'draft_created',
+    intent: created.intent,
+    statusAfter: 'pending',
+    meta: input.sourceMessageId ? { sourceMessageId: String(input.sourceMessageId) } : null,
+  })
   return { draftId: created.id, status: created.status }
 }
 
@@ -145,13 +222,34 @@ export async function getBotDraft(draftId: string, chatId: string) {
  * and NO second CRM write.
  */
 export async function confirmBotDraft(draftId: string, chatId: string) {
-  const existing = await prisma.telegramDraft.findFirst({ where: { id: draftId, chatId } })
-  if (!existing) return { ok: false, status: 'unknown', message: MSG.notFound }
-  if (existing.status === 'confirmed') return { ok: false, status: 'confirmed', message: MSG.alreadyConfirmed }
-  if (existing.status === 'cancelled') return { ok: false, status: 'cancelled', message: MSG.cancelled }
-  if (existing.status === 'failed') return { ok: false, status: 'failed', message: MSG.failed }
+  // Look up by id, then verify chat ownership separately so we can audit a
+  // cross-chat attempt as ownership_rejected (caller still gets the safe notFound).
+  const byId = await prisma.telegramDraft.findUnique({ where: { id: draftId } })
+  if (!byId) {
+    await recordDraftEvent({ draftId, chatId, eventType: 'not_found', meta: { action: 'confirm' } })
+    return { ok: false, status: 'unknown', message: MSG.notFound }
+  }
+  if (byId.chatId !== chatId) {
+    await recordDraftEvent({ draftId, chatId, eventType: 'ownership_rejected', intent: byId.intent, meta: { action: 'confirm', mismatch: true } })
+    return { ok: false, status: 'unknown', message: MSG.notFound } // no existence leak
+  }
+  const existing = byId
+  await recordDraftEvent({ draftId, chatId, eventType: 'confirm_requested', intent: existing.intent, statusBefore: existing.status })
+  if (existing.status === 'confirmed') {
+    await recordDraftEvent({ draftId, chatId, eventType: 'already_processed', intent: existing.intent, statusBefore: 'confirmed' })
+    return { ok: false, status: 'confirmed', message: MSG.alreadyConfirmed }
+  }
+  if (existing.status === 'cancelled') {
+    await recordDraftEvent({ draftId, chatId, eventType: 'already_processed', intent: existing.intent, statusBefore: 'cancelled' })
+    return { ok: false, status: 'cancelled', message: MSG.cancelled }
+  }
+  if (existing.status === 'failed') {
+    await recordDraftEvent({ draftId, chatId, eventType: 'already_processed', intent: existing.intent, statusBefore: 'failed' })
+    return { ok: false, status: 'failed', message: MSG.failed }
+  }
   if (existing.status === 'expired' || existing.expiresAt <= new Date()) {
     await prisma.telegramDraft.updateMany({ where: { id: draftId, status: 'pending' }, data: { status: 'expired' } })
+    await recordDraftEvent({ draftId, chatId, eventType: 'expired', intent: existing.intent, statusBefore: 'pending', statusAfter: 'expired' })
     return { ok: false, status: 'expired', message: MSG.expired }
   }
   // Atomic claim — only ONE caller transitions pending→confirmed.
@@ -159,23 +257,45 @@ export async function confirmBotDraft(draftId: string, chatId: string) {
     where: { id: draftId, chatId, status: 'pending' },
     data: { status: 'confirmed', confirmedAt: new Date() },
   })
-  if (claim.count !== 1) return { ok: false, status: 'confirmed', message: MSG.alreadyConfirmed } // lost the race → no double write
+  if (claim.count !== 1) {
+    // Lost the race (concurrent winner) → NO second CRM write.
+    await recordDraftEvent({ draftId, chatId, eventType: 'already_processed', intent: existing.intent, statusBefore: 'pending', meta: { lostRace: true } })
+    return { ok: false, status: 'confirmed', message: MSG.alreadyConfirmed }
+  }
+  // ONLY the claim winner reaches here → exactly-once execution.
+  await recordDraftEvent({ draftId, chatId, eventType: 'confirm_claimed', intent: existing.intent, statusBefore: 'pending', statusAfter: 'confirmed' })
+  await recordDraftEvent({ draftId, chatId, eventType: 'crm_write_started', intent: existing.intent })
   try {
     const result = await dispatchConfirmedDraft(existing)
     await prisma.telegramDraft.update({ where: { id: draftId }, data: { resultType: result.resultType, resultId: result.resultId } })
+    await recordDraftEvent({ draftId, chatId, eventType: 'crm_write_succeeded', intent: existing.intent, statusAfter: 'confirmed', crmEntityType: result.resultType, crmEntityId: result.resultId })
     return { ok: true, status: 'confirmed', message: result.message }
-  } catch {
+  } catch (err) {
     // Execution failed AFTER the claim — mark failed (no retry-double-write), safe message.
     await prisma.telegramDraft.update({ where: { id: draftId }, data: { status: 'failed', errorCode: 'EXEC_FAILED' } })
+    await recordDraftEvent({ draftId, chatId, eventType: 'crm_write_failed', intent: existing.intent, statusBefore: 'confirmed', statusAfter: 'failed', errorCode: 'EXEC_FAILED', errorMessage: err instanceof Error ? err.message : 'execution failed' })
     return { ok: false, status: 'failed', message: MSG.failed }
   }
 }
 
 export async function cancelBotDraft(draftId: string, chatId: string) {
-  const existing = await prisma.telegramDraft.findFirst({ where: { id: draftId, chatId } })
-  if (!existing) return { ok: false, status: 'unknown', message: MSG.notFound }
-  if (existing.status === 'confirmed') return { ok: false, status: 'confirmed', message: MSG.cancelTooLate }
+  const byId = await prisma.telegramDraft.findUnique({ where: { id: draftId } })
+  if (!byId) {
+    await recordDraftEvent({ draftId, chatId, eventType: 'not_found', meta: { action: 'cancel' } })
+    return { ok: false, status: 'unknown', message: MSG.notFound }
+  }
+  if (byId.chatId !== chatId) {
+    await recordDraftEvent({ draftId, chatId, eventType: 'ownership_rejected', intent: byId.intent, meta: { action: 'cancel', mismatch: true } })
+    return { ok: false, status: 'unknown', message: MSG.notFound } // no existence leak
+  }
+  const existing = byId
+  await recordDraftEvent({ draftId, chatId, eventType: 'cancel_requested', intent: existing.intent, statusBefore: existing.status })
+  if (existing.status === 'confirmed') {
+    await recordDraftEvent({ draftId, chatId, eventType: 'already_processed', intent: existing.intent, statusBefore: 'confirmed' })
+    return { ok: false, status: 'confirmed', message: MSG.cancelTooLate }
+  }
   if (existing.status === 'cancelled') return { ok: true, status: 'cancelled', message: MSG.cancelOk }
   await prisma.telegramDraft.updateMany({ where: { id: draftId, chatId, status: 'pending' }, data: { status: 'cancelled', cancelledAt: new Date() } })
+  await recordDraftEvent({ draftId, chatId, eventType: 'cancelled', intent: existing.intent, statusBefore: 'pending', statusAfter: 'cancelled' })
   return { ok: true, status: 'cancelled', message: MSG.cancelOk }
 }

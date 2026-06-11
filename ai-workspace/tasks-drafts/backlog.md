@@ -97,8 +97,13 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   duplicatePollingDetected:true · pollingStoppedReason:duplicate_polling_consumer · lastError.code:TELEGRAM_409` (без
   секретов). `runtimeHealth.recordDuplicatePolling()` + гейт poll-цикла в bot.js. Recovery owner'а — §11 QA-дока. +7
   тестов (telegram-bot 174→181). См. `ai-workspace/history/completed-work.md`.
-- **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜ planned · immediate #5` — аудит событий черновиков
-  (create/confirm/cancel/expire) — основа под persistence + диагностику.
+- **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `✅ done 2026-06-11` — append-only аудит-трейл жизненного цикла черновика.
+  НОВАЯ таблица `telegram_draft_events` (additive-миграция `20260611130000`, модель `TelegramDraftEvent`) + запись
+  событий в `telegram-draft.service.ts` (created/preview_sent/confirm_requested/confirm_claimed/
+  crm_write_started|succeeded|failed/cancel_requested/cancelled/expired/already_processed/ownership_rejected/not_found).
+  Best-effort (не ломает exactly-once/CRM-запись), secret-safe (санитайз ошибок, без токена/PII), chatId-scoped. Бот
+  репортит `preview_sent` через минимальный allowlisted эндпоинт. +8 backend + +1 bot тестов (backend 1897→1905,
+  telegram-bot 189→190). §13 QA-дока. См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ planned · immediate #8 · P1 ↑ raised` — распределённый lease: ровно один
   активный consumer на BOT_TOKEN (более сильный архитектурный фикс против нескольких поллеров; долгосрочно заменяет
   manual-process-guard).

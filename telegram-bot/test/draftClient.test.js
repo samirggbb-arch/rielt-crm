@@ -129,6 +129,16 @@ test('client builds correct routes/bodies and exposes no secrets', () => {
   })
 })
 
+test('markPreviewSent posts an allowlisted preview_sent audit event (no secret)', async () => {
+  const calls = []
+  const client = createDraftClient(async (path, opts) => { calls.push({ path, body: JSON.parse(opts.body) }); return { ok: true } })
+  await client.markPreviewSent('d1', '55')
+  assert.equal(calls[0].path, '/telegram/bot/drafts/d1/events')
+  assert.equal(calls[0].body.eventType, 'preview_sent')
+  assert.equal(calls[0].body.chatId, '55')
+  assert.ok(!/token|secret/i.test(JSON.stringify(calls[0].body)))
+})
+
 test('createDraftClient requires a crm function', () => {
   assert.throws(() => createDraftClient(null), /requires a crm function/)
 })

@@ -558,3 +558,31 @@ model TelegramDraft {
   @@index([status, expiresAt])
   @@map("telegram_drafts")
 }
+
+// TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — append-only audit trail for the draft
+// lifecycle (created / preview_sent / confirm_requested / confirm_claimed /
+// crm_write_started|succeeded|failed / cancel_requested / cancelled / expired /
+// already_processed / ownership_rejected / not_found). Secret-safe: NO tokens,
+// NO headers, NO full PII payload (that lives on TelegramDraft); errorMessage is
+// sanitized; meta holds only minimal safe fields. Additive: a new table, no FK to
+// existing models, append-only (no updates).
+model TelegramDraftEvent {
+  id             String   @id @default(cuid())
+  draftId        String
+  chatId         String
+  telegramUserId String?
+  eventType      String
+  intent         String?
+  statusBefore   String?
+  statusAfter    String?
+  crmEntityType  String?
+  crmEntityId    String?
+  errorCode      String?
+  errorMessage   String?
+  meta           Json?
+  createdAt      DateTime @default(now())
+
+  @@index([draftId, createdAt])
+  @@index([chatId, createdAt])
+  @@map("telegram_draft_events")
+}
