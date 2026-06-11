@@ -23,6 +23,15 @@
 
 ---
 
+## Frontend SWR cached-first data layer — foundation ✅ (2026-06-11)
+
+`FRONTEND-SWR-DATA-LAYER-1` ✅ foundation + key migrations. SWR added (`src/lib/swr.ts` + `src/hooks/useResources.ts`,
+`<SWRConfig>` at root). Migrated cached-first: AdminTelegramLogsSection + Property detail (`useProperty`). **Property
+create → new object opens instantly** (detail-cache seed + list invalidate). Remaining (hooks ready, deferred for
+runtime QA): Properties-list / Clients-list / Tasks list-state SWR migration. QA: `ai-workspace/qa/frontend-swr-cache-qa.md`.
+
+---
+
 ## Telegram production runtime — LIVE 🎉 (2026-06-11)
 
 **Status:** Production EU Telegram bot is **live and healthy**. `DEV-TO-MAIN-PROD-ROLLOUT-1` ✅,
@@ -64,8 +73,9 @@ runtime-level (multiple pollers), motivating the runtime guards below.
 - ✅ **TELEGRAM-DRAFT-PERSISTENCE-1** — done 2026-06-11. Draft Actions persisted in Postgres (`telegram_drafts`, additive migration) via bot-secret endpoints (NEW `telegram-draft.service.ts` + `draftClient.js`); confirm is atomic exactly-once (pending→confirmed claim) + executes server-side via the existing `*FromTelegram` services; survives bot restarts; chatId-scoped ownership; old in-memory ids fail safe. In-memory Map is now write-through cache only. +9 backend + +8 bot tests (backend 1888→1897, telegram-bot 181→189). Details: smoke QA §12.
 - ✅ **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** — done 2026-06-11. Append-only `telegram_draft_events` (additive migration, model `TelegramDraftEvent`) records the full draft lifecycle (created/preview_sent/confirm_requested/confirm_claimed/crm_write_started|succeeded|failed/cancel_requested/cancelled/expired/already_processed/ownership_rejected/not_found). Best-effort (never breaks exactly-once/CRM write), secret-safe (sanitized errors, no token/PII), chatId-scoped. Bot reports `preview_sent` via a minimal allowlisted endpoint. +8 backend + +1 bot tests (backend 1897→1905, telegram-bot 189→190). Details: smoke QA §13.
 - ✅ **TELEGRAM-INBOX-EVENT-LOG-1** — done 2026-06-11. Durable append-only `telegram_inbox_events` (additive migration, model `TelegramInboxEvent`) logs inbound activity + route ownership/outcome (handler + routeResult + draftId). Bot-secret `POST /telegram/bot/inbox-events` (userId resolved server-side, text/error sanitized, best-effort) + admin-only `GET /admin/users/:id/telegram-logs` + read-only «Telegram-логи» section in the admin user drawer. +7 backend + +8 bot tests (backend 1905→1912, telegram-bot 190→198); frontend build ✅. Details: smoke QA §14.
-1. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
-2. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
+- ✅ **TELEGRAM-OUTBOX-RETRY-1** — done 2026-06-11. Durable outbound outbox (`telegram_outbox_messages`, additive migration) + bot-managed bounded retry. `send()` routes through `sendWithOutbox` (create→sending→sent / scheduleRetry[transient] / failed[permanent]; direct-send fallback if outbox down). Retry worker (`processOutboxRetries`, 60s, claim-before-resend, survives restarts, stops on degrade). Backoff 30s→2m→5m→15m→30m, maxAttempts 5. +5 backend + +8 bot tests (backend 1912→1917, telegram-bot 198→206). Details: smoke QA §15.
+1. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
+2. **TELEGRAM-OUTBOX-ADMIN-VIEW-1** `⬜` — admin UI for outbox delivery status (per-user/failed queue). Storage + retry already in place.
 3. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
 
 Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc (started in smoke QA §10): the

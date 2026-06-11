@@ -14951,3 +14951,51 @@ Durable, append-only log of inbound Telegram activity + its routing result, with
 **Tests:** backend **1905 → 1912 (+7)** — `telegram-inbox-event-log.contract.test.ts` (additive model + migration; server-side userId resolution + sanitizers + best-effort never-throws; strict per-user paginated admin query with safe projection; secret-guarded bot endpoint ignoring body.userId; admin-guarded read; no provider/ledger) + the `/bot/inbox-events` mutation exception + updated single-owner scan. telegram-bot **190 → 198 (+8)** — `inboxLogger.test.js` (owner→handler mapping for all handlers, routeResult, eventType variants, explicit-handler override, callback events, truncation, token redaction, missing-chatId skip). Backend build ✅ (tsc), frontend build ✅, typecheck/`node --check` clean.
 
 **Remaining open:** TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1, AGENCY-AUDIT-LOG-1. **Owner deploy note:** apply the additive migration via `prisma migrate deploy`. Owner commits/pushes manually after review.
+
+---
+
+## FRONTEND-SWR-DATA-LAYER-1 ✅ (2026-06-11, cached-first frontend data layer — foundation + key migrations)
+
+Introduced a safe SWR-based cached-first data layer so pages feel instant after first visit (show cached data immediately, revalidate in background) and the just-created property opens fast. **Frontend-focused — NO backend migration; no env/runtime/main/prod change.** (One dev-only backend response-shape alignment, below.)
+
+**Foundation:** added `swr@^2.4.1`; NEW `frontend/src/lib/swr.ts` — `swrConfig` (cached-first; `revalidateOnFocus` throttled 30s; `revalidateOnReconnect`; `keepPreviousData`; `dedupingInterval` 5s; **auth-aware `onErrorRetry`** that aborts on 401/403/404 [the axios interceptor already logs out + redirects on 401] and caps transient retries at 2), `swrKeys` (stable array key conventions built with `compactParams`), `invalidateList(prefix)` (targeted list revalidation via key-prefix predicate), `preloadDetail(key, data)` (seed a detail cache with no network). App wrapped in `<SWRConfig>` (`src/App.tsx`). No token is ever placed in a key/cache.
+
+**Typed hooks** (`frontend/src/hooks/useResources.ts`): `useProperties`, `useProperty`, `useClients`, `useClient`, `useTasks`, `useAdminUsers`, `useAdminUserTelegramLogs`. Each returns `{ items/data, isLoading, isValidating, error, mutate, refresh }`. `isLoading` is true ONLY on the first load with no cache; `isValidating` flags a background refresh (subtle indicator, not a blocker).
+
+**Migrated cached-first:** (1) **Admin → Users → user drawer → «Telegram-логи»** (`AdminTelegramLogsSection`) → `useAdminUserTelegramLogs` — revisiting the same user shows cached logs instantly, filter changes keep previous rows while revalidating, «обновление…» indicator instead of a blocking spinner, cached data stays on error. (2) **Property detail** (`PropertyEditPage`) → `useProperty(id)` (hybrid: SWR drives the read for cached-first/instant; local state mirrors it so the existing update/status handlers keep working; writes seed the cache).
+
+**PROPERTY-CREATE-POST-LOAD-PERFORMANCE-1 — fixed:** `PropertiesListPage.handleCreated` now seeds the detail cache from the create response (`preloadDetail(swrKeys.properties.detail(id), property)`) and invalidates the property lists (`invalidateList('properties:list')`). Because `PropertyEditPage` reads via `useProperty`, opening the just-created object is INSTANT (cache hit, no fetch) then revalidates in the background. No double-fetch storm.
+
+**Mutation/invalidation:** create → seed detail + invalidate list; update/status → `setProperty` + `mutate(detailKey, res.data, {revalidate:false})`; admin logs read-only. Targeted invalidation only (no global mutate-everything).
+
+**Backend note (dev-only, no migration):** aligned the `/admin/users/:id/telegram-logs` response (added in TELEGRAM-INBOX-EVENT-LOG-1, not yet committed/consumed) from a nested `{items, pagination}` to the flat `AdminPaginatedResponse<T>` `{items, total, page, limit, totalPages}` used by the existing admin ledger/audit-log endpoints — so the frontend type matches. No contract break (uncommitted consumer). Backend tests still 1912/1912.
+
+**Remaining (hooks ready; full list-state SWR migration deferred for in-app runtime QA):** Properties list (`PropertiesListPage` — list read still local; create-seed + detail already migrated), Clients list (`ClientsListPage`), Tasks page (`TasksPage` — couples tasks + clients + a `tasks-changed` event reload). These are complex coupled stateful pages (search debounce, pagination, category counts, sort, optimistic local mutations); swapping their list reads to the ready hooks is mechanical but needs runtime QA before committing.
+
+**Build/validation:** `npm --prefix frontend run build` ✅ (tsc -b + vite; no frontend `test` script configured). `npm --prefix backend test` ✅ 1912/1912. No provider/ledger/env/runtime/main/prod change. QA doc + manual checklist: `ai-workspace/qa/frontend-swr-cache-qa.md`. Owner commits/pushes manually after review.
+
+---
+
+## TELEGRAM-OUTBOX-RETRY-1 ✅ (2026-06-11, durable outbound outbox + bounded retry)
+
+Outbound Telegram sends are now durable with safe bounded retry — if `sendMessage`/etc transiently fails, the message is resent later from a DB record instead of being lost; admins/diagnostics get delivery state. **No provider/LLM/EU-gateway, no Coin/ledger; no env/runtime/main/prod change; main + prod untouched.** Migration **additive only**.
+
+**Storage:** NEW model `TelegramOutboxMessage` → `telegram_outbox_messages` (chatId, userId?, messageType, textPreview?, payload[resend body], status[pending|sending|sent|retry_scheduled|failed|cancelled|expired], attempts, maxAttempts, nextAttemptAt?, sentAt?, failedAt?, telegramMessageId?, relatedDraftId?, handler?, errorCode?, errorMessage?, idempotencyKey @unique). Migration `20260611150000_add_telegram_outbox` = CREATE TABLE + indexes (status+nextAttemptAt, chatId, userId, relatedDraftId) + unique idempotencyKey; no FK, no existing-table change. NEW `backend/src/services/telegram-outbox.service.ts` (createOutboxMessage [idempotent on key, userId resolved server-side], markSending [claim: pending/retry_scheduled→sending + attempts++], markSent, markRetryScheduled [backoff + maxAttempts→failed], markFailed, listDueOutboxMessages).
+
+**Runtime boundary = Option A:** the BOT owns the Telegram API + sending/retry; the backend persists state via bot-secret endpoints `POST /api/telegram/bot/outbox` + `/:id/sending|sent|retry|failed` + `GET /api/telegram/bot/outbox/due` (all `hasBotAccess`-guarded, require chatId, never trust body.userId, secret-safe).
+
+**Send wrapper:** the central `send()` helper now routes through `sendWithOutbox` — create `pending` record → `markSending` → `tg('sendMessage')` → success `markSent`(+telegramMessageId) / transient `scheduleRetry` / permanent `markFailed`. Preserves the prior contract (returns the Telegram result, throws on failure). **Fallback:** if the outbox infra is unavailable, falls back to a direct `tg()` send so a user reply is never lost (documented). One wrapper covers the main outbound paths (normal text replies, draft previews with inline keyboards, clarification/ambiguity prompts, error replies — all call `send()`).
+
+**Bot modules:** NEW `outboxClient.js` (create/markSending/markSent/scheduleRetry/markFailed/fetchDue) + NEW pure `outboxPolicy.js` (`classifyOutboundError` → transient[429/5xx/network/unknown] vs permanent[400/401/403/404]; `previewOf` redact+truncate; `buildSendBody` resend body — no token). `tg()` now attaches `err.statusCode` (Telegram error_code / HTTP status) for classification.
+
+**Retry worker:** `processOutboxRetries` (60s interval in `poll()`, also runs once at startup): fetch due (`pending` or `retry_scheduled` past `nextAttemptAt`), **claim each via `markSending` before resending** (so a `sent` message — excluded from due — is never re-sent and concurrent workers don't double-send), resend from stored `payload`, then `markSent`/`scheduleRetry`/`markFailed`. Survives process restarts (state in DB). Stopped (interval cleared) when the runtime is duplicate-polling degraded.
+
+**Retry policy:** bounded backoff 30s→2m→5m→15m→30m (cap); `maxAttempts` 5 → `failed`. Transient = 429/5xx/network/unknown (retry); permanent = 400/401/403/404 (fail, no retry).
+
+**Exactly-once limitation (documented):** Telegram delivery is NOT perfectly exactly-once — a crash after Telegram accepts but before `markSent` leaves the record `sending` (excluded from the due query → NOT auto-resent → at-most-once for that window). Status transitions + the claim reduce duplicates; a `sent` record is never re-sent. We do not overclaim perfect exactly-once.
+
+**Security/privacy:** no tokens/headers stored; `payload` is the bot's OWN resend body (sendMessage args, no secret); `textPreview` truncated(~400)+redacted (bot + backend); `errorMessage` sanitized; userId resolved server-side. No provider/AI/ledger.
+
+**Tests:** backend **1912 → 1917 (+5)** — `telegram-outbox.contract.test.ts` (additive model + migration; idempotent create + server-side userId + redaction + no provider/ledger; claim/sent/bounded-backoff/failed/due semantics; secret-guarded endpoints ignoring body.userId) + the 5 outbox mutation exceptions. telegram-bot **198 → 206 (+8)** — `outbox.test.js` (transient/permanent classification, preview/resend-body no-secret, client lifecycle vs a fake durable backend, sent-not-resent + bounded-attempts→failed, bot.js wiring source-scan: send()→sendWithOutbox, create→sending→sent / retry / failed + direct-send fallback, worker claim-before-resend + interval + clear-on-degrade). Backend build ✅ (tsc), `node --check` clean.
+
+**Remaining open:** TELEGRAM-OUTBOX-ADMIN-VIEW-1 (admin UI — storage + retry already in place), TELEGRAM-RUNTIME-LEASE-LOCK-1, TELEGRAM-RUNTIME-HA-DESIGN-1, AGENCY-AUDIT-LOG-1. **Owner deploy note:** apply the additive migration via `prisma migrate deploy`. Owner commits/pushes manually after review.

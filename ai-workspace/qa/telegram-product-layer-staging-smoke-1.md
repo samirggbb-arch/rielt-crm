@@ -446,3 +446,40 @@ a reply, never calls provider/ledger.
 **Operational vs audit:** the **draft lifecycle audit** (`telegram_draft_events`, §13) records confirm/cancel/expire
 state transitions; the **inbox event log** (this) records inbound route ownership + outcome. Both are append-only,
 secret-safe, foundation-level. **Remaining open:** TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1, AGENCY-AUDIT-LOG-1.
+
+---
+
+## 15. Durable outbound outbox + retry (TELEGRAM-OUTBOX-RETRY-1, 2026-06-11)
+
+**Outbound Telegram sends are now durable** with bounded retry. New `telegram_outbox_messages` table (model
+`TelegramOutboxMessage`, additive migration `20260611150000_add_telegram_outbox`) is the source of truth; the **bot**
+owns the Telegram API + sending/retry (Option A), the backend stores state via bot-secret endpoints.
+
+**Send wrapper:** the central `send()` helper now routes through `sendWithOutbox` — create a `pending` outbox record →
+`markSending` → `tg('sendMessage')` → on success `markSent` (+telegramMessageId); on **transient** error
+`scheduleRetry` (the worker resends later); on **permanent** error `markFailed`. The previous contract is preserved
+(returns the Telegram result, throws on send failure). **Fallback:** if the outbox infra itself is unavailable, the
+bot falls back to a direct send so a user reply is never lost (outbox is reliability/observability, not primary
+product logic). This single wrapper covers the main outbound paths: normal text replies, draft previews (incl. inline
+keyboards), clarifications/ambiguity prompts, and error replies (they all call `send()`).
+
+**Retry worker (`processOutboxRetries`, 60s interval):** fetches due messages (`pending`, or `retry_scheduled` past
+`nextAttemptAt`), **claims** each via `markSending` (only `pending`/`retry_scheduled` → `sending`, attempts++), resends
+from the stored `payload`, then `markSent` / `scheduleRetry` / `markFailed`. Survives restarts (state in the DB).
+Stopped when the runtime is duplicate-polling degraded.
+
+**Retry policy:** bounded backoff 30s → 2m → 5m → 15m → 30m (cap); `maxAttempts` 5 → then `failed`. **Transient**
+(retry): 429, 5xx, network (ECONNRESET/ETIMEDOUT/…), unknown/no-status. **Permanent** (fail, no retry): 400, 401, 403,
+404.
+
+**Exactly-once limitation (documented):** Telegram delivery is NOT perfectly exactly-once — if the network drops after
+Telegram accepted the send but before the bot reads the response, the record can stay `sending` (excluded from the due
+query, so NOT auto-resent → at-most-once for that window). Status transitions + the claim reduce duplicates; we do not
+claim perfect exactly-once. A message already `sent` is never re-sent (excluded from due).
+
+**Security/privacy:** no tokens/headers stored; `payload` is the bot's OWN resend body (sendMessage args — no secret);
+`textPreview` truncated(~400)+redacted; `errorMessage` sanitized; userId resolved server-side (body userId ignored).
+No provider/AI/ledger.
+
+**Remaining open:** TELEGRAM-OUTBOX-ADMIN-VIEW-1 (admin UI for outbox status — not built here), TELEGRAM-RUNTIME-LEASE-LOCK-1,
+TELEGRAM-RUNTIME-HA-DESIGN-1, AGENCY-AUDIT-LOG-1.

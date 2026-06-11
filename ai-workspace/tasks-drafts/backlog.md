@@ -10,6 +10,18 @@
 
 ---
 
+## Frontend — SWR cached-first data layer (2026-06-11)
+
+- **FRONTEND-SWR-DATA-LAYER-1** `✅ foundation done 2026-06-11` — кэш-первый слой данных на SWR. `swr@^2.4.1` +
+  `src/lib/swr.ts` (config/keys/invalidateList/preloadDetail) + `src/hooks/useResources.ts` (useProperties/Property/
+  Clients/Client/Tasks/AdminUsers/AdminUserTelegramLogs) + `<SWRConfig>` в корне. Мигрированы: AdminTelegramLogsSection
+  + детали объекта (`useProperty`). **Создание объекта → новый объект открывается мгновенно** (seed detail-кэша +
+  invalidate списка). Auth-aware (нет ретраев на 401/403/404). QA: `ai-workspace/qa/frontend-swr-cache-qa.md`.
+- **FRONTEND-SWR-LIST-MIGRATION-2** `📋 planned` — доперевести list-state на SWR для сложных страниц (Properties list,
+  Clients list, Tasks) — хуки готовы, нужна in-app runtime QA (debounce/пагинация/счётчики/сортировка/event-reload).
+
+---
+
 ## Telegram — следующие продуктовые задачи (после prod-runtime LIVE 2026-06-11)
 
 Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @rielt_crm_bot :3001), backend совместим
@@ -116,7 +128,15 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   + read-only секция «Telegram-логи» в админ-дровере пользователя (`AdminTelegramLogsSection`). Фиксирует handler
   (text_to_task/lead/note/showing/update_client/ai_fallback/callback_*/ignored) + routeResult + draftId. +7 backend +
   +8 bot тестов (backend 1905→1912, telegram-bot 190→198); frontend build ✅. §14 QA-дока. См. `completed-work.md`.
-- **TELEGRAM-OUTBOX-RETRY-1** `📋 planned · immediate #7` — outbox/retry для исходящих сообщений бота (надёжная доставка).
+- **TELEGRAM-OUTBOX-RETRY-1** `✅ done 2026-06-11` — durable outbox + bounded retry для исходящих сообщений. НОВАЯ
+  таблица `telegram_outbox_messages` (additive-миграция `20260611150000`, модель `TelegramOutboxMessage`) + сервис
+  `telegram-outbox.service.ts` + bot-secret эндпоинты (create/sending/sent/retry/failed/due, userId на сервере). Бот:
+  `outboxClient.js` + `outboxPolicy.js` (классификация transient/permanent) + `sendWithOutbox` (через него идёт `send()`)
+  + retry-worker `processOutboxRetries` (60s, claim-before-resend, переживает рестарт, останавливается при degrade).
+  Backoff 30s→2m→5m→15m→30m, maxAttempts 5. Telegram exactly-once НЕ гарантируется (документировано). +5 backend +
+  +8 bot тестов (backend 1912→1917, telegram-bot 198→206). §15 QA-дока. См. `completed-work.md`.
+- **TELEGRAM-OUTBOX-ADMIN-VIEW-1** `📋 planned` — админ-вью статуса доставки outbox (по пользователю / очередь failed).
+  Хранилище + retry уже есть; нужен только read-эндпоинт + секция в админ-дровере.
 
 ### Telegram продуктовое продолжение (после рантайм-hardening)
 - **TELEGRAM-PARSE-FORWARDED-LEAD-1** `📋 planned` — форвард-сообщение → черновик лида.

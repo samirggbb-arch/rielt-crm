@@ -34,6 +34,13 @@ router.post('/bot/drafts/:draftId/cancel', telegramController.botCancelDraft)
 router.post('/bot/drafts/:draftId/events', telegramController.botRecordDraftEvent)
 // TELEGRAM-INBOX-EVENT-LOG-1 — durable log of inbound activity + routing result.
 router.post('/bot/inbox-events', telegramController.botRecordInboxEvent)
+// TELEGRAM-OUTBOX-RETRY-1 — durable outbound state + bounded retry (bot-managed sending).
+router.get('/bot/outbox/due', telegramController.botOutboxDue)
+router.post('/bot/outbox', telegramController.botCreateOutbox)
+router.post('/bot/outbox/:id/sending', telegramController.botOutboxSending)
+router.post('/bot/outbox/:id/sent', telegramController.botOutboxSent)
+router.post('/bot/outbox/:id/retry', telegramController.botOutboxRetry)
+router.post('/bot/outbox/:id/failed', telegramController.botOutboxFailed)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)

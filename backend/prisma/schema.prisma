@@ -618,3 +618,41 @@ model TelegramInboxEvent {
   @@index([draftId])
   @@map("telegram_inbox_events")
 }
+
+// TELEGRAM-OUTBOX-RETRY-1 — durable outbox for OUTBOUND Telegram sends with bounded
+// retry. `payload` holds the exact resend body (method + sendMessage args; the bot's
+// own outgoing message — NO token/header). `textPreview` is truncated/redacted for
+// display. status: pending|sending|sent|retry_scheduled|failed|cancelled|expired.
+// Additive: new table + indexes, no FK to existing models, no env change.
+model TelegramOutboxMessage {
+  id                  String    @id @default(cuid())
+  chatId              String
+  telegramUserId      String?
+  userId              String?
+  direction           String    @default("outbound")
+  messageType         String
+  textPreview         String?
+  payload             Json?
+  status              String    @default("pending")
+  attempts            Int       @default(0)
+  maxAttempts         Int       @default(5)
+  nextAttemptAt       DateTime?
+  sentAt              DateTime?
+  failedAt            DateTime?
+  telegramMessageId   String?
+  relatedInboxEventId String?
+  relatedDraftId      String?
+  handler             String?
+  routeResult         String?
+  errorCode           String?
+  errorMessage        String?
+  idempotencyKey      String?   @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([chatId, createdAt])
+  @@index([userId, createdAt])
+  @@index([relatedDraftId])
+  @@map("telegram_outbox_messages")
+}

@@ -213,6 +213,11 @@ const draftClient = createDraftClient(crm)
 // TELEGRAM-INBOX-EVENT-LOG-1 — durable per-user log of inbound activity + routing
 // result. `currentRoute` is set by the owning handler within a single (sequential)
 // message; recordInbox posts best-effort and NEVER breaks the user flow.
+// TELEGRAM-OUTBOX-RETRY-1 — durable outbound outbox + bounded retry (bot-managed send).
+const { createOutboxClient } = require('./outboxClient')
+const { classifyOutboundError, previewOf, buildSendBody } = require('./outboxPolicy')
+const outboxClient = createOutboxClient(crm)
+
 const { buildInboxEvent } = require('./inboxLogger')
 let currentRoute = null
 async function recordInbox(input) {
@@ -255,6 +260,7 @@ let lastLoggedPollErrorCode = null
 // + the automation push interval so the degraded runtime never sends duplicate msgs.
 let pollingStopped = false
 let automationTimer = null
+let outboxTimer = null // TELEGRAM-OUTBOX-RETRY-1 — retry worker interval
 
 // Non-silent fallback for free text / non-text the bot can't act on (fires only
 // after existing command/session/text-to-task/lead-intake handlers decline).
@@ -311,6 +317,9 @@ async function tg(method, payload) {
   const data = await res.json()
   if (!data.ok) {
     const err = new Error(data.description || `Telegram ${method} failed`)
+    // TELEGRAM-OUTBOX-RETRY-1 — surface the Telegram error code/HTTP status for outbound
+    // error classification (transient vs permanent). No token/secret is attached.
+    err.statusCode = typeof data.error_code === 'number' ? data.error_code : res.status
     health.recordTelegramApiError(err)
     if (method === 'sendMessage') health.recordSendError(err)
     throw err
@@ -489,14 +498,46 @@ const CONNECTED_TEXT = [
   'Для полного интерфейса откройте Comisio.',
 ].join('\n')
 
+// TELEGRAM-OUTBOX-RETRY-1 — durable outbound send. Creates an outbox record, sends,
+// and records sent / schedules-retry (transient) / fails (permanent). On a transient
+// failure the retry worker resends later from the durable record. If the outbox infra
+// itself is unavailable, we FALL BACK to a direct send so a user reply is never lost
+// (outbox is reliability/observability, not primary product logic). Preserves the
+// previous contract: returns the Telegram result, throws on send failure.
+async function sendWithOutbox(chatId, text, extra = {}, meta = {}) {
+  const { method, body } = buildSendBody(chatId, text, extra)
+  let outboxId = null
+  try {
+    const rec = await outboxClient.create({
+      chatId: String(chatId),
+      messageType: meta.messageType || 'text_message',
+      textPreview: previewOf(text),
+      payload: { method, body },
+      relatedDraftId: meta.relatedDraftId || null,
+      handler: meta.handler || null,
+    })
+    outboxId = rec && rec.id
+    if (outboxId) await outboxClient.markSending(outboxId, chatId)
+  } catch (err) {
+    console.error('[telegram-bot] outbox unavailable, sending directly:', err.message) // fallback — never lose the reply
+    return tg(method, body)
+  }
+  try {
+    const result = await tg(method, body)
+    try { await outboxClient.markSent(outboxId, chatId, result && result.message_id) } catch { /* state update best-effort */ }
+    return result
+  } catch (err) {
+    const cls = classifyOutboundError(err)
+    try {
+      if (cls.kind === 'transient') await outboxClient.scheduleRetry(outboxId, chatId, { errorCode: cls.code, errorMessage: err.message })
+      else await outboxClient.markFailed(outboxId, chatId, { errorCode: cls.code, errorMessage: err.message })
+    } catch { /* state update best-effort */ }
+    throw err
+  }
+}
+
 async function send(chatId, text, extra = {}) {
-  return tg('sendMessage', {
-    chat_id: chatId,
-    text,
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-    ...extra,
-  })
+  return sendWithOutbox(chatId, text, extra)
 }
 
 const COMMAND_MENU = [
@@ -2050,11 +2091,49 @@ function startHealthServer() {
 // runtime never sends duplicate user messages. The process stays alive so the
 // /health endpoint can expose the degraded state for the operator. NOT a distributed
 // lock (TELEGRAM-RUNTIME-LEASE-LOCK-1) and NOT draft persistence (DRAFT-PERSISTENCE-1).
+// TELEGRAM-OUTBOX-RETRY-1 — resend due outbound messages from the durable outbox.
+// `markSending` is the claim (pending/retry_scheduled → sending, increments attempts);
+// only the claim winner resends, so a message already sent (excluded by the due query)
+// is never re-sent and concurrent workers don't double-send. Bounded by maxAttempts
+// (scheduleRetry exhausts → failed). Survives restarts (state is in the DB). Skipped
+// while the runtime is duplicate-polling degraded.
+async function processOutboxRetries() {
+  if (pollingStopped) return
+  let due
+  try {
+    due = await outboxClient.fetchDue(20)
+  } catch (err) {
+    console.error('[telegram-bot] outbox due-fetch failed:', err.message)
+    return
+  }
+  for (const msg of due) {
+    const { id, chatId, payload } = msg || {}
+    if (!id || !chatId) continue
+    if (!payload || !payload.method || !payload.body) {
+      try { await outboxClient.markFailed(id, chatId, { errorCode: 'BAD_PAYLOAD' }) } catch { /* best-effort */ }
+      continue
+    }
+    try {
+      const claim = await outboxClient.markSending(id, chatId)
+      if (!claim || !claim.ok) continue // lost the claim / not due anymore
+      const result = await tg(payload.method, payload.body)
+      try { await outboxClient.markSent(id, chatId, result && result.message_id) } catch { /* best-effort */ }
+    } catch (err) {
+      const cls = classifyOutboundError(err)
+      try {
+        if (cls.kind === 'transient') await outboxClient.scheduleRetry(id, chatId, { errorCode: cls.code, errorMessage: err.message })
+        else await outboxClient.markFailed(id, chatId, { errorCode: cls.code, errorMessage: err.message })
+      } catch { /* best-effort */ }
+    }
+  }
+}
+
 function stopPollingForDuplicate(err) {
   if (pollingStopped) return
   pollingStopped = true
   health.recordDuplicatePolling(err) // sets pollingActive=false + duplicatePollingDetected + reason; classifies TELEGRAM_409
   if (automationTimer) { clearInterval(automationTimer); automationTimer = null }
+  if (outboxTimer) { clearInterval(outboxTimer); outboxTimer = null } // TELEGRAM-OUTBOX-RETRY-1 — stop retries on degraded runtime
   console.error(
     '[telegram-bot] ✖ Telegram duplicate polling consumer detected (TELEGRAM_409). Stopping polling for this runtime. ' +
     'Another consumer is using the same bot token — remove the duplicate (docker ps · ps aux for manual node src/bot.js · ' +
@@ -2075,6 +2154,9 @@ async function poll() {
   void configureBotMenuButton()
   automationTimer = setInterval(sendAutomations, 5 * 60 * 1000)
   void sendAutomations()
+  // TELEGRAM-OUTBOX-RETRY-1 — resend due outbound messages on an interval (survives restarts).
+  outboxTimer = setInterval(() => { void processOutboxRetries() }, 60 * 1000)
+  void processOutboxRetries()
 
   await ensurePollingMode()
 

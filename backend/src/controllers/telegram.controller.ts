@@ -3,6 +3,7 @@ import type { AuthRequest } from '../middleware/auth.middleware'
 import * as telegramService from '../services/telegram.service'
 import * as telegramDraftService from '../services/telegram-draft.service'
 import * as telegramInboxEventService from '../services/telegram-inbox-event.service'
+import * as telegramOutboxService from '../services/telegram-outbox.service'
 import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
@@ -246,6 +247,95 @@ export async function botCancelDraft(req: Request, res: Response) {
       return
     }
     res.json(await telegramDraftService.cancelBotDraft(String(draftId), String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// TELEGRAM-OUTBOX-RETRY-1 — durable outbound state (bot-secret guarded). The bot owns
+// the Telegram API + sending/retry; these endpoints persist state. userId resolved
+// server-side; body userId ignored; no secrets stored/returned; no provider/ledger.
+export async function botCreateOutbox(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    if (!b.chatId || !b.messageType) {
+      res.status(400).json({ error: 'chatId and messageType are required' })
+      return
+    }
+    const result = await telegramOutboxService.createOutboxMessage({
+      chatId: String(b.chatId),
+      messageType: String(b.messageType),
+      textPreview: b.textPreview != null ? String(b.textPreview) : null,
+      payload: b.payload && typeof b.payload === 'object' ? b.payload : null,
+      telegramUserId: b.telegramUserId ? String(b.telegramUserId) : null,
+      relatedDraftId: b.relatedDraftId ? String(b.relatedDraftId) : null,
+      relatedInboxEventId: b.relatedInboxEventId ? String(b.relatedInboxEventId) : null,
+      handler: b.handler ? String(b.handler) : null,
+      routeResult: b.routeResult ? String(b.routeResult) : null,
+      idempotencyKey: b.idempotencyKey ? String(b.idempotencyKey) : null,
+    })
+    res.status(201).json(result)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botOutboxSending(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId } = req.body ?? {}
+    if (!chatId) { res.status(400).json({ error: 'chatId is required' }); return }
+    res.json(await telegramOutboxService.markSending(String(req.params['id']), String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botOutboxSent(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, telegramMessageId } = req.body ?? {}
+    if (!chatId) { res.status(400).json({ error: 'chatId is required' }); return }
+    res.json(await telegramOutboxService.markSent(String(req.params['id']), String(chatId), telegramMessageId != null ? String(telegramMessageId) : null))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botOutboxRetry(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, errorCode, errorMessage } = req.body ?? {}
+    if (!chatId) { res.status(400).json({ error: 'chatId is required' }); return }
+    res.json(await telegramOutboxService.markRetryScheduled(String(req.params['id']), String(chatId), {
+      errorCode: errorCode ? String(errorCode) : null,
+      errorMessage: errorMessage != null ? String(errorMessage) : null,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botOutboxFailed(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, errorCode, errorMessage } = req.body ?? {}
+    if (!chatId) { res.status(400).json({ error: 'chatId is required' }); return }
+    res.json(await telegramOutboxService.markFailed(String(req.params['id']), String(chatId), {
+      errorCode: errorCode ? String(errorCode) : null,
+      errorMessage: errorMessage != null ? String(errorMessage) : null,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botOutboxDue(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const limit = req.query['limit'] ? Number(req.query['limit']) : 20
+    res.json({ items: await telegramOutboxService.listDueOutboxMessages(Number.isNaN(limit) ? 20 : limit) })
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }
