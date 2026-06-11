@@ -38,6 +38,13 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   минимальный bot-secret `POST /telegram/bot/clients/update` (только существующие колонки, без миграции);
   стеммит имя для падежей («у Анны»→«Анн»); переиспользует ambiguity-foundation; без provider/Coin/ledger.
   telegram-bot 151/151, backend 1885/1885. См. `ai-workspace/history/completed-work.md`.
+- **TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1** `✅ done 2026-06-11` — строгая маршрутизация «одно сообщение = один
+  владелец интента» для входящего текста. НОВЫЙ чистый `telegram-bot/src/textRouter.js` (`runTextPipeline`): первый
+  детерминированный обработчик, вернувший true, владеет сообщением и завершает пайплайн; AI-intake запускается ТОЛЬКО
+  как fallback, если все детерминированные вернули false; обработчик, бросивший исключение, завершает пайплайн без AI
+  (защита от двойного ответа). Порядок: task → lead → note → showing → update_client → AI. Чинит баг
+  «детерминированный черновик И карточка „Распознано AI“ одновременно». telegram-bot 163/163, backend 1888/1888.
+  См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
 - **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).
 

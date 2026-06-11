@@ -77,7 +77,7 @@ test('non-silent fallbacks: state-aware guard before intake + capability fallbac
 
 test('existing flows preserved: AI intake + /lead unchanged; no provider/ledger added', () => {
   const src = readBot(BOT)
-  assert.ok(/if \(await handleIntakeLead\(message\)\) return/.test(src), 'existing AI lead intake still in the chain')
+  assert.ok(/aiFallback:\s*async \(\) => await handleIntakeLead\(message\)/.test(src), 'existing AI lead intake still in the chain (as the single-owner pipeline fallback)')
   assert.ok(/text === '\/lead'\) return handleLeadStart\(chatId\)/.test(src), '/lead command intact')
   // The reliability layer adds NO provider/ledger/AI to the bot.
   for (const b of ['anthropic', 'aiUsageLedger', 'spendAiCredits']) {

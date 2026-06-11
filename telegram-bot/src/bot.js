@@ -201,6 +201,9 @@ const { parseClientUpdateText } = require('./textToClientUpdate')
 const { buildUpdateClientIntent } = require('./clientUpdateIntent')
 draftRegistry.register('update_client', buildUpdateClientIntent())
 
+// TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
+const { runTextPipeline } = require('./textRouter')
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1772,32 +1775,33 @@ async function handleMessage(message) {
     pendingAmbiguityByChat.delete(chatId) // stale (resolved/expired) → proceed normally
   }
 
-  // TELEGRAM-TEXT-TO-TASK-1 — task intent (rules-based) takes precedence over the
-  // free-text lead intake; non-task messages fall through unchanged.
-  if (await maybeHandleTextToTask(message, chatId, text)) return
-
-  // TELEGRAM-INBOUND-LEAD-FROM-TEXT-1 — deterministic inbound-lead intake (provider-free,
-  // draft-confirm). Only fires for clearly-parseable leads with a name + phone; everything
-  // else falls through to the existing AI intake below, unchanged.
-  if (await maybeHandleTextToLead(message, chatId, text)) return
-
-  // TELEGRAM-ADD-NOTE-1 — deterministic note intake (provider-free, draft-confirm). Only
-  // fires for note-trigger / target-marker messages; everything else falls through.
-  if (await maybeHandleTextToNote(message, chatId, text)) return
-
-  // TELEGRAM-CREATE-SHOWING-1 — deterministic showing intake (provider-free, draft-confirm).
-  // Only fires for explicit показ/просмотр triggers; everything else falls through.
-  if (await maybeHandleTextToShowing(message, chatId, text)) return
-
-  // TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — deterministic client-update intake (provider-free,
-  // draft-confirm). Only fires with an explicit update marker + a client target; everything
-  // else falls through to the existing AI intake below, unchanged.
-  if (await maybeHandleTextToClientUpdate(message, chatId, text)) return
-
-  if (await handleIntakeLead(message)) return
+  // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — strict single-owner routing: the FIRST
+  // deterministic handler that returns true OWNS the message and terminates the
+  // pipeline; the AI intake/fallback runs ONLY if every deterministic handler
+  // declined (returned false). This prevents a deterministic draft AND an AI card
+  // both firing for the same message. Order (documented final priority):
+  //   1) text-to-task          — explicit task triggers / verb+date-time
+  //   2) inbound-lead          — name + phone lead (provider-free)
+  //   3) add-note              — note triggers / target markers
+  //   4) create-showing        — explicit показ/просмотр triggers
+  //   5) update-client         — explicit update marker + client target
+  //   6) AI intake (fallback)  — ONLY when none of the above owned the message
+  const routed = await runTextPipeline({
+    deterministic: [
+      { name: 'task', run: () => maybeHandleTextToTask(message, chatId, text) },
+      { name: 'lead', run: () => maybeHandleTextToLead(message, chatId, text) },
+      { name: 'note', run: () => maybeHandleTextToNote(message, chatId, text) },
+      { name: 'showing', run: () => maybeHandleTextToShowing(message, chatId, text) },
+      { name: 'update_client', run: () => maybeHandleTextToClientUpdate(message, chatId, text) },
+    ],
+    // AI intake is the LAST-RESORT fallback — runs ONLY if every deterministic handler declined.
+    aiFallback: async () => await handleIntakeLead(message),
+    onError: (owner, err) => console.error(`[telegram-bot] deterministic handler "${owner}" failed:`, err && err.message),
+  })
+  if (routed.handled) return
 
   // TELEGRAM-RUNTIME-RELIABILITY-1 — non-silent fallback (fires for free text /
-  // non-text the handlers above declined, e.g. an empty/sticker message).
+  // non-text that every handler above declined, e.g. an empty/sticker message).
   await send(chatId, UNSUPPORTED_FALLBACK_TEXT, MAIN_REPLY_KEYBOARD)
 }
 

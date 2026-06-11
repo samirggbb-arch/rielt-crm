@@ -88,5 +88,5 @@ test('existing text-to-task, /lead and AI intake flows remain present', () => {
   assert.ok(/draftRegistry\.register\('create_task', buildCreateTaskIntent\(\)\)/.test(src), 'create_task still registered')
   assert.ok(/text === '\/lead'\) return handleLeadStart\(chatId\)/.test(src), '/lead command intact')
   assert.ok(/callback_data: 'lead:create'/.test(src), 'lead create callback intact')
-  assert.ok(/if \(await handleIntakeLead\(message\)\) return/.test(src), 'AI intake still in the chain')
+  assert.ok(/aiFallback:\s*async \(\) => await handleIntakeLead\(message\)/.test(src), 'AI intake still in the chain (as the single-owner pipeline fallback)')
 })
