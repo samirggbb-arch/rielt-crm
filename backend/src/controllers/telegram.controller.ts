@@ -190,6 +190,23 @@ export async function botSearchClients(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client name) for resolving the
+// deal a showing attaches to. Returns minimal {id,label} only. No provider, no ledger.
+export async function botSearchDeals(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, q } = req.query
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const deals = await telegramService.searchDealsForChat(String(chatId), q ? String(q) : '')
+    res.json({ deals })
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 export async function botToday(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {

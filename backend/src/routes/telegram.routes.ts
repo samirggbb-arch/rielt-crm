@@ -21,6 +21,8 @@ router.post('/bot/tasks', telegramController.botCreateTask)
 router.get('/bot/clients/search', telegramController.botSearchClients)
 // TELEGRAM-ADD-NOTE-1 — append a note to an owned client/deal (post-confirmation).
 router.post('/bot/notes', telegramController.botAddNote)
+// TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client) to resolve a showing's deal.
+router.get('/bot/deals/search', telegramController.botSearchDeals)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)

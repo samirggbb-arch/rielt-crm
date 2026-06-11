@@ -874,6 +874,25 @@ export async function searchClientsForChat(chatId: string, query: string) {
   }))
 }
 
+// TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client name) for resolving the
+// deal a showing attaches to. Read-only; minimal masked fields; scoped to ACTIVE
+// RENT deals (the showing write path schedule_showing advances the rent stage, so
+// only rent deals are valid targets). chatId→userId resolved + userId-scoped via
+// listDeals. No provider, no ledger.
+export async function searchDealsForChat(chatId: string, query: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const q = (query || '').trim().toLowerCase()
+  const active = (await dealsService.listDeals(settings.userId)).filter(
+    (deal) => deal.dealType === 'rent' && deal.pipelineStage !== 'move_in' && deal.pipelineStage !== 'rejected',
+  )
+  const matched = q.length >= 2 ? active.filter((d) => (d.client?.fullName ?? '').toLowerCase().includes(q)) : active
+  return matched.slice(0, 6).map((deal) => {
+    const client = deal.client?.fullName ?? 'Клиент'
+    const property = deal.property?.address ?? null
+    return { id: deal.id, label: property ? `${client} · ${property}` : client }
+  })
+}
+
 // TELEGRAM-ADD-NOTE-1 — append a note to an OWNED client/deal AFTER a confirmed
 // Draft Action. chatId→userId resolved here (never trusted from the request);
 // ownership enforced by getClient/getDeal (they filter by userId). Appends to the

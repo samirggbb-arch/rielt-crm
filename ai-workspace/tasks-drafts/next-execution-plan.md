@@ -36,7 +36,7 @@ endpoints return 401 (not 404). Operational docs: `ai-workspace/qa/telegram-bot-
 **Next recommended Telegram product tasks** (queued; full descriptions in `backlog.md`):
 - ✅ **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** — done 2026-06-11. Deterministic draft-confirm lead intake (`telegram-bot/src/textToLead.js` + `leadIntent.js`, `parse_lead` intent); reuses the existing bot-secret `/telegram/bot/leads` endpoint (no new endpoint/migration); provider/Coin/ledger-free. telegram-bot 78/78, backend 1860/1860.
 - ✅ **TELEGRAM-ADD-NOTE-1** — done 2026-06-11. Deterministic draft-confirm note intake (`telegram-bot/src/textToNote.js` + `noteIntent.js`, `add_note` intent); NEW minimal bot-secret `POST /telegram/bot/notes` appends to existing Client/Deal `notes` (no Note model/migration); reuses ambiguity foundation (client MVP); provider/Coin/ledger-free. telegram-bot 100/100, backend 1868/1868.
-- ⬜ **TELEGRAM-CREATE-SHOWING-1** — create a showing/viewing from chat.
+- ✅ **TELEGRAM-CREATE-SHOWING-1** — done 2026-06-11. Deterministic draft-confirm showing intake (`telegram-bot/src/textToShowing.js` + `showingIntent.js`, `create_showing` intent); deal-centric — resolves a deal by client via NEW read-only `GET /telegram/bot/deals/search`, REUSES the existing `POST /telegram/bot/showings` write path (no write change/migration); reuses ambiguity foundation (`entityType:'deal'`); provider/Coin/ledger-free. telegram-bot 123/123, backend 1877/1877.
 - ⬜ **TELEGRAM-INBOX-EVENT-LOG-1** — persistent inbound-event log for the bot.
 - ⬜ **TELEGRAM-OUTBOX-RETRY-1** — retry/outbox for outbound bot messages.
 

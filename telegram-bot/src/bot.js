@@ -185,6 +185,14 @@ const { parseNoteText } = require('./textToNote')
 const { buildAddNoteIntent } = require('./noteIntent')
 draftRegistry.register('add_note', buildAddNoteIntent())
 
+// TELEGRAM-CREATE-SHOWING-1 — deterministic showing intent: rules-based text →
+// create_showing draft → confirm → CRM write (schedules a showing on the resolved
+// OWNED deal via the existing bot-secret /telegram/bot/showings endpoint).
+// Deterministic only — NO provider/LLM/tokens/ledger.
+const { parseShowingText } = require('./textToShowing')
+const { buildCreateShowingIntent } = require('./showingIntent')
+draftRegistry.register('create_showing', buildCreateShowingIntent())
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1405,6 +1413,80 @@ async function maybeHandleTextToNote(message, chatId, text) {
   return true
 }
 
+// TELEGRAM-CREATE-SHOWING-1 — detect a showing message, resolve the target deal
+// (by client name, via the existing search + ambiguity foundation), and send a
+// confirm-before-save draft. Returns true if it handled the message. Deterministic
+// only — NO provider call, NO Coin/ledger spend. The showing attaches to a DEAL
+// (data model), so we resolve a deal; missing date/time/deal → clarification
+// (never a silent write). Returns false → let other handlers run.
+const SHOWING_CLARIFY_TEXT =
+  'Не разобрал показ. Пример: «завтра в 15:00 показ Анне на Чистопольской» или «назначь просмотр Ивану сегодня в 18».'
+
+async function maybeHandleTextToShowing(message, chatId, text) {
+  const parsed = parseShowingText(text)
+  if (!parsed) return false
+
+  if (!parsed.dueAt || !parsed.clientQuery) {
+    await send(chatId, SHOWING_CLARIFY_TEXT)
+    return true
+  }
+
+  // Resolve the deal by client name (showings attach to a deal). No silent link.
+  let candidates = []
+  try {
+    const res = await crm(`/telegram/bot/deals/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.clientQuery)}`)
+    candidates = Array.isArray(res.deals) ? res.deals : []
+  } catch (err) {
+    console.error('[telegram-bot] showing deal search failed:', err.message)
+    candidates = []
+  }
+  if (candidates.length === 0) {
+    await send(chatId, `Не нашёл активную сделку по «${parsed.clientQuery}». Создайте сделку или лида (/lead), затем повторите.`)
+    return true
+  }
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'create_showing',
+    payload: {
+      dealId: candidates.length === 1 ? candidates[0].id : null,
+      dealName: candidates.length === 1 ? candidates[0].label : null,
+      scheduledAt: parsed.dueAt,
+      dateText: parsed.dateText,
+      timeText: parsed.timeText,
+      clientQuery: parsed.clientQuery,
+      propertyQuery: parsed.propertyQuery,
+      comment: parsed.comment,
+      rawText: parsed.rawText,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence,
+    missingFields: parsed.missingFields,
+  })
+
+  // Several deals matched the client → reusable ambiguity choose (a showing MUST
+  // attach to a deal, so "Без привязки" is disabled).
+  if (candidates.length > 1) {
+    const state = buildAmbiguousLinkingState({
+      entityType: 'deal',
+      query: parsed.clientQuery,
+      candidates,
+      allowNone: false,
+    })
+    attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
+    )
+    return true
+  }
+
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  return true
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
@@ -1625,6 +1707,10 @@ async function handleMessage(message) {
   // TELEGRAM-ADD-NOTE-1 — deterministic note intake (provider-free, draft-confirm). Only
   // fires for note-trigger / target-marker messages; everything else falls through.
   if (await maybeHandleTextToNote(message, chatId, text)) return
+
+  // TELEGRAM-CREATE-SHOWING-1 — deterministic showing intake (provider-free, draft-confirm).
+  // Only fires for explicit показ/просмотр triggers; everything else falls through.
+  if (await maybeHandleTextToShowing(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 
