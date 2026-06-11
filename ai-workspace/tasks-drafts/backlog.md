@@ -3664,7 +3664,8 @@ Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller
 | — | TELEGRAM-BOT-EU-RUNTIME-DOCS-1 — canonical runbook для live staging бота на EU/Amsterdam | ops | P1 | ✅ done 2026-06-11 (staging бот живёт на ams-1-vm-3rua, health ok, RU pollers stopped; NEW telegram-bot-eu-runtime-runbook.md; docs-only) |
 | — | TELEGRAM-BOT-LATENCY-BASELINE-1 — baseline-отчёт латентности EU staging бота | qa | P2 | 🟡 docs-only/partial 2026-06-11 (NEW telegram-bot-eu-latency-baseline.md; качественный health PASS; числа — owner-supplied, нет доступа к серверу) |
 | — | TELEGRAM-BOT-ENV-DOCS-CLEANUP-1 — чистка env-доков/примеров бота (staging/prod, удалить OPENAI) | docs | P2 | ✅ done 2026-06-11 (rewrote .env.example + README; EU runbook "Environment files"; staging/prod conventions; docs-only) |
-| — | TELEGRAM-BOT-PROD-RUNTIME-1 — отдельный prod-рантайм бота (separate token/container/port 3002, параллельно staging) | ops | P1 | 📋 planned (next) |
+| — | TELEGRAM-BOT-PROD-RUNTIME-PLAN-1 — план prod EU-рантайма бота (docs) | ops | P1 | ✅ done 2026-06-11 (NEW telegram-bot-prod-eu-runtime-plan.md; separation/preflight/deploy/health/smoke/rollback/409/secret; docs-only, no deploy) |
+| — | TELEGRAM-BOT-PROD-RUNTIME-DEPLOY-1 — выполнить prod-rollout по плану (owner-executed; отдельный token/container/port 3002) | ops | P1 | 📋 planned (next, owner) |
 | — | TELEGRAM-RUNTIME-WATCHDOG-1 — авто-рестарт/алерт при длительном сбое polling | ops | P2 | 📋 planned |
 | — | TELEGRAM-ACTIVE-PASSIVE-RUNTIME-1 — распределённый lease (один poller на BOT_TOKEN) | ops | P2 | 📋 planned |
 | — | TELEGRAM-OUTBOX-RETRY-1 / TELEGRAM-INBOX-EVENT-LOG-1 / TELEGRAM-EGRESS-FALLBACK-1 — устойчивость доставки/egress | ops | P2 | 💡 idea |

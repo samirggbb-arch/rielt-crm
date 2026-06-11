@@ -179,7 +179,10 @@ fully separate container / env file / port / backend URL:
 | Token | staging token (masked) | **separate** prod token (masked) |
 
 Rules: **never reuse the staging env/token for prod.** Different tokens ⇒ they can poll simultaneously without a 409.
-Each has its own container, env file, and health port. Prod rollout is a future task (e.g. TELEGRAM-BOT-PROD-RUNTIME-1).
+Each has its own container, env file, and health port. **Full prod rollout plan** (preflight, deploy commands,
+source-branch decision, health/smoke/rollback, 409 handling, DO-NOT-TOUCH): see
+**`ai-workspace/qa/telegram-bot-prod-eu-runtime-plan.md`** (TELEGRAM-BOT-PROD-RUNTIME-PLAN-1). The deploy itself is a
+future owner-executed task (e.g. TELEGRAM-BOT-PROD-RUNTIME-DEPLOY-1).
 
 ---
 
@@ -198,6 +201,7 @@ Each has its own container, env file, and health port. Prod rollout is a future 
 ---
 
 ## 11. Related docs
+- `ai-workspace/qa/telegram-bot-prod-eu-runtime-plan.md` — production EU runtime rollout plan (preflight/deploy/health/smoke/rollback; separate prod token/container/port).
 - `ai-workspace/qa/telegram-bot-eu-latency-baseline.md` — EU staging latency baseline (run `npm run measure-latency` + the §2 curls on the server to fill the numbers).
 - `ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md` — generic standalone/portability reference (env, network, latency probe `npm run measure-latency`, single-instance rule).
 - `ai-workspace/architecture/telegram-ai-operator-architecture.md` §5a/§5b — reliability + runtime portability.
