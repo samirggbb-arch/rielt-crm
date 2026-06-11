@@ -193,6 +193,14 @@ const { parseShowingText } = require('./textToShowing')
 const { buildCreateShowingIntent } = require('./showingIntent')
 draftRegistry.register('create_showing', buildCreateShowingIntent())
 
+// TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — deterministic client-update intent: rules-based
+// text → update_client draft → confirm → CRM write (safe structured fields + appended
+// note on the resolved OWNED client via the bot-secret /telegram/bot/clients/update
+// endpoint). Deterministic only — NO provider/LLM/tokens/ledger.
+const { parseClientUpdateText } = require('./textToClientUpdate')
+const { buildUpdateClientIntent } = require('./clientUpdateIntent')
+draftRegistry.register('update_client', buildUpdateClientIntent())
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1487,6 +1495,75 @@ async function maybeHandleTextToShowing(message, chatId, text) {
   return true
 }
 
+// TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — detect a client-update message, resolve the
+// target client (safely, via the existing search + ambiguity foundation), and send
+// a confirm-before-save draft. Returns true if it handled the message. Deterministic
+// only — NO provider call, NO Coin/ledger spend. Requires an explicit update marker
+// AND a resolvable client; missing target/update body → clarification (never a silent
+// write). Returns false → let other handlers run.
+const CLIENT_UPDATE_CLARIFY_TEXT =
+  'Не разобрал, что обновить. Пример: «у Анны бюджет теперь 8 млн» или «по Ивану измени статус на горячий».'
+
+async function maybeHandleTextToClientUpdate(message, chatId, text) {
+  const parsed = parseClientUpdateText(text)
+  if (!parsed) return false
+
+  if (parsed.missingFields.includes('update') || !parsed.clientQuery) {
+    await send(chatId, CLIENT_UPDATE_CLARIFY_TEXT)
+    return true
+  }
+
+  // Resolve the target client via the safe search endpoint (stemmed query handles
+  // Russian case forms like "у Анны" / "обнови Анну"). No silent wrong link.
+  let candidates = []
+  try {
+    const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.clientStem || parsed.clientQuery)}`)
+    candidates = Array.isArray(res.clients) ? res.clients : []
+  } catch (err) {
+    console.error('[telegram-bot] client-update search failed:', err.message)
+    candidates = []
+  }
+  if (candidates.length === 0) {
+    await send(chatId, `Не нашёл клиента «${parsed.clientQuery}». Уточните имя или добавьте клиента: /lead`)
+    return true
+  }
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'update_client',
+    payload: {
+      clientId: candidates.length === 1 ? candidates[0].id : null,
+      clientName: candidates.length === 1 ? candidates[0].fullName : null,
+      clientQuery: parsed.clientQuery,
+      updates: parsed.updates,
+      rawText: parsed.rawText,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence,
+    missingFields: parsed.missingFields,
+  })
+
+  if (candidates.length > 1) {
+    const state = buildAmbiguousLinkingState({
+      entityType: 'client',
+      query: parsed.clientQuery,
+      candidates,
+      allowNone: false,
+    })
+    attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
+    )
+    return true
+  }
+
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  return true
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
@@ -1711,6 +1788,11 @@ async function handleMessage(message) {
   // TELEGRAM-CREATE-SHOWING-1 — deterministic showing intake (provider-free, draft-confirm).
   // Only fires for explicit показ/просмотр triggers; everything else falls through.
   if (await maybeHandleTextToShowing(message, chatId, text)) return
+
+  // TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — deterministic client-update intake (provider-free,
+  // draft-confirm). Only fires with an explicit update marker + a client target; everything
+  // else falls through to the existing AI intake below, unchanged.
+  if (await maybeHandleTextToClientUpdate(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 

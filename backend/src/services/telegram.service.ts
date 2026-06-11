@@ -924,3 +924,41 @@ export async function addNoteFromTelegram(input: {
   })) as { title?: string }
   return { entityType: 'deal' as const, id: input.entityId, name: updated.title ?? deal.title ?? null }
 }
+
+// TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — apply SAFE structured updates to an OWNED
+// client AFTER a confirmed Draft Action. chatId→userId resolved here (never
+// trusted from the request); ownership enforced by getClient (filters by userId).
+// Only the existing Client columns are touched (phone/budget/status); anything
+// else folds into an appended note — no schema invented, no migration. No
+// provider/ledger/tokens.
+const TELEGRAM_CLIENT_STATUSES = ['Hot', 'Warm', 'Cold', 'Closed'] as const
+type TelegramClientStatus = (typeof TELEGRAM_CLIENT_STATUSES)[number]
+
+export async function updateClientFromTelegram(input: {
+  chatId: string
+  clientId: string
+  updates: { phone?: string; budget?: number | null; status?: string; noteText?: string }
+}) {
+  const settings = await findSettingsByChatId(input.chatId)
+  const client = (await clientsService.getClient(input.clientId, settings.userId)) as { fullName?: string; status?: string; budget?: number | null; notes?: string | null }
+  const u = input.updates || {}
+  const data: { phone?: string; budget?: number | null; status?: TelegramClientStatus; notes?: string | null } = {}
+  if (u.phone) data.phone = String(u.phone)
+  if (u.budget !== undefined && u.budget !== null) {
+    const n = Number(u.budget)
+    if (!Number.isNaN(n)) data.budget = n
+  }
+  if (u.status) {
+    if (!TELEGRAM_CLIENT_STATUSES.includes(u.status as TelegramClientStatus)) throw new Error('STATUS_INVALID')
+    data.status = u.status as TelegramClientStatus
+  }
+  if (u.noteText && u.noteText.trim()) data.notes = appendNote(client.notes, u.noteText.trim().slice(0, 2000))
+  if (Object.keys(data).length === 0) throw new Error('NO_UPDATES')
+  const updated = (await clientsService.updateClient(input.clientId, settings.userId, data)) as { fullName?: string; status?: string; budget?: number | null }
+  return {
+    id: input.clientId,
+    fullName: updated.fullName ?? client.fullName ?? null,
+    status: updated.status ?? null,
+    budget: updated.budget ?? null,
+  }
+}

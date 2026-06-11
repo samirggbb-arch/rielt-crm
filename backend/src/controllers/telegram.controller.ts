@@ -173,6 +173,38 @@ export async function botAddNote(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — apply SAFE structured updates to an OWNED
+// client AFTER the user confirms a Draft Action. Bot-secret guarded; chatId→userId
+// resolved + ownership enforced in the service. Rules-based: no provider, no ledger.
+export async function botUpdateClient(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, clientId, updates } = req.body ?? {}
+    if (!chatId || !clientId) {
+      res.status(400).json({ error: 'chatId and clientId are required' })
+      return
+    }
+    if (!updates || typeof updates !== 'object') {
+      res.status(400).json({ error: 'updates object is required' })
+      return
+    }
+    const { phone, budget, status, noteText } = updates as Record<string, unknown>
+    const result = await telegramService.updateClientFromTelegram({
+      chatId: String(chatId),
+      clientId: String(clientId),
+      updates: {
+        phone: phone ? String(phone) : undefined,
+        budget: budget === undefined || budget === null || budget === '' ? undefined : Number(budget),
+        status: status ? String(status) : undefined,
+        noteText: noteText ? String(noteText) : undefined,
+      },
+    })
+    res.json(result)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 // TELEGRAM-TEXT-TO-TASK-1 — safe client-name search for confident/ambiguous
 // linking. Returns minimal masked fields only. No provider, no ledger.
 export async function botSearchClients(req: Request, res: Response) {

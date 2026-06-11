@@ -32,6 +32,12 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   ПЕРЕИСПОЛЬЗУЕТ существующий `POST /telegram/bot/showings` (без изменения write-пути/миграции); переиспользует
   ambiguity-foundation (`entityType:'deal'`); без provider/Coin/ledger. telegram-bot 123/123, backend 1877/1877.
   См. `ai-workspace/history/completed-work.md`.
+- **TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1** `✅ done 2026-06-11` — детерминированный Draft-Action разбор «обновления
+  клиента» из текста (confirm-before-save). `telegram-bot/src/textToClientUpdate.js` + `clientUpdateIntent.js`,
+  интент `update_client`; безопасные структурные поля (phone/budget/status) + дозапись заметки через НОВЫЙ
+  минимальный bot-secret `POST /telegram/bot/clients/update` (только существующие колонки, без миграции);
+  стеммит имя для падежей («у Анны»→«Анн»); переиспользует ambiguity-foundation; без provider/Coin/ledger.
+  telegram-bot 151/151, backend 1885/1885. См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
 - **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).
 

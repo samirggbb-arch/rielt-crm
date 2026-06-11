@@ -23,6 +23,8 @@ router.get('/bot/clients/search', telegramController.botSearchClients)
 router.post('/bot/notes', telegramController.botAddNote)
 // TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client) to resolve a showing's deal.
 router.get('/bot/deals/search', telegramController.botSearchDeals)
+// TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — safe structured client updates (post-confirmation).
+router.post('/bot/clients/update', telegramController.botUpdateClient)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)
