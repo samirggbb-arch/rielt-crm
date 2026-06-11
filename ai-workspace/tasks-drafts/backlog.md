@@ -3661,6 +3661,8 @@ Architecture/planning docs only — NEW `ai-workspace/architecture/ai-controller
 | — | TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — переиспользуемая обработка неоднозначных связей (client; entity-agnostic) | feature | P1 | ✅ done 2026-06-10 (NEW ambiguousLinking.js; `link:` callbacks; no silent link; text-to-task refactored; +14 bot + 7 backend; bot 48/48; backend 1844/1844) |
 | — | TELEGRAM-RUNTIME-RELIABILITY-1 — health/диагностика + non-silent fallbacks для бота | ops | P1 | ✅ done 2026-06-10 (NEW runtimeHealth.js; tg/crm/poll hooks; startup diagnostics; state-aware + capability fallback; optional /health; +8 bot + 8 backend; bot 56/56; backend 1852/1852) |
 | — | TELEGRAM-BOT-RUNTIME-PORTABILITY-1 — standalone runtime / deploy readiness (низколатентный egress) | ops | P1 | ✅ done 2026-06-10 (бот уже standalone; NEW runbook + measure-latency.js + startup single-instance warning; env/network/latency/rollback задокументированы; bot 56/56) |
+| — | TELEGRAM-BOT-EU-RUNTIME-DOCS-1 — canonical runbook для live staging бота на EU/Amsterdam | ops | P1 | ✅ done 2026-06-11 (staging бот живёт на ams-1-vm-3rua, health ok, RU pollers stopped; NEW telegram-bot-eu-runtime-runbook.md; docs-only) |
+| — | TELEGRAM-BOT-PROD-RUNTIME-1 — отдельный prod-рантайм бота (separate token/container/port 3002, параллельно staging) | ops | P1 | 📋 planned (next) |
 | — | TELEGRAM-RUNTIME-WATCHDOG-1 — авто-рестарт/алерт при длительном сбое polling | ops | P2 | 📋 planned |
 | — | TELEGRAM-ACTIVE-PASSIVE-RUNTIME-1 — распределённый lease (один poller на BOT_TOKEN) | ops | P2 | 📋 planned |
 | — | TELEGRAM-OUTBOX-RETRY-1 / TELEGRAM-INBOX-EVENT-LOG-1 / TELEGRAM-EGRESS-FALLBACK-1 — устойчивость доставки/egress | ops | P2 | 💡 idea |

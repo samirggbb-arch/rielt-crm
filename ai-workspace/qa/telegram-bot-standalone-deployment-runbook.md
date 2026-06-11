@@ -4,6 +4,11 @@
 **Scope:** run `telegram-bot/` as a separate standalone service on a stable, low-latency host where
 `api.telegram.org` is reliably reachable. **Comisio backend/frontend/database stay unchanged.** Not a product task.
 
+> ✅ **The staging bot is now LIVE on the EU/Amsterdam server.** For operating the deployed staging runtime
+> (status/restart/stop/start commands, healthy vs bad log lines, 409 handling, prod-future convention) see the
+> **canonical operational runbook:** `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md` (TELEGRAM-BOT-EU-RUNTIME-DOCS-1).
+> This document remains the generic "how to make the bot standalone / measure latency" reference.
+
 **Why:** during testing the bot went silent — diagnostics confirmed a **Telegram-only egress problem** from the host
 (Google reachable; `api.telegram.org` timed out over IPv4 **and** IPv6; polling showed `fetch failed` /
 `UND_ERR_CONNECT_TIMEOUT`). A redeploy/restart recovered it. `TELEGRAM-RUNTIME-RELIABILITY-1` added health

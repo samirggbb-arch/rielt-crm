@@ -223,6 +223,12 @@ future TELEGRAM-ACTIVE-PASSIVE-RUNTIME-1). **Latency must be measured before/aft
 `ai-workspace/qa/telegram-bot-standalone-deployment-runbook.md`. Reliability follow-ups: TELEGRAM-OUTBOX-RETRY-1,
 TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-RUNTIME-WATCHDOG-1, TELEGRAM-EGRESS-FALLBACK-1.
 
+**✅ DONE (2026-06-11, TELEGRAM-BOT-EU-RUNTIME-DOCS-1):** the **staging** bot is now LIVE on the EU/Amsterdam server
+(`comisio-telegram-bot-staging`, health `127.0.0.1:3001`, → `https://staging.evometr.ru/api`); old RU pollers stopped;
+health `ok`, response instant. Canonical operational runbook: `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md`.
+Future prod = `comisio-telegram-bot-prod` (separate token, port 3002, → `https://comisio.ru/api`) running in parallel
+— never reuse the staging env/token.
+
 ---
 
 ## 6. Cost / margin philosophy
