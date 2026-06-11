@@ -81,12 +81,18 @@ health port, and backend URL.
 > - **Option A (default for prod):** build the prod bot from **`main`** if production releases are main-only.
 > - **Option B:** build the prod bot from **`dev`** **only if the owner explicitly approves** the staging-tested `dev`
 >   commit for production.
-> Record which option + the exact SHA before building. The commands below use `<PROD_BRANCH>` as the placeholder.
+>
+> **✅ DECISION (2026-06-11, TELEGRAM-BOT-PROD-EU-RUNTIME-DEPLOY-1): Option B — source = `dev` @ `4c56155`** (the
+> staging-tested code), owner-approved. Rationale: `dev` was 73 commits ahead of `main` and `main` did **not** contain
+> the Telegram bot stack (draft actions / text-to-task / ambiguity / runtime reliability / EU runtime / env cleanup),
+> so building from `main` would deploy a stale bot. **Deploy is OWNER-EXECUTED on `ams-1-vm-3rua`** (the agent has no
+> SSH access) — pin/record the exact `dev` SHA at build time below.
 
 ```bash
 cd /root/comisio
 git fetch origin
-git checkout <PROD_BRANCH>        # main (Option A) or dev (Option B, owner-approved); pin/record the SHA
+git checkout dev                  # Option B (owner-approved 2026-06-11); pin/record the SHA (expected 4c56155 or newer dev HEAD)
+git pull origin dev
 # git rev-parse --short HEAD       # record the deployed SHA
 
 cd /root/comisio/telegram-bot
