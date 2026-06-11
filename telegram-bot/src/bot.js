@@ -171,6 +171,13 @@ const { parseTextToTask } = require('./textToTask')
 const { buildCreateTaskIntent } = require('./taskIntent')
 draftRegistry.register('create_task', buildCreateTaskIntent())
 
+// TELEGRAM-INBOUND-LEAD-FROM-TEXT-1 — deterministic inbound-lead intent: rules-based
+// text → parse_lead draft → confirm → CRM write (reusing the existing bot-secret
+// /telegram/bot/leads endpoint). Deterministic parsing only — NO provider/LLM/tokens/ledger.
+const { parseLeadText } = require('./textToLead')
+const { buildCreateLeadIntent } = require('./leadIntent')
+draftRegistry.register('parse_lead', buildCreateLeadIntent())
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1276,6 +1283,42 @@ async function maybeHandleTextToTask(message, chatId, text) {
   return true
 }
 
+// TELEGRAM-INBOUND-LEAD-FROM-TEXT-1 — detect an inbound-lead message and send a
+// confirm-before-save draft. Returns true if it handled the message. Deterministic
+// only — NO provider call, NO Coin/ledger spend. We auto-create a confirm-draft
+// ONLY when both a name and a phone were parsed (the existing /telegram/bot/leads
+// endpoint requires them); weaker/ambiguous leads return false so the existing AI
+// intake (handleIntakeLead) handles them unchanged.
+async function maybeHandleTextToLead(message, chatId, text) {
+  const parsed = parseLeadText(text)
+  if (!parsed) return false
+  if (!parsed.fullName || !parsed.phone) return false
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'parse_lead',
+    payload: {
+      fullName: parsed.fullName,
+      phone: parsed.phone,
+      intent: parsed.intent,
+      intentLabel: parsed.intentLabel,
+      budget: parsed.budget,
+      budgetLabel: parsed.budgetLabel,
+      propertyType: parsed.propertyType,
+      rooms: parsed.rooms,
+      area: parsed.area,
+      notes: parsed.notes,
+      rawText: parsed.rawText,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence === 'high' ? 0.9 : 0.6,
+    missingFields: parsed.missingFields,
+  })
+
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  return true
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
@@ -1487,6 +1530,11 @@ async function handleMessage(message) {
   // TELEGRAM-TEXT-TO-TASK-1 — task intent (rules-based) takes precedence over the
   // free-text lead intake; non-task messages fall through unchanged.
   if (await maybeHandleTextToTask(message, chatId, text)) return
+
+  // TELEGRAM-INBOUND-LEAD-FROM-TEXT-1 — deterministic inbound-lead intake (provider-free,
+  // draft-confirm). Only fires for clearly-parseable leads with a name + phone; everything
+  // else falls through to the existing AI intake below, unchanged.
+  if (await maybeHandleTextToLead(message, chatId, text)) return
 
   if (await handleIntakeLead(message)) return
 

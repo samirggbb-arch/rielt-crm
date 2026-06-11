@@ -16,8 +16,11 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
 (endpoints отдают 401, не 404), duplicate-polling 409 устранён (старые RU поллеры остановлены, `restart=no`). См.
 `ai-workspace/qa/telegram-bot-eu-runtime-runbook.md` §2b. Следующие задачи:
 
-- **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** `📋 planned` — детерминированный Draft-Action разбор входящего лида из
-  свободного текста (отдельно от существующего AI-intake; confirm-before-save).
+- **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** `✅ done 2026-06-11` — детерминированный Draft-Action разбор входящего лида
+  из свободного текста (confirm-before-save). `telegram-bot/src/textToLead.js` + `leadIntent.js`, интент `parse_lead`;
+  переиспользует существующий bot-secret `/telegram/bot/leads` (без нового эндпоинта/миграции); без provider/Coin/ledger.
+  Срабатывает только при распознанных имени+телефоне, иначе передаёт существующему AI-intake без изменений.
+  telegram-bot 78/78, backend 1860/1860. См. `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-ADD-NOTE-1** `📋 planned` — добавить заметку к клиенту/сделке из чата.
 - **TELEGRAM-CREATE-SHOWING-1** `📋 planned` — создать показ/просмотр объекта из чата.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).

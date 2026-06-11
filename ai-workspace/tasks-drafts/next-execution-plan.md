@@ -34,7 +34,7 @@ endpoints return 401 (not 404). Operational docs: `ai-workspace/qa/telegram-bot-
 `telegram-409-runtime-recheck-1.md` + `telegram-duplicate-polling-diagnostics-1.md`.
 
 **Next recommended Telegram product tasks** (queued; full descriptions in `backlog.md`):
-- ⬜ **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** — deterministic Draft-Action lead intake from free text.
+- ✅ **TELEGRAM-INBOUND-LEAD-FROM-TEXT-1** — done 2026-06-11. Deterministic draft-confirm lead intake (`telegram-bot/src/textToLead.js` + `leadIntent.js`, `parse_lead` intent); reuses the existing bot-secret `/telegram/bot/leads` endpoint (no new endpoint/migration); provider/Coin/ledger-free. telegram-bot 78/78, backend 1860/1860.
 - ⬜ **TELEGRAM-ADD-NOTE-1** — add a note to a client/deal from chat.
 - ⬜ **TELEGRAM-CREATE-SHOWING-1** — create a showing/viewing from chat.
 - ⬜ **TELEGRAM-INBOX-EVENT-LOG-1** — persistent inbound-event log for the bot.

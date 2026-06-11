@@ -1,0 +1,213 @@
+'use strict'
+
+// TELEGRAM-INBOUND-LEAD-FROM-TEXT-1 — DETERMINISTIC (rules-based) parser that
+// turns a free-text / forwarded Telegram message into a `parse_lead` draft
+// payload. NO provider / NO LLM / NO tokens / NO ledger — pure string logic,
+// fully unit-testable. It mirrors textToTask.js conventions.
+//
+// Conservative on purpose: it only treats a message as a lead when there is a
+// clear lead signal (lead keyword, or a phone together with a budget/rooms/
+// intent). It returns null otherwise, so it never hijacks the text-to-task flow
+// (which runs first anyway) nor ordinary chatter. The bot only auto-creates a
+// confirm-draft when BOTH a name and a phone were parsed (the existing
+// /telegram/bot/leads endpoint requires them); weaker leads fall through to the
+// existing intake unchanged.
+//
+// NOTE: JS `\b` is ASCII-only and does NOT work around Cyrillic, so word
+// boundaries use Unicode lookarounds `(?<![\p{L}])` / `(?![\p{L}])` with `u`.
+
+// Lead keywords — explicit "this is a lead/client" signals.
+const LEAD_KEYWORD_RE =
+  /(?<![\p{L}])(?:лид\p{L}*|клиент\p{L}*|ищ(?:ет|у|em)|подбер\p{L}*|интересу(?:ет|ется|юсь)|хоч(?:ет|у)\s+(?:купить|снять|арендовать)|сним(?:ет|у|ает)|снять|купить|куплю|продать|продаёт|продает|аренд\p{L}*|ипотек\p{L}*|нужн\p{L}*\s+(?:кварти\p{L}*|студи\p{L}*|комнат\p{L}*|дом\p{L}*))(?![\p{L}])/iu
+
+// Intent classification.
+const BUY_RE = /(?<![\p{L}])(?:купить|куплю|покупк\p{L}*|приобрес\p{L}*|ипотек\p{L}*|интересу\p{L}*)(?![\p{L}])/iu
+const RENT_RE = /(?<![\p{L}])(?:снять|сним(?:ет|у|ает)|аренд\p{L}*|съём|съем|снимет)(?![\p{L}])/iu
+const SELL_RE = /(?<![\p{L}])(?:продать|продаёт|продает|продаж\p{L}*|выставить\s+на\s+продажу)(?![\p{L}])/iu
+
+const INTENT_LABEL = { buy: 'Покупка', rent: 'Аренда', sell: 'Продажа', unknown: 'не определено' }
+
+// Source words / sentence-initial verbs that look capitalized but are NOT names.
+const NAME_STOPLIST = new Set([
+  'Авито', 'Авита', 'Циан', 'Цian', 'ЦИАН', 'Юла', 'Домклик', 'ДомКлик', 'Лид', 'Клиент', 'Телефон', 'Бюджет',
+  'Хочу', 'Ищу', 'Нужна', 'Нужен', 'Нужно', 'Куплю', 'Продам', 'Сниму', 'Сдам', 'Сдаю', 'Срочно', 'Есть',
+  'Привет', 'Здравствуйте', 'Спасибо', 'Добрый', 'Интересует', 'Подбери', 'Ищет', 'Хочет',
+])
+
+// Location prepositions/nouns — a capitalized word after these is an ADDRESS,
+// not a client name (mirrors textToTask.js).
+const LOCATION_BEFORE_RE =
+  /^(?:на|по|в|во|улиц\p{L}*|ул\.?|кварти\p{L}*|кв\.?|дом\p{L}*|проспект\p{L}*|пр-?т|переул\p{L}*|пер\.?|шоссе|бульвар\p{L}*|мкр\p{L}*|жк|район\p{L}*)$/iu
+
+// ── Field extractors ──────────────────────────────────────────────────────────
+
+/** Extract + normalize a Russian phone (+7XXXXXXXXXX). Returns null if none. */
+function extractPhone(text) {
+  // Candidate: an optional +7/8/7 country code then 10 national digits, with
+  // common separators. Requires the leading code so budgets aren't matched.
+  const m = text.match(/(?:\+7|\b8|\b7)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}(?!\d)/)
+  if (!m) return null
+  const digits = m[0].replace(/\D/g, '')
+  if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) return `+7${digits.slice(1)}`
+  if (digits.length === 10) return `+7${digits}`
+  return null
+}
+
+/**
+ * Extract rooms / property format. Returns { rooms:number|null, propertyType:string|null }.
+ * Handles "студия", "1к/2к", "1-комнатная", "однушка/двушка/трёшка", "комната",
+ * "дом", "коммерция". "2к" is rooms (not budget) because budget "к" needs >= 10.
+ */
+function extractPropertyFormat(text) {
+  if (/(?<![\p{L}])студи\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: 0, propertyType: 'студия' }
+  const word = text.match(/(?<![\p{L}])(?:одн|дв|тр[её]|четыр[её]|пят)(?:ушк\p{L}*)(?![\p{L}])/iu)
+  if (word) {
+    const w = word[0].toLowerCase()
+    const n = w.startsWith('одн') ? 1 : w.startsWith('дв') ? 2 : w.startsWith('тр') ? 3 : w.startsWith('четыр') ? 4 : 5
+    return { rooms: n, propertyType: `${n}-комн` }
+  }
+  const num = text.match(/(?<![\p{L}\p{N}])([1-5])\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}]))/iu)
+  if (num) {
+    const n = parseInt(num[1], 10)
+    return { rooms: n, propertyType: `${n}-комн` }
+  }
+  if (/(?<![\p{L}])комнат\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'комната' }
+  if (/(?<![\p{L}])коммерц\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'коммерция' }
+  if (/(?<![\p{L}])(?:дом|коттедж\p{L}*|таунхаус\p{L}*)(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'дом' }
+  return { rooms: null, propertyType: null }
+}
+
+/** Extract budget in rubles. "до 70 тысяч"/"70к"/"8 млн"/"бюджет 5 млн". null if none. */
+function extractBudget(text) {
+  const re = /(\d[\d\s.,]*)\s*(млрд|млн|тысяч\p{L}*|тыс\.?|к(?![\p{L}])|k(?![\p{L}])|₽|руб\p{L}*)/giu
+  let match
+  while ((match = re.exec(text)) !== null) {
+    const numRaw = match[1].replace(/\s/g, '').replace(',', '.')
+    const value = parseFloat(numRaw)
+    if (!Number.isFinite(value)) continue
+    const unit = match[2].toLowerCase()
+    let mult
+    if (unit.startsWith('млрд')) mult = 1e9
+    else if (unit.startsWith('млн')) mult = 1e6
+    else if (unit.startsWith('тыс') || unit.startsWith('тысяч')) mult = 1e3
+    else if (unit === 'к' || unit === 'k') {
+      // "2к" is rooms, not budget — only treat as thousands when value >= 10.
+      if (value < 10) continue
+      mult = 1e3
+    } else mult = 1 // ₽ / руб
+    return Math.round(value * mult)
+  }
+  return null
+}
+
+/** Format a ruble budget for the preview. */
+function formatBudget(value) {
+  if (value == null) return null
+  if (value >= 1e6) {
+    const m = value / 1e6
+    return `${Number.isInteger(m) ? m : m.toFixed(1)} млн ₽`
+  }
+  if (value >= 1e3) return `${Math.round(value / 1e3)} тыс ₽`
+  return `${value} ₽`
+}
+
+/** Best-effort location/area phrase. */
+function extractArea(text) {
+  const m = text.match(
+    /(?:район[^,.;!?]*|кварта\p{L}[^,.;!?]*|мкр[^,.;!?]*|на\s+[А-ЯЁ][^,.;!?]*|ул\.?\s*[А-ЯЁ][^,.;!?]*|улиц\p{L}*\s+[А-ЯЁ][^,.;!?]*)/iu,
+  )
+  return m ? m[0].trim().replace(/\s{2,}/g, ' ').slice(0, 120) : null
+}
+
+/** Conservative client-name guess (Cyrillic given name), excluding sources/addresses. */
+function guessLeadName(text) {
+  const tokens = text.split(/\s+/)
+  const candidates = []
+  for (let i = 0; i < tokens.length; i++) {
+    const rawTok = tokens[i]
+    const tok = rawTok.replace(/[«»"().,!?;:]/g, '')
+    if (!/^[А-ЯЁ][а-яё]{1,19}$/.test(tok)) continue
+    if (NAME_STOPLIST.has(tok)) continue
+    const prev = (tokens[i - 1] || '').replace(/[«»"().,!?;:]/g, '')
+    if (LOCATION_BEFORE_RE.test(prev)) continue // an address, not a person
+    const followedByComma = /,/.test(rawTok)
+    const afterLeadWord = /^(?:клиент\p{L}*|лид\p{L}*)$/iu.test(prev) || prev.endsWith(':')
+    candidates.push({ tok, followedByComma, afterLeadWord })
+  }
+  // Strong: a name lead-in ("Анна,", "клиент Иван", "Авито: Иван").
+  const strong = candidates.find((c) => c.followedByComma || c.afterLeadWord)
+  if (strong) return strong.tok
+  // Otherwise the first plausible capitalized non-address, non-stopword token.
+  return candidates.length ? candidates[0].tok : null
+}
+
+function classifyIntent(text) {
+  // sell/rent/buy precedence: explicit sell wins, then rent, then buy.
+  if (SELL_RE.test(text)) return 'sell'
+  if (RENT_RE.test(text)) return 'rent'
+  if (BUY_RE.test(text)) return 'buy'
+  return 'unknown'
+}
+
+/**
+ * Parse a message into a parse_lead payload.
+ * Returns:
+ *   - null                     → not a lead (let other handlers run);
+ *   - { ok:true, ...payload }  → a normalized inbound-lead draft payload.
+ */
+function parseLeadText(text, opts = {}) {
+  const raw = typeof text === 'string' ? text.trim() : ''
+  if (!raw || raw.startsWith('/')) return null
+
+  const phone = extractPhone(raw)
+  const budget = extractBudget(raw)
+  const { rooms, propertyType } = extractPropertyFormat(raw)
+  const hasKeyword = LEAD_KEYWORD_RE.test(raw)
+  const intent = classifyIntent(raw)
+
+  // Lead detection: an explicit lead keyword, OR a phone together with at least
+  // one structured property field (budget/rooms/intent). Conservative so we
+  // never hijack tasks or plain chatter.
+  const structured = budget != null || rooms != null || propertyType != null || intent !== 'unknown'
+  const isLead = hasKeyword || (phone != null && structured)
+  if (!isLead) return null
+
+  const fullName = guessLeadName(raw)
+  const area = extractArea(raw)
+
+  const missingFields = []
+  if (!fullName) missingFields.push('fullName')
+  if (!phone) missingFields.push('phone')
+
+  const confidence = hasKeyword && (phone != null || budget != null) ? 'high' : 'medium'
+
+  return {
+    ok: true,
+    intentType: 'parse_lead',
+    fullName,
+    phone,
+    intent,
+    intentLabel: INTENT_LABEL[intent],
+    budget,
+    budgetLabel: formatBudget(budget),
+    propertyType,
+    rooms,
+    area,
+    notes: raw.slice(0, 500), // source preserved for the CRM lead notes
+    rawText: raw.slice(0, 500), // kept for audit
+    missingFields,
+    confidence,
+  }
+}
+
+module.exports = {
+  parseLeadText,
+  // exported for tests
+  extractPhone,
+  extractBudget,
+  extractPropertyFormat,
+  extractArea,
+  guessLeadName,
+  classifyIntent,
+  formatBudget,
+}
