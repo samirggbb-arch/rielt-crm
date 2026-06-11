@@ -57,21 +57,20 @@ staging health became OK and the new product-layer files were present in the con
 (`TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1`) already removes the in-app duplicate-AI path; the remaining duplicates were
 runtime-level (multiple pollers), motivating the runtime guards below.
 
-### Immediate priority order (Telegram runtime hardening) — updated after CORE smoke ✅ (2026-06-11)
-> Staging core smoke is closed (`TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1` ✅ core / `…-COMPLETE-1` ✅). The runtime
-> guards below address the *runtime-level* duplicate causes (multiple pollers / manual processes).
-1. **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** `⬜` — detect/prevent manual `node src/bot.js` / `npm start` bot processes outside the managed Docker runtime (operational checks/runbook + optional startup guard).
-2. **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ ↑ raised` — guard against `TELEGRAM_409` / multiple consumers on one token causing duplicate replies + invalid drafts.
-3. **TELEGRAM-DRAFT-PERSISTENCE-1** `⬜ ↑ raised` — persist Draft Actions so buttons survive restarts / multiple consumers (in-memory Map currently breaks across restarts — root of «Черновик не найден или устарел»).
-4. **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜` — audit trail for draft create/confirm/cancel/expire events.
-5. **TELEGRAM-INBOX-EVENT-LOG-1** `⬜` — persistent inbound-event log for the bot.
-6. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
-7. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
-8. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
+### Immediate priority order (Telegram runtime hardening) — updated 2026-06-11
+> Staging core smoke is closed. Runtime guards address the *runtime-level* duplicate causes (multiple pollers / manual processes).
+- ✅ **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** — done 2026-06-11. NEW pure `telegram-bot/src/runtimeGuard.js` (runtime self-ID; warns by default / hard-fails with `TELEGRAM_REQUIRE_CONTAINER=1` when a staging/prod runtime runs OUTSIDE a managed container) wired into startup; NEW non-destructive `telegram-bot/scripts/check-runtime-processes.sh`; pre-smoke checklist + no-manual-npm-start rule in the smoke QA doc §10; +9 tests (telegram-bot 165→174). Local/dev unaffected; no token exposure.
+1. **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ ↑ raised` — guard against `TELEGRAM_409` / multiple consumers on one token causing duplicate replies + invalid drafts.
+2. **TELEGRAM-DRAFT-PERSISTENCE-1** `⬜ ↑ raised` — persist Draft Actions so buttons survive restarts / multiple consumers (in-memory Map currently breaks across restarts — root of «Черновик не найден или устарел»).
+3. **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜` — audit trail for draft create/confirm/cancel/expire events.
+4. **TELEGRAM-INBOX-EVENT-LOG-1** `⬜` — persistent inbound-event log for the bot.
+5. **TELEGRAM-OUTBOX-RETRY-1** `⬜` — retry/outbox for outbound bot messages.
+6. **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ ↑ raised` — stronger architectural fix: distributed lease so exactly one active consumer per bot token (supersedes the manual-process guard long-term).
+7. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
 
-Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc: the bot runs ONLY via managed
-Docker containers; never manual `npm`/`node` background processes. **Recommended pre-release gate:** run the extended
-A–J staging matrix (`telegram-product-layer-staging-smoke-1.md` §4 B–J) before any dev→main/prod release.
+Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc (started in smoke QA §10): the
+bot runs ONLY via managed Docker containers; never manual `npm`/`node` background processes. **Recommended pre-release
+gate:** run the extended A–J staging matrix (`telegram-product-layer-staging-smoke-1.md` §4 B–J) before any dev→main/prod release.
 
 ### Then — Telegram product continuation
 - **TELEGRAM-PARSE-FORWARDED-LEAD-1** — forwarded message → lead draft.

@@ -79,9 +79,14 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
 
 - **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-COMPLETE-1** `⬜ planned · immediate #1` — owner фиксирует финальные
   результаты A–J staging-смоука после того как пересобранный staging-бот подтверждён healthy.
-- **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** `⬜ planned · immediate #2` — обнаружение/предотвращение ручных
-  `node src/bot.js` / `npm start` процессов бота вне управляемого Docker-рантайма (операционные проверки/runbook +
-  опциональный startup-guard, напр. отказ старта при обнаружении второго поллера на том же токене).
+- **TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1** `✅ done 2026-06-11` — guard против ручных процессов бота вне Docker.
+  НОВЫЙ чистый `telegram-bot/src/runtimeGuard.js` (runtime self-ID; по умолчанию WARN, hard-fail при
+  `TELEGRAM_REQUIRE_CONTAINER=1`, если staging/prod-рантайм запущен ВНЕ управляемого контейнера) + проводка в startup
+  (`runtimeIdentityCheck` в `startupDiagnostics`, лог `Telegram bot runtime: env=…, container=…, botUsername=…`, без
+  токена). НОВЫЙ неразрушающий `telegram-bot/scripts/check-runtime-processes.sh` (листинг контейнеров/`docker top`/stray
+  `node src/bot.js`; никогда не убивает). Pre-smoke checklist + правило no-manual-npm-start в §10 QA-дока. +9 тестов
+  (`runtimeGuard.test.js`), telegram-bot 165→174; local/dev не ломается; токен не светится. См.
+  `ai-workspace/history/completed-work.md`.
 - **TELEGRAM-DUPLICATE-POLLING-GUARD-1** `⬜ planned · immediate #3 · P1 ↑ raised` — защита от `TELEGRAM_409` /
   нескольких consumers на одном токене (дубли ответов + невалидные черновики).
 - **TELEGRAM-DRAFT-AUDIT-FOUNDATION-1** `⬜ planned · immediate #5` — аудит событий черновиков

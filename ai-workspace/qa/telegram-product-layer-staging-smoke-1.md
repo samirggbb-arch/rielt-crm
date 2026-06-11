@@ -279,3 +279,38 @@ need runtime guards, not app changes.
 
 **Not complete:** this smoke (no A–J evidence yet), DRAFT-PERSISTENCE-1, DUPLICATE-POLLING-GUARD-1, RUNTIME-LEASE-LOCK-1,
 and TELEGRAM-BOT-LATENCY-AFTER-MOVE-1 (post-move latency still unmeasured).
+
+---
+
+## 10. Runtime guard against manual processes (TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1, 2026-06-11)
+
+**Rule (strict): the Telegram bot runs ONLY via the managed Docker containers** `comisio-telegram-bot-staging` /
+`comisio-telegram-bot-prod`. **NEVER** run a manual `node src/bot.js` or `npm start` for the bot on a server — a
+second poller for the same token causes `TELEGRAM_409` + duplicate replies (the staging incident).
+
+### Pre-smoke checklist (run on the EU server BEFORE testing @rielt_crm_bot)
+```sh
+sh telegram-bot/scripts/check-runtime-processes.sh          # read-only diagnostics, never kills
+```
+or the equivalent manual commands:
+```sh
+ps aux | grep -E 'node .*src/bot\.js|telegram-bot|npm start' | grep -v grep   # expect NONE outside Docker
+docker top comisio-telegram-bot-staging                                       # one Docker-owned node src/bot.js
+docker top comisio-telegram-bot-prod                                          # one Docker-owned node src/bot.js
+```
+Verify before smoke:
+- [ ] NO stray manual `node src/bot.js` / `npm start` bot process outside Docker (kill any found: `kill <PID>`).
+- [ ] Only the expected `comisio-telegram-bot-staging` / `-prod` containers are running.
+- [ ] staging (@rielt_crm_bot) and prod (@Comisio_bot) bot tokens DIFFER.
+- [ ] webhook URL is empty (polling): `getWebhookInfo` → `"url":""`.
+- [ ] no `TELEGRAM_409` in fresh logs: `docker logs --since 5m comisio-telegram-bot-staging`.
+
+### In-app startup guard (NEW `telegram-bot/src/runtimeGuard.js`)
+On startup the bot logs a runtime identity line (no secrets):
+`Telegram bot runtime: env=staging, container=true, managed=true, productionMode=true, botUsername=@rielt_crm_bot`.
+If it detects a **staging/prod** runtime (by `CRM_API_URL`/`APP_ENV`/`NODE_ENV`) running **outside** a managed
+container (`/.dockerenv` / `container` env / 12-hex `HOSTNAME` all absent), it prints a **loud warning** by default;
+set **`TELEGRAM_REQUIRE_CONTAINER=1`** to hard-fail (exit) instead. Local/dev is never strict (tests + local dev
+unaffected). The guard is pure + unit-tested (`telegram-bot/test/runtimeGuard.test.js`, 9 tests) and never reads/prints
+the token. Diagnostics script: `telegram-bot/scripts/check-runtime-processes.sh` (non-destructive; never auto-kills).
+> Strict server-policy doc is tracked by **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1**.

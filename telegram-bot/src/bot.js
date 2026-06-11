@@ -204,6 +204,11 @@ draftRegistry.register('update_client', buildUpdateClientIntent())
 // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
 const { runTextPipeline } = require('./textRouter')
 
+// TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1 — runtime self-identification + guard against
+// running in staging/prod mode OUTSIDE the managed Docker container (a manual poller
+// alongside the container → TELEGRAM_409 + duplicate replies).
+const { inspectRuntime, evaluateGuard, formatRuntimeLine } = require('./runtimeGuard')
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -1893,17 +1898,40 @@ async function drainPendingUpdates() {
   }
 }
 
+// TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1 — log runtime identity + warn/fail if a
+// staging/prod runtime is running OUTSIDE the managed Docker container. Never prints
+// the token. Default = loud warning; set TELEGRAM_REQUIRE_CONTAINER=1 to hard-fail.
+function runtimeIdentityCheck(botUsername) {
+  let dockerEnvFile = false
+  try { dockerEnvFile = require('fs').existsSync('/.dockerenv') } catch { /* fs may be unavailable */ }
+  const info = inspectRuntime(process.env, { dockerEnvFile })
+  console.log(`[telegram-bot] ${formatRuntimeLine(info, botUsername)}`)
+  const g = evaluateGuard(info)
+  if (g.level === 'warn') {
+    console.warn(`[telegram-bot] ⚠ ${g.message}`)
+  } else if (g.level === 'fail') {
+    console.error(`[telegram-bot] ✖ ${g.message}`)
+    process.exit(1)
+  }
+  return info
+}
+
 // TELEGRAM-RUNTIME-RELIABILITY-1 — safe startup diagnostics (no token/secret printed).
 async function startupDiagnostics() {
   console.log(`[telegram-bot] TELEGRAM_BOT_TOKEN: ${token ? 'set (masked)' : 'MISSING'}`)
   console.log(`[telegram-bot] CRM_API_URL: ${crmApiUrl}`) // host path, not a secret
+  let botUsername = null
   try {
     const me = await tg('getMe', {})
-    console.log(`[telegram-bot] getMe OK → @${me.username || me.id}`)
+    botUsername = me.username || me.id
+    console.log(`[telegram-bot] getMe OK → @${botUsername}`)
   } catch (err) {
     const c = health.classifyError(err)
     console.error(`[telegram-bot] getMe FAILED → ${c.code}: ${c.message}`)
   }
+  // TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1 — runtime identity + manual-process guard
+  // (runs before the polling loop starts, so a hard-fail prevents a duplicate poller).
+  runtimeIdentityCheck(botUsername)
   try {
     await crm('/health')
     console.log('[telegram-bot] backend /api/health OK')
