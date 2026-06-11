@@ -3,11 +3,14 @@
 **Status:** 🟡 **BLOCKED on staging deploy + owner-executed manual smoke.** The automated layer PASSES (below).
 The manual staging smoke (A–J) and the staging runtime-health check **cannot be executed by the agent** (no SSH to
 the EU server, cannot send Telegram messages) AND there is no evidence the staging container was rebuilt from the
-5 recent dev-only flow commits. Per task rule, smoke is **NOT** marked passed. **Snapshot:** 2026-06-11.
+recent dev-only flow commits. Per task rule, smoke is **NOT** marked passed. The **owner-safe STAGING-ONLY deploy
+runbook** (probe → record-rollback → rebuild → recreate → verify → rollback) is ready in **§2** (deploy SHA
+`8d51a64`); running it unblocks §3/§4. **Snapshot:** 2026-06-11.
 
-**Branch/code state (verified):** `dev` HEAD = `82134d7` (= `origin/dev`); `main` = `ae33e37`. The product-layer
-flows are **dev-only, 5 commits ahead of main**, not in prod:
+**Branch/code state (verified 2026-06-11):** `dev` HEAD = `8d51a64` (= `origin/dev`); `main` = `ae33e37`. The
+product-layer flows are **dev-only, 6 commits ahead of main**, not in prod:
 ```
+8d51a64 docs(telegram): record staging smoke plan for product-layer flows      (this QA doc; docs-only)
 82134d7 fix(telegram): stop AI fallback after deterministic intent handling   (TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1)
 4fc3b2e feat(telegram): add draft-confirm client updates from text            (TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1)
 4ac39d6 feat(telegram): add draft-confirm showing creation from text          (TELEGRAM-CREATE-SHOWING-1)
@@ -18,7 +21,7 @@ ae33e37 ← main is here
 
 ---
 
-## 1. Automated validation — ✅ PASS (agent-executed 2026-06-11, local dev `82134d7`)
+## 1. Automated validation — ✅ PASS (agent-executed 2026-06-11, local dev `8d51a64`)
 
 | Check | Result |
 |---|---|
@@ -44,44 +47,91 @@ ae33e37 ← main is here
 
 ---
 
-## 2. Staging deploy gate — ⛔ MUST be satisfied before any manual smoke
+## 2. STAGING-ONLY deploy from dev — ⛔ owner-executed (TELEGRAM-STAGING-ONLY-DEPLOY-DEV-BOT-1)
 
-The staging container `comisio-telegram-bot-staging` was built from `dev` at an earlier point; the 5 flow commits
-above landed afterward. **Confirm the running container actually contains the new code before testing** (otherwise a
-"pass" would be meaningless). The standalone bot copies `src/` into the image, so a deterministic presence probe:
+**Deploy target SHA: `dev` @ `8d51a64`** (= `origin/dev`, verified clean). Contains all product-layer flows
+(`2e2beec`→`82134d7`) + this QA doc (`8d51a64`, docs-only — routing code identical to `82134d7`). `main` stays at
+`ae33e37` — **do NOT merge to main, do NOT touch prod**.
 
+**Local verification (agent-run 2026-06-11):** branch `dev`; HEAD `8d51a64` = origin/dev; no uncommitted
+telegram/backend src; all 5 files present: `textRouter.js`, `textToLead.js`, `textToNote.js`, `textToShowing.js`,
+`textToClientUpdate.js`. Dockerfile = `telegram-bot/Dockerfile` (node:22-alpine, `WORKDIR /app`, `COPY . .` →
+`/app/src/…`, `CMD npm start` → `node src/bot.js`; no build step). Build context = `telegram-bot/`.
+
+### 2a. Is staging already on the new code? (probe FIRST — don't rebuild needlessly)
 ```bash
-# On EU server ams-1-vm-3rua — does the running staging image contain the new routing module?
-docker exec comisio-telegram-bot-staging ls -1 src/ | grep -E 'textRouter|textToLead|textToNote|textToShowing|textToClientUpdate' || echo "NEW CODE NOT DEPLOYED"
+# On EU server ams-1-vm-3rua
+docker exec comisio-telegram-bot-staging ls -1 src/ 2>/dev/null | grep -E 'textRouter|textToLead|textToNote|textToShowing|textToClientUpdate'
 ```
-- If all five files are present → staging is on the new dev → proceed to §3/§4.
-- If missing (or unsure) → staging is stale → **rebuild from dev first** (§2a). Do NOT run the smoke against stale code.
+- **All 5 present** → staging already runs the new dev → skip the rebuild, go to §3 (health) then §4 (smoke).
+- **Missing / errors / unsure** → staging is stale → rebuild via §2c (after recording rollback in §2b).
 
-### 2a. Rebuild staging from dev (owner-executed on `ams-1-vm-3rua`, in `/root/comisio`)
+### 2b. Record rollback BEFORE touching anything (so a failed rebuild is reversible)
+```bash
+docker inspect comisio-telegram-bot-staging > /root/comisio/staging-bot-inspect-backup.json
+# Capture the EXACT current runtime options to preserve (image, restart policy, ports, network, env-file):
+docker inspect comisio-telegram-bot-staging --format \
+ 'image={{.Image}}{{println}}restart={{.HostConfig.RestartPolicy.Name}}{{println}}ports={{json .HostConfig.PortBindings}}{{println}}network={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}{{println}}cmd={{json .Config.Cmd}}'
+# Note the printed image id — that is the ROLLBACK image (call it <PREV_IMAGE_ID>).
+docker tag <PREV_IMAGE_ID> comisio-telegram-bot:staging-prev    # safety tag for the old image
+```
+**Preserve whatever §2b prints** — if the live container uses a docker network (`--network <name>`) or a different
+restart policy/port than the template below, use the REAL values in §2c, not the defaults.
+
+### 2c. Rebuild + recreate STAGING ONLY (in `/root/comisio`)
 ```bash
 cd /root/comisio
-git fetch origin && git checkout dev && git pull --ff-only origin dev   # dev @ 82134d7
-git --no-pager log --oneline -1                                          # expect 82134d7
-docker build -t comisio-telegram-bot:staging ./telegram-bot
-docker stop comisio-telegram-bot-staging && docker rm comisio-telegram-bot-staging
-docker run -d --name comisio-telegram-bot-staging --restart unless-stopped \
-  --env-file telegram-bot/.env.telegram-bot.staging -p 127.0.0.1:3001:3001 comisio-telegram-bot:staging
+git fetch origin
+git checkout dev
+git pull --ff-only origin dev
+git rev-parse --short HEAD                      # MUST print 8d51a64 (or newer dev) — NOT main
+
+docker build -f telegram-bot/Dockerfile -t comisio-telegram-bot:staging telegram-bot
+
+docker stop comisio-telegram-bot-staging
+docker rm   comisio-telegram-bot-staging
+
+# Recreate with the SAME options recorded in §2b. Template (adjust --restart/--network/-p to the §2b output):
+docker run -d \
+  --name comisio-telegram-bot-staging \
+  --restart unless-stopped \
+  --env-file /root/comisio/telegram-bot/.env.telegram-bot.staging \
+  -p 127.0.0.1:3001:3001 \
+  comisio-telegram-bot:staging
 docker logs -f --since 2m comisio-telegram-bot-staging
 ```
-⚠️ Operate ONLY on the staging container. Do NOT touch prod (`comisio-telegram-bot-prod`), backend, postgres,
-coolify, eu-ai-gateway. Do NOT start the stopped RU containers (`restart=no`). Do NOT print env/token values.
+
+### 2d. Rollback (only if the new staging container is unhealthy)
+```bash
+docker stop comisio-telegram-bot-staging && docker rm comisio-telegram-bot-staging
+docker run -d --name comisio-telegram-bot-staging \
+  --restart unless-stopped \
+  --env-file /root/comisio/telegram-bot/.env.telegram-bot.staging \
+  -p 127.0.0.1:3001:3001 \
+  comisio-telegram-bot:staging-prev          # the old image safety-tagged in §2b
+docker logs --since 2m comisio-telegram-bot-staging
+```
+
+⚠️ **Operate ONLY on `comisio-telegram-bot-staging`.** Do NOT touch prod (`comisio-telegram-bot-prod`), the backend,
+postgres, coolify/coolify-proxy, or eu-ai-gateway. Do NOT start the stopped RU containers (`restart=no`). Do NOT
+merge to main, do NOT push, do NOT print env/token values. `git checkout dev` on the server affects only the server
+working copy — it does NOT touch main/prod or any remote.
 
 ---
 
-## 3. Staging runtime health — ⏳ PENDING (owner-executed on EU)
+## 3. Post-rebuild + runtime health — ⏳ PENDING (owner-executed on EU)
 ```bash
-docker logs --since 5m comisio-telegram-bot-staging
+# 1) confirm the NEW code is now inside the running container
+docker exec comisio-telegram-bot-staging ls -1 src/ | grep -E 'textRouter|textToLead|textToNote|textToShowing|textToClientUpdate'   # expect all 5
+# 2) health + logs
 curl -s http://127.0.0.1:3001/health
 curl -s http://127.0.0.1:3001/health/telegram
+docker logs --since 3m comisio-telegram-bot-staging
 ```
-**Pass criteria:** `status ok` · `pollingActive true` · `pollingErrorCount` 0 or stable/non-growing ·
-`consecutivePollingErrors 0` · `telegramApi.lastErrorAt null` · `backend.lastErrorAt null` · **no `TELEGRAM_409`** ·
-**no `404`** from bot endpoints. (If 409 persists >2–3 min → see `telegram-409-runtime-recheck-1.md`.)
+**Pass criteria:** all 5 files present · `status ok` · `pollingActive true` · `pollingErrorCount` 0 or
+stable/non-growing · `consecutivePollingErrors 0` · `telegramApi.lastErrorAt null` · `backend.lastErrorAt null` ·
+getMe OK → @rielt_crm_bot · backend `/api/health` OK · **no `TELEGRAM_409`** · **no `404`** from bot endpoints.
+(If 409 persists >2–3 min → see `telegram-409-runtime-recheck-1.md`. If new container unhealthy → roll back via §2d.)
 
 ---
 
@@ -112,7 +162,7 @@ endpoints, 500 on confirm, unexpected ownership errors, raw stack traces).
 
 ## 5. Completion criteria (do NOT mark this task done until ALL hold)
 - [x] Automated tests passed (telegram-bot 163/163, backend 1888/1888, builds clean).
-- [ ] Staging confirmed running dev @ `82134d7` (§2 probe) — **currently UNVERIFIED**.
+- [ ] Staging confirmed running dev @ `8d51a64` (§2a/§3 file probe) — **currently UNVERIFIED** (owner runs §2).
 - [ ] Staging runtime health ok, no 409/404 (§3).
 - [ ] Manual smoke A–J pass (or minor, documented, non-blocking issues) (§4).
 → Until the unchecked boxes are satisfied by the owner on staging, this task is **BLOCKED, not completed.**
