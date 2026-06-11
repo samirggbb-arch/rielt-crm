@@ -45,6 +45,12 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   (защита от двойного ответа). Порядок: task → lead → note → showing → update_client → AI. Чинит баг
   «детерминированный черновик И карточка „Распознано AI“ одновременно». telegram-bot 163/163, backend 1888/1888.
   См. `ai-workspace/history/completed-work.md`.
+- **TELEGRAM-STAGING-SMOKE-PRODUCT-LAYER-1** `🟡 blocked 2026-06-11` — staging smoke / QA продуктового слоя.
+  Автоматический слой ЗЕЛЁНЫЙ (telegram-bot 163/163, backend 1888/1888, сборки чистые). Ручной A–J смоук на staging
+  и runtime-health НЕ выполнены (у агента нет SSH к EU и отправки сообщений в Telegram; 5 flow-коммитов dev-only и,
+  вероятно, ещё не пересобраны в `comisio-telegram-bot-staging`). QA-док + runnable-матрица + шаги деплоя:
+  `ai-workspace/qa/telegram-product-layer-staging-smoke-1.md`. **Следующее действие (owner): проверить/пересобрать
+  staging из dev @ `82134d7`, прогнать health + A–J.** Не помечать completed, пока ручной смоук не пройден.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned` — персистентный лог входящих событий бота (аудит/диагностика).
 - **TELEGRAM-OUTBOX-RETRY-1** `📋 planned` — outbox/retry для исходящих сообщений бота (надёжная доставка).
 
