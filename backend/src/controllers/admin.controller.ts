@@ -3,6 +3,7 @@ import type { AuthRequest } from '../middleware/auth.middleware'
 import * as adminService from '../services/admin.service'
 import * as adminBillingService from '../services/adminBilling.service'
 import * as adminAiFinanceService from '../services/adminAiFinance.service'
+import * as telegramInboxEventService from '../services/telegram-inbox-event.service'
 import {
   GrantPlanSchema,
   RevokePlanSchema,
@@ -231,6 +232,29 @@ export async function getUserAuditLog(req: AuthRequest, res: Response) {
     res.json(result)
   } catch (err) {
     handleServiceError(res, err, 'Не удалось загрузить журнал действий')
+  }
+}
+
+// TELEGRAM-INBOX-EVENT-LOG-1 — admin per-user Telegram inbound logs (operational/
+// debug). Admin-guarded (isAdminMiddleware on the route); strictly filtered by the
+// :id userId; secret-safe projection (no tokens/headers/payload).
+export async function getUserTelegramLogs(req: AuthRequest, res: Response) {
+  try {
+    const pagination = PaginationSchema.safeParse(req.query)
+    const { page, limit } = pagination.success ? pagination.data : { page: 1, limit: 20 }
+    const q = req.query as Record<string, unknown>
+    const result = await telegramInboxEventService.listTelegramInboxEventsForUser({
+      userId: req.params['id'] as string,
+      handler: q['handler'] ? String(q['handler']) : null,
+      routeResult: q['routeResult'] ? String(q['routeResult']) : null,
+      from: q['from'] ? String(q['from']) : null,
+      to: q['to'] ? String(q['to']) : null,
+      page,
+      limit,
+    })
+    res.json(result)
+  } catch (err) {
+    handleServiceError(res, err, 'Не удалось загрузить Telegram-логи')
   }
 }
 

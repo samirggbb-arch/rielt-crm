@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import type { AuthRequest } from '../middleware/auth.middleware'
 import * as telegramService from '../services/telegram.service'
 import * as telegramDraftService from '../services/telegram-draft.service'
+import * as telegramInboxEventService from '../services/telegram-inbox-event.service'
 import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
@@ -245,6 +246,39 @@ export async function botCancelDraft(req: Request, res: Response) {
       return
     }
     res.json(await telegramDraftService.cancelBotDraft(String(draftId), String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// TELEGRAM-INBOX-EVENT-LOG-1 — record an inbound Telegram activity + routing result.
+// Bot-secret guarded; userId resolved from chatId server-side (body userId ignored);
+// text/error sanitized in the service. Best-effort, no provider/ledger.
+export async function botRecordInboxEvent(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    if (!b.chatId || !b.eventType) {
+      res.status(400).json({ error: 'chatId and eventType are required' })
+      return
+    }
+    const result = await telegramInboxEventService.recordTelegramInboxEvent({
+      chatId: String(b.chatId),
+      telegramUserId: b.telegramUserId ? String(b.telegramUserId) : null,
+      telegramMessageId: b.telegramMessageId != null ? String(b.telegramMessageId) : null,
+      updateId: b.updateId != null ? String(b.updateId) : null,
+      eventType: String(b.eventType),
+      textPreview: b.textPreview != null ? String(b.textPreview) : null,
+      handler: b.handler ? String(b.handler) : null,
+      routeResult: b.routeResult ? String(b.routeResult) : null,
+      draftId: b.draftId ? String(b.draftId) : null,
+      crmEntityType: b.crmEntityType ? String(b.crmEntityType) : null,
+      crmEntityId: b.crmEntityId ? String(b.crmEntityId) : null,
+      errorCode: b.errorCode ? String(b.errorCode) : null,
+      errorMessage: b.errorMessage != null ? String(b.errorMessage) : null,
+      meta: b.meta && typeof b.meta === 'object' ? (b.meta as Record<string, unknown>) : null,
+    })
+    res.status(201).json(result)
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }

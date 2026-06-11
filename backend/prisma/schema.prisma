@@ -586,3 +586,35 @@ model TelegramDraftEvent {
   @@index([chatId, createdAt])
   @@map("telegram_draft_events")
 }
+
+// TELEGRAM-INBOX-EVENT-LOG-1 — durable append-only log of INBOUND Telegram activity
+// + its routing result (which handler/parser owned it, draft/CRM outcome, errors),
+// for an admin per-user operational/debug view. Secret-safe: NO tokens/headers;
+// textPreview is truncated/redacted; errorMessage sanitized. Additive: a new table,
+// no FK to existing models, append-only.
+model TelegramInboxEvent {
+  id                String   @id @default(cuid())
+  userId            String?
+  chatId            String
+  telegramUserId    String?
+  telegramMessageId String?
+  updateId          String?
+  eventType         String
+  direction         String   @default("inbound")
+  textPreview       String?
+  handler           String?
+  routeResult       String?
+  draftId           String?
+  crmEntityType     String?
+  crmEntityId       String?
+  errorCode         String?
+  errorMessage      String?
+  meta              Json?
+  createdAt         DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([chatId, createdAt])
+  @@index([handler, createdAt])
+  @@index([draftId])
+  @@map("telegram_inbox_events")
+}

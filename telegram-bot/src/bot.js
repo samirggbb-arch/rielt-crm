@@ -210,6 +210,21 @@ const { runTextPipeline } = require('./textRouter')
 const { createDraftClient } = require('./draftClient')
 const draftClient = createDraftClient(crm)
 
+// TELEGRAM-INBOX-EVENT-LOG-1 — durable per-user log of inbound activity + routing
+// result. `currentRoute` is set by the owning handler within a single (sequential)
+// message; recordInbox posts best-effort and NEVER breaks the user flow.
+const { buildInboxEvent } = require('./inboxLogger')
+let currentRoute = null
+async function recordInbox(input) {
+  try {
+    const payload = buildInboxEvent(input)
+    if (!payload.chatId) return
+    await crm('/telegram/bot/inbox-events', { method: 'POST', body: JSON.stringify(payload) })
+  } catch (err) {
+    console.error('[telegram-bot] inbox-event log failed:', err.message) // best-effort: never throw
+  }
+}
+
 // TELEGRAM-RUNTIME-MANUAL-PROCESS-GUARD-1 — runtime self-identification + guard against
 // running in staging/prod mode OUTSIDE the managed Docker container (a manual poller
 // alongside the container → TELEGRAM_409 + duplicate replies).
@@ -773,6 +788,7 @@ async function handleIntakeLead(message) {
   const chatId = String(message.chat.id)
   const rawText = (message.text || '').trim()
   if (!rawText || rawText.startsWith('/')) return false
+  currentRoute = { routeResult: 'ai_fallback_used' } // TELEGRAM-INBOX-EVENT-LOG-1 (AI fallback owns this message)
 
   const { source, sourceMeta } = detectForwardedSource(message)
 
@@ -993,6 +1009,8 @@ async function handleCallback(callback) {
     }
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
     await send(chatId, message)
+    // TELEGRAM-INBOX-EVENT-LOG-1 — log the draft callback outcome (best-effort).
+    await recordInbox({ callback, handler: `callback_${parsed.action}`, routeResult: 'crm_write_requested', draftId: parsed.draftId })
     return
   }
 
@@ -1287,6 +1305,7 @@ async function sendDurableDraftConfirm(chatId, draft) {
     return
   }
   await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  currentRoute = { routeResult: 'draft_created', draftId: draft.id } // TELEGRAM-INBOX-EVENT-LOG-1
   // TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — record preview_sent (best-effort; never breaks the flow).
   try { await draftClient.markPreviewSent(draft.id, chatId) } catch (err) { console.error('[telegram-bot] preview_sent audit failed:', err.message) }
 }
@@ -1839,6 +1858,7 @@ async function handleMessage(message) {
   //   4) create-showing        — explicit показ/просмотр triggers
   //   5) update-client         — explicit update marker + client target
   //   6) AI intake (fallback)  — ONLY when none of the above owned the message
+  currentRoute = null // TELEGRAM-INBOX-EVENT-LOG-1 — reset per inbound text message
   const routed = await runTextPipeline({
     deterministic: [
       { name: 'task', run: () => maybeHandleTextToTask(message, chatId, text) },
@@ -1851,11 +1871,21 @@ async function handleMessage(message) {
     aiFallback: async () => await handleIntakeLead(message),
     onError: (owner, err) => console.error(`[telegram-bot] deterministic handler "${owner}" failed:`, err && err.message),
   })
-  if (routed.handled) return
+  if (routed.handled) {
+    // TELEGRAM-INBOX-EVENT-LOG-1 — durable route log (best-effort, never blocks).
+    await recordInbox({
+      message,
+      owner: routed.owner,
+      routeResult: (currentRoute && currentRoute.routeResult) || (routed.errored ? 'failed' : 'handled'),
+      draftId: currentRoute && currentRoute.draftId,
+    })
+    return
+  }
 
   // TELEGRAM-RUNTIME-RELIABILITY-1 — non-silent fallback (fires for free text /
   // non-text that every handler above declined, e.g. an empty/sticker message).
   await send(chatId, UNSUPPORTED_FALLBACK_TEXT, MAIN_REPLY_KEYBOARD)
+  await recordInbox({ message, handler: 'ignored', routeResult: 'ignored' }) // TELEGRAM-INBOX-EVENT-LOG-1
 }
 
 async function sendAutomations() {

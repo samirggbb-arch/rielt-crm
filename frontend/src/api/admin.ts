@@ -11,6 +11,7 @@ import type {
   AiFinanceSummary,
   AiFinanceUsageRow,
   AiFinanceFilters,
+  AdminTelegramLogRow,
 } from '@/types/admin'
 
 export const adminApi = {
@@ -34,6 +35,17 @@ export const adminApi = {
 
   getUserAuditLog: (userId: string, page = 1, limit = 20) =>
     api.get<AdminPaginatedResponse<AdminAuditRow>>(`/admin/users/${userId}/audit-log?page=${page}&limit=${limit}`),
+
+  // ── Telegram inbox logs (TELEGRAM-INBOX-EVENT-LOG-1) ────────────────────────
+  getUserTelegramLogs: (
+    userId: string,
+    opts: { page?: number; limit?: number; handler?: string; routeResult?: string } = {},
+  ) => {
+    const q = new URLSearchParams({ page: String(opts.page ?? 1), limit: String(opts.limit ?? 20) })
+    if (opts.handler) q.set('handler', opts.handler)
+    if (opts.routeResult) q.set('routeResult', opts.routeResult)
+    return api.get<AdminPaginatedResponse<AdminTelegramLogRow>>(`/admin/users/${userId}/telegram-logs?${q.toString()}`)
+  },
 
   // ── Plan management ────────────────────────────────────────────────────────
   grantPlan: (userId: string, plan: AdminPlan, reason: string) =>

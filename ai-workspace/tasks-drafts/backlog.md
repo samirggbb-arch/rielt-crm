@@ -109,7 +109,13 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   manual-process-guard).
 - **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜ planned · docs` — строгое правило: Telegram-бот на серверах
   запускается ТОЛЬКО через управляемые Docker-контейнеры; никаких ручных `npm`/`node` фоновых процессов.
-- **TELEGRAM-INBOX-EVENT-LOG-1** `📋 planned · immediate #6` — персистентный лог входящих событий бота (аудит/диагностика).
+- **TELEGRAM-INBOX-EVENT-LOG-1** `✅ done 2026-06-11` — durable append-only лог входящих Telegram-событий + результат
+  маршрутизации. НОВАЯ таблица `telegram_inbox_events` (additive-миграция `20260611140000`, модель `TelegramInboxEvent`)
+  + сервис `telegram-inbox-event.service.ts`; bot-secret `POST /telegram/bot/inbox-events` (userId резолвится из chatId
+  на сервере, текст/ошибки санитайзятся, best-effort, не ломает поток) + admin-only `GET /admin/users/:id/telegram-logs`
+  + read-only секция «Telegram-логи» в админ-дровере пользователя (`AdminTelegramLogsSection`). Фиксирует handler
+  (text_to_task/lead/note/showing/update_client/ai_fallback/callback_*/ignored) + routeResult + draftId. +7 backend +
+  +8 bot тестов (backend 1905→1912, telegram-bot 190→198); frontend build ✅. §14 QA-дока. См. `completed-work.md`.
 - **TELEGRAM-OUTBOX-RETRY-1** `📋 planned · immediate #7` — outbox/retry для исходящих сообщений бота (надёжная доставка).
 
 ### Telegram продуктовое продолжение (после рантайм-hardening)

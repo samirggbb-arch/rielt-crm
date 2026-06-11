@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/api/admin'
 import type { AdminUserBillingResponse, AdminLedgerRow, AdminAuditRow, AdminPlan } from '@/types/admin'
+import AdminTelegramLogsSection from './AdminTelegramLogsSection'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -510,6 +511,9 @@ export default function AdminUserBillingDrawer({ userId, onClose, onSuccess }: P
                   </div>
                 )}
               </div>
+
+              {/* TELEGRAM-INBOX-EVENT-LOG-1 — per-user Telegram inbound logs */}
+              <AdminTelegramLogsSection userId={userId} />
             </>
           )}
         </div>

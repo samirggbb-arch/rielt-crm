@@ -46,9 +46,10 @@ test('bot.js routes inbound text through runTextPipeline (single owner) with AI 
   // AI intake is ONLY the fallback (not in the deterministic array).
   assert.ok(!det.includes('handleIntakeLead'), 'handleIntakeLead is NOT a deterministic handler')
   assert.ok(/aiFallback:\s*async \(\) => await handleIntakeLead\(message\)/.test(src), 'handleIntakeLead wired as the AI fallback')
-  // After the pipeline: terminate if handled, else the generic unsupported fallback.
-  assert.ok(/if \(routed\.handled\) return/.test(src), 'pipeline result terminates handleMessage when handled')
-  const routedIdx = src.indexOf('if (routed.handled) return')
+  // After the pipeline: terminate if handled (the handled branch records the inbox
+  // event then returns), else the generic unsupported fallback.
+  assert.ok(/if \(routed\.handled\) \{/.test(src), 'pipeline result terminates handleMessage when handled')
+  const routedIdx = src.indexOf('if (routed.handled) {')
   const unsupportedIdx = src.indexOf('await send(chatId, UNSUPPORTED_FALLBACK_TEXT')
   assert.ok(routedIdx > 0 && unsupportedIdx > routedIdx, 'generic fallback only after the pipeline declined')
 })

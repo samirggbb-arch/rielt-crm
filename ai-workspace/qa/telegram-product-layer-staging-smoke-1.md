@@ -417,3 +417,32 @@ by the backend service. `listDraftEvents(draftId, chatId)` exists for tests/futu
 
 **Foundation only** — this is a draft lifecycle trail for debugging/trust, NOT yet a user-facing or full-agency audit
 UI. **Remaining open:** TELEGRAM-INBOX-EVENT-LOG-1, TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1, AGENCY-AUDIT-LOG-1.
+
+---
+
+## 14. Inbound inbox event log (TELEGRAM-INBOX-EVENT-LOG-1, 2026-06-11)
+
+**Telegram inbound activity is now durably logged**, with a per-user admin view. Distinct from the draft lifecycle
+audit (`telegram_draft_events`, §13): the **inbox log** (`telegram_inbox_events`, model `TelegramInboxEvent`, additive
+migration `20260611140000_add_telegram_inbox_events`) tracks **inbound route ownership and outcomes** — what came in,
+which handler/parser owned it, and the route result.
+
+**What's recorded** (best-effort, never blocks the bot): per inbound text message — the owning handler
+(`text_to_task`/`text_to_lead`/`add_note`/`create_showing`/`update_client`/`ai_fallback`/`ignored`) and routeResult
+(`draft_created`/`ai_fallback_used`/`ignored`/`handled`/`failed`), plus the related `draftId`; and draft callbacks
+(`callback_confirm`/`callback_cancel`). The bot posts to the bot-secret `POST /telegram/bot/inbox-events`; the backend
+resolves `userId` from `chatId` server-side (the body `userId` is never trusted) and sanitizes.
+
+**Admin view:** `GET /api/admin/users/:id/telegram-logs` (admin-guarded by `isAdminMiddleware`, strictly per-user,
+paginated, filters: handler/routeResult/date). Surfaced read-only in **Admin → Users → user drawer →
+«Telegram-логи»** (`AdminTelegramLogsSection`): time, eventType, textPreview, handler, routeResult, draftId, errorCode,
+with handler/routeResult filters + refresh + loading/empty/error states. No editing/delete/charts.
+
+**Privacy/redaction:** no tokens / `x-telegram-bot-secret` / headers stored; `textPreview` is truncated (~400 chars) +
+token-redacted on BOTH the bot and the backend; `errorMessage` sanitized; the admin list is a safe projection (no
+`meta`, no raw payload). Logging failure logs a warning and is ignored — never breaks the user flow, never duplicates
+a reply, never calls provider/ledger.
+
+**Operational vs audit:** the **draft lifecycle audit** (`telegram_draft_events`, §13) records confirm/cancel/expire
+state transitions; the **inbox event log** (this) records inbound route ownership + outcome. Both are append-only,
+secret-safe, foundation-level. **Remaining open:** TELEGRAM-OUTBOX-RETRY-1, TELEGRAM-RUNTIME-LEASE-LOCK-1, AGENCY-AUDIT-LOG-1.

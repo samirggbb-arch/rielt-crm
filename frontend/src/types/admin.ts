@@ -120,6 +120,24 @@ export type AdminAuditRow = {
   createdAt: string
 }
 
+// ── Telegram inbox logs (TELEGRAM-INBOX-EVENT-LOG-1) ──────────────────────────
+
+export type AdminTelegramLogRow = {
+  id: string
+  createdAt: string
+  userId: string | null
+  chatId: string
+  eventType: string
+  textPreview: string | null
+  handler: string | null
+  routeResult: string | null
+  draftId: string | null
+  crmEntityType: string | null
+  crmEntityId: string | null
+  errorCode: string | null
+  errorMessage: string | null
+}
+
 // ── AI Finance (ADMIN-AI-FINANCE-1) ───────────────────────────────────────────
 
 export type AiFinanceSummary = {

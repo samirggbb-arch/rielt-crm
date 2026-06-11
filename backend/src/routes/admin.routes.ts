@@ -28,6 +28,8 @@ router.post('/users/:id/block-ai', isAdminMiddleware, adminController.blockAi)
 router.post('/users/:id/unblock-ai', isAdminMiddleware, adminController.unblockAi)
 router.get('/users/:id/ledger', isAdminMiddleware, adminController.getUserLedger)
 router.get('/users/:id/audit-log', isAdminMiddleware, adminController.getUserAuditLog)
+// TELEGRAM-INBOX-EVENT-LOG-1 — per-user Telegram inbound logs (admin-only, read-only).
+router.get('/users/:id/telegram-logs', isAdminMiddleware, adminController.getUserTelegramLogs)
 
 // ── AI Finance dashboard ──────────────────────────────────────────────────────
 router.get('/ai-finance/summary', isAdminMiddleware, adminController.getAiFinanceSummary)

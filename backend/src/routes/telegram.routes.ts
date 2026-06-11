@@ -32,6 +32,8 @@ router.post('/bot/drafts/:draftId/confirm', telegramController.botConfirmDraft)
 router.post('/bot/drafts/:draftId/cancel', telegramController.botCancelDraft)
 // TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — bot-reported lifecycle events (allowlisted, e.g. preview_sent).
 router.post('/bot/drafts/:draftId/events', telegramController.botRecordDraftEvent)
+// TELEGRAM-INBOX-EVENT-LOG-1 — durable log of inbound activity + routing result.
+router.post('/bot/inbox-events', telegramController.botRecordInboxEvent)
 router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)
