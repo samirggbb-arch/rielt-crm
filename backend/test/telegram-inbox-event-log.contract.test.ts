@@ -48,6 +48,23 @@ test('admin list is strictly per-user, paginated, safe projection (no meta/secre
   assert.ok(!/\bmeta\b/.test(fn.split('items = rows.map')[1] ?? fn), 'meta not exposed in the admin projection')
 })
 
+// TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — the admin drawer was empty on staging despite
+// live activity. The list now ALSO surfaces this user's linked-chat events that were
+// stored with userId=null (resolution miss), and returns `telegramLinked` so the UI can
+// distinguish "no link" from "no records" — without ever widening to other users.
+test('admin list surfaces null-userId events for the user own chat + returns telegramLinked', () => {
+  const svc = readBack('src/services/telegram-inbox-event.service.ts')
+  const fn = svc.slice(svc.indexOf('export async function listTelegramInboxEventsForUser'))
+  // Resolve THIS user's linked chat server-side.
+  assert.ok(/userSettings\.findUnique\(\{ where: \{ userId: params\.userId \}/.test(fn), 'resolves the user own linked chatId')
+  // Ownership = this user OR unresolved (userId=null) rows from this user own chat only.
+  assert.ok(/\{ userId: params\.userId \}/.test(fn), 'matches events owned by this user')
+  assert.ok(/\{ chatId: telegramChatId, userId: null \}/.test(fn), 'also matches null-userId events from this user own chat')
+  assert.ok(/OR: ownership/.test(fn), 'uses an OR over the scoped ownership list')
+  // Linkage flag for the UI empty-state.
+  assert.ok(/telegramLinked: telegramChatId != null/.test(fn), 'returns telegramLinked')
+})
+
 // ── Endpoints: bot-secret record + admin-guarded read ─────────────────────────
 
 test('bot record endpoint is secret-guarded, requires chatId+eventType, ignores body.userId', () => {

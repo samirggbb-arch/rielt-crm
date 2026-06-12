@@ -82,7 +82,16 @@ export async function recordTelegramInboxEvent(input: {
   }
 }
 
-/** Admin: list inbox events for ONE user (strictly filtered by userId), paginated, newest first. */
+/** Admin: list inbox events for ONE user, paginated, newest first.
+ *
+ * TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — the drawer was empty on staging despite live
+ * activity. Root cause class: events whose server-side chatId→userId resolution returned
+ * null (e.g. recorded around a (re)link, or a transient lookup miss) are stored with
+ * userId=null and were therefore INVISIBLE to a strict `where: { userId }` query. We now
+ * ALSO surface events for this user's linked Telegram chat (`chatId` + userId IS NULL),
+ * and return `telegramLinked` so the UI can say "no Telegram link" instead of a silent
+ * "no records". Still never trusts a body userId; never widens to other users' events.
+ */
 export async function listTelegramInboxEventsForUser(params: {
   userId: string
   handler?: string | null
@@ -94,13 +103,27 @@ export async function listTelegramInboxEventsForUser(params: {
 }) {
   const page = Math.max(1, params.page || 1)
   const limit = Math.min(100, Math.max(1, params.limit || 20))
-  const where: Record<string, unknown> = { userId: params.userId } // strict per-user
-  if (params.handler) where.handler = params.handler
-  if (params.routeResult) where.routeResult = params.routeResult
+
+  // This user's linked Telegram chat (server-side; admin-guarded caller).
+  let telegramChatId: string | null = null
+  try {
+    const settings = await prisma.userSettings.findUnique({ where: { userId: params.userId }, select: { telegramChatId: true } })
+    telegramChatId = settings?.telegramChatId ?? null
+  } catch { telegramChatId = null }
+
+  // Match events owned by this user, OR unresolved (userId=null) events from this user's
+  // own linked chat — never other users' rows.
+  const ownership: Record<string, unknown>[] = [{ userId: params.userId }]
+  if (telegramChatId) ownership.push({ chatId: telegramChatId, userId: null })
+
+  const filters: Record<string, unknown> = { OR: ownership }
+  if (params.handler) filters.handler = params.handler
+  if (params.routeResult) filters.routeResult = params.routeResult
   const createdAt: Record<string, Date> = {}
   if (params.from) { const d = new Date(params.from); if (!Number.isNaN(d.getTime())) createdAt.gte = d }
   if (params.to) { const d = new Date(params.to); if (!Number.isNaN(d.getTime())) createdAt.lte = d }
-  if (Object.keys(createdAt).length) where.createdAt = createdAt
+  if (Object.keys(createdAt).length) filters.createdAt = createdAt
+  const where = filters
 
   const [rows, total] = await Promise.all([
     prisma.telegramInboxEvent.findMany({
@@ -127,5 +150,7 @@ export async function listTelegramInboxEventsForUser(params: {
     errorCode: r.errorCode,
     errorMessage: r.errorMessage,
   }))
-  return { items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } }
+  // Flat shape to match the admin AdminPaginatedResponse<T> convention (ledger/audit-log).
+  // `telegramLinked` lets the UI distinguish "no Telegram link" from "no records".
+  return { items, total, page, limit, totalPages: Math.ceil(total / limit), telegramLinked: telegramChatId != null }
 }

@@ -86,14 +86,21 @@ test('bot wires create_showing after task/lead/note, before AI intake', () => {
 
 test('showing linking resolves a DEAL via search + ambiguity, never silent, no "без привязки"', () => {
   const src = readBot('src/bot.js')
-  const block = src.match(/async function maybeHandleTextToShowing[\s\S]*?\n}\n/)?.[0] ?? ''
+  // Slice to the next handler so nested `}` never truncates the block.
+  const start = src.indexOf('async function maybeHandleTextToShowing')
+  const block = src.slice(start, src.indexOf('async function maybeHandleTextToClientUpdate'))
   assert.ok(block.length > 0, 'maybeHandleTextToShowing present')
   assert.ok(/\/telegram\/bot\/deals\/search/.test(block), 'resolves the deal via deal search')
   assert.ok(/candidates\.length === 0/.test(block), 'no match → clarify (no silent write)')
   assert.ok(/candidates\.length === 1/.test(block), 'single match links')
   assert.ok(/candidates\.length > 1/.test(block) && /entityType: 'deal'/.test(block), 'multiple → reusable deal ambiguity')
   assert.ok(/allowNone: false/.test(block), 'a showing must attach to a deal')
-  assert.ok(/!parsed\.dueAt \|\| !parsed\.clientQuery/.test(block), 'missing date-time/client → clarify')
+  // TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — specific clarifications (not a generic fail);
+  // missing date/time with a resolved deal reuses the showing-date pending flow.
+  assert.ok(/SHOWING_CLIENT_CLARIFY_TEXT/.test(block), 'missing client → specific client clarify')
+  assert.ok(/if \(!parsed\.dueAt\)/.test(block) && /SHOWING_DATETIME_CLARIFY_TEXT/.test(block), 'missing date/time → specific clarify')
+  assert.ok(/showingStates\.set\(chatId, \{ dealId:/.test(block), 'missing date/time + single deal → showing-date pending flow')
+  assert.ok(!/Не разобрал показ/.test(src), 'generic "Не разобрал показ" removed')
 })
 
 // ── Regression: existing flows intact ─────────────────────────────────────────

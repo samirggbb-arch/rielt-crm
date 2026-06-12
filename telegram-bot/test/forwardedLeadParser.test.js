@@ -107,6 +107,25 @@ test('rent intent from "снять"/"сниму"/"аренда"; sale from "ку
   assert.equal(parseForwardedLead('Хочет купить дом, бюджет 20 млн, Петр +79001112233').intent, 'buy')
 })
 
+// TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — rent-sized budget + neutral wording must NOT
+// become a purchase (the live "Авито … интересует … 70 тыс → Покупка" bug). Explicit
+// purchase markers still win; source=Avito alone is never a sale signal.
+test('forwarded lead intent: neutral + rent-sized budget → rent; explicit purchase wins; Avito ≠ sale', () => {
+  // The exact live example.
+  const live = parseForwardedLead('Авито\nИнтересует 2к в центре до 70 тыс\nАртем +7 999 123-45-67')
+  assert.equal(live.intent, 'rent')
+  assert.equal(live.intentLabel, 'Аренда')
+  assert.equal(live.source, 'avito_like')
+  // "интересует" alone is neutral, not sale.
+  assert.equal(parseForwardedLead('интересует 2к до 70 тыс, Иван +79001112233').intent, 'rent')
+  // Explicit purchase markers OVERRIDE the budget heuristic (a cheap purchase stays buy).
+  assert.equal(parseForwardedLead('куплю 2к до 7 млн, Иван +79001112233').intent, 'buy')
+  assert.equal(parseForwardedLead('Куплю студию за 400 тыс, Иван +79001112233').intent, 'buy')
+  assert.equal(parseForwardedLead('Ипотека, интересует 2к до 70 тыс, Иван +79001112233').intent, 'buy')
+  // source=Avito with a neutral, rent-sized request must NOT be forced to purchase.
+  assert.equal(parseForwardedLead('Заявка с Авито: смотрю 1к до 45 тыс, Лена +79001112233').intent, 'rent')
+})
+
 // ── Candidate / name helpers ────────────────────────────────────────────────────
 test('isForwardedLeadCandidate: lead-like text yes, chatter no', () => {
   assert.equal(isForwardedLeadCandidate('Сниму 2к до 70к, Иван +79001112233'), true)

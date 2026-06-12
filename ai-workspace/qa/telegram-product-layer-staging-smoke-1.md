@@ -726,3 +726,62 @@ otherwise delete manually by name/phone. **No destructive bulk cleanup** was or 
 - **dev→main rollout gate:** proceed **after** the owner completes the live checklist (especially P-4 bot health
   `lease.acquired:true`/no 409, and scenarios A, B, C, F). If the live checklist is green, this smoke is **complete**
   and the block is **ready** for `TELEGRAM-BOT-LATENCY-AFTER-MOVE-1` / `DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1`.
+
+> **Latency follow-up:** post-reliability latency check recorded in [`telegram-latency-after-move-1.md`](./telegram-latency-after-move-1.md) (TELEGRAM-BOT-LATENCY-AFTER-MOVE-1, 2026-06-12) — backend latency GREEN; live timings L-1..L-5 PENDING owner.
+
+---
+
+## 20. Live staging smoke fixes (TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1, 2026-06-12)
+
+Owner ran the live staging smoke (bot fast, core lead creation works). Three UX/data issues found + fixed
+(deterministic, no AI; no migration; no env/runtime change).
+
+### Issue 1 — Admin Telegram logs empty ("Нет записей")
+**Root cause (class):** the admin list filtered events **strictly by `userId`**. Inbox events whose server-side
+chatId→userId resolution returned **null** (e.g. recorded around a (re)link or a transient lookup miss) are stored
+with `userId=null` and were therefore **invisible** to the drawer — even though the chat is the user's. There was
+also no way to tell "no link" from "no records".
+**Fix (backend `telegram-inbox-event.service.ts`):** `listTelegramInboxEventsForUser` now resolves THIS user's
+linked `telegramChatId` server-side and matches `OR: [{ userId }, { chatId: <thatChat>, userId: null }]` — surfacing
+the user's own unresolved events **without ever widening to other users**. It also returns `telegramLinked` so the UI
+shows **"Нет Telegram-связки для этого пользователя"** when the user has no link, vs **"Нет записей"** otherwise.
+Frontend: `AdminPaginatedResponse.telegramLinked` (optional) threaded through `useAdminUserTelegramLogs` →
+`AdminTelegramLogsSection` empty-state. Body `userId` is still never trusted.
+**Also verify on staging (owner):** that the staging **bot container is on the current build** (it must POST
+`/telegram/bot/inbox-events`); and that `telegram_inbox_events` has rows for the window. A stale bot image would also
+explain empty logs (and Issues 2–3) — redeploy the bot to HEAD.
+
+### Issue 2 — Forwarded/copied lead intent wrong (Покупка instead of Аренда)
+Live: `Авито / Интересует 2к в центре до 70 тыс / Артем +7 999 123-45-67` → showed **Намерение: Покупка**.
+**Root cause:** `интересует` maps to a *buy* signal in the shared classifier, and (on the staging bot build) that was
+not corrected by a budget heuristic; source=Avito must never imply a sale either.
+**Fix (`forwardedLeadParser.js` → `resolveForwardedIntent`):** deterministic precedence — explicit **sale** marker →
+sell; explicit **rent** marker (снять/сниму/аренда/арендовать) → rent; explicit **purchase** marker
+(купить/куплю/покупка/ипотека/первоначальный взнос) → buy **and this overrides the budget heuristic**; otherwise a
+**neutral** message (`интересует` is neutral) with a **rent-sized budget (≤ 500 000 ₽) → rent**. Source/Avito is never
+an intent signal. So the live example → **Аренда**; `куплю … 400 тыс` stays **buy**; `интересует … 8 млн` stays buy.
+
+### Issue 3 — Showing parser fails on short commands
+Live: `Начать показ Артему`, `Показ Антону завтра` → **"Не разобрал показ"** even though the intent is obvious.
+**Root cause:** the parser DID recognize the intent, but the bot handler lumped *missing client* and *missing
+date/time* into one generic clarification gated on `!parsed.dueAt || !parsed.clientQuery` (`dueAt` needs **both**
+date AND time), so any partial showing phrase failed generically.
+**Fix (`bot.js maybeHandleTextToShowing`):** once the showing intent is recognized — (a) missing client → ask
+specifically «Кому показываем объект? …»; (b) client resolves to a single deal but date/time incomplete → set the
+existing showing-date pending flow (`showingStates`) and ask «Когда показать объект? Напишите дату и время, например:
+15.05 19:30», so the next message (a date/time) completes via `handleShowingStep`; (c) full date+time → the existing
+confirm draft; (d) deal not found / ambiguous → existing messages, but only **after** the intent is parsed. No AI.
+The generic "Не разобрал показ" copy is removed.
+
+### Manual retest checklist (owner, on staging)
+1. Send forwarded Avito-like lead (`Авито / Интересует 2к … до 70 тыс / Артем +7 …`) → **Намерение: Аренда**.
+2. Tap ✅ Создать → lead/client created.
+3. Admin → Users → user drawer → **Telegram-логи** visible (handler/routeResult/draftId); if the user has no link →
+   «Нет Telegram-связки для этого пользователя» (not a silent «Нет записей»).
+4. Send `Начать показ Артему` → asks «Кому…»/«Когда показать объект? … 15.05 19:30» (deal-dependent), **not** a generic fail.
+5. Send `Показ Антону завтра` → asks the date/time completion; then `15.05 19:30` → showing scheduled.
+6. No duplicate replies.
+7. No "Распознано AI" where the deterministic parser should own.
+
+> **Note:** Issues 2 & 3 are already correct at HEAD in code (verified by tests); if they still reproduce on staging,
+> the **bot container is running an older build** — redeploy the staging bot to the current `dev` HEAD.

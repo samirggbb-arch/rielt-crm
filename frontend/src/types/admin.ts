@@ -59,6 +59,9 @@ export type AdminPaginatedResponse<T> = {
   page: number
   limit: number
   totalPages: number
+  // Optional, present on the Telegram-logs response (TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1):
+  // false → the user has no linked Telegram chat (distinct from "no records").
+  telegramLinked?: boolean
 }
 
 export type AdminUserWithBilling = {

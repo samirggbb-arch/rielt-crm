@@ -10,6 +10,20 @@
 
 ---
 
+## Telegram live staging smoke fixes (2026-06-12)
+
+- **TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1** `✅ done 2026-06-12` — 3 фикса по итогам owner live-смоука (детерминированно,
+  без миграций/env/runtime). (1) Пустые admin Telegram-логи → `listTelegramInboxEventsForUser` теперь матчит
+  `OR:[{userId},{chatId:<связанный чат>,userId:null}]` (события с не-разрезолвленным userId этого же пользователя) +
+  возвращает `telegramLinked` (UI: «Нет Telegram-связки» vs «Нет записей»); чужих не показывает, body userId не
+  доверяется. (2) Интент пересланного лида: НОВЫЙ `resolveForwardedIntent` — явные покупка-маркеры (куплю/ипотека)
+  держат buy даже при малом бюджете, `интересует` нейтрально, нейтрально+≤500k→rent, Авито≠продажа → «Авито … 70 тыс» =
+  Аренда. (3) Показ «Не разобрал показ» на коротких командах → конкретные кл-/дата-время уточнения + переиспользование
+  showing-date pending-flow. telegram-bot 252→255, backend 1923→1924; сборки чистые. **Деплой-нота: если 2&3 ещё
+  воспроизводятся на staging — передеплоить bot-контейнер на HEAD (код уже корректен).** См. smoke QA §20 +
+  `completed-work.md`. Возможный follow-up: TELEGRAM-SHOWING-DATE-NL-1 (понимать «завтра в 15» в pending-flow дате,
+  сейчас только `15.05 19:30`/ISO).
+
 ## Telegram staging rollup smoke (2026-06-12)
 
 - **TELEGRAM-STAGING-ROLLUP-SMOKE-AFTER-RELIABILITY-1** `🟡 preflight GREEN / live PENDING owner` — rollup smoke всего
@@ -24,8 +38,16 @@
   Удобно для мониторинга без доступа к runtime-хосту. Не блокер для rollout.
 - **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1** `⬜ gated` — после зелёного §19 live checklist: контролируемый
   dev→main rollout reliability-блока (additive миграции через `prisma migrate deploy`). Owner-approved.
-- **TELEGRAM-BOT-LATENCY-AFTER-MOVE-1** `⬜` — измерить latency бота после переезда рантайма (DNS/HTTPS/getMe/backend
-  медианы через `scripts/measure-latency.js`).
+- **TELEGRAM-BOT-LATENCY-AFTER-MOVE-1** `🟡 backend GREEN / live PENDING owner` — измерена staging backend latency из
+  dev/CI (30 сэмплов/endpoint через НОВЫЙ безопасный `qa/scripts/measure-telegram-latency.sh`): `/api/health` p50 379ms;
+  bot-secret guard-роуты p50 ~360–378ms = идентично → reliability-middleware добавляет ~0 overhead; 0% ошибок. Разбивка
+  соединения: ~360ms = ~3 WAN-RTT от удалённого probe; backend-compute single-digit ms (реальный бот co-located в EU).
+  PENDING owner: L-1 bot health `:3001`, L-2 text→draft (<2s), L-3 confirm→write (через дельты `telegram_draft_events`),
+  L-4 replace-prompt, L-5 outbox sanity. YELLOW (нет структурного риска; GREEN когда L-2/L-3 < 4s). См.
+  `qa/telegram-latency-after-move-1.md` + `completed-work.md`. Follow-ups: TELEGRAM-RUNTIME-METRICS-1,
+  TELEGRAM-LATENCY-OPTIMIZE-1, TELEGRAM-BACKEND-BOT-HEALTH-PASSTHROUGH-1.
+- **TELEGRAM-RUNTIME-METRICS-1** `⬜ follow-up` — эмитить тайминги (inbound→draft, confirm→write, outbox send) из бота
+  для постоянного latency-мониторинга (вместо разовых owner-замеров).
 
 ## Telegram lead intake (2026-06-12)
 

@@ -15134,3 +15134,42 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Recommendation:** code + remote-backend preflight **GREEN**; **gate dev→main** on the owner completing the §19 live checklist (esp. P-4 bot health `lease.acquired:true`/no 409, and scenarios A/B/C/F). If the live checklist is green, the block is ready for **TELEGRAM-BOT-LATENCY-AFTER-MOVE-1** / **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1**. Full record: smoke QA §19.
 
 **Confirmed:** no commit/push/merge; no prod runtime, no prod/staging bot token used; no env files modified; no migrations added; no provider/LLM/EU-gateway/AI-credit/ledger use; no destructive cleanup. **Owner commits docs manually after review.**
+
+---
+
+## TELEGRAM-BOT-LATENCY-AFTER-MOVE-1 🟡 (2026-06-12, post-reliability latency check — backend GREEN, live timings PENDING owner)
+
+**Что:** validation + docs latency check of the Telegram bot/backend on staging after the EU move + the reliability block, before dev→main. **No code/env/runtime/main/prod change** (one small reusable QA script added; no app code touched).
+
+**Measured automatically from dev/CI (NEW safe read-only probe `ai-workspace/qa/scripts/measure-telegram-latency.sh` — no secret sent, 401 probes hit only the auth guard so NO data written, no provider/LLM):** 30 samples/endpoint to `https://staging.evometr.ru`:
+- `GET /api/health` (200): min 339 · avg 424 · **p50 379** · p95 720 · max 889 ms · **0% err**.
+- bot-secret guard routes (`leads`/`inbox-events`/`runtime-lease/acquire`/`outbox-due`, all 401): **p50 ~360–378 ms — identical to /api/health** ⇒ the reliability middleware + `hasBotAccess` guard add **~0 request overhead**; 0% err (one isolated network max-outlier on two endpoints).
+- Connection breakdown (`/api/health`): DNS ~2ms · TCP connect ~120ms (1 WAN RTT) · TLS ~245ms (+1 RTT) · TTFB ~360ms (+1 RTT) · **server-processing (ttfb−tls) ~110ms ≈ one HTTP RTT ⇒ backend compute is single-digit ms**. The ~360ms total is **~3 network RTTs over the remote dev/CI→EU WAN path**, NOT backend slowness; the real staging bot is co-located with the backend in the EU datacenter so its bot→backend hop is far shorter.
+
+**Verdict (backend-side): GREEN** — p95 720ms < 800ms target; reliability layers add no measurable overhead; 0% errors; no retry storm / 5xx / slow-path. (avg 424ms is above the 300ms target only because the probe is remote from EU; server compute is single-digit ms.)
+
+**PENDING owner (cannot be driven from dev/CI — documented, not faked):** L-1 bot health `:3001` latency (<100ms same-host) + `lease.acquired/pollingActive/no-409` fields; L-2 Telegram text→draft (<2s good / 2–4s acceptable / >4s investigate) for plain + forwarded leads; L-3 confirm→response, with precise server-side write latency from `telegram_draft_events` (`crm_write_succeeded.createdAt − crm_write_started.createdAt`); L-4 pending-flow replace prompt timing; L-5 outbox sanity (`telegram_outbox_messages` mostly `sent`, no retry/failed spike, no duplicate row per inbound).
+
+**Issues:** none blocking. Carry-over non-blocking: no backend `/api/health/telegram` passthrough (bot health on `:3001`). **Follow-ups if live timings disappoint:** TELEGRAM-BACKEND-BOT-HEALTH-PASSTHROUGH-1, TELEGRAM-RUNTIME-METRICS-1, TELEGRAM-LATENCY-OPTIMIZE-1, TELEGRAM-OUTBOX-ADMIN-VIEW-1.
+
+**Recommendation:** **🟡 YELLOW** — backend latency GREEN, no structural latency risk to dev→main; owner to capture L-1..L-5 (esp. L-2/L-3). If those land < 4s, the block is latency-cleared for **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1**. dev @ `bbab50a`. Full record: `qa/telegram-latency-after-move-1.md`.
+
+**Confirmed:** no commit/push/merge; no prod runtime / prod bot token; no env files; no migrations; no provider/LLM/EU-gateway/AI-credit/ledger; no destructive ops. Script `bash -n` clean. **Owner commits docs manually after review.**
+
+---
+
+## TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 ✅ (2026-06-12, 3 live staging UX/data fixes)
+
+**Что:** owner ran the live staging Telegram smoke (bot fast, core lead creation works) and found three UX/data issues. All fixed deterministically — **no AI/provider/ledger, no migration, no env/runtime/main/prod change.**
+
+**Issue 1 — Admin Telegram logs empty («Нет записей»).** Root cause class: `listTelegramInboxEventsForUser` filtered **strictly by `userId`**, so inbox events whose server-side chatId→userId resolution returned **null** (recorded around a (re)link or a transient lookup miss) were stored with `userId=null` and were **invisible** in the drawer; and there was no way to distinguish "no link" from "no records". Fix (`backend/src/services/telegram-inbox-event.service.ts`): resolve THIS user's linked `telegramChatId` server-side and match `OR: [{ userId }, { chatId: <thatChat>, userId: null }]` — surfaces the user's own unresolved events **without ever widening to other users**; return `telegramLinked` so the UI shows «Нет Telegram-связки для этого пользователя» vs «Нет записей». Body `userId` still never trusted. Frontend: `AdminPaginatedResponse.telegramLinked?` (types) → `useAdminUserTelegramLogs` → `AdminTelegramLogsSection` empty-state.
+
+**Issue 2 — Forwarded/copied lead intent wrong (Покупка instead of Аренда).** Live: «Авито / Интересует 2к в центре до 70 тыс / Артем +7 …» → showed Покупка. Root cause: `интересует` maps to a buy signal in the shared classifier; source=Avito must never imply a sale. Fix (`telegram-bot/src/forwardedLeadParser.js` → NEW `resolveForwardedIntent`): explicit **sale** marker → sell; explicit **rent** (снять/сниму/аренд/арендова) → rent; explicit **purchase** (купить/куплю/покупк/ипотек/первоначальный взнос) → buy **and this overrides the budget heuristic**; otherwise NEUTRAL (интересует is neutral) + rent-sized budget (≤ 500 000 ₽) → rent; Avito/source is never an intent signal. Replaces the prior blunt `budget≤500k && intent!=='sell' → rent`. Live example → Аренда; `куплю … 400 тыс` stays buy; `интересует … 8 млн` stays buy.
+
+**Issue 3 — Showing parser fails on short commands.** Live: «Начать показ Артему», «Показ Антону завтра» → generic «Не разобрал показ». Root cause: the parser DID recognize the intent, but `maybeHandleTextToShowing` lumped *missing client* and *missing date/time* into one clarification gated on `!parsed.dueAt || !parsed.clientQuery` (`dueAt` needs BOTH date AND time). Fix (`bot.js`): specific clarifications — missing client → «Кому показываем объект? …»; client resolves to a single deal but date/time incomplete → set the existing showing-date pending flow (`showingStates.set`) + «Когда показать объект? … 15.05 19:30» (next message completes via `handleShowingStep`); full date+time → existing confirm draft; deal not-found/ambiguous → existing messages, **after** intent is parsed. Generic copy removed. No AI.
+
+**Tests:** telegram-bot **252 → 255** (+1 forwarded-intent case set, +2 showing recognition + bot-wiring scan); backend **1923 → 1924** (+1 inbox null-userId/telegramLinked contract; updated the create-showing contract test in place to the new specific-clarification shape). `node --check` clean; backend build exit 0; frontend build exit 0.
+
+**Important deploy note:** Issues 2 & 3 are already correct at HEAD in code (proven by tests). If they still reproduce on staging, the **staging bot container is running an older image** — redeploy the bot to the current `dev` HEAD. A stale bot would also explain empty inbox logs (Issue 1) since the bot must POST `/telegram/bot/inbox-events`.
+
+**Confirmed:** no commit/push/merge; no prod runtime / prod bot token; no env files; no migrations; no provider/LLM/EU-gateway/AI-credit/ledger; no destructive ops. **Owner commits/pushes manually after review.** Full record: smoke QA §20.

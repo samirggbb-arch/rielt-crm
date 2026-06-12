@@ -1622,15 +1622,23 @@ async function maybeHandleTextToNote(message, chatId, text) {
 // only — NO provider call, NO Coin/ledger spend. The showing attaches to a DEAL
 // (data model), so we resolve a deal; missing date/time/deal → clarification
 // (never a silent write). Returns false → let other handlers run.
-const SHOWING_CLARIFY_TEXT =
-  'Не разобрал показ. Пример: «завтра в 15:00 показ Анне на Чистопольской» или «назначь просмотр Ивану сегодня в 18».'
+// TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — specific clarifications. The live bug: short
+// showing phrases ("Начать показ Артему", "Показ Антону завтра") failed with a generic
+// parse-failure reply even though the intent was obvious. Now: once the showing intent
+// is recognized we ask SPECIFICALLY for what's missing (client, then date/time) and —
+// when the deal is unambiguous — reuse the existing showing-date pending flow.
+const SHOWING_CLIENT_CLARIFY_TEXT =
+  'Кому показываем объект? Укажите клиента, например: «показ Анне завтра в 15:00».'
+const SHOWING_DATETIME_CLARIFY_TEXT =
+  'Когда показать объект? Напишите дату и время, например: <code>15.05 19:30</code>.'
 
 async function maybeHandleTextToShowing(message, chatId, text) {
   const parsed = parseShowingText(text)
   if (!parsed) return false
 
-  if (!parsed.dueAt || !parsed.clientQuery) {
-    await send(chatId, SHOWING_CLARIFY_TEXT)
+  // Intent recognized. Missing client → ask for the client specifically (not a generic fail).
+  if (!parsed.clientQuery) {
+    await send(chatId, SHOWING_CLIENT_CLARIFY_TEXT)
     return true
   }
 
@@ -1645,6 +1653,21 @@ async function maybeHandleTextToShowing(message, chatId, text) {
   }
   if (candidates.length === 0) {
     await send(chatId, `Не нашёл активную сделку по «${parsed.clientQuery}». Создайте сделку или лида (/lead), затем повторите.`)
+    return true
+  }
+
+  // Intent + client known, but date/time incomplete → ask the SPECIFIC date/time question.
+  // When the deal is unambiguous, reuse the existing showing-date pending flow so the next
+  // message (a date/time) completes the showing via handleShowingStep.
+  if (!parsed.dueAt) {
+    if (candidates.length === 1) {
+      showingStates.set(chatId, { dealId: candidates[0].id })
+      await send(chatId, SHOWING_DATETIME_CLARIFY_TEXT)
+      return true
+    }
+    // Multiple deals + missing date/time — acknowledge the intent and ask for date/time
+    // together with the client so the next attempt resolves both.
+    await send(chatId, SHOWING_DATETIME_CLARIFY_TEXT)
     return true
   }
 

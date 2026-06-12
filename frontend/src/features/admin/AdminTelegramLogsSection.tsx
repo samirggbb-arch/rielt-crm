@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from 'react'
-import { adminApi } from '@/api/admin'
-import type { AdminTelegramLogRow } from '@/types/admin'
+import { useState } from 'react'
+import { useAdminUserTelegramLogs } from '@/hooks/useResources'
 
 // TELEGRAM-INBOX-EVENT-LOG-1 — read-only per-user Telegram inbound logs (operational/
-// debug). No editing, no delete, no charts. Self-contained: own load/filter/state.
+// debug). No editing, no delete, no charts.
+// FRONTEND-SWR-DATA-LAYER-1 — cached-first via SWR: revisiting the same user shows
+// cached logs instantly; filters keep previous data while the new query revalidates.
 
 const HANDLER_OPTIONS = ['', 'text_to_task', 'text_to_lead', 'add_note', 'create_showing', 'update_client', 'ai_fallback', 'callback_confirm', 'callback_cancel', 'ignored']
 const ROUTE_OPTIONS = ['', 'draft_created', 'clarification_sent', 'ambiguity_shown', 'ai_fallback_used', 'crm_write_requested', 'handled', 'ignored', 'failed']
@@ -13,34 +14,25 @@ function fmt(date: string) {
 }
 
 export default function AdminTelegramLogsSection({ userId }: { userId: string }) {
-  const [rows, setRows] = useState<AdminTelegramLogRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [handler, setHandler] = useState('')
   const [routeResult, setRouteResult] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await adminApi.getUserTelegramLogs(userId, { page: 1, limit: 20, handler: handler || undefined, routeResult: routeResult || undefined })
-      setRows(res.data.items)
-    } catch {
-      setError('Не удалось загрузить Telegram-логи')
-    } finally {
-      setLoading(false)
-    }
-  }, [userId, handler, routeResult])
-
-  useEffect(() => { void load() }, [load])
+  // SWR: cached-first. `isLoading` = first load (no cache); `isValidating` = background refresh.
+  const { items: rows, telegramLinked, isLoading, isValidating, error, refresh } = useAdminUserTelegramLogs(userId, {
+    page: 1,
+    limit: 20,
+    handler: handler || undefined,
+    routeResult: routeResult || undefined,
+  })
 
   return (
     <div className="p-5">
       <div className="mb-3 flex items-center gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">Telegram-логи</div>
+        {isValidating && !isLoading && <span className="text-[10px] font-medium text-slate-400">обновление…</span>}
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => void refresh()}
           className="ml-auto rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
         >
           Обновить
@@ -56,12 +48,16 @@ export default function AdminTelegramLogsSection({ userId }: { userId: string })
         </select>
       </div>
 
-      {loading ? (
+      {isLoading && rows.length === 0 ? (
         <div className="h-4 w-40 animate-pulse rounded bg-slate-100" />
-      ) : error ? (
-        <p className="text-xs font-medium text-rose-500">{error}</p>
+      ) : error && rows.length === 0 ? (
+        <p className="text-xs font-medium text-rose-500">Не удалось загрузить Telegram-логи</p>
       ) : rows.length === 0 ? (
-        <p className="text-xs font-medium text-slate-400">Нет записей</p>
+        <p className="text-xs font-medium text-slate-400">
+          {telegramLinked === false && !handler && !routeResult
+            ? 'Нет Telegram-связки для этого пользователя'
+            : 'Нет записей'}
+        </p>
       ) : (
         <div className="space-y-1">
           {rows.map((row) => (

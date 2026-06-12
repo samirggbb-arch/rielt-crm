@@ -104,6 +104,28 @@ function detectLeadSource(text, meta) {
   return 'unknown_lead_text'
 }
 
+// TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1 — intent for forwarded/copied leads. The live bug
+// was "Авито … интересует … до 70 тыс" → Покупка. Rules (deterministic, no AI):
+//   • EXPLICIT rent marker (снять/сниму/аренда/арендовать) → rent
+//   • EXPLICIT purchase marker (купить/куплю/покупка/ипотека/первоначальный взнос) → buy,
+//     and this OVERRIDES the budget heuristic (a cheap purchase stays a purchase)
+//   • otherwise NEUTRAL ("интересует" is neutral, NOT sale; source=Avito is NOT a signal):
+//     a monthly-rent-sized budget (≤ 500k ₽) ⇒ rent
+//   • else fall back to the shared classifier (e.g. интересует→buy for a million-ruble budget)
+const RENT_MARKER_RE = /(?<![\p{L}])(?:снять|сним(?:у|ет|ает)|аренд\p{L}*|арендова\p{L}*|съём|съем)(?![\p{L}])/iu
+const BUY_MARKER_RE = /(?<![\p{L}])(?:купить|куплю|покупк\p{L}*|приобрес\p{L}*|ипотек\p{L}*)(?![\p{L}])|первоначальн\p{L}*\s+взнос/iu
+const SELL_MARKER_RE = /(?<![\p{L}])(?:продать|продаю|прода[её]т|продаж\p{L}*|выставить\s+на\s+продажу)(?![\p{L}])/iu
+const RENT_BUDGET_CEILING = 500000
+
+function resolveForwardedIntent(text, baseIntent, budget) {
+  const t = String(text || '')
+  if (SELL_MARKER_RE.test(t)) return 'sell'
+  if (RENT_MARKER_RE.test(t)) return 'rent'
+  if (BUY_MARKER_RE.test(t)) return 'buy' // explicit purchase wins over the budget heuristic
+  if (budget != null && budget <= RENT_BUDGET_CEILING) return 'rent' // neutral + rent-sized budget
+  return baseIntent
+}
+
 /** Name token directly before the phone ("… Артем +7 999 …") — robust for forwarded leads. */
 function nameBeforePhone(text) {
   const m = String(text || '').match(
@@ -154,10 +176,9 @@ function parseForwardedLead(text, meta) {
   // Recover a unit-less budget the shared parser skips (e.g. "бюджет 70 000").
   const budget = base.budget != null ? base.budget : salvageBudget(cleaned)
 
-  // Rent inference: in RU real estate a small budget (≤ 500k) is monthly rent, not a
-  // purchase. Override a weak buy/unknown signal; never override an explicit SELL.
-  let intent = base.intent
-  if (budget != null && budget <= 500000 && intent !== 'sell') intent = 'rent'
+  // Deterministic rent/sale/buy resolution (see resolveForwardedIntent): explicit markers
+  // win; a neutral message with a rent-sized budget ⇒ rent; source/Avito never forces sale.
+  const intent = resolveForwardedIntent(cleaned, base.intent, budget)
 
   const source = detectLeadSource(text, meta)
   const missingFields = []
