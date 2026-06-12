@@ -10,6 +10,23 @@
 
 ---
 
+## Telegram staging rollup smoke (2026-06-12)
+
+- **TELEGRAM-STAGING-ROLLUP-SMOKE-AFTER-RELIABILITY-1** `🟡 preflight GREEN / live PENDING owner` — rollup smoke всего
+  Telegram reliability+product блока перед dev→main. Dev/CI-сторона verified: staging `/api/health`→200; bot-secret
+  роуты (lease/outbox/inbox/leads)→401 (guarded, subsystems live); 5 reliability-миграций присутствуют; dev @ `33d532c`;
+  тесты/билд re-certified (bot 252/252, backend 1923/1923, build exit 0). Недоступно из dev/CI → owner-чеклист на
+  staging: bot health `:3001` (`lease.acquired`/нет 409), `docker ps` single-runtime, live-сценарии A–H (Telegram-чат +
+  админка) — каждый замаплен на проходящее автопокрытие в smoke QA §19. **Gate dev→main на завершении owner §19 live
+  checklist.** См. `qa/telegram-product-layer-staging-smoke-1.md` §19 + `completed-work.md`.
+- **TELEGRAM-BACKEND-BOT-HEALTH-PASSTHROUGH-1** `⬜ optional follow-up` — (non-blocking) добавить backend-side
+  passthrough/aggregation bot-health (бот сейчас отдаёт `/health` на своём `:3001`; у backend нет `/api/health/telegram`).
+  Удобно для мониторинга без доступа к runtime-хосту. Не блокер для rollout.
+- **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1** `⬜ gated` — после зелёного §19 live checklist: контролируемый
+  dev→main rollout reliability-блока (additive миграции через `prisma migrate deploy`). Owner-approved.
+- **TELEGRAM-BOT-LATENCY-AFTER-MOVE-1** `⬜` — измерить latency бота после переезда рантайма (DNS/HTTPS/getMe/backend
+  медианы через `scripts/measure-latency.js`).
+
 ## Telegram lead intake (2026-06-12)
 
 - **TELEGRAM-PARSE-FORWARDED-LEAD-1** `✅ done 2026-06-12` — детерминированный парсинг пересланных/скопированных лидов

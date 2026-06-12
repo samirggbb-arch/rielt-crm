@@ -15113,3 +15113,24 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Tests:** telegram-bot **235 → 252 (+17** `forwardedLeadParser.test.js`: the canonical example; source classification (text markers + forward meta); cleaner (headers/labels/URLs/emoji/dupes, keeps phone line); phone normalization (+7/8/bare); rooms (2к/двушка/студия); budget (до 70 тыс/70к/70 000); rent vs sale intent; candidate/name helpers; null for non-leads/commands; no-provider scan; bot.js single-owner+source-field wiring scan; leadIntent preview label; pending-flow forwarded-lead detection**)**. `node --check` + `typecheck` clean. Backend/frontend untouched (no build needed).
 
 **Confirmed:** no provider/LLM/EU-gateway/AI-credit/ledger use; no backend migration; no env/runtime/main/prod change; only this task's files. **Owner commits/pushes manually after review.**
+
+---
+
+## TELEGRAM-STAGING-ROLLUP-SMOKE-AFTER-RELIABILITY-1 🟡 (2026-06-12, staging rollup smoke — preflight GREEN, live checklist PENDING owner)
+
+**Что:** validation + docs rollup smoke of the entire Telegram reliability+product block (manual-process guard · duplicate-polling guard · draft persistence · draft audit · inbox log · outbox retry · pending-flow replace · runtime lease · local-dev env · forwarded-lead parsing) before any dev→main/prod rollout. **No code/env/runtime/main/prod change** (one non-blocking observation, no fix applied).
+
+**Verified automatically from the dev/CI environment (PASS):**
+- Staging backend `GET https://staging.evometr.ru/api/health` → **200** `{"status":"ok"}`, uptime ≈1011s, two probes.
+- Deployed route surface (bot-secret guard, **no token sent**): `POST /api/telegram/bot/runtime-lease/acquire`, `GET /api/telegram/bot/outbox/due`, `POST /api/telegram/bot/inbox-events`, `POST /api/telegram/bot/leads` all → **401 "Telegram bot is not authorized"** ⇒ routes exist + `hasBotAccess`-guarded ⇒ lease/outbox/inbox/lead subsystems are **live on staging**.
+- All **5 reliability migration files** present in `backend/prisma/migrations/` (drafts 20260611120000 · draft_events …130000 · inbox_events …140000 · outbox …150000 · runtime_leases 20260612120000); routes depending on them respond + backend healthy ⇒ applied on staging (owner may hard-confirm via `prisma migrate status`).
+- Revision: dev @ `33d532c`; no stray local `node src/bot.js`/`npm start` on the dev host.
+- **Re-certified the deployed revision:** telegram-bot **252/252**, backend **1923/1923**, backend build **exit 0**, bot typecheck clean.
+
+**NOT reachable from dev/CI → owner checklist on the staging host (PENDING):** bot internal health `:3001` (`pollingActive:true`, `duplicatePollingDetected:false`, `lease.enabled/acquired:true`, `lease.status:active`, no 409); `docker ps`/Coolify single-runtime + empty webhook; and the **live interactive scenarios A–H** (Telegram chat + admin UI). Each A–H scenario is mapped in smoke QA §19 to its passing automated coverage (textRouter single-owner, textToLead/leadIntent, forwardedLeadParser, pendingFlowGuard, draft-persistence/-audit, inbox-event-log, outbox, duplicate-polling, runtime-lease contract tests) so the owner knows what is already code-certified vs needs a live tap.
+
+**Issues:** none blocking. Non-blocking note: backend has no `/api/health/telegram` route (the bot serves its own health on `:3001` by design) → optional follow-up **TELEGRAM-BACKEND-BOT-HEALTH-PASSTHROUGH-1**.
+
+**Recommendation:** code + remote-backend preflight **GREEN**; **gate dev→main** on the owner completing the §19 live checklist (esp. P-4 bot health `lease.acquired:true`/no 409, and scenarios A/B/C/F). If the live checklist is green, the block is ready for **TELEGRAM-BOT-LATENCY-AFTER-MOVE-1** / **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1**. Full record: smoke QA §19.
+
+**Confirmed:** no commit/push/merge; no prod runtime, no prod/staging bot token used; no env files modified; no migrations added; no provider/LLM/EU-gateway/AI-credit/ledger use; no destructive cleanup. **Owner commits docs manually after review.**
