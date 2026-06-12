@@ -517,3 +517,56 @@ provider/AI/ledger; no token/secret stored.
 **Manual QA:** 1) start a showing flow that asks for the date; 2) send lead-like text → see the replace/continue prompt
 (NOT «Не понял дату»); 3) click «Отменить прошлое и начать новое» → new lead draft appears; 4) repeat, click
 «Продолжить прошлое» → date prompt reminder remains; 5) send a valid date «15.05 19:30» → showing is scheduled normally.
+
+---
+
+## 17. Runtime lease lock (TELEGRAM-RUNTIME-LEASE-LOCK-1, 2026-06-12)
+
+**Proactive single-active-runtime guard.** A DB-backed lease ensures a second bot runtime cannot start polling for the
+same bot/environment while a live runtime holds the lease — complementing the *reactive* `TELEGRAM_409` guard.
+
+**Purpose vs the 409 guard:** the 409 guard is *reactive* (Telegram already rejected a duplicate `getUpdates` → stop).
+The lease lock is *proactive* (a runtime refuses to start polling at all unless it holds the lease) → prevents the
+conflict before it reaches Telegram. Both stay active; the lease does NOT replace the 409 guard.
+
+**Lease key:** `telegram-bot:<environment>:<botUsername>` (e.g. `telegram-bot:staging:rielt_crm_bot`,
+`telegram-bot:prod:Comisio_bot`); environment from the runtime-guard env detection. NO token stored (the key uses the
+public botUsername).
+
+**Storage:** NEW `TelegramRuntimeLease` → `telegram_runtime_leases` (additive migration
+`20260612120000_add_telegram_runtime_lease`; unique `leaseKey`). Service `telegram-runtime-lease.service.ts` —
+**acquire/renew/release are race-safe:** first-acquire relies on the unique `leaseKey` (create race → P2002 → re-read);
+steal/renew/release use conditional `updateMany` (Postgres re-checks the WHERE under the row lock, so two runtimes can
+never both hold an unexpired lease). Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release`.
+
+**Timing:** TTL **90s** (clamped 30–300), renew every **30s**. Acquire allowed if: no lease, or expired, or
+released, or same holder. Denied if active + unexpired + different holder. Renew requires same holder + not expired
+(else `lease_lost`/`expired`). Release only by the current holder.
+
+**Bot behavior:** on startup (after `getMe`, before any polling/automation/outbox) the bot acquires the lease.
+- **Acquired** → start renew interval, then start polling/outbox. **Not acquired** (held by another, or **backend
+  unreachable → FAIL CLOSED**) → do NOT start polling/outbox; health `lease.status=held_by_other|disabled`, polling
+  inactive; the health server stays alive so the state is observable.
+- **Renew fails** (lease lost/stolen, or ≥2 consecutive backend errors ≈ past TTL) → stop polling + stop
+  outbox/automation timers; health `lease.status=lost`.
+- **SIGTERM/SIGINT** → best-effort `release` then exit (so another runtime can take over immediately).
+
+**Local/dev:** lease is **disabled by default** for local/dev (so dev/tests aren't blocked by backend availability);
+**enabled for staging/prod** via the runtime env detection. Override with `TELEGRAM_RUNTIME_LEASE=1|0` (reads an
+optional env var — no env files modified).
+
+**Health (`/health` + `/health/telegram`), no secrets:**
+```json
+{ "lease": { "enabled": true, "leaseKey": "telegram-bot:staging:rielt_crm_bot", "holderId": "ab12cd34…",
+             "acquired": true, "status": "active|held_by_other|lost|disabled|acquiring",
+             "expiresAt": "…", "lastRenewedAt": "…" } }
+```
+
+**Recovery procedure:** 1) check `/health` `lease` (and `pollingStoppedReason`); 2) `docker ps` — confirm only the
+intended `comisio-telegram-bot-{staging,prod}` containers; 3) stop the duplicate runtime if any (incl. stray manual
+`node src/bot.js` — see §10); 4) wait for the lease TTL (≤90s) to expire OR restart the intended runtime (a clean
+restart releases on SIGTERM); 5) **never manually delete the lease row** except a documented emergency.
+
+**Limitations:** a DB outage prevents lease acquire → the runtime fails closed (won't start) and the reactive 409
+guard remains the fallback for any case the lease can't cover; full active-passive HA (instant standby takeover) is a
+future task (TELEGRAM-RUNTIME-HA-DESIGN-1).

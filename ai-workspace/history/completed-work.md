@@ -15022,3 +15022,37 @@ Fixes the confusing repeated «Не понял дату» behavior: when a clari
 **Tests:** telegram-bot **206 → 217 (+11)** — `pendingFlowGuard.test.js`: intent detection (lead/task/note/showing/update + null for chatter/command/bare-date); replace decision (valid date → no prompt; lead-like → prompt; chatter → no prompt; no-pending → never); RU copy; keyboard/callback round-trip + malformed rejected; conflict store set/get/by-chat/one-per-chat/expiry; bot.js wiring source-scan (guard before the showing-step branch; replace_confirm clears + replays; continue reminds; cancel keeps); no provider/ledger/secret. Backend untouched (1917/1917). `node --check` clean.
 
 **Confirmed:** new actionable message during pending clarification no longer loops irrelevant errors; bot asks replace/continue; replacement routes the stored message; continue preserves the flow. Owner commits/pushes manually after review.
+
+---
+
+## TELEGRAM-RUNTIME-LEASE-LOCK-1 ✅ (2026-06-12, DB-backed single-active-runtime lease lock)
+
+**Что:** proactive DB-backed lease so a second bot runtime cannot start polling for the same bot/environment while a live runtime holds the lease. **Complements (does not replace)** the reactive `TELEGRAM_409` duplicate-polling guard: the 409 guard reacts after Telegram rejects a duplicate `getUpdates`; the lease refuses to start polling at all unless the runtime holds the lease. **No env/runtime/main/prod change; additive migration only.**
+
+**leaseKey strategy:** `telegram-bot:<environment>:<botUsername>` (e.g. `telegram-bot:staging:rielt_crm_bot`, `telegram-bot:prod:Comisio_bot`); environment from runtime-guard detection; uses the public botUsername — **no token in the key**.
+
+**Backend:** NEW `TelegramRuntimeLease` → `telegram_runtime_leases` + additive migration `20260612120000_add_telegram_runtime_lease` (CREATE TABLE + unique `leaseKey` + `@@index([expiresAt])`, `@@index([status, expiresAt])`; no FK). NEW `telegram-runtime-lease.service.ts`:
+- **acquire** — `findUnique`; none → `create` (create race → P2002 → re-read); same holder → renew-in-place; different holder + (expired OR released) → conditional `updateMany` steal decided by `steal.count === 1`; else denied `{acquired:false, reason:'lease_held', holderId:safeHolder()}`.
+- **renew** — `updateMany` WHERE `leaseKey, holderId, status:'active', expiresAt:{gte:now}` → fails with reason `no_lease` / `lease_lost` / `expired`.
+- **release** — `updateMany` WHERE `leaseKey, holderId, status:'active'` → `status:'released'`, `expiresAt:now` (holder-scoped only).
+- TTL clamped 30–300 (default 90). **Race-safety** rests on the unique constraint (create) + Postgres re-checking the conditional `updateMany` WHERE under the row lock in READ COMMITTED → two runtimes can never both hold an unexpired lease.
+
+Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release` (`hasBotAccess`-guarded, required-field validated; userId not involved). 3 MUTATION_EXCEPTIONS entries.
+
+**Bot:** NEW `leaseClient.js` (acquire/renew/release wrappers over `crm()`); `runtimeHealth` gains `lease` state + `setLease()`. In `bot.js`: holderId = random 12-byte hex; on startup (after `getMe`/`startupDiagnostics()`, **before** any polling/automation/outbox) `acquireRuntimeLease()` runs when `leaseEnabled()`:
+- **acquired** → `startLeaseRenew()` (30s) then start polling + automation + outbox.
+- **not acquired** (held by another, or **backend unreachable → FAIL CLOSED**) → `setPollingActive(false)` + `return` (health server stays alive, `lease.status=held_by_other|disabled`).
+- **renew failure** (≥2 consecutive, or lease lost/stolen) → `onLeaseLost()` stops the poll loop (`while (!pollingStopped && !leaseLost)`), clears lease/automation/outbox timers, health `lease.status=lost`.
+- outbox retry worker guarded `if (pollingStopped || leaseLost) return`.
+- **SIGTERM/SIGINT** → best-effort `releaseRuntimeLease()` then exit (`shuttingDown` guard).
+- `leaseEnabled()`: `TELEGRAM_RUNTIME_LEASE` env override else `inspectRuntime().strict` → **disabled local/dev, enabled staging/prod**.
+
+**Health shape (secret-safe):** `lease:{enabled, leaseKey, holderId(truncated 8+…), acquired, status:'active|held_by_other|lost|disabled|acquiring', expiresAt, lastRenewedAt}`. No token anywhere.
+
+**Recovery procedure:** check `/health` `lease` + `pollingStoppedReason` → `docker ps` (only intended `comisio-telegram-bot-{staging,prod}`) → stop the duplicate runtime → wait ≤TTL(90s) for expiry OR restart the intended runtime (clean restart releases on SIGTERM) → never manually delete the lease row except a documented emergency.
+
+**Limitations:** DB outage → acquire fails closed (won't start); the reactive 409 guard remains the fallback; full active-passive HA (instant standby takeover) is future (TELEGRAM-RUNTIME-HA-DESIGN-1).
+
+**Tests:** backend **1917 → 1923 (+6** `telegram-runtime-lease.contract.test.ts`: additive model+unique+indexes; additive migration; race-safe acquire [P2002 + conditional steal `count===1` + safeHolder]; renew same-holder+not-expired + reason classification; holder-scoped release; TTL clamp + no secrets/provider/ledger; bot-secret endpoints + required fields**)**, telegram-bot **217 → 223 (+6** `leaseClient.test.js`: client lifecycle vs a fake durable backend [acquire free/held/expired-takeover, renew same/wrong holder, release→reacquire, requires crm fn] + bot.js wiring source-scan**)**. Backend build ✅ (tsc exit 0); `node --check` clean.
+
+**Confirmed:** additive migration only (no destructive ops on existing tables); no token/secret/provider/ledger reference; only this task's files staged. **Owner deploy note:** apply the additive migration via `prisma migrate deploy` before/with the bot rollout. **Owner commits/pushes manually after review.**

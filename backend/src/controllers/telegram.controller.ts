@@ -4,6 +4,7 @@ import * as telegramService from '../services/telegram.service'
 import * as telegramDraftService from '../services/telegram-draft.service'
 import * as telegramInboxEventService from '../services/telegram-inbox-event.service'
 import * as telegramOutboxService from '../services/telegram-outbox.service'
+import * as telegramRuntimeLeaseService from '../services/telegram-runtime-lease.service'
 import { logger } from '../utils/logger'
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
@@ -247,6 +248,61 @@ export async function botCancelDraft(req: Request, res: Response) {
       return
     }
     res.json(await telegramDraftService.cancelBotDraft(String(draftId), String(chatId)))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease (bot-secret guarded).
+// Acquire before polling / renew while active / release on shutdown. No secrets stored
+// or returned (leaseKey = env+botUsername; holderId truncated in denials). No provider/ledger.
+export async function botLeaseAcquire(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    if (!b.leaseKey || !b.environment || !b.holderId) {
+      res.status(400).json({ error: 'leaseKey, environment and holderId are required' })
+      return
+    }
+    res.json(await telegramRuntimeLeaseService.acquireLease({
+      leaseKey: String(b.leaseKey),
+      environment: String(b.environment),
+      holderId: String(b.holderId),
+      botUsername: b.botUsername ? String(b.botUsername) : null,
+      botId: b.botId ? String(b.botId) : null,
+      holderHostname: b.holderHostname ? String(b.holderHostname) : null,
+      holderPid: b.holderPid != null ? String(b.holderPid) : null,
+      holderStartedAt: b.holderStartedAt ? String(b.holderStartedAt) : null,
+      ttlSeconds: b.ttlSeconds != null ? Number(b.ttlSeconds) : undefined,
+    }))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botLeaseRenew(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    if (!b.leaseKey || !b.holderId) {
+      res.status(400).json({ error: 'leaseKey and holderId are required' })
+      return
+    }
+    res.json(await telegramRuntimeLeaseService.renewLease(String(b.leaseKey), String(b.holderId), b.ttlSeconds != null ? Number(b.ttlSeconds) : undefined))
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+export async function botLeaseRelease(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    if (!b.leaseKey || !b.holderId) {
+      res.status(400).json({ error: 'leaseKey and holderId are required' })
+      return
+    }
+    res.json(await telegramRuntimeLeaseService.releaseLease(String(b.leaseKey), String(b.holderId)))
   } catch (err) {
     res.status(400).json({ error: messageForError(err) })
   }

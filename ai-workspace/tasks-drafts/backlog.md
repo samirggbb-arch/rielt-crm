@@ -129,9 +129,16 @@ Production EU Telegram bot теперь LIVE (@Comisio_bot :3002 + staging @riel
   Best-effort (не ломает exactly-once/CRM-запись), secret-safe (санитайз ошибок, без токена/PII), chatId-scoped. Бот
   репортит `preview_sent` через минимальный allowlisted эндпоинт. +8 backend + +1 bot тестов (backend 1897→1905,
   telegram-bot 189→190). §13 QA-дока. См. `ai-workspace/history/completed-work.md`.
-- **TELEGRAM-RUNTIME-LEASE-LOCK-1** `⬜ planned · immediate #8 · P1 ↑ raised` — распределённый lease: ровно один
-  активный consumer на BOT_TOKEN (более сильный архитектурный фикс против нескольких поллеров; долгосрочно заменяет
-  manual-process-guard).
+- **TELEGRAM-RUNTIME-LEASE-LOCK-1** `✅ done 2026-06-12` — DB-backed single-active-runtime lease: ровно один активный
+  runtime на bot/env. НОВАЯ таблица `telegram_runtime_leases` (additive-миграция `20260612120000`, модель
+  `TelegramRuntimeLease`) + `telegram-runtime-lease.service.ts` (race-safe acquire через unique `leaseKey` + условный
+  steal по `count===1`; renew только same-holder+не истёк; release только текущим holder; TTL 90s/renew 30s) +
+  bot-secret эндпоинты acquire/renew/release. leaseKey `telegram-bot:<env>:<botUsername>` (без токена). Бот: НОВЫЙ
+  `leaseClient.js` + `runtimeHealth.lease`; берёт lease ДО polling (FAIL CLOSED если backend недоступен), продлевает,
+  останавливается при потере lease, освобождает на SIGTERM/SIGINT; off для local/dev, on для staging/prod. Дополняет
+  (не заменяет) 409-guard. Health `lease` secret-safe. +6 backend + +6 bot тестов (backend 1917→1923, telegram-bot
+  217→223). §17 QA-дока. См. `ai-workspace/history/completed-work.md`. Долгосрочно заменяет manual-process-guard;
+  полноценный active-passive HA — будущая TELEGRAM-RUNTIME-HA-DESIGN-1.
 - **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜ planned · docs` — строгое правило: Telegram-бот на серверах
   запускается ТОЛЬКО через управляемые Docker-контейнеры; никаких ручных `npm`/`node` фоновых процессов.
 - **TELEGRAM-INBOX-EVENT-LOG-1** `✅ done 2026-06-11` — durable append-only лог входящих Telegram-событий + результат

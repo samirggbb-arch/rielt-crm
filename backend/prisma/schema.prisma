@@ -656,3 +656,31 @@ model TelegramOutboxMessage {
   @@index([relatedDraftId])
   @@map("telegram_outbox_messages")
 }
+
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — DB-backed single-active-runtime lease per bot
+// token/environment. A runtime must acquire the lease (atomic, race-safe) before it
+// starts polling, renew it periodically, and release it on shutdown; a second runtime
+// cannot acquire an unexpired lease held by another holder. NO tokens/secrets stored
+// (leaseKey = env+botUsername; metadata is safe-only). Additive: new table, no FK.
+model TelegramRuntimeLease {
+  id               String    @id @default(cuid())
+  leaseKey         String    @unique
+  environment      String
+  botUsername      String?
+  botId            String?
+  holderId         String
+  holderHostname   String?
+  holderPid        String?
+  holderStartedAt  DateTime?
+  acquiredAt       DateTime  @default(now())
+  renewedAt        DateTime  @default(now())
+  expiresAt        DateTime
+  status           String    @default("active")
+  metadata         Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([expiresAt])
+  @@index([status, expiresAt])
+  @@map("telegram_runtime_leases")
+}

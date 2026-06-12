@@ -79,6 +79,8 @@ function createRuntimeHealth(opts = {}) {
     duplicatePollingDetected: false,
     duplicatePollingDetectedAt: null,
     pollingStoppedReason: null,
+    // TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease state (no secrets).
+    lease: { enabled: false, leaseKey: null, holderId: null, acquired: false, status: 'disabled', expiresAt: null, lastRenewedAt: null },
   }
 
   function setError(err) {
@@ -104,6 +106,9 @@ function createRuntimeHealth(opts = {}) {
       return setError(err)
     },
     setPollingActive(active) { s.pollingActive = !!active },
+
+    // TELEGRAM-RUNTIME-LEASE-LOCK-1 — record the runtime-lease state (secret-safe).
+    setLease(patch) { s.lease = { ...s.lease, ...(patch || {}) } },
 
     // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — record that another consumer is polling
     // the same bot token (TELEGRAM_409). Stops polling for THIS runtime (sets
@@ -142,6 +147,7 @@ function createRuntimeHealth(opts = {}) {
         duplicatePollingDetected: s.duplicatePollingDetected,
         duplicatePollingDetectedAt: iso(s.duplicatePollingDetectedAt),
         pollingStoppedReason: s.pollingStoppedReason,
+        lease: s.lease,
         serviceStartedAt: iso(s.serviceStartedAt),
         generatedAt: iso(now),
       }

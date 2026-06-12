@@ -218,6 +218,21 @@ const { createOutboxClient } = require('./outboxClient')
 const { classifyOutboundError, previewOf, buildSendBody } = require('./outboxPolicy')
 const outboxClient = createOutboxClient(crm)
 
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — DB-backed single-active-runtime lease: acquire before
+// polling, renew while active, release on shutdown. A second runtime cannot start
+// polling for the same bot/env while a live runtime holds the lease (complements the
+// reactive 409 guard). Enabled for staging/prod (or forced via TELEGRAM_RUNTIME_LEASE);
+// disabled for local/dev by default so dev/tests aren't blocked by backend availability.
+const { createLeaseClient } = require('./leaseClient')
+const leaseClient = createLeaseClient(crm)
+const LEASE_TTL_SECONDS = 90
+const LEASE_RENEW_MS = 30 * 1000
+const leaseHolderId = require('crypto').randomBytes(12).toString('hex')
+const leaseHolderStartedAt = new Date().toISOString()
+let leaseKey = null
+let leaseTimer = null
+let leaseLost = false
+
 const { buildInboxEvent } = require('./inboxLogger')
 let currentRoute = null
 async function recordInbox(input) {
@@ -2135,6 +2150,91 @@ async function startupDiagnostics() {
     const c = health.classifyError(err)
     console.warn(`[telegram-bot] backend health check failed → ${c.code}: ${c.message}`)
   }
+  return botUsername
+}
+
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease management (no secrets).
+let leaseRenewFailures = 0
+function leaseEnabled() {
+  const flag = process.env.TELEGRAM_RUNTIME_LEASE
+  if (flag != null && flag !== '') {
+    const v = String(flag).toLowerCase()
+    return v !== '0' && v !== 'false' && v !== 'no'
+  }
+  let dockerEnvFile = false
+  try { dockerEnvFile = require('fs').existsSync('/.dockerenv') } catch { /* fs may be unavailable */ }
+  return inspectRuntime(process.env, { dockerEnvFile }).strict // staging/prod on; local/dev off
+}
+function computeLeaseKey(botUsername) {
+  const env = inspectRuntime(process.env, {}).env
+  const uname = String(botUsername || 'unknown').replace(/^@/, '')
+  return `telegram-bot:${env}:${uname}`
+}
+async function acquireRuntimeLease(botUsername) {
+  leaseKey = computeLeaseKey(botUsername)
+  const env = inspectRuntime(process.env, {}).env
+  health.setLease({ enabled: true, leaseKey, holderId: `${leaseHolderId.slice(0, 8)}…`, status: 'acquiring' })
+  try {
+    const res = await leaseClient.acquire({
+      leaseKey,
+      environment: env,
+      botUsername: botUsername ? String(botUsername) : null,
+      holderId: leaseHolderId,
+      holderHostname: require('os').hostname(),
+      holderPid: String(process.pid),
+      holderStartedAt: leaseHolderStartedAt,
+      ttlSeconds: LEASE_TTL_SECONDS,
+    })
+    if (res && res.acquired) {
+      health.setLease({ acquired: true, status: 'active', expiresAt: res.expiresAt || null, lastRenewedAt: new Date().toISOString() })
+      console.log(`[telegram-bot] runtime lease acquired: ${leaseKey}`)
+      return true
+    }
+    health.setLease({ acquired: false, status: 'held_by_other', expiresAt: (res && res.expiresAt) || null })
+    console.error(`[telegram-bot] ✖ runtime lease held by another runtime (${leaseKey}) — NOT starting polling. holder=${res && res.holderId}`)
+    return false
+  } catch (err) {
+    // Backend/DB unreachable → cannot confirm we are the sole runtime. FAIL CLOSED (do
+    // not start a second poller). The reactive TELEGRAM_409 guard remains the fallback.
+    health.setLease({ acquired: false, status: 'disabled', expiresAt: null })
+    console.error('[telegram-bot] runtime lease acquire failed (backend unreachable) — NOT starting polling:', err.message)
+    return false
+  }
+}
+function onLeaseLost(reason) {
+  if (leaseLost) return
+  leaseLost = true
+  health.setLease({ acquired: false, status: 'lost' })
+  health.setPollingActive(false)
+  if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null }
+  if (automationTimer) { clearInterval(automationTimer); automationTimer = null }
+  if (outboxTimer) { clearInterval(outboxTimer); outboxTimer = null }
+  console.error(`[telegram-bot] ✖ runtime lease lost (${reason || 'unknown'}) — stopping polling. Another runtime may have taken over.`)
+}
+function startLeaseRenew() {
+  leaseRenewFailures = 0
+  leaseTimer = setInterval(async () => {
+    if (leaseLost || pollingStopped) return
+    try {
+      const res = await leaseClient.renew(leaseKey, leaseHolderId, LEASE_TTL_SECONDS)
+      if (res && res.renewed) {
+        leaseRenewFailures = 0
+        health.setLease({ acquired: true, status: 'active', expiresAt: res.expiresAt || null, lastRenewedAt: new Date().toISOString() })
+      } else {
+        onLeaseLost((res && res.reason) || 'renew_denied') // expired / stolen by another holder
+      }
+    } catch (err) {
+      // A single transient backend blip shouldn't kill the runtime; repeated failures
+      // (≈ past TTL) mean the lease is effectively lost.
+      leaseRenewFailures += 1
+      console.error(`[telegram-bot] lease renew error (${leaseRenewFailures}):`, err.message)
+      if (leaseRenewFailures >= 2) onLeaseLost('renew_failed')
+    }
+  }, LEASE_RENEW_MS)
+}
+async function releaseRuntimeLease() {
+  if (!leaseKey) return
+  try { await leaseClient.release(leaseKey, leaseHolderId) } catch (err) { console.error('[telegram-bot] lease release failed:', err.message) }
 }
 
 // TELEGRAM-RUNTIME-RELIABILITY-1 — optional safe health endpoint (opt-in via env).
@@ -2175,7 +2275,7 @@ function startHealthServer() {
 // (scheduleRetry exhausts → failed). Survives restarts (state is in the DB). Skipped
 // while the runtime is duplicate-polling degraded.
 async function processOutboxRetries() {
-  if (pollingStopped) return
+  if (pollingStopped || leaseLost) return
   let due
   try {
     due = await outboxClient.fetchDue(20)
@@ -2211,6 +2311,7 @@ function stopPollingForDuplicate(err) {
   health.recordDuplicatePolling(err) // sets pollingActive=false + duplicatePollingDetected + reason; classifies TELEGRAM_409
   if (automationTimer) { clearInterval(automationTimer); automationTimer = null }
   if (outboxTimer) { clearInterval(outboxTimer); outboxTimer = null } // TELEGRAM-OUTBOX-RETRY-1 — stop retries on degraded runtime
+  if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null } // TELEGRAM-RUNTIME-LEASE-LOCK-1 — stop renew on degraded runtime
   console.error(
     '[telegram-bot] ✖ Telegram duplicate polling consumer detected (TELEGRAM_409). Stopping polling for this runtime. ' +
     'Another consumer is using the same bot token — remove the duplicate (docker ps · ps aux for manual node src/bot.js · ' +
@@ -2224,9 +2325,26 @@ async function poll() {
   // Running a second poller for the same token causes 409 Conflict / instability.
   // TELEGRAM-DUPLICATE-POLLING-GUARD-1 now degrades + stops this runtime on 409.
   console.warn('[telegram-bot] ⚠ Ensure only ONE telegram-bot instance is polling for this BOT_TOKEN (duplicate polling → 409 Conflict).')
-  health.setPollingActive(true)
   startHealthServer()
-  await startupDiagnostics()
+  const botUsername = await startupDiagnostics()
+
+  // TELEGRAM-RUNTIME-LEASE-LOCK-1 — acquire the single-active-runtime lease BEFORE any
+  // polling/automation/outbox starts. If another runtime holds it (or the backend is
+  // unreachable), do NOT start polling — keep the health server alive so the lease
+  // state is observable. Disabled for local/dev (see leaseEnabled).
+  if (leaseEnabled()) {
+    const ok = await acquireRuntimeLease(botUsername)
+    if (!ok) {
+      health.setPollingActive(false)
+      console.error('[telegram-bot] polling NOT started — runtime lease not held. (See /health lease.)')
+      return
+    }
+    startLeaseRenew()
+  } else {
+    health.setLease({ enabled: false, status: 'disabled' })
+  }
+
+  health.setPollingActive(true)
   void registerBotCommands()
   void configureBotMenuButton()
   automationTimer = setInterval(sendAutomations, 5 * 60 * 1000)
@@ -2241,7 +2359,7 @@ async function poll() {
   // after crash/deploy. Trade-off: messages sent while bot was down are ignored.
   let offset = await drainPendingUpdates()
 
-  while (!pollingStopped) {
+  while (!pollingStopped && !leaseLost) {
     try {
       const updates = await tg('getUpdates', {
         timeout: 30,
@@ -2281,6 +2399,18 @@ async function poll() {
       await new Promise((resolve) => setTimeout(resolve, 3000))
     }
   }
+}
+
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — best-effort lease release on shutdown so another
+// runtime can take over immediately (instead of waiting for the TTL to expire).
+let shuttingDown = false
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    if (shuttingDown) return
+    shuttingDown = true
+    console.log(`[telegram-bot] ${sig} received — releasing runtime lease and exiting.`)
+    void releaseRuntimeLease().finally(() => process.exit(0))
+  })
 }
 
 void poll()

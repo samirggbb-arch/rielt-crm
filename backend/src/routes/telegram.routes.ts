@@ -34,6 +34,10 @@ router.post('/bot/drafts/:draftId/cancel', telegramController.botCancelDraft)
 router.post('/bot/drafts/:draftId/events', telegramController.botRecordDraftEvent)
 // TELEGRAM-INBOX-EVENT-LOG-1 — durable log of inbound activity + routing result.
 router.post('/bot/inbox-events', telegramController.botRecordInboxEvent)
+// TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease (acquire before polling).
+router.post('/bot/runtime-lease/acquire', telegramController.botLeaseAcquire)
+router.post('/bot/runtime-lease/renew', telegramController.botLeaseRenew)
+router.post('/bot/runtime-lease/release', telegramController.botLeaseRelease)
 // TELEGRAM-OUTBOX-RETRY-1 — durable outbound state + bounded retry (bot-managed sending).
 router.get('/bot/outbox/due', telegramController.botOutboxDue)
 router.post('/bot/outbox', telegramController.botCreateOutbox)

@@ -87,7 +87,7 @@ test('F: recordDuplicatePolling does not inflate the transient poll-error counte
 test('D: bot.js stops polling on TELEGRAM_409 and never double-processes', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bot.js'), 'utf8')
   // The poll loop is gated so a stop terminates it.
-  assert.ok(/while \(!pollingStopped\)/.test(src), 'poll loop guarded by !pollingStopped')
+  assert.ok(/while \(!pollingStopped/.test(src), 'poll loop guarded by !pollingStopped')
   // 409 in the polling catch → stop + break (no aggressive retry).
   assert.ok(/classifyError\(err\)\.code === 'TELEGRAM_409'/.test(src), '409 detected in the polling catch')
   const stopBlock = src.match(/if \(health\.classifyError\(err\)\.code === 'TELEGRAM_409'\)\s*\{[\s\S]*?\}/)?.[0] ?? ''
