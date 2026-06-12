@@ -1,10 +1,12 @@
 # Telegram reliability/product foundation — production rollout (DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1)
 
-**Status:** 🟢 **Preflight GREEN — READY, awaiting owner "go".** This run executed the **read-only preflight** only.
-Merge / migrate / deploy / prod-runtime steps are **NOT executed** here (hard constraint: no merge/push/deploy without
-explicit owner approval). Below is the verified preflight + the exact owner runbook + smoke + rollback.
+**Status:** ✅ **COMPLETE — production LIVE & green (closed out 2026-06-12, TELEGRAM-PROD-ROLLOUT-CLOSEOUT-1).**
+The rollout was executed by the owner and verified healthy in production. The preflight + runbook + smoke + rollback
+below are retained as the historical record; the final production closeout is in the **Closeout** section at the
+bottom of this file.
 
-**Date:** 2026-06-12 · **Source:** `dev` `734f256` · **Target:** `main` `ae33e37`
+**Date:** 2026-06-12 · **Source:** `dev` `734f256` · **Target:** `main` (preflight base `ae33e37` → fast-forwarded;
+final prod tip `229c3da`, incl. `b17bdd9` reliability docs + `229c3da` SWR CI fix)
 
 ---
 
@@ -149,3 +151,36 @@ their IDs/phones for manual cleanup. **No destructive bulk cleanup.**
 ## Recommendation
 **Proceed with the rollout on owner "go".** Preflight is GREEN: fast-forward is clean, the 5 migrations are additive,
 all suites pass, both backends are healthy. Execute Steps 1→5 in order; stop on any failure and use the rollback plan.
+
+---
+
+## Closeout — production LIVE & green (2026-06-12, TELEGRAM-PROD-ROLLOUT-CLOSEOUT-1)
+
+The rollout completed successfully. Final verified production state (owner-reported + repo-verified):
+
+### Code / CI
+- `origin/main` tip = **`229c3da`** (`fix(frontend): include SWR foundation for admin telegram logs`) on top of
+  **`b17bdd9`** (`docs(telegram): record production reliability rollout`); the full Telegram reliability block
+  (`db89dae`…`734f256`) is merged. `dev`, `main`, `origin/dev`, `origin/main` are all aligned at `229c3da` (0/0).
+- **GitHub Actions main Build & Deploy: GREEN.** (The earlier CI break — `swr` / `@/lib/swr` missing + implicit-`any`
+  in `AdminTelegramLogsSection` — was fixed by `229c3da`, which unblocked the production deploy. See
+  `MAIN-CI-FIX-SWR-MISSING-DEPS-1`.)
+
+### Production backend
+- Route surface **200 / 401 / 401 / 401 / 401** — `/api/health` 200; bot-secret routes (leads, inbox-events,
+  outbox/due, runtime-lease/acquire) **401-guarded** (route exists + authorized-gate working; not 404).
+- Prod backend dist contains **runtime-lease, inbox-events, outbox/due** with **Jun 12 mtime** → new code shipped.
+
+### Production bot runtime (EU @Comisio_bot, `:3002`)
+- Bot health **ok** · **pollingActive true** · **consecutivePollingErrors 0** · **TELEGRAM_409 gone**.
+- RU duplicate pollers were already **stopped, `restart=no`** (kept as emergency fallback; must stay stopped).
+- **The EU prod bot recovered WITHOUT a restart** — once the backend route surface went green, polling self-healed.
+  **No bot restart/redeploy was performed** (Step 4's restart was not needed; the gate was held read-only — see
+  `TELEGRAM-PROD-ROLLOUT-CLOSEOUT-1` / the bot-deploy-gate hold).
+
+### Not done (intentionally, no longer blocking)
+- No bot restart/redeploy (recovered on its own). No RU container changes. No env/DB/migration changes during closeout.
+- The 5 additive migrations from Step 2 were applied as part of the live rollout (prod route surface proves the schema
+  + code are present); no destructive ops.
+
+**Verdict: ✅ Rollout closed. Production is live and green; no outstanding rollout actions.**

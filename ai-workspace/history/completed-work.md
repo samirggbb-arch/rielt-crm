@@ -15176,7 +15176,9 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 
 ---
 
-## DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1 🟢 (2026-06-12, preflight GREEN — READY, awaiting owner "go")
+## DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1 ✅ DONE + TELEGRAM-PROD-ROLLOUT-CLOSEOUT-1 ✅ (2026-06-12, production LIVE & green)
+
+> **Closeout (2026-06-12):** the rollout was executed by the owner and is now **LIVE & green** in production. The preflight/runbook below is retained as the historical record; the verified final state is in the **Closeout** block at the end of this entry.
 
 **Что:** production rollout planning + read-only preflight for the dev→main release of the whole Telegram reliability/product foundation. **No merge/push/deploy/prod-runtime change** (hard constraint: nothing executed without explicit owner approval). Full runbook: `ai-workspace/qa/telegram-production-rollout-1.md`.
 
@@ -15192,3 +15194,9 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Recommendation:** **proceed on owner "go".** Preflight GREEN — clean FF, additive migrations, all suites pass, both backends healthy. Owner-confirm before prod: staging/prod bot internal health (lease.acquired/no 409), single runtime, webhook empty, old RU stopped.
 
 **Confirmed:** no merge/push/deploy/prod-runtime touch; no env files; no prod tokens exposed; no migrations added/run; no provider/LLM/ledger; no destructive ops; no RU containers. **Owner executes the rollout + commits docs manually.**
+
+**Closeout (TELEGRAM-PROD-ROLLOUT-CLOSEOUT-1, 2026-06-12) — production LIVE & green:**
+- **Code/CI:** `origin/main` tip `229c3da` (`fix(frontend): include SWR foundation for admin telegram logs`) on top of `b17bdd9` (`docs(telegram): record production reliability rollout`); full reliability block `db89dae`…`734f256` merged via fast-forward; `dev`=`main`=`origin/dev`=`origin/main`=`229c3da` (0/0). **GitHub Actions main Build & Deploy GREEN.** Note: the FF deploy initially broke CI because the live-smoke fix had staged the SWR *consumers* (`useResources.ts`, `AdminTelegramLogsSection.tsx`) without their foundation; fixed by `229c3da` (`MAIN-CI-FIX-SWR-MISSING-DEPS-1`: added `swr` dep + `package-lock`, `frontend/src/lib/swr.ts`, `<SWRConfig>` in `App.tsx`), which unblocked the prod deploy.
+- **Prod backend:** route surface **200 / 401 / 401 / 401 / 401** (`/api/health` 200; leads / inbox-events / outbox-due / runtime-lease-acquire **401-guarded**, not 404). Prod dist contains runtime-lease / inbox-events / outbox-due with **Jun 12 mtime** → new code shipped. 5 additive migrations applied (zero destructive).
+- **Prod bot (EU @Comisio_bot `:3002`):** health **ok** · **pollingActive true** · **consecutivePollingErrors 0** · **TELEGRAM_409 gone**. RU duplicate pollers stopped (`restart=no`, kept stopped). **The bot recovered WITHOUT a restart** — once the backend route surface went green, polling self-healed; **no bot restart/redeploy was performed** (the bot-deploy gate was held read-only; Step 4 restart proved unnecessary).
+- **Closeout confirmed:** no runtime/env/DB/bot/RU-container changes during closeout; only docs updated (`current-status.md`, this file, `qa/telegram-production-rollout-1.md`). **No outstanding rollout actions.**
