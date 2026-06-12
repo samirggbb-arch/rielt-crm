@@ -175,6 +175,9 @@ draftRegistry.register('create_task', buildCreateTaskIntent())
 // text → parse_lead draft → confirm → CRM write (reusing the existing bot-secret
 // /telegram/bot/leads endpoint). Deterministic parsing only — NO provider/LLM/tokens/ledger.
 const { parseLeadText } = require('./textToLead')
+// TELEGRAM-PARSE-FORWARDED-LEAD-1 — deterministic cleaner/classifier for messy
+// forwarded/copied lead text (WhatsApp paste, Avito/Cian/Domclick request, TG forward).
+const { parseForwardedLead } = require('./forwardedLeadParser')
 const { buildCreateLeadIntent } = require('./leadIntent')
 draftRegistry.register('parse_lead', buildCreateLeadIntent())
 
@@ -1497,7 +1500,11 @@ async function maybeHandleTextToTask(message, chatId, text) {
 // endpoint requires them); weaker/ambiguous leads return false so the existing AI
 // intake (handleIntakeLead) handles them unchanged.
 async function maybeHandleTextToLead(message, chatId, text) {
-  const parsed = parseLeadText(text)
+  // TELEGRAM-PARSE-FORWARDED-LEAD-1 — try the forwarded/copied cleaner first (it cleans
+  // noisy source text, classifies the source, then reuses the same deterministic
+  // parseLeadText). For a clean message this returns the same fields + a source label;
+  // fall back to the plain parser if cleaning over-stripped. Single owner → one draft.
+  const parsed = parseForwardedLead(text, message) || parseLeadText(text)
   if (!parsed) return false
   if (!parsed.fullName || !parsed.phone) return false
 
@@ -1516,6 +1523,10 @@ async function maybeHandleTextToLead(message, chatId, text) {
       area: parsed.area,
       notes: parsed.notes,
       rawText: parsed.rawText,
+      // forwarded/copied lead provenance (deterministic; no secrets)
+      source: parsed.source || null,
+      sourceLabel: parsed.sourceLabel || null,
+      sourceTextPreview: parsed.sourceTextPreview || null,
     },
     sourceMessageId: message.message_id || null,
     confidence: parsed.confidence === 'high' ? 0.9 : 0.6,

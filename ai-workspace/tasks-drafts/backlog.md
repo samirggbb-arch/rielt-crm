@@ -10,6 +10,19 @@
 
 ---
 
+## Telegram lead intake (2026-06-12)
+
+- **TELEGRAM-PARSE-FORWARDED-LEAD-1** `✅ done 2026-06-12` — детерминированный парсинг пересланных/скопированных лидов
+  (WhatsApp/Авито/Циан/Домклик/сырой текст/TG-форвард) → чистый черновик «Создать лида?». БЕЗ AI (AI-intake остаётся
+  fallback). НОВЫЙ чистый `telegram-bot/src/forwardedLeadParser.js`: `normalizeForwardedLeadText` (чистит «Переслано
+  от…»/строки-ярлыки площадок/ссылки/эмодзи/дубли; строки с цифрами не трогает), `detectLeadSource`
+  (avito_like/cian_like/domclick_like/whatsapp_like/forwarded_telegram[из forward-meta]/copied_message/
+  unknown_lead_text), `parseForwardedLead` (чистка → переиспользует `parseLeadText` → имя-перед-телефоном, аренда при
+  бюджете ≤500k, спасение безъюнитного бюджета «70 000», source/sourceLabel/sourceTextPreview). Встроено в ЕДИНСТВЕННОГО
+  lead-владельца (нет дубля черновика); «Источник: <label>» в превью; pending-flow теперь детектит форвард-лиды. Без
+  backend/миграции/env/runtime изменений. +17 bot тестов (telegram-bot 235→252). См. smoke QA §18 + `completed-work.md`.
+  Будущее: TELEGRAM-PARSE-FORWARDED-LEAD-SCREENSHOT-1 (картинки/скриншоты — вне текстового MVP).
+
 ## Local dev tooling (2026-06-12)
 
 - **LOCAL-DEV-TELEGRAM-ENV-1** `✅ done 2026-06-12` — безопасный локальный dev-цикл: backend+frontend+бот на localhost

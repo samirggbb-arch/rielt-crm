@@ -15087,3 +15087,29 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Tests:** telegram-bot **223 → 235 (+12** `localConfigGuard.test.js`: declaredEnv intent; host parsing; localhost/forbidden helpers; local-mode rejects staging.evometr.ru + comisio.ru/api.comisio.ru (api + app url); allows localhost; non-localhost FAIL unless override→WARN but prod hosts stay blocked; token presence + never leaks token value; lease-on → warn; staging/prod → ok defers to runtimeGuard; bot.js wiring scan [gate before backend contact + exit + lease off for local]**)**. `typecheck` + `node --check` clean. Backend/frontend code untouched (no build needed; no backend/frontend source changed).
 
 **Confirmed:** no real `.env` files created/modified (only `*.env.local.example` templates); no real tokens/secrets; no runtime/prod/staging/main change; no provider/LLM/ledger; no migrations. **Owner commits/pushes manually after review.**
+
+---
+
+## TELEGRAM-PARSE-FORWARDED-LEAD-1 ✅ (2026-06-12, deterministic forwarded/copied lead parsing)
+
+**Что:** the bot turns a messy forwarded/copied lead message into a clean «Создать лида?» draft — WhatsApp paste, Avito/Cian/Domclick request text, a raw chat snippet, or a real Telegram forward. **Deterministic, NO provider/LLM/EU-gateway/ledger** (the existing AI intake remains the last-resort fallback, used only when the deterministic lead owner declines). **Bot-only: no backend/migration/env/runtime/main/prod change.**
+
+**NEW pure module `telegram-bot/src/forwardedLeadParser.js`** (no network/secrets/AI; fully unit-tested):
+- `normalizeForwardedLeadText(text, meta?)` — cleans: drops «Forwarded from…»/«Переслано от…» headers, standalone platform-label lines (Авито/Циан/Домклик/WhatsApp), URLs (http/https/t.me/wa.me), emoji, fancy quotes/bullets, repeated lines, extra whitespace; **never drops a line carrying digits** (phone/budget). (Cyrillic-safe: forward-header regex uses a Unicode letter lookahead, not ASCII `\b`.)
+- `detectLeadSource(text, meta?)` — classifies from the ORIGINAL text + optional TG message meta: `avito_like`/`cian_like`/`domclick_like`/`whatsapp_like` (text markers win) → `forwarded_telegram` (forward_origin/from/from_chat/sender_name/date or «переслано») → `copied_message` (pasted lead, no marker) → `unknown_lead_text`.
+- `parseForwardedLead(text, meta?)` — cleans → reuses the deterministic `parseLeadText` → augments: **name-before-phone** (prefers «Артем +7 999 …» over a sentence-starter like «Можно»); **rent inference** for a small budget (≤ 500k = monthly rent in RU; overrides a weak buy/unknown, never an explicit sale); **unit-less budget salvage** («бюджет 70 000» / «до 70 000» that `parseLeadText` skips); attaches `source`, `sourceLabel`, `sourceTextPreview` (truncated + token-redacted), `normalizedText`. Returns null when the cleaned text is not lead-like.
+- `isForwardedLeadCandidate(text, meta?)`, `nameBeforePhone(text)`, `metaIndicatesForward(meta)`, `SOURCE_LABELS`.
+
+**Routing (single owner — no duplicate draft):** folded into the existing lead owner — `maybeHandleTextToLead` now does `parseForwardedLead(text, message) || parseLeadText(text)`. One deterministic `lead` entry in the single-owner router → one draft, one response. Order unchanged: task → **lead** → note → showing → update_client → AI fallback.
+
+**Draft payload / provenance:** the `parse_lead` draft payload carries `source`, `sourceLabel`, `sourceTextPreview` (no secrets). `leadIntent.renderCreateLeadPreview` now shows «Источник: <sourceLabel>» (e.g. «пересланное сообщение» / «заявка Авито» / «скопированное сообщение»), falling back to the raw-text preview when no label. The CRM write path is unchanged (bot-secret `/telegram/bot/leads`; name + phone required; chatId→userId server-side). Durable draft persistence + draft audit + outbox send wrapper all keep working unchanged.
+
+**Inbox log:** unchanged single-owner mapping — handler `text_to_lead`, `routeResult=draft_created`, `draftId` linked, `textPreview` truncated/redacted.
+
+**Pending-flow interaction (TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1):** `pendingFlowGuard.detectNewActionableIntent` now also recognizes a forwarded/copied lead (`parseLeadText(raw) || parseForwardedLead(raw)`), so a paste during an active showing-date flow triggers the replace/continue prompt instead of looping «Не понял дату». On replace_confirm the stored text re-routes through the lead owner → forwarded parser. (Limitation: the synthetic replay message has no forward metadata, so a TG forward replays via text/platform classification — still correct.)
+
+**Example (verified):** «Здравствуйте, интересует 2к квартира в центре до 70 тыс. Можно сегодня посмотреть? Артем +7 999 123-45-67» → Клиент: Артем · Телефон: +79991234567 · Намерение: Аренда · Бюджет: 70 тыс ₽ · Объект/формат: 2-комн · Источник: скопированное сообщение.
+
+**Tests:** telegram-bot **235 → 252 (+17** `forwardedLeadParser.test.js`: the canonical example; source classification (text markers + forward meta); cleaner (headers/labels/URLs/emoji/dupes, keeps phone line); phone normalization (+7/8/bare); rooms (2к/двушка/студия); budget (до 70 тыс/70к/70 000); rent vs sale intent; candidate/name helpers; null for non-leads/commands; no-provider scan; bot.js single-owner+source-field wiring scan; leadIntent preview label; pending-flow forwarded-lead detection**)**. `node --check` + `typecheck` clean. Backend/frontend untouched (no build needed).
+
+**Confirmed:** no provider/LLM/EU-gateway/AI-credit/ledger use; no backend migration; no env/runtime/main/prod change; only this task's files. **Owner commits/pushes manually after review.**

@@ -13,6 +13,9 @@
 const crypto = require('crypto')
 const { parseTextToTask } = require('./textToTask')
 const { parseLeadText } = require('./textToLead')
+// TELEGRAM-PARSE-FORWARDED-LEAD-1 — also recognize messy forwarded/copied lead text so a
+// paste during a pending clarification triggers the replace prompt (no "Не понял дату" loop).
+const { parseForwardedLead } = require('./forwardedLeadParser')
 const { parseNoteText } = require('./textToNote')
 const { parseShowingText } = require('./textToShowing')
 const { parseClientUpdateText } = require('./textToClientUpdate')
@@ -51,7 +54,7 @@ function detectNewActionableIntent(text) {
   if (!raw || raw.startsWith('/')) return null // commands handled separately
   const task = parseTextToTask(raw)
   if (task && task.ok) return { owner: 'task' }
-  if (parseLeadText(raw)) return { owner: 'lead' }
+  if (parseLeadText(raw) || parseForwardedLead(raw)) return { owner: 'lead' }
   if (parseNoteText(raw)) return { owner: 'note' }
   if (parseShowingText(raw)) return { owner: 'showing' }
   if (parseClientUpdateText(raw)) return { owner: 'update_client' }

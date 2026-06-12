@@ -19,7 +19,10 @@ function renderCreateLeadPreview(payload) {
   if (budgetLabel) lines.push(`Бюджет: ${budgetLabel}`)
   if (p.propertyType) lines.push(`Объект/формат: ${p.propertyType}`)
   if (p.area) lines.push(`Локация: ${p.area}`)
-  if (p.rawText) lines.push(`Источник: ${String(p.rawText).slice(0, 160)}`)
+  // TELEGRAM-PARSE-FORWARDED-LEAD-1 — prefer the classified source label
+  // ("пересланное сообщение"/"заявка Авито"/…); fall back to a raw-text preview.
+  if (p.sourceLabel) lines.push(`Источник: ${p.sourceLabel}`)
+  else if (p.rawText) lines.push(`Источник: ${String(p.rawText).slice(0, 160)}`)
   return lines.join('\n')
 }
 

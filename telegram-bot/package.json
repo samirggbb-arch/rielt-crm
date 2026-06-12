@@ -7,7 +7,7 @@
     "dev": "node src/bot.js",
     "start": "node src/bot.js",
     "test": "node --test",
-    "typecheck": "node --check src/bot.js && node --check src/draftActions.js && node --check src/textToTask.js && node --check src/taskIntent.js && node --check src/ambiguousLinking.js && node --check src/runtimeHealth.js && node --check src/runtimeGuard.js && node --check src/textRouter.js && node --check src/draftClient.js && node --check src/inboxLogger.js && node --check src/outboxPolicy.js && node --check src/outboxClient.js && node --check src/pendingFlowGuard.js && node --check src/leaseClient.js && node --check src/localConfigGuard.js && node --check scripts/measure-latency.js && node --check scripts/check-local-config.js",
+    "typecheck": "node --check src/bot.js && node --check src/draftActions.js && node --check src/textToTask.js && node --check src/taskIntent.js && node --check src/ambiguousLinking.js && node --check src/runtimeHealth.js && node --check src/runtimeGuard.js && node --check src/textRouter.js && node --check src/draftClient.js && node --check src/inboxLogger.js && node --check src/outboxPolicy.js && node --check src/outboxClient.js && node --check src/pendingFlowGuard.js && node --check src/leaseClient.js && node --check src/localConfigGuard.js && node --check src/forwardedLeadParser.js && node --check scripts/measure-latency.js && node --check scripts/check-local-config.js",
     "check:config": "node scripts/check-local-config.js",
     "measure-latency": "node scripts/measure-latency.js"
   },

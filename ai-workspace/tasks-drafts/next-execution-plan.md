@@ -86,15 +86,16 @@ runtime-level (multiple pollers), motivating the runtime guards below.
 - ✅ **TELEGRAM-OUTBOX-RETRY-1** — done 2026-06-11. Durable outbound outbox (`telegram_outbox_messages`, additive migration) + bot-managed bounded retry. `send()` routes through `sendWithOutbox` (create→sending→sent / scheduleRetry[transient] / failed[permanent]; direct-send fallback if outbox down). Retry worker (`processOutboxRetries`, 60s, claim-before-resend, survives restarts, stops on degrade). Backoff 30s→2m→5m→15m→30m, maxAttempts 5. +5 backend + +8 bot tests (backend 1912→1917, telegram-bot 198→206). Details: smoke QA §15.
 - ✅ **TELEGRAM-RUNTIME-LEASE-LOCK-1** — done 2026-06-12. DB-backed single-active-runtime lease (`telegram_runtime_leases`, additive migration `20260612120000`; race-safe acquire via unique `leaseKey`+conditional steal; renew same-holder+not-expired; holder-scoped release; TTL 90s/renew 30s). leaseKey `telegram-bot:<env>:<botUsername>`. Bot acquires before polling (FAIL CLOSED if backend unreachable), renews, stops on lease-lost, releases on SIGTERM/SIGINT; disabled local/dev, enabled staging/prod. Complements (≠ replaces) the 409 guard. Health `lease` secret-safe. +6 backend + +6 bot tests (backend 1917→1923, telegram-bot 217→223). Details: smoke QA §17.
 - ✅ **LOCAL-DEV-TELEGRAM-ENV-1** — done 2026-06-12. Safe local dev loop: run backend+frontend+bot on localhost against a separate @BotFather dev bot + local Postgres (no deploy). NEW `*.env.local.example` templates (3) + pure `localConfigGuard.js` (local mode FAILs on comisio.ru/api.comisio.ru/*.evometr.ru CRM URLs or missing token, before any backend contact; staging/prod defers to runtimeGuard) wired into bot.js `poll()`. Root `dev:bot`/`dev:all`, bot `check:config`. Lease off-by-default local (documented). Mini App/tunnel + webhook out of scope. +12 bot tests (telegram-bot 223→235). Details: `qa/local-dev-telegram-env.md`.
+- ✅ **TELEGRAM-PARSE-FORWARDED-LEAD-1** — done 2026-06-12. Deterministic forwarded/copied lead parsing (WhatsApp/Avito/Cian/Domclick/raw/TG-forward) → clean «Создать лида?» draft. NEW pure `forwardedLeadParser.js` (clean noisy text → reuse `parseLeadText` → source classification + name-before-phone + small-budget rent inference + unit-less budget salvage + source preview), folded into the SINGLE lead owner (no duplicate draft). Source label on the card; pending-flow now detects forwarded leads. NO AI/provider/ledger; bot-only (no backend/migration). +17 bot tests (telegram-bot 235→252). Details: smoke QA §18.
 1. **TELEGRAM-OUTBOX-ADMIN-VIEW-1** `⬜` — admin UI for outbox delivery status (per-user/failed queue). Storage + retry already in place.
-2. **TELEGRAM-PARSE-FORWARDED-LEAD-1** `⬜` — forwarded message → lead draft (first product-continuation item).
 
 Plus docs: **TELEGRAM-RUNTIME-RUNBOOK-NO-MANUAL-NPM-START-1** `⬜` — strict rule doc (started in smoke QA §10): the
 bot runs ONLY via managed Docker containers; never manual `npm`/`node` background processes. **Recommended pre-release
 gate:** run the extended A–J staging matrix (`telegram-product-layer-staging-smoke-1.md` §4 B–J) before any dev→main/prod release.
 
 ### Then — Telegram product continuation
-- **TELEGRAM-PARSE-FORWARDED-LEAD-1** — forwarded message → lead draft.
+- ✅ **TELEGRAM-PARSE-FORWARDED-LEAD-1** — done 2026-06-12 (see above).
+- **TELEGRAM-PARSE-FORWARDED-LEAD-SCREENSHOT-1** — image/screenshot lead parsing (NOT in the text MVP; future).
 - **TELEGRAM-TRAVEL-BUFFER-1** — travel-time buffer around showings.
 - **TELEGRAM-PROPERTY-FROM-TEXT-1** — create a property from text (draft-confirm).
 - **TELEGRAM-PROPERTY-LINKING-1** — safe property search/linking over the ambiguity foundation (needs `/bot/properties/search`).

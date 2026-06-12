@@ -570,3 +570,61 @@ restart releases on SIGTERM); 5) **never manually delete the lease row** except 
 **Limitations:** a DB outage prevents lease acquire → the runtime fails closed (won't start) and the reactive 409
 guard remains the fallback for any case the lease can't cover; full active-passive HA (instant standby takeover) is a
 future task (TELEGRAM-RUNTIME-HA-DESIGN-1).
+
+---
+
+## 18. Forwarded / copied lead parsing (TELEGRAM-PARSE-FORWARDED-LEAD-1, 2026-06-12)
+
+**What:** the bot now turns a **messy forwarded/copied lead message** into a clean lead draft — WhatsApp paste,
+Avito/Cian/Domclick request text, a raw chat snippet, or a real Telegram forward. **Deterministic, NO AI** (the
+existing AI intake stays as the last-resort fallback only when the deterministic owner declines).
+
+**How:** NEW pure `telegram-bot/src/forwardedLeadParser.js` *cleans* the noisy text, then reuses the existing
+deterministic `parseLeadText` (textToLead.js) and augments it with a source classification + a safe source
+preview. It is folded into the **single existing lead owner** (`maybeHandleTextToLead` → `parseForwardedLead(text,
+message) || parseLeadText(text)`), so there is **one owner, one draft, one response** — no duplicate card.
+
+**Cleaning handles:** "Forwarded from …"/"Переслано от …" headers, standalone platform-label lines (Авито/Циан/
+Домклик/WhatsApp), URLs (http/https/t.me/wa.me), emoji, fancy quotes/bullets, repeated lines, extra whitespace.
+Lines carrying digits (phone/budget) are never dropped.
+
+**Fields extracted:** client name (prefers the name directly before the phone, e.g. "Артем +7 999 …", so it does
+not latch onto a sentence-starter like "Можно"); phone normalized to `+7XXXXXXXXXX` (from `+7 999 123-45-67`,
+`8 999 123 45 67`, `79991234567`); intent rent/sale/buy (rent inferred for a small budget ≤ 500k, since a RU flat
+never sells for that — overrides a weak buy/unknown, never an explicit sale); budget (`до 70 тыс`, `70к`, and the
+unit-less `70 000`); rooms (`2к` / `двушка` / `студия`); location (best-effort); **source** + **source preview**.
+
+**Source classification → card line "Источник: …":** `avito_like` (заявка Авито) · `cian_like` (заявка Циан) ·
+`domclick_like` (заявка Домклик) · `whatsapp_like` (сообщение WhatsApp) · `forwarded_telegram` (пересланное
+сообщение — from forward metadata) · `copied_message` (скопированное сообщение — pasted, no marker) ·
+`unknown_lead_text`. Platform markers in the text win; otherwise a real Telegram forward (`forward_origin` etc.)
+→ `forwarded_telegram`; otherwise a pasted lead → `copied_message`.
+
+**Draft payload / provenance:** the `parse_lead` draft now carries `source`, `sourceLabel`, `sourceTextPreview`
+(truncated + token-redacted). The CRM write path is unchanged (reuses the bot-secret `/telegram/bot/leads`
+endpoint; name + phone required). Durable draft persistence + draft audit + outbox send wrapper all keep working
+unchanged (same draft/confirm flow).
+
+**Routing / inbox log:** still the single-owner `lead` → handler `text_to_lead`, `routeResult=draft_created`,
+`draftId` linked; `textPreview` truncated/redacted.
+
+**Pending-flow interaction (TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1):** `detectNewActionableIntent` now also
+recognizes a forwarded/copied lead paste, so sending one during an active showing-date flow triggers the
+replace/continue prompt (no "Не понял дату" loop). On **replace_confirm** the stored text is re-routed through the
+lead owner → forwarded parser. (Limitation: the synthetic replay message has no forward metadata, so a Telegram
+forward replays as `copied_message`/platform-marker classification — text-based, still correct.)
+
+**Manual QA:**
+1. Paste a WhatsApp-style lead (`Сниму 1к до 40к, Ольга +7 999 222-33-44`) → draft with phone/budget/rooms/intent.
+2. Forward a Telegram lead message → draft with «Источник: пересланное сообщение».
+3. Paste Avito-like text (`Заявка с Авито … +7 …`) → «Источник: заявка Авито».
+4. Tap ✅ Создать → confirm.
+5. Verify the client/lead was created in the (local/staging) CRM.
+6. Verify the inbox log shows handler `text_to_lead`, routeResult `draft_created`, the draftId.
+7. Verify draft audit recorded the lifecycle (durable drafts unchanged).
+8. Verify exactly ONE reply (single-owner; no duplicate AI card).
+
+**Limitations:** screenshots/images are NOT parsed (text only) — a future task; no Mini App/tunnel needed; a
+forwarded sender's identity may be unavailable (Telegram privacy) and is never required/exposed; a no-phone or
+ambiguous lead still falls through to the existing AI intake / clarification (the deterministic owner needs name +
+phone to auto-draft); area extraction is best-effort (e.g. "в центре" may not be captured).
