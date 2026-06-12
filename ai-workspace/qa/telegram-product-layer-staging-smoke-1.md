@@ -483,3 +483,37 @@ No provider/AI/ledger.
 
 **Remaining open:** TELEGRAM-OUTBOX-ADMIN-VIEW-1 (admin UI for outbox status — not built here), TELEGRAM-RUNTIME-LEASE-LOCK-1,
 TELEGRAM-RUNTIME-HA-DESIGN-1, AGENCY-AUDIT-LOG-1.
+
+---
+
+## 16. Pending-flow cancel-or-replace (TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1, 2026-06-12)
+
+**Fixes the repeated «Не понял дату» loop.** When a clarification flow is active (the showing-date flow:
+«Когда показать объект? …») and the user sends a NEW actionable request instead of the expected answer, the bot now
+asks whether to cancel/replace the old flow instead of blindly re-prompting.
+
+**UX:** if a guarded pending flow is active and the new text is a deterministic new intent (NOT a valid clarification):
+> «У вас уже есть незавершённое действие: создание показа — жду дату и время. Отменить его и начать новое?»
+- **«Отменить прошлое и начать новое»** → clears the old pending flow, then **replays the stored new message through
+  the single-owner router** (so it becomes a normal lead/task/note/showing/update draft). No duplicate handling, no AI duplicate.
+- **«Продолжить прошлое»** → keeps the flow, reminds the expected input («…Напишите дату и время показа, например: 15.05 19:30»).
+- **«Отмена»** → keeps the pending flow unchanged, does NOT process the new text.
+
+**Conflict strategy (deterministic, no AI):** `pendingFlowGuard.js` runs in `handleMessage` BEFORE the pending-flow
+branches consume the message. It fires only when (a) a guarded flow is active, (b) the text is NOT a valid clarification
+(showing → `parseShowingDate` fails), AND (c) `detectNewActionableIntent` (the existing task/lead/note/showing/update
+parsers) recognizes a new intent. A valid date answer falls through to the normal flow; chatter/commands never trigger
+a prompt. Callback actions: `pending:replace_confirm|replace_continue|replace_cancel:<conflictId>`.
+
+**Scope:** only the **showing-date** flow is guarded for now (the observed bug; it has a strict expected input via
+`parseShowingDate`). Loose flows (multi-step lead, rejection reason, AI free-text) keep their existing behavior — the
+guard is extensible (`getActivePendingFlow` / `isClarificationForPending`).
+
+**Limitations:** conflict state is **in-memory** (MVP; pending-flow state is itself in-memory today) with a 30-min TTL —
+an old replace prompt tapped after a restart/expiry returns «Действие устарело. Отправьте запрос заново.». One active
+conflict per chat (a new conflicting message replaces the prompt — no stacking). A durable version is a future task. No
+provider/AI/ledger; no token/secret stored.
+
+**Manual QA:** 1) start a showing flow that asks for the date; 2) send lead-like text → see the replace/continue prompt
+(NOT «Не понял дату»); 3) click «Отменить прошлое и начать новое» → new lead draft appears; 4) repeat, click
+«Продолжить прошлое» → date prompt reminder remains; 5) send a valid date «15.05 19:30» → showing is scheduled normally.

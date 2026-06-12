@@ -254,6 +254,19 @@ const { createRuntimeHealth } = require('./runtimeHealth')
 const health = createRuntimeHealth()
 // chatId → draftId of a draft awaiting an ambiguity selection (state-aware fallback).
 const pendingAmbiguityByChat = new Map()
+
+// TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — when a clarification flow is active and
+// the user sends a NEW actionable request, ask replace/continue instead of replying
+// "Не понял дату" repeatedly. Conflict state is in-memory (MVP; durable is a future task).
+const {
+  shouldAskReplacePendingFlow,
+  reminderForPendingFlow,
+  replacePromptText,
+  parsePendingCallback,
+  buildReplacePendingKeyboard,
+  createConflictStore,
+} = require('./pendingFlowGuard')
+const pendingConflicts = createConflictStore()
 let lastLoggedPollErrorCode = null
 // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — once a TELEGRAM_409 (another consumer on the
 // same bot token) is seen, polling stops for this runtime and these guard the loop
@@ -1055,6 +1068,42 @@ async function handleCallback(callback) {
     return
   }
 
+  // TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — resolve a pending-flow conflict:
+  // `pending:replace_confirm|replace_continue|replace_cancel:<conflictId>`.
+  if (type === 'pending') {
+    const parsed = parsePendingCallback(data)
+    if (!parsed) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
+      return
+    }
+    const conflict = pendingConflicts.get(parsed.conflictId)
+    if (!conflict) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, 'Действие устарело. Отправьте запрос заново.')
+      return
+    }
+    pendingConflicts.remove(conflict.id)
+    if (parsed.action === 'replace_confirm') {
+      // Cancel the old pending flow, then re-run the stored new message through the
+      // normal single-owner router (no old flow remains → no duplicate handling).
+      clearAllPendingFlows(chatId)
+      pendingAmbiguityByChat.delete(chatId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await handleMessage({ chat: { id: Number(chatId) || chatId }, from: callback.from, text: conflict.originalText })
+      return
+    }
+    if (parsed.action === 'replace_continue') {
+      // Keep the old pending flow; remind what input is expected.
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, reminderForPendingFlow(conflict.pendingType))
+      return
+    }
+    // replace_cancel — keep the pending flow, do NOT process the new text.
+    await tg('answerCallbackQuery', { callback_query_id: callback.id })
+    await send(chatId, 'Хорошо, оставил прошлое действие без изменений.')
+    return
+  }
+
   // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — resolve an ambiguous entity link
   // for ANY draft: `link:select|none|cancel:<draftId>:<entityType>[:<candidateId>]`.
   // Sets the chosen entity on the draft (no silent link), then shows the normal
@@ -1680,18 +1729,46 @@ async function maybeHandleTextToClientUpdate(message, chatId, text) {
   return true
 }
 
+// TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — the active conversational clarification
+// flow for this chat (only flows with a strict expected input are guarded; the showing
+// date flow is the observed-bug case). Loose flows (multi-step lead, rejection reason,
+// AI free-text) keep their existing behavior.
+function getActivePendingFlow(chatId) {
+  if (showingStates.has(chatId)) return { type: 'showing' }
+  return null
+}
+// A message is a valid clarification for the pending flow → keep the flow, no prompt.
+function isClarificationForPending(text, type) {
+  if (type === 'showing') return !!parseShowingDate(text)
+  return true // unknown flow → never treat a message as a conflicting new intent
+}
+function clearAllPendingFlows(chatId) {
+  leadStates.delete(chatId)
+  leadConfirmStates.delete(chatId)
+  leadPhoneStates.delete(chatId)
+  showingStates.delete(chatId)
+  rejectionStates.delete(chatId)
+  aiInputStates.delete(chatId)
+}
+
 async function handleMessage(message) {
   const chatId = String(message.chat.id)
   const text = textOf(message)
 
   if (text === '/cancel') {
-    leadStates.delete(chatId)
-    leadConfirmStates.delete(chatId)
-    leadPhoneStates.delete(chatId)
-    showingStates.delete(chatId)
-    rejectionStates.delete(chatId)
-    aiInputStates.delete(chatId)
+    clearAllPendingFlows(chatId)
     await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
+    return
+  }
+
+  // TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — if a clarification flow is active and
+  // the user sent a NEW actionable request (deterministic) instead of the expected
+  // answer, ask replace/continue instead of looping "Не понял дату". Runs BEFORE the
+  // pending-flow branches consume the message; valid clarifications fall through.
+  const pendingFlow = getActivePendingFlow(chatId)
+  if (pendingFlow && shouldAskReplacePendingFlow(text, pendingFlow, isClarificationForPending)) {
+    const conflict = pendingConflicts.set({ chatId, pendingType: pendingFlow.type, originalText: text })
+    await send(chatId, replacePromptText(pendingFlow.type), buildReplacePendingKeyboard(conflict.id))
     return
   }
 

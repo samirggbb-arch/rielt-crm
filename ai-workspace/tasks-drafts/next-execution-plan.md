@@ -23,6 +23,16 @@
 
 ---
 
+## Telegram pending-flow cancel-or-replace ✅ (2026-06-12)
+
+`TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1` ✅ — when a clarification flow (showing-date) is active and the user sends a
+NEW actionable request, the bot asks replace/continue instead of looping «Не понял дату». NEW pure
+`telegram-bot/src/pendingFlowGuard.js` + `pending:` callbacks; replace_confirm clears old flow + replays the new
+message through the single-owner router. Deterministic (no AI); conflict state in-memory (durable = future). telegram-bot
+206→217. §16 QA-doc.
+
+---
+
 ## Frontend SWR cached-first data layer — foundation ✅ (2026-06-11)
 
 `FRONTEND-SWR-DATA-LAYER-1` ✅ foundation + key migrations. SWR added (`src/lib/swr.ts` + `src/hooks/useResources.ts`,

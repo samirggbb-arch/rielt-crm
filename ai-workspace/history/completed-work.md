@@ -14999,3 +14999,26 @@ Outbound Telegram sends are now durable with safe bounded retry — if `sendMess
 **Tests:** backend **1912 → 1917 (+5)** — `telegram-outbox.contract.test.ts` (additive model + migration; idempotent create + server-side userId + redaction + no provider/ledger; claim/sent/bounded-backoff/failed/due semantics; secret-guarded endpoints ignoring body.userId) + the 5 outbox mutation exceptions. telegram-bot **198 → 206 (+8)** — `outbox.test.js` (transient/permanent classification, preview/resend-body no-secret, client lifecycle vs a fake durable backend, sent-not-resent + bounded-attempts→failed, bot.js wiring source-scan: send()→sendWithOutbox, create→sending→sent / retry / failed + direct-send fallback, worker claim-before-resend + interval + clear-on-degrade). Backend build ✅ (tsc), `node --check` clean.
 
 **Remaining open:** TELEGRAM-OUTBOX-ADMIN-VIEW-1 (admin UI — storage + retry already in place), TELEGRAM-RUNTIME-LEASE-LOCK-1, TELEGRAM-RUNTIME-HA-DESIGN-1, AGENCY-AUDIT-LOG-1. **Owner deploy note:** apply the additive migration via `prisma migrate deploy`. Owner commits/pushes manually after review.
+
+---
+
+## TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 ✅ (2026-06-12, pending-flow conflict UX)
+
+Fixes the confusing repeated «Не понял дату» behavior: when a clarification flow is active (the showing-date flow asks «Когда показать объект?») and the user sends a NEW actionable request instead of the expected answer, the bot now asks whether to cancel/replace the old flow rather than looping the wrong clarification. **Bot-only — NO backend/migration/env/runtime/main/prod change; NO provider/LLM/EU-gateway, no Coin/ledger.**
+
+**Conflict strategy (deterministic, no AI):** NEW pure `telegram-bot/src/pendingFlowGuard.js`. `detectNewActionableIntent(text)` reuses the existing single-owner parsers (`parseTextToTask`/`parseLeadText`/`parseNoteText`/`parseShowingText`/`parseClientUpdateText`) → `{owner}` or null (commands/chatter/bare-date answers → null). `shouldAskReplacePendingFlow(text, pending, isClarification)` fires only when a guarded flow is active AND the text is NOT a valid clarification AND it IS a new actionable intent. The guard runs in `handleMessage` BEFORE the pending-flow branches consume the message; valid clarifications fall through.
+
+**Scope:** the **showing-date** flow is guarded (the observed bug; strict expected input via `parseShowingDate`). `getActivePendingFlow` returns `{type:'showing'}` when `showingStates.has(chatId)`; `isClarificationForPending('showing', text)` = `!!parseShowingDate(text)`. Loose flows (multi-step lead, rejection reason, AI free-text) keep existing behavior — extensible.
+
+**Callback actions added:** `pending:replace_confirm|replace_continue|replace_cancel:<conflictId>`.
+- **replace_confirm** → `clearAllPendingFlows(chatId)` (cancel old flow, same maps as `/cancel`) + remove conflict + **replay the stored new message through the normal router** by calling `handleMessage({chat:{id}, from, text: originalText})` (no old flow remains → single-owner router creates the new draft; no duplicate handling / no AI duplicate).
+- **replace_continue** → remove conflict, keep the flow, send the expected-input reminder (`reminderForPendingFlow`).
+- **replace_cancel** → remove conflict, KEEP the pending flow, do NOT process the new text («Хорошо, оставил прошлое действие без изменений»).
+
+**UX copy (RU):** prompt «У вас уже есть незавершённое действие: создание показа — жду дату и время. Отменить его и начать новое?» with buttons «Отменить прошлое и начать новое» / «Продолжить прошлое» / «Отмена». Reminder «Продолжаем прошлое действие. Напишите дату и время показа, например: 15.05 19:30.».
+
+**Limitations:** conflict state is **in-memory** (30-min TTL; pending-flow state is itself in-memory today) — an old prompt tapped after restart/expiry → «Действие устарело. Отправьте запрос заново.». One active conflict per chat (a new conflicting message replaces the prompt; no stacking). Durable pending-flow state is a separate future task. No token/secret stored.
+
+**Tests:** telegram-bot **206 → 217 (+11)** — `pendingFlowGuard.test.js`: intent detection (lead/task/note/showing/update + null for chatter/command/bare-date); replace decision (valid date → no prompt; lead-like → prompt; chatter → no prompt; no-pending → never); RU copy; keyboard/callback round-trip + malformed rejected; conflict store set/get/by-chat/one-per-chat/expiry; bot.js wiring source-scan (guard before the showing-step branch; replace_confirm clears + replays; continue reminds; cancel keeps); no provider/ledger/secret. Backend untouched (1917/1917). `node --check` clean.
+
+**Confirmed:** new actionable message during pending clarification no longer loops irrelevant errors; bot asks replace/continue; replacement routes the stored message; continue preserves the flow. Owner commits/pushes manually after review.

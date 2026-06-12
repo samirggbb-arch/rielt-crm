@@ -10,6 +10,19 @@
 
 ---
 
+## Telegram pending-flow UX (2026-06-12)
+
+- **TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1** `✅ done 2026-06-12` — конфликт «активный clarification-флоу + новый
+  actionable-запрос». При активном showing-date флоу и новом интенте бот спрашивает replace/continue вместо повторного
+  «Не понял дату». НОВЫЙ чистый `telegram-bot/src/pendingFlowGuard.js` (детект интента через существующие парсеры — без
+  AI; in-memory conflict-store, TTL 30 мин, один на чат) + `pending:replace_confirm|continue|cancel` колбэки. confirm
+  чистит старый флоу и **переотправляет сохранённый текст через single-owner router**. Скоуп: только showing-date
+  (расширяемо). Conflict-state in-memory (durable — будущая задача). telegram-bot 206→217. §16 QA-дока.
+- **TELEGRAM-PENDING-FLOW-DURABLE-STATE-1** `💡 idea` — перенести pending-flow + conflict state в durable storage
+  (переживает рестарт), как сделано для drafts.
+
+---
+
 ## Frontend — SWR cached-first data layer (2026-06-11)
 
 - **FRONTEND-SWR-DATA-LAYER-1** `✅ foundation done 2026-06-11` — кэш-первый слой данных на SWR. `swr@^2.4.1` +
