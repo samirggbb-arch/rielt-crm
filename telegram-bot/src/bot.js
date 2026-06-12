@@ -250,6 +250,10 @@ async function recordInbox(input) {
 // alongside the container → TELEGRAM_409 + duplicate replies).
 const { inspectRuntime, evaluateGuard, formatRuntimeLine } = require('./runtimeGuard')
 
+// LOCAL-DEV-TELEGRAM-ENV-1 — refuse to start a LOCAL/DEV run pointed at a prod/staging
+// backend (or with the lease/token misconfigured). Runs BEFORE any backend contact.
+const { evaluateLocalConfig } = require('./localConfigGuard')
+
 // TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1 — reusable choose-flow for linking an
 // ambiguous entity (client today; property/deal/lead later) to a Draft Action.
 // Pure/rules-based: no provider, no tokens, no ledger; no silent wrong link.
@@ -2127,6 +2131,23 @@ function runtimeIdentityCheck(botUsername) {
   return info
 }
 
+// LOCAL-DEV-TELEGRAM-ENV-1 — in local/dev mode, refuse to run against a prod/staging
+// backend (or with token/lease misconfigured). Runs before the bot contacts the backend
+// so a dev box can never accidentally drive the real CRM. Never prints the token.
+function localConfigCheck() {
+  const res = evaluateLocalConfig(process.env)
+  for (const w of res.warnings) console.warn(`[telegram-bot] ⚠ ${w}`)
+  if (res.level === 'fail') {
+    for (const e of res.errors) console.error(`[telegram-bot] ✖ ${e}`)
+    console.error(
+      '[telegram-bot] Refusing to start in local mode with unsafe config. Fix CRM_API_URL/CRM_APP_URL ' +
+        '(use http://127.0.0.1) or see ai-workspace/qa/local-dev-telegram-env.md.',
+    )
+    process.exit(1)
+  }
+  return res
+}
+
 // TELEGRAM-RUNTIME-RELIABILITY-1 — safe startup diagnostics (no token/secret printed).
 async function startupDiagnostics() {
   console.log(`[telegram-bot] TELEGRAM_BOT_TOKEN: ${token ? 'set (masked)' : 'MISSING'}`)
@@ -2325,6 +2346,9 @@ async function poll() {
   // Running a second poller for the same token causes 409 Conflict / instability.
   // TELEGRAM-DUPLICATE-POLLING-GUARD-1 now degrades + stops this runtime on 409.
   console.warn('[telegram-bot] ⚠ Ensure only ONE telegram-bot instance is polling for this BOT_TOKEN (duplicate polling → 409 Conflict).')
+  // LOCAL-DEV-TELEGRAM-ENV-1 — gate BEFORE any backend contact so a local run can never
+  // reach a prod/staging CRM. No-op (ok) for staging/prod (runtimeGuard owns that path).
+  localConfigCheck()
   startHealthServer()
   const botUsername = await startupDiagnostics()
 

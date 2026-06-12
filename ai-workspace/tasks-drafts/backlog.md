@@ -10,6 +10,18 @@
 
 ---
 
+## Local dev tooling (2026-06-12)
+
+- **LOCAL-DEV-TELEGRAM-ENV-1** `✅ done 2026-06-12` — безопасный локальный dev-цикл: backend+frontend+бот на localhost
+  против ОТДЕЛЬНОГО dev-бота (@BotFather) и локального Postgres, без деплоя/без касания staging-prod runtime/токенов/БД.
+  НОВЫЕ безопасные шаблоны `backend/.env.local.example`, `frontend/.env.local.example`, `telegram-bot/.env.local.example`
+  (только плейсхолдеры) + НОВЫЙ чистый `telegram-bot/src/localConfigGuard.js` (`evaluateLocalConfig` — в local-режиме
+  FAIL если CRM URL = comisio.ru/api.comisio.ru/*.evometr.ru или нет токена; non-localhost CRM_API_URL = FAIL без
+  `ALLOW_REMOTE_CRM_IN_LOCAL`; lease-on/non-localhost app = WARN; staging/prod → ok, отдаёт строгому `runtimeGuard`).
+  Гейт `localConfigCheck()` в `bot.js` до любого обращения к backend; токен не логируется. Скрипты root `dev:bot`/`dev:all`,
+  bot `check:config`. Lease выключен по умолчанию для local/dev (документировано). Mini App/туннель + webhook — вне scope.
+  +12 bot тестов (telegram-bot 223→235). См. `ai-workspace/qa/local-dev-telegram-env.md` и `completed-work.md`.
+
 ## Telegram pending-flow UX (2026-06-12)
 
 - **TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1** `✅ done 2026-06-12` — конфликт «активный clarification-флоу + новый

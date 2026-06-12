@@ -15056,3 +15056,34 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Tests:** backend **1917 → 1923 (+6** `telegram-runtime-lease.contract.test.ts`: additive model+unique+indexes; additive migration; race-safe acquire [P2002 + conditional steal `count===1` + safeHolder]; renew same-holder+not-expired + reason classification; holder-scoped release; TTL clamp + no secrets/provider/ledger; bot-secret endpoints + required fields**)**, telegram-bot **217 → 223 (+6** `leaseClient.test.js`: client lifecycle vs a fake durable backend [acquire free/held/expired-takeover, renew same/wrong holder, release→reacquire, requires crm fn] + bot.js wiring source-scan**)**. Backend build ✅ (tsc exit 0); `node --check` clean.
 
 **Confirmed:** additive migration only (no destructive ops on existing tables); no token/secret/provider/ledger reference; only this task's files staged. **Owner deploy note:** apply the additive migration via `prisma migrate deploy` before/with the bot rollout. **Owner commits/pushes manually after review.**
+
+---
+
+## LOCAL-DEV-TELEGRAM-ENV-1 ✅ (2026-06-12, safe local dev setup for Telegram bot/backend/frontend)
+
+**Что:** documented + guarded local dev loop so the owner can run backend + frontend + telegram-bot on `localhost` against a **separate dev Telegram bot** and a **local Postgres**, without deploying to staging and without touching staging/prod runtime, tokens, or DB. Removes the slow `commit→push→deploy→wait→test` loop for small bot fixes. **No real env files, no runtime/prod/staging/main changes; Mini App/tunnel + local webhook explicitly out of scope.**
+
+**Env templates (NEW, safe placeholders only — no secrets):**
+- `backend/.env.local.example` — `NODE_ENV=development`, `APP_ENV=local`, localhost host/port, **local** `DATABASE_URL`, random `JWT_SECRET` placeholder, dev `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_SECRET`, AI gates OFF.
+- `frontend/.env.local.example` — `VITE_API_URL=http://127.0.0.1:5001/api` (no prod URL).
+- `telegram-bot/.env.local.example` — dev token, `CRM_API_URL=http://127.0.0.1:5001/api`, `CRM_APP_URL=http://127.0.0.1:5173`, `APP_ENV=local`, `NODE_ENV=development`, `TELEGRAM_RUNTIME_LEASE=0`, with a loud «create a separate dev bot via @BotFather; never use staging/prod tokens» note.
+
+**Local-config guard (NEW `telegram-bot/src/localConfigGuard.js` — PURE, no net/fs/exit, never reads/logs the token value):** `evaluateLocalConfig(env)` → `{level:'ok'|'warn'|'fail', mode, errors, warnings}`.
+- `declaredEnv()` reads operator **intent** (`APP_ENV` wins, else `NODE_ENV`; `APP_ENV=local` is NOT re-classified to prod by a prod-looking URL — that is exactly the misconfig we must catch).
+- **Local mode** (`local|development|dev`): **FAIL** if `CRM_API_URL`/`CRM_APP_URL` host ∈ `comisio.ru` / `api.comisio.ru` / `*.evometr.ru` (hard block — the `ALLOW_REMOTE_CRM_IN_LOCAL` override does NOT relax it); **FAIL** if `CRM_API_URL` is non-localhost unless `ALLOW_REMOTE_CRM_IN_LOCAL=1` → then **WARN**; **WARN** non-localhost `CRM_APP_URL`; **FAIL** if token missing; **WARN** if `TELEGRAM_RUNTIME_LEASE` enabled.
+- **Staging/prod mode** → always `ok`; defers to the unchanged strict `runtimeGuard.js` (must run in the managed container).
+- `hostOf()` parses scheme/port/path/userinfo/IPv6; `isLocalhost`/`isForbiddenHost` helpers.
+
+**Bot wiring (`bot.js`):** `localConfigCheck()` runs at the very top of `poll()` **before** `startHealthServer()`/`startupDiagnostics()` — i.e. before any backend contact — so a local run can never reach a prod/staging CRM. `fail` → logs each error (no token) + `process.exit(1)`; `warn` → logs warnings and continues. Lease unchanged: `leaseEnabled()` is `inspectRuntime().strict` → **off for local/dev, on for staging/prod** by default.
+
+**Scripts (no new dependency — `concurrently` already present):**
+- root `package.json`: `dev:bot` (telegram-bot) + `dev:all` (concurrently backend+frontend+bot). Existing `dev`/`dev:backend`/`dev:frontend`/`dev:telegram`/`build`/`start` unchanged → staging/prod container scripts untouched.
+- `telegram-bot/package.json`: `check:config` (NEW `scripts/check-local-config.js` — prints the guard verdict without starting the bot or any network call; never prints the token) + `localConfigGuard.js`/`check-local-config.js` added to `typecheck`.
+
+**Local DB / startup order (docs):** local Postgres (native or `docker run postgres:16`), `db:generate` + `db:migrate` (prisma migrate dev) against the **local** DB; start order backend → frontend → bot (or `npm run dev:all`); verify `getMe`; text-flow test `/start` → lead text → draft → confirm → check local CRM/admin. Staging-DB debugging documented as **dangerous and non-default**; prod DB never.
+
+**Out of scope (documented):** Mini App/tunnel (no ngrok/cloudflared), local webhook, prod/staging tokens/URLs/DB, old RU runtime, prod/staging containers.
+
+**Tests:** telegram-bot **223 → 235 (+12** `localConfigGuard.test.js`: declaredEnv intent; host parsing; localhost/forbidden helpers; local-mode rejects staging.evometr.ru + comisio.ru/api.comisio.ru (api + app url); allows localhost; non-localhost FAIL unless override→WARN but prod hosts stay blocked; token presence + never leaks token value; lease-on → warn; staging/prod → ok defers to runtimeGuard; bot.js wiring scan [gate before backend contact + exit + lease off for local]**)**. `typecheck` + `node --check` clean. Backend/frontend code untouched (no build needed; no backend/frontend source changed).
+
+**Confirmed:** no real `.env` files created/modified (only `*.env.local.example` templates); no real tokens/secrets; no runtime/prod/staging/main change; no provider/LLM/ledger; no migrations. **Owner commits/pushes manually after review.**
