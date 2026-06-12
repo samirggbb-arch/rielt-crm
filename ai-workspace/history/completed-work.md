@@ -15173,3 +15173,22 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **Important deploy note:** Issues 2 & 3 are already correct at HEAD in code (proven by tests). If they still reproduce on staging, the **staging bot container is running an older image** — redeploy the bot to the current `dev` HEAD. A stale bot would also explain empty inbox logs (Issue 1) since the bot must POST `/telegram/bot/inbox-events`.
 
 **Confirmed:** no commit/push/merge; no prod runtime / prod bot token; no env files; no migrations; no provider/LLM/EU-gateway/AI-credit/ledger; no destructive ops. **Owner commits/pushes manually after review.** Full record: smoke QA §20.
+
+---
+
+## DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1 🟢 (2026-06-12, preflight GREEN — READY, awaiting owner "go")
+
+**Что:** production rollout planning + read-only preflight for the dev→main release of the whole Telegram reliability/product foundation. **No merge/push/deploy/prod-runtime change** (hard constraint: nothing executed without explicit owner approval). Full runbook: `ai-workspace/qa/telegram-production-rollout-1.md`.
+
+**Preflight (all read-only, all GREEN):**
+- **A Repo:** branch `dev`, HEAD `734f256` = `origin/dev` (pushed). `origin/main...origin/dev` = **0  22** → main strictly behind → **fast-forward possible**. All foundation commits present & committed: `db89dae` manual-guard, `30f4157` dup-polling, `6fe5de2` draft-persistence, `79dda5c` draft-audit, `a1ee2ad` inbox-log, `cc3bd17` outbox-retry, `274cbf0` lease-lock, `de00d16` local-dev, `bad4bc3` pending-replace, `33d532c` forwarded-lead, `bbab50a` rollup-smoke-docs, `734f256` live-smoke-fixes. Uncommitted working tree = unrelated FRONTEND-SWR WIP + out-of-scope artifacts + latency docs (docs-only) → NOT carried by a FF, won't ship.
+- **B Migrations:** exactly **5** new on dev, all **additive (CREATE TABLE + indexes, zero destructive ops)**: `telegram_drafts`, `telegram_draft_events`, `telegram_inbox_events`, `telegram_outbox_messages`, `telegram_runtime_leases`.
+- **C Tests/build (dev):** backend **1924/1924**, backend build exit 0, telegram-bot **255/255**, bot typecheck clean, frontend build exit 0 (shipped FE = committed `734f256`; working tree has SWR WIP).
+- **D Staging:** `/api/health` 200; `runtime-lease/acquire` (no secret) 401 (live+guarded). Bot `:3001` internal health + live A–E = owner-confirm.
+- **E Production:** `comisio.ru` + `www.comisio.ru` `/api/health` → **200 ok**, uptime ~26.9h (stable). New Telegram routes arrive with this rollout (prod currently on `ae33e37`). Bot `:3002` health / `docker ps` / webhook = owner/host-only.
+
+**Runbook (owner-executed on "go"):** Step 1 FF merge `git merge --ff-only origin/dev` + push → Step 2 prod `prisma migrate deploy` (additive only; never dev/reset/push) → Step 3 deploy prod backend + verify health 200 & routes 401 → Step 4 deploy/restart `comisio-telegram-bot-prod` (@Comisio_bot) + verify `:3002` lease.acquired/no 409/single runtime → Step 5 prod smoke A–F (start / plain lead / forwarded lead=Аренда / pending-replace / admin logs / health). Rollback plan documented (backend roll back via Coolify; additive migrations safe to leave; bot restart previous image; lease/409 recovery).
+
+**Recommendation:** **proceed on owner "go".** Preflight GREEN — clean FF, additive migrations, all suites pass, both backends healthy. Owner-confirm before prod: staging/prod bot internal health (lease.acquired/no 409), single runtime, webhook empty, old RU stopped.
+
+**Confirmed:** no merge/push/deploy/prod-runtime touch; no env files; no prod tokens exposed; no migrations added/run; no provider/LLM/ledger; no destructive ops; no RU containers. **Owner executes the rollout + commits docs manually.**

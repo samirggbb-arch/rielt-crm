@@ -10,6 +10,17 @@
 
 ---
 
+## Telegram prod rollout (2026-06-12)
+
+- **DEV-TO-MAIN-TELEGRAM-RELIABILITY-ROLLOUT-1** `🟢 preflight GREEN — READY, awaiting owner «go»` — контролируемый
+  dev→main релиз всего Telegram reliability/product блока. Read-only preflight выполнен: dev `734f256` на 22 коммита
+  впереди main `ae33e37` (FF возможен); все foundation-коммиты закоммичены; 5 аддитивных миграций
+  (drafts/draft_events/inbox_events/outbox_messages/runtime_leases) — CREATE TABLE+индексы, без деструктива; backend
+  1924/1924 + bot 255/255 + сборки чистые; staging и prod `/api/health` 200. НЕ выполнено (owner-gated): merge, prod
+  `prisma migrate deploy`, деплой backend+bot, prod smoke. Полный runbook (команды + smoke A–F + rollback) в
+  `qa/telegram-production-rollout-1.md`. **Owner говорит «go» → выполнить Steps 1–5.** Перед prod: подтвердить bot
+  `:300x` health (lease.acquired/нет 409), один runtime, webhook пустой, старые RU остановлены.
+
 ## Telegram live staging smoke fixes (2026-06-12)
 
 - **TELEGRAM-STAGING-LIVE-SMOKE-FIXES-1** `✅ done 2026-06-12` — 3 фикса по итогам owner live-смоука (детерминированно,
