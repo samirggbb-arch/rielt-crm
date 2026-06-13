@@ -15218,3 +15218,25 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 **PENDING owner decision (stop-and-report):** wiring the module into the live bot.js `aiFallback` requires a **production AI transport** — a backend `/telegram/bot/classify-intent` endpoint (model + prompt; the existing `/parse-lead` is lead-only) with a billing `operationType` (parse-lead uses `checkAiBalance`/`spendAiCredits` for `lead_parsing`), which may need a new AI-operation enum/**migration**. That is an env/config/billing decision, so per the task's hard constraints it was **deferred, not made**. The current fallback `handleIntakeLead` (lead-only) is left **unchanged**.
 
 **Confirmed:** no env files; no migrations; no backend; no bot.js live-pipeline change; no runtime/main/prod touch; no provider/secret exposure; no duplicate-polling/runtime-lease code touched; no unrelated WIP staged. **Owner commits/pushes manually after review.**
+
+---
+
+## TELEGRAM-AI-INTENT-CLASSIFY-BACKEND-1 ✅ (2026-06-13, backend classifier + billing-safe transport wired on dev)
+
+**Что:** wired the draft-only AI fallback ([[TELEGRAM-AI-INTENT-FALLBACK-1]]) through the backend so it can run in production. The bot classifies text its deterministic parsers didn't understand via a new backend AI endpoint, then renders a confirm-gated draft or a clarification — **never a direct CRM write**. **No env / migration / runtime / backend-deploy / main / prod change.**
+
+**Billing decision (owner, MVP):** reuse the EXISTING `lead_parsing` operationType (cost 1 Coin) — **no new operationType, no Prisma enum/schema migration.** Ledger row tagged `relatedEntityType: 'telegram_intent_classification'`; logged with `feature: telegram_intent_classification`, `source: telegram_ai_fallback`, `intent: <detected>`.
+
+**Backend (additive):**
+- NEW `backend/src/services/telegram-intent.service.ts` — `classifyTelegramIntent(userId, text)` over the EXISTING EU-gateway/HMAC transport `requestClaudeJson` (reuses `CLAUDE_PARSING_MODEL`, `actionType: 'lead_parsing'`, `feature: 'telegram_intent_classification'`); `validateIntentResponse()` **re-validates the model JSON server-side** into the strict schema (raw output never trusted; `safety.requiresConfirmation` forced true; unknown/ malformed → `UNKNOWN_CLASSIFICATION`).
+- `backend/src/services/telegram.service.ts` — `classifyIntentFromTelegram(chatId, text)`: balance check FIRST (`lead_parsing`) → `aiSkipped` on insufficient credits; spend 1 Coin ONLY when `aiUsed` (3-state coin policy); marks feature/source/intent in logs.
+- `backend/src/controllers/telegram.controller.ts` — `botClassifyIntent` (`hasBotAccess` first; inline `chatId`+`text`; safe 200 degrade on error).
+- `backend/src/routes/telegram.routes.ts` — `POST /bot/classify-intent`.
+
+**Bot:**
+- NEW `telegram-bot/src/aiIntentClient.js` — pure factory `createIntentClassifier({ crm })` → `classify(chatId, text)` via the existing `crm()` helper (bot makes NO direct LLM call); network/shape errors degrade to `{classification:null}` (caller asks a clarification).
+- `telegram-bot/src/bot.js` — `handleIntakeLead`'s body now drives `runAiIntentFallback` with the injected classifier; lead draft reuses the existing `aiLeadStates` + `aiConfirmKeyboard` card (save → `/parsed-leads` ONLY on explicit confirm). **The pinned `aiFallback: async () => await handleIntakeLead(message)` wiring line is byte-identical** → all 6 pinned single-owner contract tests stay green.
+
+**Tests/build:** backend **1924 → 1940 (+16** — pure `validateIntentResponse` matrix incl. malformed→null, fenced-JSON, confidence clamp, forced `requiresConfirmation`, no-provider→aiUsed=false; source-scan: route wired, `hasBotAccess` gate, balance-before-provider, spend-only-on-aiUsed, no new operationType/migration, no prisma writes in the classifier**)**; telegram-bot **279 → 287 (+8** — adapter with mock `crm` + bot.js wiring scan**)**; backend build clean; bot typecheck clean. Added the new route to `MUTATION_EXCEPTIONS` (route-hardening contract) with rationale.
+
+**Confirmed:** no env vars added (reuses `AI_GATEWAY_*` / `CLAUDE_PARSING_MODEL`); no migrations; no runtime/main/prod touch; no backend deploy; no secrets exposed; deterministic-first + durable drafts/audit + pending-flow + outbox + runtime-lease + duplicate-polling all preserved; no unrelated WIP staged. **Next: staging smoke before any prod rollout.**

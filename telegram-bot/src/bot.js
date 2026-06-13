@@ -207,6 +207,13 @@ draftRegistry.register('update_client', buildUpdateClientIntent())
 // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
 const { runTextPipeline } = require('./textRouter')
 
+// TELEGRAM-AI-INTENT-FALLBACK-1 / -CLASSIFY-BACKEND-1 — draft-only AI fallback: the
+// classifier runs in the backend (balance-gated); the bot only renders a confirm-gated
+// draft or a clarification. NEVER a direct CRM write. `crm` is hoisted (declared below).
+const { runAiIntentFallback } = require('./aiIntentFallback')
+const { createIntentClassifier } = require('./aiIntentClient')
+const classifyIntent = createIntentClassifier({ crm })
+
 // TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action store (Postgres via backend).
 // The in-memory draftStore above is now only a write-through cache / ambiguity
 // working copy; confirm/cancel resolve against the backend so they survive restarts.
@@ -866,34 +873,38 @@ async function handleIntakeLead(message) {
   if (!rawText || rawText.startsWith('/')) return false
   currentRoute = { routeResult: 'ai_fallback_used' } // TELEGRAM-INBOX-EVENT-LOG-1 (AI fallback owns this message)
 
-  const { source, sourceMeta } = detectForwardedSource(message)
+  const { sourceMeta } = detectForwardedSource(message)
 
-  const result = await crm('/telegram/bot/parse-lead', {
-    method: 'POST',
-    body: JSON.stringify({ chatId, text: rawText, source, sourceMeta }),
-  })
-
-  // Backend heuristic: text does not look like a lead
-  if (result.isLead === false) {
-    await send(chatId, 'Похоже, это не лид. Чтобы создать лида, отправьте описание клиента или используйте /lead')
-    return true
-  }
-
-  // Insufficient Coins or AI blocked
-  if (result.aiSkipped) {
+  // TELEGRAM-AI-INTENT-CLASSIFY-BACKEND-1 — ask the backend to classify (balance-gated;
+  // the provider runs in the backend, never here).
+  const { aiSkipped, classification } = await classifyIntent(chatId, rawText)
+  if (aiSkipped) {
     await send(chatId, '🪙 Недостаточно Comisio Coins для AI-парсинга.\nПополните баланс или создайте лида вручную: /lead')
     return true
   }
 
-  const key = `${Date.now()}`
-  aiLeadStates.set(key, { chatId, rawText, parsed: result.parsed })
-  const parsed = result.parsed || {}
-  const isFallback = !result.aiUsed
-  const sourceLabel = result.sourceLabel || (source === 'forwarded_text' ? '📩 Пересланное сообщение' : '✍️ Текстовое сообщение')
-  const isLowData = isFallback && countLeadFields(parsed) < 2
-  await send(chatId, buildLeadCardLines(parsed, { isFallback, sourceLabel, isLowData }), aiConfirmKeyboard(key))
-
-  return true
+  // Draft-only AI fallback: the module can ONLY produce a confirm-gated draft or a
+  // clarification — it never writes to the CRM. The lead draft reuses the existing
+  // aiLeadStates + aiConfirmKeyboard confirm card (save → /telegram/bot/parsed-leads).
+  return runAiIntentFallback({
+    text: rawText,
+    classify: async () => classification,
+    handlers: {
+      createLeadDraft: async (payload, { intro }) => {
+        const key = `${Date.now()}`
+        const parsed = { ...payload, sourceMeta }
+        aiLeadStates.set(key, { chatId, rawText, parsed })
+        currentRoute = { routeResult: 'draft_created', draftId: key }
+        const isLowData = countLeadFields(parsed) < 2
+        const card = buildLeadCardLines(parsed, { sourceLabel: payload.sourceLabel || 'AI fallback', isLowData })
+        await send(chatId, `${intro}\n\n${card}`, aiConfirmKeyboard(key))
+      },
+      sendClarification: async (text) => {
+        currentRoute = { routeResult: 'clarification_sent' }
+        await send(chatId, text)
+      },
+    },
+  })
 }
 
 async function handleToday(chatId) {

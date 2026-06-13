@@ -3,6 +3,8 @@ import prisma from '../utils/prisma'
 import { parseLeadText, type ParsedLead } from './claude.service'
 import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError, AiBlockedError } from './ai-credits.service'
 import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
+import { classifyTelegramIntent } from './telegram-intent.service'
+import { logger } from '../utils/logger'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 import * as tasksService from './tasks.service'
@@ -250,6 +252,53 @@ export async function parseLeadTextFromTelegram(chatId: string, rawText: string)
     parsed: parseResult.parsed,
     aiUsed: parseResult.aiUsed,
   }
+}
+
+// TELEGRAM-AI-INTENT-CLASSIFY-BACKEND-1 — classify an inbound message the bot's
+// deterministic parsers didn't understand. Mirrors parseLeadTextFromTelegram's
+// balance/spend pattern exactly (reuses the `lead_parsing` operationType — no new
+// operationType, no migration). The classification is draft/clarification material
+// only; this NEVER writes to the CRM.
+export async function classifyIntentFromTelegram(chatId: string, rawText: string) {
+  const settings = await findSettingsByChatId(chatId)
+
+  // Check Comisio Coins balance before calling the provider.
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
+  if (!balanceCheck.allowed) {
+    return {
+      aiSkipped: true,
+      reason: 'insufficient_credits' as const,
+      balance: balanceCheck.balance,
+      classification: null,
+    }
+  }
+
+  const result = await classifyTelegramIntent(settings.userId, rawText)
+
+  // Spend 1 Coin ONLY when the provider actually ran AND returned a valid result.
+  if (result.aiUsed) {
+    await spendAiCredits(settings.userId, 'lead_parsing', {
+      provider: 'anthropic',
+      model: result.model,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      providerCostUsd: result.providerCostUsd,
+      providerCostRub: result.providerCostRub,
+      durationMs: result.durationMs,
+      callStatus: 'success',
+      relatedEntityType: 'telegram_intent_classification',
+    })
+  }
+
+  // Mark feature/source/intent in logging (no PII — only the intent label).
+  logger.info('[telegram intent classify]', {
+    feature: 'telegram_intent_classification',
+    source: 'telegram_ai_fallback',
+    intent: result.parsed.intent,
+    aiUsed: result.aiUsed,
+  })
+
+  return { aiSkipped: false, aiUsed: result.aiUsed, classification: result.parsed }
 }
 
 export async function parseIntakeFromTelegram(

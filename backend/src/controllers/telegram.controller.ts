@@ -636,6 +636,25 @@ export async function botParseLead(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-AI-INTENT-CLASSIFY-BACKEND-1 — classify an inbound message the bot's
+// deterministic parsers didn't understand. Draft/clarification material only — this
+// route NEVER writes to the CRM. Bot-secret guarded like every other /bot route.
+export async function botClassifyIntent(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, text } = req.body ?? {}
+    if (!chatId || !text) {
+      res.status(400).json({ error: 'chatId and text are required' })
+      return
+    }
+    res.json(await telegramService.classifyIntentFromTelegram(String(chatId), String(text)))
+  } catch (err) {
+    logger.error('[telegram classify-intent] failed', err)
+    // Degrade safely: no classification → the bot asks a clarification (never a draft/write).
+    res.status(200).json({ aiSkipped: false, aiUsed: false, classification: null })
+  }
+}
+
 export async function botCreateParsedLead(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
