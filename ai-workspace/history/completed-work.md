@@ -15239,4 +15239,21 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 
 **Tests/build:** backend **1924 → 1940 (+16** — pure `validateIntentResponse` matrix incl. malformed→null, fenced-JSON, confidence clamp, forced `requiresConfirmation`, no-provider→aiUsed=false; source-scan: route wired, `hasBotAccess` gate, balance-before-provider, spend-only-on-aiUsed, no new operationType/migration, no prisma writes in the classifier**)**; telegram-bot **279 → 287 (+8** — adapter with mock `crm` + bot.js wiring scan**)**; backend build clean; bot typecheck clean. Added the new route to `MUTATION_EXCEPTIONS` (route-hardening contract) with rationale.
 
-**Confirmed:** no env vars added (reuses `AI_GATEWAY_*` / `CLAUDE_PARSING_MODEL`); no migrations; no runtime/main/prod touch; no backend deploy; no secrets exposed; deterministic-first + durable drafts/audit + pending-flow + outbox + runtime-lease + duplicate-polling all preserved; no unrelated WIP staged. **Next: staging smoke before any prod rollout.**
+**Confirmed:** no env vars added (reuses `AI_GATEWAY_*` / `CLAUDE_PARSING_MODEL`); no migrations; no runtime/main/prod touch; no backend deploy; no secrets exposed; deterministic-first + durable drafts/audit + pending-flow + outbox + runtime-lease + duplicate-polling all preserved; no unrelated WIP staged.
+
+---
+
+## TELEGRAM-AI-INTENT-FALLBACK-VAGUE-TEXT-FIX-1 ✅ + STAGING RE-SMOKE GREEN (2026-06-13, bot-only)
+
+**Что:** hardened the draft-only AI fallback so vague/low-info text can never produce an empty saveable lead draft. A `create_lead` classification WITHOUT both `clientName` and `phone` now ALWAYS returns the fixed safe clarification — the missing-fields branch no longer lets a model-supplied `clarificationQuestion` override it. Bot-only; **no backend/env/migration/runtime change.**
+
+**Files:** `telegram-bot/src/aiIntentFallback.js` (exact copy «Я понял, что это может быть лид, но не хватает имени и телефона. Напишите, пожалуйста: имя клиента и номер.» + deterministic missing-fields branch), `telegram-bot/test/aiIntentFallback.test.js` (**+7** tests: name-only / phone-only / empty-entities vague text / messy-lead-with-name+phone-still-drafts / AI-create_task→clarify / no-CRM-write). telegram-bot **287 → 294**, typecheck clean. Committed `09f893c`, pushed to `origin/dev`. Root cause of the staging symptom: the bot image predated the guard; the committed code (`457cf76`) already gated on name+phone — this commit makes it explicit + test-locked.
+
+**Staging LIVE SMOKE GREEN (2026-06-13)** — after redeploying ONLY `comisio-telegram-bot-staging` (@rielt_crm_bot, `:3001`) to `origin/dev` `09f893c` (prod `:3002`/@Comisio_bot and RU containers untouched):
+- **T1 messy lead** → confirm-gated lead card → confirm = **exactly one** lead created (no duplicate).
+- **T2 task intent** → confirm-gated task card → task created (deterministic task flow unchanged).
+- **T3 vague text** «ну там короче клиент вроде что-то хотел» → **clarification only**; **no empty draft, no «✅ Сохранить», no pre-confirm CRM write.**
+- `POST /api/telegram/bot/classify-intent` → 401-guarded; staging bot health ok (`status ok`, `pollingActive true`, no `TELEGRAM_409`, no 404/500 loop).
+- Full record: `ai-workspace/qa/telegram-ai-intent-classify-staging-smoke-1.md`.
+
+**Confirmed:** staging only; no main/prod/RU touch; no env/migration/runtime/deploy; no secrets. **Recommendation: AI intent classifier block (`457cf76` + `09f893c`) is READY for the dev→main rollout.** **Owner commits docs + executes rollout manually.**
