@@ -46,7 +46,7 @@ const PREVIEW_MAX = 280
 const COPY = {
   leadDraftIntro: 'Я распознал заявку через ИИ. Проверьте данные перед созданием.',
   leadMissingFields:
-    'Я понял, что это лид, но не хватает телефона или имени. Уточните, пожалуйста: имя и телефон клиента.',
+    'Я понял, что это может быть лид, но не хватает имени и телефона. Напишите, пожалуйста: имя клиента и номер.',
   lowConfidence:
     'Не уверен, что правильно понял. Напишите, пожалуйста, что нужно сделать: создать лида, задачу или показ.',
   unsupportedIntent:
@@ -226,11 +226,13 @@ function evaluateAiIntent(parsed, { originalText } = {}) {
         audit: { handler: 'ai_fallback', routeResult: 'draft_created' },
       }
     }
-    // Understood as a lead but not enough to draft → ask for the missing fields.
+    // Understood as a (possible) lead but WITHOUT name+phone → NEVER a draft. Always
+    // the fixed, safe clarification (do not let the model's free-text override it, so a
+    // vague message can't produce an empty saveable draft). TELEGRAM-AI-INTENT-FALLBACK-VAGUE-TEXT-FIX-1.
     return {
       action: 'clarify',
       reason: 'lead_missing_fields',
-      message: v.clarificationQuestion || COPY.leadMissingFields,
+      message: COPY.leadMissingFields,
       audit: { handler: 'ai_fallback', routeResult: 'clarification_sent', errorCode: 'missing_fields' },
     }
   }

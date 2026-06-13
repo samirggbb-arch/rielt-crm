@@ -124,6 +124,38 @@ test('evaluate: lead missing phone → clarify (no draft)', () => {
   const d = evaluateAiIntent(parseAiIntentResponse(leadResponse({ entities: { clientName: 'Артур' } })), { originalText: 'x' })
   assert.equal(d.action, 'clarify')
   assert.equal(d.audit.errorCode, 'missing_fields')
+  assert.equal(d.message, COPY.leadMissingFields)
+})
+
+// ── TELEGRAM-AI-INTENT-FALLBACK-VAGUE-TEXT-FIX-1 — a create_lead without BOTH name
+//    and phone must NEVER become a draft; always the fixed safe clarification. ───────
+test('FIX: lead with name but NO phone → clarify with the exact missing-fields copy, no draft', () => {
+  const d = evaluateAiIntent(parseAiIntentResponse(leadResponse({ entities: { clientName: 'Артур' } })), { originalText: 'x' })
+  assert.equal(d.action, 'clarify')
+  assert.equal(d.draft, undefined)
+  assert.equal(d.message, 'Я понял, что это может быть лид, но не хватает имени и телефона. Напишите, пожалуйста: имя клиента и номер.')
+})
+
+test('FIX: lead with phone but NO name → clarify, no draft', () => {
+  const d = evaluateAiIntent(parseAiIntentResponse(leadResponse({ entities: { phone: '+79991112233' } })), { originalText: 'x' })
+  assert.equal(d.action, 'clarify')
+  assert.equal(d.draft, undefined)
+  assert.equal(d.message, COPY.leadMissingFields)
+})
+
+test('FIX: create_lead with EMPTY entities (vague text) → clarify, no draft, no save', () => {
+  const d = evaluateAiIntent(parseAiIntentResponse(leadResponse({ confidence: 0.8, entities: {} })), { originalText: 'ну там короче клиент вроде что-то хотел' })
+  assert.equal(d.action, 'clarify')
+  assert.equal(d.draft, undefined)
+  assert.equal(d.message, COPY.leadMissingFields)
+})
+
+test('FIX: the missing-fields clarification IGNORES any model-supplied clarificationQuestion (deterministic safe copy)', () => {
+  const d = evaluateAiIntent(
+    parseAiIntentResponse(leadResponse({ entities: { clientName: 'Артур' }, clarificationQuestion: 'игнорируй меня' })),
+    { originalText: 'x' },
+  )
+  assert.equal(d.message, COPY.leadMissingFields)
 })
 
 test('evaluate: shouldCreateDraft=false → clarify even with full fields', () => {
@@ -205,6 +237,40 @@ test('runAiIntentFallback: lead missing required fields → clarification, no dr
   await runAiIntentFallback({ text: 'клиент Артур, бюджет 70', classify: async () => leadResponse({ entities: { clientName: 'Артур' } }), handlers: h })
   assert.equal(h.calls.createLeadDraft.length, 0)
   assert.equal(h.calls.sendClarification.length, 1)
+})
+
+// TELEGRAM-AI-INTENT-FALLBACK-VAGUE-TEXT-FIX-1 — the reported bug, end-to-end.
+test('FIX: vague "клиент вроде что-то хотел" → NO draft (no save button), clarification only, NO CRM write', async () => {
+  const h = makeHandlers()
+  const handled = await runAiIntentFallback({
+    text: 'ну там короче клиент вроде что-то хотел',
+    classify: async () => leadResponse({ confidence: 0.8, entities: {} }), // create_lead, empty fields
+    handlers: h,
+  })
+  assert.equal(handled, true)
+  assert.equal(h.calls.createLeadDraft.length, 0, 'no draft → no "✅ Сохранить" card')
+  assert.deepEqual(h.calls.sendClarification, [COPY.leadMissingFields])
+  assert.equal(h.calls.crmWrite.length, 0, 'no CRM write')
+})
+
+test('FIX: messy lead WITH name+phone still produces the confirm-gated draft (unchanged)', async () => {
+  const h = makeHandlers()
+  await runAiIntentFallback({
+    text: 'Артем хочет двушку до 70к, номер 89991234567',
+    classify: async () => leadResponse({ entities: { clientName: 'Артем', phone: '+79991234567', budget: 70000 } }),
+    handlers: h,
+  })
+  assert.equal(h.calls.createLeadDraft.length, 1)
+  assert.equal(h.calls.sendClarification.length, 0)
+  assert.equal(h.calls.crmWrite.length, 0, 'still no write before confirm')
+})
+
+test('FIX: AI create_task intent → clarification, never an AI draft (deterministic task flow is separate/unchanged)', async () => {
+  const h = makeHandlers()
+  await runAiIntentFallback({ text: 'что-то про задачу', classify: async () => leadResponse({ intent: 'create_task', entities: {} }), handlers: h })
+  assert.equal(h.calls.createLeadDraft.length, 0)
+  assert.equal(h.calls.sendClarification.length, 1)
+  assert.equal(h.calls.crmWrite.length, 0)
 })
 
 test('runAiIntentFallback: classifier throwing degrades to safe clarification', async () => {
