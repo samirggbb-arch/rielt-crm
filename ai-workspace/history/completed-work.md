@@ -15257,3 +15257,24 @@ Bot-secret endpoints `POST /api/telegram/bot/runtime-lease/acquire|renew|release
 - Full record: `ai-workspace/qa/telegram-ai-intent-classify-staging-smoke-1.md`.
 
 **Confirmed:** staging only; no main/prod/RU touch; no env/migration/runtime/deploy; no secrets. **Recommendation: AI intent classifier block (`457cf76` + `09f893c`) is READY for the dev→main rollout.** **Owner commits docs + executes rollout manually.**
+
+---
+
+## TELEGRAM-AI-PRODUCTION-ROLLOUT-1 ✅ CLOSED — production LIVE & green (2026-06-14)
+
+**Что:** the AI intent classifier block (`7ea025a`→`457cf76`→`09f893c`→`cad0ed2`) was fast-forwarded to `main` (`cad0ed2`), deployed to production, and the Telegram bot runtimes were recovered + canonicalized to EU-only. Prod + staging live smoke passed. Docs-only closeout; **no source/runtime/env/migration change.**
+
+**Production verified:** `comisio.ru/api/health` 200; `classify-intent`/`leads`/`inbox-events`/`runtime-lease/acquire` 401, `outbox/due` 401 (route surface 200/401×5). Billing reuses `lead_parsing` (no new operationType, no migration); AI never writes to CRM (draft/clarification only, confirm mandatory).
+
+**Runtime canonicalization (authoritative):** Telegram pollers run **ONLY on EU host `ams-1-vm-3rua` / `147.45.228.107`** — `comisio-telegram-bot-prod` (@Comisio_bot, `:3002`, lease `telegram-bot:prod:Comisio_bot`, status ok / pollingActive true / duplicatePollingDetected false / no persistent 409) and `comisio-telegram-bot-staging` (@rielt_crm_bot, `:3001`, lease `telegram-bot:staging:rielt_crm_bot`). **Old IP `217.18.60.125` is DEPRECATED.**
+- **RU `7912636-ts930841` — NEVER STOP** backend/app: `lpijtp2qsv9y24ukbaps8rqo-161304346746` (prod → comisio.ru/api 200), `n4gyjvsch70af9hdyjl80oo3-160106882501` (staging → staging.evometr.ru/api 200).
+- **RU former duplicate pollers — MUST STAY STOPPED** (`restart=no`, exited): `lzrazf8qkskd1p7en36pdgi2-161115970553` (held prod lease), `a9h0w7cc6haqiw8c6japfvpm-155941205715` (held staging lease). Both ran `node src/bot.js`.
+- **Rule:** `TELEGRAM_BOT_TOKEN` in env ≠ poller; only `node src/bot.js` polls. Backend/app containers carry Telegram env for outbound sendMessage / login verification and must not be confused with pollers (the `rielt-crm:*` image builds backend only — no poller code).
+
+**Recovery:** prod bot was stale (CI does NOT build the bot image — only manual EU builds do). Rebuilt from clean **`/root/comisio-cad0ed2/telegram-bot`** (NOT stale `/root/comisio`@`afce6d8`); freshness verified inside the prod container (`classify-intent`, «не хватает имени», `hasLeadRequiredFields`). RU duplicate pollers stopped → EU bots acquired the leases (no 409); RU backend stayed 200/200 throughout.
+
+**Live smoke:** prod @Comisio_bot T1 lead→confirm-gated→one lead; T2 task→confirm-gated; T3 vague→clarification only, no empty draft, no «✅ Сохранить», no pre-confirm write. Staging @rielt_crm_bot T3→clarification only. Tests at `cad0ed2`: backend 1940/1940, telegram-bot 294/294.
+
+**⚠️ Open follow-up — INFRA-BOT-CI-CD-HARDENING-1:** CI-built bot images → GHCR; dedicated bot deploy service (not accidental Coolify app containers); bot `/health` to expose `gitSha`/`buildTime`/`version`; docker labels (`role`/`environment`/`botUsername`/`gitSha`); safe lease retry/reclaim; duplicate-poller detection runbook (`docker ps` → `node src/bot.js` scan → lease health → 409 handling); hard rule "never stop RU backend/app when fixing pollers"; investigate `eu-ai-gateway` **unhealthy** separately.
+
+**Confirmed:** no migrations, no env edits, no backend deploy in closeout, no source/runtime change, RU backend/app untouched & healthy, RU duplicate pollers remain stopped, no secrets. Full record: `ai-workspace/qa/telegram-ai-production-rollout-1.md`.

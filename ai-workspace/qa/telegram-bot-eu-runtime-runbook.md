@@ -1,7 +1,20 @@
 # Telegram bot — EU/Amsterdam runtime runbook (TELEGRAM-BOT-EU-RUNTIME-DOCS-1)
 
+> ## ⚠️ 2026-06-14 — CANONICAL HOST + RUNTIME UPDATE (read FIRST)
+> - **Canonical EU bot host is now `ams-1-vm-3rua` / `147.45.228.107`.** Any older IP in this doc
+>   (e.g. **`217.18.60.125`**) is **DEPRECATED — do NOT use it for bot runtime tasks.**
+> - **Telegram pollers run ONLY on EU.** `comisio-telegram-bot-prod` (@Comisio_bot, `:3002`,
+>   lease `telegram-bot:prod:Comisio_bot`) + `comisio-telegram-bot-staging` (@rielt_crm_bot, `:3001`).
+> - **RU host `7912636-ts930841` runs backend/app ONLY — NEVER STOP:**
+>   `lpijtp2qsv9y24ukbaps8rqo-161304346746` (prod API), `n4gyjvsch70af9hdyjl80oo3-160106882501` (staging API).
+> - **Former duplicate RU pollers MUST STAY STOPPED** (`restart=no`, exited):
+>   `lzrazf8qkskd1p7en36pdgi2-161115970553`, `a9h0w7cc6haqiw8c6japfvpm-155941205715`.
+> - **RULE:** `TELEGRAM_BOT_TOKEN` in env ≠ poller — only a process running **`node src/bot.js`** is a poller.
+> - **Build prod bot ONLY from a clean checkout** (e.g. `/root/comisio-cad0ed2/telegram-bot`); **NOT** stale `/root/comisio`.
+> - Full closeout: `ai-workspace/qa/telegram-ai-production-rollout-1.md`. Follow-up: `INFRA-BOT-CI-CD-HARDENING-1`.
+
 **Status:** ✅ **Canonical operational runbook for the live STAGING + PRODUCTION Telegram bot runtimes (EU/Amsterdam).**
-**Snapshot:** 2026-06-11. **Scope:** operate the standalone `telegram-bot` containers that now run on the EU VPS.
+**Snapshot:** 2026-06-11 (host/IDs banner updated 2026-06-14). **Scope:** operate the standalone `telegram-bot` containers that run on the EU VPS.
 
 > **2026-06-11 — PRODUCTION is LIVE.** `comisio-telegram-bot-prod` (@Comisio_bot, port 3002, `https://comisio.ru/api`)
 > now runs alongside staging — see **§2b**. The prod-rollout + duplicate-polling resolution are recorded in
