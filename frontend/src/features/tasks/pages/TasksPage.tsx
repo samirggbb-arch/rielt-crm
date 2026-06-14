@@ -288,9 +288,10 @@ export default function TasksPage() {
     ].filter((group) => group.tasks.length > 0)
   }, [filter, visibleTasks])
 
+  // TASK-CREATE-MODAL-1 — on error, RE-THROW so CreateTaskPanel keeps the modal open
+  // and shows the error inline (instead of closing + a page-level banner).
   async function createTask(data: { title: string; description: string; priority: TaskPriority; dueDate: string; dueTime: string; clientId: string }) {
     setSaving(true)
-    setError('')
     try {
       const dueAt = data.dueDate ? `${data.dueDate}T${data.dueTime || '00:00'}:00` : null
       const created = await tasksApi.create({
@@ -303,8 +304,6 @@ export default function TasksPage() {
       setTasks((prev) => [created, ...prev])
       setNotice('Задача создана')
       window.dispatchEvent(new Event('tasks-changed'))
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Не удалось создать задачу'))
     } finally {
       setSaving(false)
     }

@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ModalShell } from '@/components/comisio'
+import { getApiErrorMessage } from '@/api/errors'
 import { localYMD } from '@/utils/date'
 import type { Client } from '@/types/client'
 import type { TaskPriority } from '@/types/task'
@@ -25,7 +26,7 @@ interface CreateTaskPanelProps {
     dueDate: string
     dueTime: string
     clientId: string
-  }) => void
+  }) => void | Promise<void>
   onClose?: () => void
 }
 
@@ -41,18 +42,37 @@ export function CreateTaskPanel({
   const [dueDate, setDueDate] = useState(localYMD(new Date()))
   const [dueTime, setDueTime] = useState('')
   const [clientId, setClientId] = useState('')
+  // TASK-CREATE-MODAL-1 — own the submit lifecycle so the modal stays OPEN on error
+  // (await the create instead of closing optimistically); guards double-submit.
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
-  function submit(event: FormEvent) {
+  const busy = submitting || saving
+
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!title.trim()) return
-    onCreate({ title, description, priority, dueDate, dueTime, clientId })
-    setTitle('')
-    setDescription('')
-    setPriority('medium')
-    setDueDate(localYMD(new Date()))
-    setDueTime('')
-    setClientId('')
-    onClose?.()
+    if (busy) return // no duplicate create on double submit
+    if (!title.trim()) {
+      setError('Укажите название задачи')
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      await onCreate({ title, description, priority, dueDate, dueTime, clientId })
+      // success only → reset + close. On error we keep the form + values for retry.
+      setTitle('')
+      setDescription('')
+      setPriority('medium')
+      setDueDate(localYMD(new Date()))
+      setDueTime('')
+      setClientId('')
+      onClose?.()
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Не удалось создать задачу. Попробуйте ещё раз.'))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -72,7 +92,7 @@ export function CreateTaskPanel({
       footer={
         <>
           {onClose ? (
-            <button type="button" className="cm-action ghost" onClick={onClose} disabled={saving}>
+            <button type="button" className="cm-action ghost" onClick={onClose} disabled={busy}>
               Отмена
             </button>
           ) : null}
@@ -80,8 +100,8 @@ export function CreateTaskPanel({
           <Button
             type="submit"
             form={FORM_ID}
-            loading={saving}
-            disabled={!title.trim()}
+            loading={busy}
+            disabled={!title.trim() || busy}
             className="justify-center"
           >
             + Создать задачу
@@ -138,6 +158,7 @@ export function CreateTaskPanel({
             <input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} className="cm-input" />
           </div>
         </div>
+        {error && <div className="dm-error" role="alert">{error}</div>}
       </form>
     </ModalShell>
   )
