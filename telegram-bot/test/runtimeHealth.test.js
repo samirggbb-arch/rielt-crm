@@ -90,6 +90,36 @@ test('redact strips token-like substrings', () => {
   assert.ok(!/AAH-SuperSecretTokenValue1234567890/.test(redact('bot123:AAH-SuperSecretTokenValue1234567890 failed')))
 })
 
+// INFRA-BOT-CI-CD-HARDENING-1 — identity/build provenance in the snapshot.
+test('meta: build/identity fields surface in snapshot (opts.meta + setMeta), no secrets', () => {
+  const c = clockable()
+  const h = createRuntimeHealth({
+    now: c.now,
+    meta: { serviceName: 'telegram-bot', role: 'telegram-bot', gitSha: 'abc1234', buildTime: '2026-06-14T00:00:00Z', imageVersion: 'main-abc1234' },
+  })
+  h.setMeta({ environment: 'prod', botUsername: '@Comisio_bot', container: true })
+  const snap = h.snapshot()
+  assert.equal(snap.serviceName, 'telegram-bot')
+  assert.equal(snap.role, 'telegram-bot')
+  assert.equal(snap.gitSha, 'abc1234')
+  assert.equal(snap.buildTime, '2026-06-14T00:00:00Z')
+  assert.equal(snap.imageVersion, 'main-abc1234')
+  assert.equal(snap.environment, 'prod')
+  assert.equal(snap.botUsername, '@Comisio_bot')
+  assert.equal(snap.container, true)
+  // meta must not clobber runtime fields
+  assert.equal(snap.pollingActive, false)
+  assert.ok('lease' in snap)
+})
+
+test('meta defaults to null fields when not provided', () => {
+  const c = clockable()
+  const snap = createRuntimeHealth({ now: c.now }).snapshot()
+  assert.equal(snap.serviceName, null)
+  assert.equal(snap.gitSha, null)
+  assert.equal(snap.botUsername, null)
+})
+
 test('sendMessage + backend health recorded independently', () => {
   const c = clockable()
   const h = createRuntimeHealth({ now: c.now })

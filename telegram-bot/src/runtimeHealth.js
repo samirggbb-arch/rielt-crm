@@ -81,6 +81,12 @@ function createRuntimeHealth(opts = {}) {
     pollingStoppedReason: null,
     // TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease state (no secrets).
     lease: { enabled: false, leaseKey: null, holderId: null, acquired: false, status: 'disabled', expiresAt: null, lastRenewedAt: null },
+    // INFRA-BOT-CI-CD-HARDENING-1 — static identity/build provenance (no secrets).
+    meta: {
+      serviceName: null, role: null, environment: null, botUsername: null, container: null,
+      gitSha: null, buildTime: null, imageVersion: null,
+      ...(opts.meta || {}),
+    },
   }
 
   function setError(err) {
@@ -110,6 +116,9 @@ function createRuntimeHealth(opts = {}) {
     // TELEGRAM-RUNTIME-LEASE-LOCK-1 — record the runtime-lease state (secret-safe).
     setLease(patch) { s.lease = { ...s.lease, ...(patch || {}) } },
 
+    // INFRA-BOT-CI-CD-HARDENING-1 — set static identity/build metadata (no secrets).
+    setMeta(patch) { s.meta = { ...s.meta, ...(patch || {}) } },
+
     // TELEGRAM-DUPLICATE-POLLING-GUARD-1 — record that another consumer is polling
     // the same bot token (TELEGRAM_409). Stops polling for THIS runtime (sets
     // pollingActive=false) and marks the runtime unhealthy with a clear, secret-free
@@ -134,6 +143,15 @@ function createRuntimeHealth(opts = {}) {
       else if (s.consecutivePollingErrors > 0 || (s.lastTelegramApiErrorAt && (!s.lastTelegramApiOkAt || s.lastTelegramApiErrorAt > s.lastTelegramApiOkAt))) status = 'degraded'
       else status = 'ok'
       return {
+        // INFRA-BOT-CI-CD-HARDENING-1 — identity + build provenance (no secrets).
+        serviceName: s.meta.serviceName,
+        role: s.meta.role,
+        environment: s.meta.environment,
+        botUsername: s.meta.botUsername,
+        container: s.meta.container,
+        gitSha: s.meta.gitSha,
+        buildTime: s.meta.buildTime,
+        imageVersion: s.meta.imageVersion,
         status,
         uptimeSec: Math.max(0, Math.round((now - s.serviceStartedAt) / 1000)),
         pollingActive: s.pollingActive,

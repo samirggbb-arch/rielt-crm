@@ -280,7 +280,18 @@ const {
 // TELEGRAM-RUNTIME-RELIABILITY-1 — in-memory health/diagnostics + non-silent
 // fallbacks. No secrets, no provider, no token spend.
 const { createRuntimeHealth } = require('./runtimeHealth')
-const health = createRuntimeHealth()
+// INFRA-BOT-CI-CD-HARDENING-1 — build provenance surfaced in /health + startup logs.
+const { getBuildInfo } = require('./buildInfo')
+const buildInfo = getBuildInfo()
+const health = createRuntimeHealth({
+  meta: {
+    serviceName: buildInfo.serviceName,
+    role: buildInfo.role,
+    gitSha: buildInfo.gitSha,
+    buildTime: buildInfo.buildTime,
+    imageVersion: buildInfo.imageVersion,
+  },
+})
 // chatId → draftId of a draft awaiting an ambiguity selection (state-aware fallback).
 const pendingAmbiguityByChat = new Map()
 
@@ -2166,6 +2177,9 @@ function runtimeIdentityCheck(botUsername) {
   try { dockerEnvFile = require('fs').existsSync('/.dockerenv') } catch { /* fs may be unavailable */ }
   const info = inspectRuntime(process.env, { dockerEnvFile })
   console.log(`[telegram-bot] ${formatRuntimeLine(info, botUsername)}`)
+  // INFRA-BOT-CI-CD-HARDENING-1 — log build provenance + record runtime identity in /health.
+  console.log(`[telegram-bot] build: gitSha=${buildInfo.gitSha} buildTime=${buildInfo.buildTime} version=${buildInfo.imageVersion} role=${buildInfo.role} env=${info.env}`)
+  health.setMeta({ environment: info.env, botUsername: botUsername || null, container: !!info.container })
   const g = evaluateGuard(info)
   if (g.level === 'warn') {
     console.warn(`[telegram-bot] ⚠ ${g.message}`)
