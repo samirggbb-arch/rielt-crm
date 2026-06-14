@@ -115,7 +115,7 @@ test('FloatingActionButton: deal action остаётся без изменени
 
 // ── C. DashboardLayout wires CreateTaskPanel modal ─────────────────────────
 
-test('DashboardLayout: импортирует CreateTaskPanel + clientsApi + showToast + types (host wiring)', () => {
+test('DashboardLayout: импортирует CreateTaskPanel + clientsApi (host wiring)', () => {
   assert.ok(
     /import\s+\{[^}]*\bCreateTaskPanel\b[^}]*\}\s+from\s+['"]@\/features\/tasks\/components\/CreateTaskPanel['"]/.test(DASH_LAYOUT_SRC),
     'DashboardLayout должен импортировать CreateTaskPanel из @/features/tasks/components/CreateTaskPanel',
@@ -124,9 +124,16 @@ test('DashboardLayout: импортирует CreateTaskPanel + clientsApi + sho
     /import\s+\{\s*clientsApi\s*\}\s+from\s+['"]@\/api\/clients['"]/.test(DASH_LAYOUT_SRC),
     'DashboardLayout должен импортировать clientsApi (lazy-fetch для select)',
   )
+  // TASK-CREATE-MODAL-DASHBOARD-PARITY-1 (fb4bc57): the host modal no longer toasts on
+  // error — CreateTaskPanel owns the lifecycle (createTaskFromHostModal re-throws), so
+  // DashboardLayout no longer imports showToast for it, and wires onCreate directly.
   assert.ok(
-    /import\s+\{\s*showToast\s*\}\s+from\s+['"]@\/store\/toastStore['"]/.test(DASH_LAYOUT_SRC),
-    'DashboardLayout должен импортировать showToast (error display)',
+    !/import\s+\{\s*showToast\s*\}\s+from\s+['"]@\/store\/toastStore['"]/.test(DASH_LAYOUT_SRC),
+    'DashboardLayout больше не должен импортировать showToast (panel owns inline error after parity fix)',
+  )
+  assert.ok(
+    /onCreate=\{createTaskFromHostModal\}/.test(DASH_LAYOUT_SRC),
+    'host modal должен передавать onCreate={createTaskFromHostModal} (no void wrapper — promise propagates to panel)',
   )
 })
 

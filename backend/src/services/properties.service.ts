@@ -9,7 +9,7 @@ function mapProperty(row: {
   id: string; userId: string; title: string; type: string; address: string
   price: number | null; area: number | null; rooms: number | null
   floor: number | null; totalFloors: number | null; description: string | null
-  status: string; createdAt: Date; updatedAt: Date
+  status: string; listingCategory: string; createdAt: Date; updatedAt: Date
   photos: { id: string; url: string }[]
 }) {
   const photos = row.photos.map(mapPhoto)
@@ -17,7 +17,8 @@ function mapProperty(row: {
     id: row.id,
     userId: row.userId,
     address: row.address,
-    listingCategory: row.type === 'commercial' ? 'commercial' as const : 'residential' as const,
+    // PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — read the persisted column (was derived from `type`).
+    listingCategory: row.listingCategory,
     propertyType: row.type,
     price: row.price ?? 0,
     area: row.area,
@@ -45,18 +46,9 @@ export async function listProperties(userId: string, query: PropertyListQuery) {
   const { page, limit, listingCategory, type, status, minPrice, maxPrice, search } = query
   const where: Record<string, unknown> = { userId }
   if (type) where['type'] = type
-  // PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1: honor `listingCategory` query.
-  // Until a future PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 adds a dedicated
-  // column, derive category from existing `type` enum: anything besides
-  // `commercial` is treated as residential. `rent` cannot be expressed in the
-  // current schema and yields an empty result by design (the rent tab will
-  // show nothing until persistence лands). Explicit `query.type` still wins,
-  // because it is a finer constraint than the category-level filter.
-  if (!type && listingCategory) {
-    if (listingCategory === 'commercial') where['type'] = 'commercial'
-    else if (listingCategory === 'residential') where['type'] = { not: 'commercial' }
-    else if (listingCategory === 'rent') where['type'] = '__rent_not_persisted__'
-  }
+  // PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — filter by the persisted `listing_category`
+  // column directly (replaces the old `type`-derived heuristic + `rent_not_persisted` hack).
+  if (listingCategory) where['listingCategory'] = listingCategory
   if (status) where['status'] = status
   if (search) where['address'] = { contains: search, mode: 'insensitive' }
   if (minPrice !== undefined || maxPrice !== undefined) {
@@ -99,6 +91,7 @@ export async function createProperty(userId: string, input: PropertyCreateInput)
       rooms: input.bedrooms,
       description: input.description,
       status: input.status,
+      listingCategory: input.listingCategory,
     },
     include: { photos: true },
   })
@@ -119,6 +112,7 @@ export async function updateProperty(id: string, userId: string, input: Property
   await fetchProperty(id, userId)
   const data: Record<string, unknown> = {}
   if ('address' in input) { data['address'] = input.address; data['title'] = input.address }
+  if ('listingCategory' in input) data['listingCategory'] = input.listingCategory
   if ('propertyType' in input) data['type'] = input.propertyType
   if ('price' in input) data['price'] = input.price
   if ('area' in input) data['area'] = input.area

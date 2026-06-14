@@ -69,38 +69,55 @@ test('backend listProperties: destructures `listingCategory` from query (added i
   )
 })
 
-test('backend listProperties: maps `listingCategory: "commercial"` → `where.type = "commercial"`', () => {
+// PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — `listingCategory` is now a persisted column
+// (`listing_category`), no longer derived from `type`. The old `type`-mapping + the
+// `__rent_not_persisted__` sentinel are gone; `rent` persists like any other category.
+test('backend listProperties: filters by the persisted `listingCategory` column', () => {
   assert.ok(
-    /listingCategory\s*===\s*['"]commercial['"][\s\S]{0,150}where\[['"]type['"]\]\s*=\s*['"]commercial['"]/.test(PROPERTIES_SERVICE_SRC),
-    'listProperties должен мапить listingCategory commercial в where.type = commercial',
+    /if\s*\(listingCategory\)\s*where\[['"]listingCategory['"]\]\s*=\s*listingCategory/.test(PROPERTIES_SERVICE_SRC),
+    'listProperties должен фильтровать по persisted where.listingCategory = listingCategory',
   )
 })
 
-test('backend listProperties: maps `listingCategory: "residential"` → `where.type = { not: "commercial" }`', () => {
+test('backend listProperties: `rent` is now persistable — no `__rent_not_persisted__` sentinel, no type-derived mapping', () => {
+  assert.ok(!/__rent_not_persisted__/.test(PROPERTIES_SERVICE_SRC), 'sentinel должен быть удалён — rent persisted')
   assert.ok(
-    /listingCategory\s*===\s*['"]residential['"][\s\S]{0,200}where\[['"]type['"]\]\s*=\s*\{\s*not:\s*['"]commercial['"]\s*\}/.test(PROPERTIES_SERVICE_SRC),
-    'listProperties должен мапить listingCategory residential в where.type = { not: "commercial" } (всё, что не commercial)',
+    !/where\[['"]type['"]\]\s*=\s*\{\s*not:\s*['"]commercial['"]/.test(PROPERTIES_SERVICE_SRC),
+    'старый type-derived residential mapping должен быть удалён',
   )
 })
 
-test('backend listProperties: `listingCategory: "rent"` returns empty (no persistence yet — future PROPERTY-LISTING-CATEGORY-PERSISTENCE-1)', () => {
-  // Implementation использует sentinel value `__rent_not_persisted__` который
-  // не существует в `type` enum, поэтому Prisma вернёт 0 rows. Document the
-  // intent so future agent не уберёт без замены на правильный rent column.
+test('backend listProperties: listingCategory filter is independent of `type` (no `!type &&` gating)', () => {
   assert.ok(
-    /listingCategory\s*===\s*['"]rent['"][\s\S]{0,250}where\[['"]type['"]\]\s*=\s*['"]__rent_not_persisted__['"]/.test(PROPERTIES_SERVICE_SRC),
-    'listProperties должен gate rent через sentinel value (empty result by design до schema fix)',
+    !/if\s*\(!type\s*&&\s*listingCategory\)/.test(PROPERTIES_SERVICE_SRC),
+    'listingCategory теперь отдельная колонка — фильтр не зависит от type',
   )
 })
 
-test('backend listProperties: `query.type` (explicit propertyType filter) wins над category mapping', () => {
-  // Если frontend в будущем будет посылать оба param-а, type должен иметь
-  // приоритет — это finer constraint. Pin guard so future refactor не
-  // потеряет это поведение.
+test('backend createProperty/updateProperty persist listingCategory + mapProperty reads it', () => {
   assert.ok(
-    /if\s*\(!type\s*&&\s*listingCategory\)/.test(PROPERTIES_SERVICE_SRC),
-    'listingCategory mapping должен срабатывать только когда explicit `type` НЕ задан',
+    /listingCategory:\s*input\.listingCategory/.test(PROPERTIES_SERVICE_SRC),
+    'createProperty должен записывать input.listingCategory',
   )
+  assert.ok(
+    /if\s*\(['"]listingCategory['"] in input\)\s*data\[['"]listingCategory['"]\]\s*=\s*input\.listingCategory/.test(PROPERTIES_SERVICE_SRC),
+    'updateProperty должен обновлять listingCategory когда present',
+  )
+  assert.ok(
+    /listingCategory:\s*row\.listingCategory/.test(PROPERTIES_SERVICE_SRC),
+    'mapProperty должен читать persisted row.listingCategory (не derived из type)',
+  )
+})
+
+test('Prisma Property model + additive migration add the persisted listing_category column', () => {
+  const schema = readBackend('prisma/schema.prisma')
+  assert.ok(
+    /listingCategory\s+String\s+@default\(['"]residential['"]\)\s+@map\(['"]listing_category['"]\)/.test(schema),
+    'Property model должен иметь listingCategory String @default("residential") @map("listing_category")',
+  )
+  const migSql = readBackend('prisma/migrations/20260614153731_add_property_listing_category/migration.sql')
+  assert.ok(/ADD COLUMN "listing_category" TEXT NOT NULL DEFAULT 'residential'/.test(migSql), 'migration должен ADD COLUMN listing_category (additive)')
+  assert.ok(/UPDATE "properties" SET "listing_category" = 'commercial' WHERE "type" = 'commercial'/.test(migSql), 'migration должен backfill commercial')
 })
 
 test('backend properties.routes.ts: NO new routes added in this fix (behavior-only change)', () => {

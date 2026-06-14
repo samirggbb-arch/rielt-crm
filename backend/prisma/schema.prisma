@@ -167,6 +167,10 @@ model Property {
   totalFloors Int?
   description String?
   status      String   @default("active")
+  // PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — dedicated listing category (was derived
+  // from `type`; `rent` was previously unrepresentable). Values validated app-side:
+  // residential | rent | commercial.
+  listingCategory String @default("residential") @map("listing_category")
   userId      String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
