@@ -12,8 +12,6 @@ import { FloatingActionButton } from '@/components/FloatingActionButton'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 import { CreateTaskPanel } from '@/features/tasks/components/CreateTaskPanel'
 import { clientsApi } from '@/api/clients'
-import { getApiErrorMessage } from '@/api/errors'
-import { showToast } from '@/store/toastStore'
 import type { Client } from '@/types/client'
 import type { TaskPriority } from '@/types/task'
 import { useAuthStore } from '@/store/authStore'
@@ -371,6 +369,10 @@ export default function DashboardLayout() {
     dueTime: string
     clientId: string
   }) {
+    // TASK-CREATE-MODAL-DASHBOARD-PARITY-1: match TasksPage error behavior. On success
+    // CreateTaskPanel resets + closes (via onClose) after the await resolves; on error we
+    // RE-THROW so the panel keeps the modal OPEN with an inline error and preserved values
+    // (no optimistic close, no toast-then-close).
     setTaskModalSaving(true)
     try {
       const dueAt = data.dueDate ? `${data.dueDate}T${data.dueTime || '00:00'}:00` : null
@@ -383,9 +385,6 @@ export default function DashboardLayout() {
       })
       window.dispatchEvent(new Event('tasks-changed'))
       void refreshBadges()
-      setCreateTaskOpen(false)
-    } catch (err) {
-      showToast(getApiErrorMessage(err, 'Не удалось создать задачу'), 'error')
     } finally {
       setTaskModalSaving(false)
     }
@@ -853,7 +852,7 @@ export default function DashboardLayout() {
         <CreateTaskPanel
           clients={taskModalClients}
           saving={taskModalSaving}
-          onCreate={(data) => void createTaskFromHostModal(data)}
+          onCreate={createTaskFromHostModal}
           onClose={() => setCreateTaskOpen(false)}
         />
       )}
