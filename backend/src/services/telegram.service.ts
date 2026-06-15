@@ -9,6 +9,7 @@ import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 import * as tasksService from './tasks.service'
 import type { DealUpdateInput } from '../validators/deals.validator'
+import { normalizeRuPhone, matchClientsByNormalizedPhone } from '../utils/phone'
 
 type RentAction = 'schedule_showing' | 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 type TelegramRentStage = 'call'
@@ -911,6 +912,29 @@ export async function searchClientsForChat(chatId: string, query: string) {
   const settings = await findSettingsByChatId(chatId)
   const q = (query || '').trim()
   if (q.length < 2) return []
+
+  type ClientHit = { id: string; fullName: string; phoneMasked: string | null }
+
+  // AI-LEAD-PHONE-NORMALIZED-DEDUPE-1 — when the query is a Russian phone, match it
+  // against the user's stored phones by NORMALIZED form FIRST (format-agnostic:
+  // +7/8/7/10-digit/spaces all collapse to one canonical key). The bot only ever sees
+  // MASKED phones, so this normalization must live here, where the raw phones live.
+  // Strictly user-scoped (where.userId) → never returns another user's clients.
+  // Deterministic; no provider/ledger. Falls back to the name/substring search below.
+  let phoneMatches: ClientHit[] = []
+  if (normalizeRuPhone(q)) {
+    const owned = await prisma.client.findMany({
+      where: { userId: settings.userId },
+      select: { id: true, fullName: true, phone: true },
+      take: 1000,
+    })
+    phoneMatches = matchClientsByNormalizedPhone(owned, q).map((c) => ({
+      id: c.id,
+      fullName: c.fullName,
+      phoneMasked: maskPhoneForDisplay(c.phone),
+    }))
+  }
+
   const { data } = await clientsService.listClients({
     userId: settings.userId,
     page: 1,
@@ -919,11 +943,23 @@ export async function searchClientsForChat(chatId: string, query: string) {
     sortBy: 'fullName',
     sortOrder: 'asc',
   })
-  return (data as Array<{ id: string; fullName: string; phone: string | null }>).map((c) => ({
+  const base: ClientHit[] = (data as Array<{ id: string; fullName: string; phone: string | null }>).map((c) => ({
     id: c.id,
     fullName: c.fullName,
     phoneMasked: maskPhoneForDisplay(c.phone),
   }))
+
+  // Normalized phone matches first (highest priority — phone beats name), then the
+  // existing name/substring results; deduped by id, capped at 6 (unchanged contract).
+  const seen = new Set<string>()
+  const merged: ClientHit[] = []
+  for (const c of [...phoneMatches, ...base]) {
+    if (seen.has(c.id)) continue
+    seen.add(c.id)
+    merged.push(c)
+    if (merged.length >= 6) break
+  }
+  return merged
 }
 
 // TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client name) for resolving the
