@@ -73,6 +73,29 @@ test('confirm creates the lead via injected crm → /telegram/bot/leads (write o
   assert.match(res.message, /Лид создан/)
 })
 
+// AI-LEAD-DEDUPE-1 — existing client matched → attach a follow-up, never duplicate.
+test('preview: existing client matched (clientId) → dedupe notice, no "Создать лида"', () => {
+  const text = renderCreateLeadPreview({ ...FULL_PAYLOAD, clientId: 'c1', clientName: 'Анна Иванова' })
+  assert.match(text, /Клиент уже в базе/)
+  assert.match(text, /Найден: Анна Иванова/)
+  assert.match(text, /Новая заявка от Анна Иванова/)
+  assert.doesNotMatch(text, /Создать лида\?/)
+})
+
+test('confirm with existing clientId → posts /bot/tasks (follow-up), NOT /bot/leads (no duplicate)', async () => {
+  const { store, registry } = setup()
+  const calls = []
+  const fakeCrm = async (path, opts) => { calls.push({ path, body: JSON.parse(opts.body), method: opts.method }); return { id: 't1', title: 'Новая заявка' } }
+  const draft = createDraftAction(store, registry, { chatId: '55', intentType: 'parse_lead', payload: { ...FULL_PAYLOAD, clientId: 'c1', clientName: 'Анна Иванова', rawText: 'Анна хочет 2к до 70к' } })
+  const res = await handleDraftConfirm(store, registry, draft.id, { crm: fakeCrm, chatId: '55' })
+  assert.equal(res.ok, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].path, '/telegram/bot/tasks') // follow-up task, not a new lead
+  assert.equal(calls[0].body.clientId, 'c1')
+  assert.ok(!calls.some((c) => c.path === '/telegram/bot/leads'), 'must NOT create a duplicate lead/client')
+  assert.match(res.message, /дубликат не создан/)
+})
+
 test('cancel prevents lead creation', async () => {
   const { store, registry } = setup()
   let writes = 0

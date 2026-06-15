@@ -54,6 +54,19 @@ test('inbound-lead auto-draft requires a parsed name AND phone (safe; weaker lea
   assert.ok(/if \(!parsed\.fullName \|\| !parsed\.phone\) return false/.test(block), 'falls through unless name + phone parsed')
 })
 
+// AI-LEAD-DEDUPE-1 — lead create checks for an existing client before duplicating.
+test('inbound-lead dedupes against existing clients (phone first, then name); multiple → ambiguity, single → attach', () => {
+  const src = readBot('src/bot.js')
+  const block = src.match(/async function maybeHandleTextToLead[\s\S]*?\n}/)?.[0] ?? ''
+  assert.ok(/clients\/search[\s\S]*?parsed\.phone/.test(block), 'searches existing clients by phone first')
+  assert.ok(/clients\/search[\s\S]*?parsed\.fullName/.test(block), 'falls back to a name search')
+  assert.ok(/dupeCandidates\.length === 1/.test(block), 'single confident match links the existing client (no duplicate)')
+  assert.ok(/dupeCandidates\.length > 1/.test(block) && /buildAmbiguousLinkingState/.test(block), 'multiple matches → reusable ambiguity, never silent duplicate')
+  // Confirmation attaches a follow-up task to the existing client instead of creating a lead.
+  const leadIntent = readBot('src/leadIntent.js')
+  assert.ok(/if \(p\.clientId\)[\s\S]{0,200}\/telegram\/bot\/tasks/.test(leadIntent), 'existing client → posts /bot/tasks (no duplicate /bot/leads)')
+})
+
 // ── Backend: REUSE existing lead path (no new endpoint / no schema change) ─────
 
 test('backend reuses the existing bot-secret-guarded /bot/leads route (no new lead endpoint added)', () => {

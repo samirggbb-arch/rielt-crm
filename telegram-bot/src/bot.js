@@ -1550,12 +1550,39 @@ async function maybeHandleTextToLead(message, chatId, text) {
   if (!parsed) return false
   if (!parsed.fullName || !parsed.phone) return false
 
+  // AI-LEAD-DEDUPE-1 — don't create a duplicate. Search existing clients (phone first,
+  // then name). A confident SINGLE match links the existing client so confirmation
+  // attaches a follow-up instead of creating a duplicate; MULTIPLE → ask (no silent dupe).
+  // `clientId`/`clientName` align with the ambiguousLinking 'client' field, so a chosen
+  // candidate lands here too (and "none" → empty → the normal new-lead path).
+  let clientId = null
+  let clientName = null
+  let dupeCandidates = []
+  try {
+    const byPhone = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.phone)}`)
+    dupeCandidates = Array.isArray(byPhone.clients) ? byPhone.clients : []
+    if (dupeCandidates.length === 0) {
+      const byName = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.fullName)}`)
+      dupeCandidates = Array.isArray(byName.clients) ? byName.clients : []
+    }
+  } catch (err) {
+    console.error('[telegram-bot] lead dedupe search failed:', err.message)
+    dupeCandidates = []
+  }
+  if (dupeCandidates.length === 1) {
+    clientId = dupeCandidates[0].id
+    clientName = dupeCandidates[0].fullName
+  }
+
   const draft = createDraftAction(draftStore, draftRegistry, {
     chatId,
     intentType: 'parse_lead',
     payload: {
       fullName: parsed.fullName,
       phone: parsed.phone,
+      // AI-LEAD-DEDUPE-1 — when set, confirmation attaches to this existing client (no duplicate).
+      clientId,
+      clientName,
       intent: parsed.intent,
       intentLabel: parsed.intentLabel,
       budget: parsed.budget,
@@ -1574,6 +1601,25 @@ async function maybeHandleTextToLead(message, chatId, text) {
     confidence: parsed.confidence === 'high' ? 0.9 : 0.6,
     missingFields: parsed.missingFields,
   })
+
+  // AI-LEAD-DEDUPE-1 — several clients matched → ask which one (reusable ambiguity
+  // foundation, allowNone → user can still create a brand-new lead). Never silently dupe.
+  if (dupeCandidates.length > 1) {
+    const state = buildAmbiguousLinkingState({
+      entityType: 'client',
+      query: parsed.fullName,
+      candidates: dupeCandidates,
+      allowNone: true,
+    })
+    attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
+    )
+    return true
+  }
 
   await sendDurableDraftConfirm(chatId, draft)
   return true
