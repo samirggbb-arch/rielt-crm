@@ -204,6 +204,14 @@ const { parseClientUpdateText } = require('./textToClientUpdate')
 const { buildUpdateClientIntent } = require('./clientUpdateIntent')
 draftRegistry.register('update_client', buildUpdateClientIntent())
 
+// AI-DEAL-UPDATE-FLOW-1 — deterministic deal-update intent: rules-based text →
+// deal_update draft → confirm → safe CRM write (budget / appended note / rent reject
+// on the resolved OWNED deal via the bot-secret /telegram/bot/deals/update endpoint).
+// Deterministic only — NO provider/LLM/tokens/ledger.
+const { parseDealUpdateText } = require('./textToDealUpdate')
+const { buildDealUpdateIntent } = require('./dealUpdateIntent')
+draftRegistry.register('deal_update', buildDealUpdateIntent())
+
 // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
 const { runTextPipeline } = require('./textRouter')
 
@@ -1938,6 +1946,98 @@ async function maybeHandleTextToClientUpdate(message, chatId, text) {
   return true
 }
 
+// AI-DEAL-UPDATE-FLOW-1 — detect a message about an EXISTING deal changing (budget /
+// narrowed preference / district / refusal), resolve the client + their sole active
+// deal (safely, via the existing search + ambiguity foundation), and send a confirm-
+// before-write draft. Deterministic only — NO provider/LLM/tokens/ledger. Returns
+// false → let other handlers run (it sits just before update_client in the pipeline).
+const DEAL_UPDATE_CLARIFY_TEXT =
+  'Не понял, что обновить по сделке. Примеры: «Тимур поднял бюджет до 90к», «по Тимуру отказ», «Тимур хочет только Чистопольскую».'
+
+async function maybeHandleTextToDealUpdate(message, chatId, text) {
+  const parsed = parseDealUpdateText(text)
+  if (!parsed) return false
+
+  if (parsed.missingFields.includes('update') || !parsed.clientQuery) {
+    await send(chatId, DEAL_UPDATE_CLARIFY_TEXT)
+    return true
+  }
+
+  // Resolve the target client (stemmed query handles Russian case forms like "по Тимуру").
+  let clients = []
+  try {
+    const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.clientStem || parsed.clientQuery)}`)
+    clients = Array.isArray(res.clients) ? res.clients : []
+  } catch (err) {
+    console.error('[telegram-bot] deal-update client search failed:', err.message)
+    clients = []
+  }
+  if (clients.length === 0) {
+    await send(chatId, `Не нашёл клиента «${parsed.clientQuery}». Уточните имя или добавьте клиента: /lead`)
+    return true
+  }
+  if (clients.length > 1) {
+    // Several clients → ask which one (no silent pick, no write); deal is resolved after.
+    await send(chatId, `Несколько клиентов «${parsed.clientQuery}». Уточните, по кому сделка, и повторите.`)
+    return true
+  }
+
+  const client = clients[0]
+
+  // Resolve the client's ACTIVE deal via the safe search (sole match → link; >1 → ask; 0 → clarify).
+  let deals = []
+  try {
+    const res = await crm(`/telegram/bot/deals/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(client.fullName || parsed.clientQuery)}`)
+    deals = Array.isArray(res.deals) ? res.deals : []
+  } catch (err) {
+    console.error('[telegram-bot] deal-update deal search failed:', err.message)
+    deals = []
+  }
+  if (deals.length === 0) {
+    await send(chatId, `У клиента «${client.fullName}» нет активной сделки в работе. Обновите её в CRM или создайте сделку.`)
+    return true
+  }
+
+  const draft = createDraftAction(draftStore, draftRegistry, {
+    chatId,
+    intentType: 'deal_update',
+    payload: {
+      clientId: client.id,
+      clientName: client.fullName,
+      clientQuery: parsed.clientQuery,
+      dealId: deals.length === 1 ? deals[0].id : null,
+      dealLabel: deals.length === 1 ? deals[0].label : null,
+      operations: parsed.operations,
+      rawText: parsed.rawText,
+    },
+    sourceMessageId: message.message_id || null,
+    confidence: parsed.confidence,
+    missingFields: deals.length === 1 ? [] : ['deal'],
+  })
+
+  // Several active deals → ask which one via the reusable ambiguity foundation (a deal
+  // MUST be chosen, so "Без привязки" is disabled). Never silently pick a deal.
+  if (deals.length > 1) {
+    const state = buildAmbiguousLinkingState({
+      entityType: 'deal',
+      query: client.fullName || parsed.clientQuery,
+      candidates: deals,
+      allowNone: false,
+    })
+    attachAmbiguity(draft, state)
+    pendingAmbiguityByChat.set(chatId, draft.id)
+    await send(
+      chatId,
+      `${renderDraftPreview(draft, draftRegistry)}\n\n${renderAmbiguousLinkingMessage(state)}`,
+      buildAmbiguousLinkingKeyboard({ draftId: draft.id, state }),
+    )
+    return true
+  }
+
+  await sendDurableDraftConfirm(chatId, draft)
+  return true
+}
+
 // TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — the active conversational clarification
 // flow for this chat (only flows with a strict expected input are guarded; the showing
 // date flow is the observed-bug case). Loose flows (multi-step lead, rejection reason,
@@ -2221,6 +2321,7 @@ async function handleMessage(message) {
       { name: 'lead', run: () => maybeHandleTextToLead(message, chatId, text) },
       { name: 'note', run: () => maybeHandleTextToNote(message, chatId, text) },
       { name: 'showing', run: () => maybeHandleTextToShowing(message, chatId, text) },
+      { name: 'deal_update', run: () => maybeHandleTextToDealUpdate(message, chatId, text) },
       { name: 'update_client', run: () => maybeHandleTextToClientUpdate(message, chatId, text) },
     ],
     // AI intake is the LAST-RESORT fallback — runs ONLY if every deterministic handler declined.

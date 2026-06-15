@@ -178,6 +178,39 @@ export async function botAddNote(req: Request, res: Response) {
   }
 }
 
+// AI-DEAL-UPDATE-FLOW-1 — apply a SAFE whitelisted update to an OWNED deal after a
+// confirmed draft. Self-auth (hasBotAccess) + inline required-fields; the service
+// resolves chatId→userId and enforces ownership (fetchDeal filters by userId). Only
+// budget / appended note / rent reject are exposed — rules-based, no provider/ledger.
+export async function botUpdateDeal(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, dealId, budget, noteAppend, refuse, reason } = req.body ?? {}
+    if (!chatId || !dealId) {
+      res.status(400).json({ error: 'chatId and dealId are required' })
+      return
+    }
+    const wantsBudget = typeof budget === 'number' && Number.isFinite(budget) && budget > 0
+    const wantsNote = typeof noteAppend === 'string' && noteAppend.trim().length > 0
+    const wantsRefuse = refuse === true
+    if (!wantsBudget && !wantsNote && !wantsRefuse) {
+      res.status(400).json({ error: 'one of budget, noteAppend or refuse is required' })
+      return
+    }
+    const deal = await telegramService.updateDealFromTelegram({
+      chatId: String(chatId),
+      dealId: String(dealId),
+      budget: wantsBudget ? Number(budget) : null,
+      noteAppend: wantsNote ? String(noteAppend) : null,
+      refuse: wantsRefuse,
+      reason: reason != null ? String(reason) : null,
+    })
+    res.json(deal)
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 // TELEGRAM-DRAFT-PERSISTENCE-1 — durable Draft Action endpoints (bot-secret guarded).
 // Drafts live in Postgres so confirm/cancel survive bot restarts; confirm is atomic
 // exactly-once + executes via the existing services. chatId-scoped ownership; no secrets.

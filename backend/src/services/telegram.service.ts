@@ -8,6 +8,7 @@ import { logger } from '../utils/logger'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 import * as tasksService from './tasks.service'
+import type { DealUpdateInput } from '../validators/deals.validator'
 
 type RentAction = 'schedule_showing' | 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 type TelegramRentStage = 'call'
@@ -974,6 +975,50 @@ export async function addNoteFromTelegram(input: {
     notes: appendNote(deal.notes, note),
   })) as { title?: string }
   return { entityType: 'deal' as const, id: input.entityId, name: updated.title ?? deal.title ?? null }
+}
+
+// AI-DEAL-UPDATE-FLOW-1 — apply a SAFE, whitelisted update to an OWNED deal AFTER a
+// confirmed Draft Action. chatId→userId resolved here (never trusted from the request);
+// ownership enforced by dealsService (fetchDeal filters by userId → a foreign/unknown
+// dealId throws NOT_FOUND). ONLY three safe operations are exposed: budget (structured
+// column), an appended note (preference/district, never overwrites), and the validated
+// rent `reject` stage. Nothing else is touched. No schema invented, no provider/ledger/tokens.
+export async function updateDealFromTelegram(input: {
+  chatId: string
+  dealId: string
+  budget?: number | null
+  noteAppend?: string | null
+  refuse?: boolean
+  reason?: string | null
+}) {
+  const settings = await findSettingsByChatId(input.chatId)
+
+  // Refusal → the validated rent reject stage (rejected/cancelled + activity), ownership-checked.
+  if (input.refuse) {
+    const deal = (await dealsService.performRentAction(input.dealId, settings.userId, {
+      action: 'reject',
+      scheduledAt: null,
+      notes: 'Действие из Telegram-бота',
+      reason: input.reason && input.reason.trim() ? input.reason.trim().slice(0, 500) : 'Отказ из Telegram-бота',
+    })) as { title?: string }
+    return { id: input.dealId, title: deal.title ?? null, applied: ['refuse'] as string[] }
+  }
+
+  const updates: DealUpdateInput = {}
+  const applied: string[] = []
+  if (typeof input.budget === 'number' && Number.isFinite(input.budget) && input.budget > 0) {
+    updates.amount = Math.round(input.budget)
+    applied.push('budget')
+  }
+  if (input.noteAppend && input.noteAppend.trim()) {
+    const current = (await dealsService.getDeal(input.dealId, settings.userId)) as { notes?: string | null }
+    updates.notes = appendNote(current.notes, input.noteAppend.trim().slice(0, 500))
+    applied.push('note')
+  }
+  if (applied.length === 0) throw new Error('no_deal_updates')
+
+  const deal = (await dealsService.updateDeal(input.dealId, settings.userId, updates)) as { title?: string }
+  return { id: input.dealId, title: deal.title ?? null, applied }
 }
 
 // TELEGRAM-UPDATE-CLIENT-FROM-TEXT-1 — apply SAFE structured updates to an OWNED
