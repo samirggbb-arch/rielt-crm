@@ -75,7 +75,7 @@ test('bot wires create_showing after task/lead/note, before AI intake', () => {
   assert.ok(/draftRegistry\.register\('create_showing', buildCreateShowingIntent\(\)\)/.test(src), 'create_showing registered')
   assert.ok(/maybeHandleTextToShowing\(message, chatId, text\)/.test(src), 'showing detection wired into handleMessage')
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'create_showing'/.test(src), 'creates a create_showing draft (no direct write in the handler)')
-  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text)')
+  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text')
   const leadIdx = src.indexOf('maybeHandleTextToLead(message, chatId, text)')
   const noteIdx = src.indexOf('maybeHandleTextToNote(message, chatId, text)')
   const showIdx = src.indexOf('maybeHandleTextToShowing(message, chatId, text)')

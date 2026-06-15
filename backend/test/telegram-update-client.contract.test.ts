@@ -74,7 +74,9 @@ test('bot wires update_client after task/lead/note/showing, before AI intake', (
   assert.ok(/draftRegistry\.register\('update_client', buildUpdateClientIntent\(\)\)/.test(src), 'update_client registered')
   assert.ok(/maybeHandleTextToClientUpdate\(message, chatId, text\)/.test(src), 'client-update detection wired into handleMessage')
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'update_client'/.test(src), 'creates an update_client draft (no direct write in the handler)')
-  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text)')
+  // Anchor on the handler definitions (pipeline order). Match the task handler without its
+  // closing paren so AI-CONTEXT-MEMORY-1's optional `context` param doesn't shift the anchor.
+  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text')
   const showIdx = src.indexOf('maybeHandleTextToShowing(message, chatId, text)')
   const updIdx = src.indexOf('maybeHandleTextToClientUpdate(message, chatId, text)')
   const intakeIdx = src.indexOf('await handleIntakeLead(message)')

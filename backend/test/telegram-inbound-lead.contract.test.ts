@@ -40,7 +40,7 @@ test('bot wires parse_lead into the registry + draft confirm flow, between text-
   assert.ok(/maybeHandleTextToLead\(message, chatId, text\)/.test(src), 'inbound-lead detection wired into handleMessage')
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'parse_lead'/.test(src), 'creates a parse_lead draft (no direct write in the handler)')
   // Order: text-to-task → inbound-lead → AI intake. Each is checked elsewhere; here we pin the relative order.
-  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text)')
+  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text')
   const leadIdx = src.indexOf('maybeHandleTextToLead(message, chatId, text)')
   const intakeIdx = src.indexOf('await handleIntakeLead(message)')
   assert.ok(taskIdx > 0 && leadIdx > 0 && intakeIdx > 0, 'all three handlers wired')

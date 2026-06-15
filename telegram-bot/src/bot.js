@@ -210,6 +210,9 @@ const { runTextPipeline } = require('./textRouter')
 // AI-MULTI-INTENT-DRAFTS-1 — pure multi-action detector (segments → distinct high-conf intents).
 const { detectMultiIntentSegments } = require('./multiIntent')
 
+// AI-CONTEXT-MEMORY-1 — pure same-message context-reference detector ("ему", "по нему", …).
+const { hasContextReference } = require('./contextMemory')
+
 // TELEGRAM-AI-INTENT-FALLBACK-1 / -CLASSIFY-BACKEND-1 — draft-only AI fallback: the
 // classifier runs in the backend (balance-gated); the bot only renders a confirm-gated
 // draft or a clarification. NEVER a direct CRM write. `crm` is hoisted (declared below).
@@ -1447,10 +1450,61 @@ async function sendDurableDraftConfirm(chatId, draft) {
   try { await draftClient.markPreviewSent(draft.id, chatId) } catch (err) { console.error('[telegram-bot] preview_sent audit failed:', err.message) }
 }
 
+// AI-CONTEXT-MEMORY-1 — resolve a SAME-MESSAGE client context from a multi-intent
+// message so a follow-up task segment with a pronoun ("позвони ему") can inherit the
+// client (and its sole active deal) established by the lead segment. SAFE & deterministic:
+//   • only an EXISTING client is returned (we search the safe endpoints — never invent an id);
+//   • a single confident match is required (phone first, then name) — 0 or >1 → null;
+//   • a deal is attached only when the client has EXACTLY one active deal.
+// No provider call, no ledger, no write. Returns { clientId, clientName, dealId, dealLabel }
+// or null. Explicit names in the task segment still win (the task handler resolves its own
+// client first and only falls back to this context when it found none + saw a pronoun).
+async function resolveSameMessageContext(chatId, multiActions) {
+  if (!Array.isArray(multiActions)) return null
+  const leadAction = multiActions.find((a) => a.intent === 'lead')
+  if (!leadAction) return null
+  const lead = parseLeadText(leadAction.segment)
+  if (!lead || !lead.fullName || !lead.phone) return null
+
+  // Existing-client lookup (phone first, then name) — single confident match only.
+  let candidates = []
+  try {
+    const byPhone = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(lead.phone)}`)
+    candidates = Array.isArray(byPhone.clients) ? byPhone.clients : []
+    if (candidates.length === 0) {
+      const byName = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(lead.fullName)}`)
+      candidates = Array.isArray(byName.clients) ? byName.clients : []
+    }
+  } catch (err) {
+    console.error('[telegram-bot] context client search failed:', err.message)
+    return null
+  }
+  if (candidates.length !== 1) return null // 0 → not an existing client; >1 → ambiguous (never guess)
+
+  const clientId = candidates[0].id
+  const clientName = candidates[0].fullName
+
+  // Attach the SOLE active deal (reuse the safe search; 0 or >1 → client only, never guess).
+  let dealId = null
+  let dealLabel = null
+  try {
+    const res = await crm(`/telegram/bot/deals/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(clientName)}`)
+    const deals = Array.isArray(res.deals) ? res.deals : []
+    if (deals.length === 1) {
+      dealId = deals[0].id
+      dealLabel = deals[0].label
+    }
+  } catch (err) {
+    console.error('[telegram-bot] context deal search failed:', err.message)
+  }
+
+  return { clientId, clientName, dealId, dealLabel }
+}
+
 // TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and
 // send a confirm-before-save draft. Returns true if it handled the message.
 // Deterministic only — NO provider call. Returns false → let other handlers run.
-async function maybeHandleTextToTask(message, chatId, text) {
+async function maybeHandleTextToTask(message, chatId, text, context = null) {
   const parsed = parseTextToTask(text)
   if (!parsed) return false
   if (parsed.needsClarification) {
@@ -1476,12 +1530,23 @@ async function maybeHandleTextToTask(message, chatId, text) {
     }
   }
 
+  // AI-CONTEXT-MEMORY-1 — if this segment resolved no client of its own BUT carries a
+  // context reference ("позвони ему") and a fresh same-message client context exists,
+  // inherit it (existing client only). Never overrides an explicitly-named / own-resolved
+  // client, and never invents a clientId. The inherited deal is reused directly (below).
+  let dealId = null
+  let dealLabel = null
+  if (!clientId && context && context.clientId && hasContextReference(text)) {
+    clientId = context.clientId
+    clientName = context.clientName
+    dealId = context.dealId || null
+    dealLabel = context.dealLabel || null
+  }
+
   // AI-TASK-LINK-TO-DEAL-CLIENT-1 — once a client is confidently linked, attach their
   // SOLE active deal too (reuse the safe /deals/search). 0 or >1 active deals → client
   // only (NEVER guess a deal). Search-by-name returns the user's active rent deals.
-  let dealId = null
-  let dealLabel = null
-  if (clientId) {
+  if (clientId && !dealId) {
     try {
       const res = await crm(`/telegram/bot/deals/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(clientName || parsed.clientNameGuess)}`)
       const deals = Array.isArray(res.deals) ? res.deals : []
@@ -2128,8 +2193,12 @@ async function handleMessage(message) {
   const multiActions = detectMultiIntentSegments(text)
   if (multiActions) {
     currentRoute = null
+    // AI-CONTEXT-MEMORY-1 — resolve a same-message client context from the lead segment
+    // (existing client only; never invents a clientId). Task segments with a pronoun
+    // reference ("позвони ему") and no explicit client inherit it.
+    const context = await resolveSameMessageContext(chatId, multiActions)
     const handlerByIntent = {
-      task: (seg) => maybeHandleTextToTask(message, chatId, seg),
+      task: (seg) => maybeHandleTextToTask(message, chatId, seg, context),
       lead: (seg) => maybeHandleTextToLead(message, chatId, seg),
       showing: (seg) => maybeHandleTextToShowing(message, chatId, seg),
     }

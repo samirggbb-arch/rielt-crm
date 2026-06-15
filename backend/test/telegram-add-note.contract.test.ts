@@ -78,7 +78,7 @@ test('bot wires add_note into the registry + draft confirm flow, after task/lead
   assert.ok(/draftRegistry\.register\('add_note', buildAddNoteIntent\(\)\)/.test(src), 'add_note registered')
   assert.ok(/maybeHandleTextToNote\(message, chatId, text\)/.test(src), 'note detection wired into handleMessage')
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'add_note'/.test(src), 'creates an add_note draft (no direct write in the handler)')
-  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text)')
+  const taskIdx = src.indexOf('maybeHandleTextToTask(message, chatId, text')
   const leadIdx = src.indexOf('maybeHandleTextToLead(message, chatId, text)')
   const noteIdx = src.indexOf('maybeHandleTextToNote(message, chatId, text)')
   const intakeIdx = src.indexOf('await handleIntakeLead(message)')
