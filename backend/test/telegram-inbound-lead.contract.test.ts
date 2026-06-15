@@ -54,14 +54,28 @@ test('inbound-lead auto-draft requires a parsed name AND phone (safe; weaker lea
   assert.ok(/if \(!parsed\.fullName \|\| !parsed\.phone\) return false/.test(block), 'falls through unless name + phone parsed')
 })
 
-// AI-LEAD-DEDUPE-1 — lead create checks for an existing client before duplicating.
-test('inbound-lead dedupes against existing clients (phone first, then name); multiple → ambiguity, single → attach', () => {
+// AI-LEAD-DEDUPE-1 / AI-FALLBACK-LEAD-DEDUPE-1 — lead create checks for an existing
+// client before duplicating, via a SHARED dedupe helper used by BOTH the deterministic
+// and AI-fallback lead paths (no copy-paste / no divergent second path).
+test('inbound-lead dedupes against existing clients via the shared helper (phone first, then name); multiple → ambiguity, single → attach', () => {
   const src = readBot('src/bot.js')
-  const block = src.match(/async function maybeHandleTextToLead[\s\S]*?\n}/)?.[0] ?? ''
-  assert.ok(/clients\/search[\s\S]*?parsed\.phone/.test(block), 'searches existing clients by phone first')
-  assert.ok(/clients\/search[\s\S]*?parsed\.fullName/.test(block), 'falls back to a name search')
-  assert.ok(/dupeCandidates\.length === 1/.test(block), 'single confident match links the existing client (no duplicate)')
-  assert.ok(/dupeCandidates\.length > 1/.test(block) && /buildAmbiguousLinkingState/.test(block), 'multiple matches → reusable ambiguity, never silent duplicate')
+  // The shared search helper is the single source of the phone-first/name-fallback logic.
+  const dedupe = readBot('src/leadDedupe.js')
+  assert.ok(/resolveLeadDupeCandidates/.test(dedupe), 'shared resolveLeadDupeCandidates helper present')
+  assert.ok(/clients\/search[\s\S]*?phone/.test(dedupe), 'searches existing clients by phone first')
+  assert.ok(/clients\/search[\s\S]*?fullName/.test(dedupe), 'falls back to a name search')
+  assert.ok(!/anthropic|claude|spendAiCredits|aiUsageLedger/i.test(dedupe), 'dedupe is deterministic (no provider/ledger)')
+  // The deterministic handler calls the shared helper + the shared draft builder.
+  const leadBlock = src.match(/async function maybeHandleTextToLead[\s\S]*?\n}/)?.[0] ?? ''
+  assert.ok(/resolveLeadDupeCandidates\(\{[\s\S]*?parsed\.phone[\s\S]*?parsed\.fullName/.test(leadBlock), 'deterministic flow uses the shared dedupe (phone+name)')
+  assert.ok(/return sendParseLeadDraft\(message, chatId, parsed, dupeCandidates\)/.test(leadBlock), 'deterministic flow builds the draft via the shared builder')
+  // The shared parse_lead draft builder handles single → attach / multiple → ambiguity.
+  const builder = src.match(/async function sendParseLeadDraft[\s\S]*?\n}/)?.[0] ?? ''
+  assert.ok(/candidates\.length === 1/.test(builder), 'single confident match links the existing client (no duplicate)')
+  assert.ok(/candidates\.length > 1/.test(builder) && /buildAmbiguousLinkingState/.test(builder), 'multiple matches → reusable ambiguity, never silent duplicate')
+  // The AI fallback path runs the SAME dedupe before any new-client write.
+  assert.ok(/AI-FALLBACK-LEAD-DEDUPE-1[\s\S]*?resolveLeadDupeCandidates\(\{[\s\S]*?payload\.phone[\s\S]*?payload\.name/.test(src), 'AI fallback uses the same shared dedupe (phone+name) before writing')
+  assert.ok(/sendParseLeadDraft\(message, chatId, parsedLead, dupeCandidates\)/.test(src), 'AI fallback existing-client match routes into the shared parse_lead draft')
   // Confirmation attaches a follow-up task to the existing client instead of creating a lead.
   const leadIntent = readBot('src/leadIntent.js')
   assert.ok(/if \(p\.clientId\)[\s\S]{0,200}\/telegram\/bot\/tasks/.test(leadIntent), 'existing client → posts /bot/tasks (no duplicate /bot/leads)')

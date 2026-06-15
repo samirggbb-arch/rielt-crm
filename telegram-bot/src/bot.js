@@ -180,6 +180,8 @@ const { parseLeadText } = require('./textToLead')
 const { parseForwardedLead } = require('./forwardedLeadParser')
 const { buildCreateLeadIntent } = require('./leadIntent')
 draftRegistry.register('parse_lead', buildCreateLeadIntent())
+// AI-FALLBACK-LEAD-DEDUPE-1 — shared lead-dedupe search (deterministic flow + AI fallback).
+const { resolveLeadDupeCandidates } = require('./leadDedupe')
 
 // TELEGRAM-ADD-NOTE-1 — deterministic note intent: rules-based text → add_note draft
 // → confirm → CRM write (appends to the owned client's notes via the bot-secret
@@ -916,6 +918,37 @@ async function handleIntakeLead(message) {
     classify: async () => classification,
     handlers: {
       createLeadDraft: async (payload, { intro }) => {
+        // AI-FALLBACK-LEAD-DEDUPE-1 — run the SAME dedupe as the deterministic lead flow
+        // BEFORE any new-client write. The AI fallback only reaches here with name+phone
+        // (hasLeadRequiredFields), so search existing clients first (phone → name).
+        const dupeCandidates = await resolveLeadDupeCandidates({ crm, chatId, phone: payload.phone, fullName: payload.name })
+        if (dupeCandidates.length >= 1) {
+          // Existing client(s) → route into the SHARED confirm-gated parse_lead draft so a
+          // SINGLE match attaches a follow-up (no duplicate) and MULTIPLE asks ambiguity —
+          // identical to the deterministic flow. Never writes before confirmation.
+          const parsedLead = {
+            fullName: payload.name,
+            phone: payload.phone,
+            intent: payload.dealType || null,
+            intentLabel: null,
+            budget: payload.budget_max ?? null,
+            budgetLabel: payload.budgetRaw || null,
+            propertyType: null,
+            rooms: payload.rooms ?? null,
+            area: null,
+            notes: payload.comment || null,
+            rawText,
+            source: payload.source || 'telegram_ai_fallback',
+            sourceLabel: payload.sourceLabel || 'AI fallback',
+            sourceTextPreview: payload.sourceTextPreview || null,
+            confidence: typeof payload.confidence === 'number' ? payload.confidence : 0.6,
+            missingFields: [],
+          }
+          currentRoute = { routeResult: 'draft_created' }
+          await sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates)
+          return
+        }
+        // No existing client → preserve the current AI fallback new-lead card (no regression).
         const key = `${Date.now()}`
         const parsed = { ...payload, sourceMeta }
         aiLeadStates.set(key, { chatId, rawText, parsed })
@@ -1626,65 +1659,67 @@ async function maybeHandleTextToLead(message, chatId, text) {
   if (!parsed) return false
   if (!parsed.fullName || !parsed.phone) return false
 
-  // AI-LEAD-DEDUPE-1 — don't create a duplicate. Search existing clients (phone first,
-  // then name). A confident SINGLE match links the existing client so confirmation
-  // attaches a follow-up instead of creating a duplicate; MULTIPLE → ask (no silent dupe).
-  // `clientId`/`clientName` align with the ambiguousLinking 'client' field, so a chosen
-  // candidate lands here too (and "none" → empty → the normal new-lead path).
-  let clientId = null
-  let clientName = null
-  let dupeCandidates = []
-  try {
-    const byPhone = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.phone)}`)
-    dupeCandidates = Array.isArray(byPhone.clients) ? byPhone.clients : []
-    if (dupeCandidates.length === 0) {
-      const byName = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(parsed.fullName)}`)
-      dupeCandidates = Array.isArray(byName.clients) ? byName.clients : []
-    }
-  } catch (err) {
-    console.error('[telegram-bot] lead dedupe search failed:', err.message)
-    dupeCandidates = []
-  }
-  if (dupeCandidates.length === 1) {
-    clientId = dupeCandidates[0].id
-    clientName = dupeCandidates[0].fullName
-  }
+  // AI-LEAD-DEDUPE-1 / AI-FALLBACK-LEAD-DEDUPE-1 — don't create a duplicate. Search
+  // existing clients (phone first, then name) via the SHARED dedupe used by both the
+  // deterministic and AI-fallback lead paths, then build the confirm-gated draft.
+  const dupeCandidates = await resolveLeadDupeCandidates({ crm, chatId, phone: parsed.phone, fullName: parsed.fullName })
+  return sendParseLeadDraft(message, chatId, parsed, dupeCandidates)
+}
+
+// AI-LEAD-DEDUPE-1 / AI-FALLBACK-LEAD-DEDUPE-1 — SHARED confirm-gated parse_lead draft
+// builder used by the deterministic lead flow AND the AI fallback lead flow, so both
+// dedupe identically. A confident SINGLE match links the existing client (confirmation
+// attaches a follow-up instead of a duplicate); MULTIPLE → reusable client ambiguity
+// (allowNone → user can still create a brand-new lead); NONE → a plain new-lead draft.
+// `clientId`/`clientName` align with the ambiguousLinking 'client' field, so a chosen
+// candidate lands here too. `parsedLead` carries the canonical lead fields from either
+// the deterministic parser or the AI fallback mapping.
+async function sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates) {
+  const candidates = Array.isArray(dupeCandidates) ? dupeCandidates : []
+  const clientId = candidates.length === 1 ? candidates[0].id : null
+  const clientName = candidates.length === 1 ? candidates[0].fullName : null
+  const confidence =
+    parsedLead.confidence === 'high'
+      ? 0.9
+      : typeof parsedLead.confidence === 'number'
+        ? parsedLead.confidence
+        : 0.6
 
   const draft = createDraftAction(draftStore, draftRegistry, {
     chatId,
     intentType: 'parse_lead',
     payload: {
-      fullName: parsed.fullName,
-      phone: parsed.phone,
+      fullName: parsedLead.fullName,
+      phone: parsedLead.phone,
       // AI-LEAD-DEDUPE-1 — when set, confirmation attaches to this existing client (no duplicate).
       clientId,
       clientName,
-      intent: parsed.intent,
-      intentLabel: parsed.intentLabel,
-      budget: parsed.budget,
-      budgetLabel: parsed.budgetLabel,
-      propertyType: parsed.propertyType,
-      rooms: parsed.rooms,
-      area: parsed.area,
-      notes: parsed.notes,
-      rawText: parsed.rawText,
-      // forwarded/copied lead provenance (deterministic; no secrets)
-      source: parsed.source || null,
-      sourceLabel: parsed.sourceLabel || null,
-      sourceTextPreview: parsed.sourceTextPreview || null,
+      intent: parsedLead.intent ?? null,
+      intentLabel: parsedLead.intentLabel ?? null,
+      budget: parsedLead.budget ?? null,
+      budgetLabel: parsedLead.budgetLabel ?? null,
+      propertyType: parsedLead.propertyType ?? null,
+      rooms: parsedLead.rooms ?? null,
+      area: parsedLead.area ?? null,
+      notes: parsedLead.notes ?? null,
+      rawText: parsedLead.rawText ?? null,
+      // lead provenance (deterministic forwarded source OR AI fallback; no secrets)
+      source: parsedLead.source || null,
+      sourceLabel: parsedLead.sourceLabel || null,
+      sourceTextPreview: parsedLead.sourceTextPreview || null,
     },
     sourceMessageId: message.message_id || null,
-    confidence: parsed.confidence === 'high' ? 0.9 : 0.6,
-    missingFields: parsed.missingFields,
+    confidence,
+    missingFields: parsedLead.missingFields || [],
   })
 
   // AI-LEAD-DEDUPE-1 — several clients matched → ask which one (reusable ambiguity
   // foundation, allowNone → user can still create a brand-new lead). Never silently dupe.
-  if (dupeCandidates.length > 1) {
+  if (candidates.length > 1) {
     const state = buildAmbiguousLinkingState({
       entityType: 'client',
-      query: parsed.fullName,
-      candidates: dupeCandidates,
+      query: parsedLead.fullName,
+      candidates,
       allowNone: true,
     })
     attachAmbiguity(draft, state)
