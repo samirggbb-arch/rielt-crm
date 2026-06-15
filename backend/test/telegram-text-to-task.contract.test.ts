@@ -42,6 +42,25 @@ test('task creation service resolves chatId→userId and reuses tasks.service (n
   assert.ok(!/phone:\s*c\.phone\b/.test(svc), 'raw client phone is never returned')
 })
 
+// AI-TASK-LINK-TO-DEAL-CLIENT-1 — task drafts attach the client's sole active deal.
+test('task create threads dealId through bot→controller→service (validated by tasks.service, no schema change)', () => {
+  const svc = readBack('src/services/telegram.service.ts')
+  const ctrl = readBack('src/controllers/telegram.controller.ts')
+  const tasksSvc = readBack('src/services/tasks.service.ts')
+  const taskIntent = readBot('src/taskIntent.js')
+  const bot = readBot('src/bot.js')
+  // bot: after a single client match, resolve the sole active deal via the safe search.
+  assert.ok(/deals\/search/.test(bot) && /task deal search failed/.test(bot), 'task handler searches /deals/search for the linked client')
+  assert.ok(/deals\.length === 1/.test(bot), 'attaches a deal ONLY on a single match (never guesses)')
+  assert.ok(/dealId\b/.test(bot), 'task draft payload carries dealId')
+  // intent → controller → service thread dealId.
+  assert.ok(/dealId: p\.dealId \|\| null/.test(taskIntent), 'confirm write sends dealId')
+  assert.ok(/dealId/.test(ctrl.match(/export async function botCreateTask[\s\S]*?\n}/)![0]), 'botCreateTask passes dealId')
+  assert.ok(/dealId: input\.dealId \?\? null/.test(svc), 'createTaskFromTelegram forwards dealId')
+  // ownership is re-validated server-side (no trust of bot-supplied dealId).
+  assert.ok(/if \(dealId\)\s*\{?\s*[\s\S]{0,40}assertDealOwned/.test(tasksSvc), 'tasks.service re-validates deal ownership')
+})
+
 // ── Bot: deterministic parser, draft-gated write, no provider ─────────────────
 
 test('text-to-task parser is deterministic — no provider/LLM/network', () => {

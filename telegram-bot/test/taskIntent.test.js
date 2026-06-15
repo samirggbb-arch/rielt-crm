@@ -61,8 +61,30 @@ test('confirm creates the task via the injected crm (write only after confirm)',
   assert.equal(res.status, DRAFT_STATUS.CONFIRMED)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].path, '/telegram/bot/tasks')
-  assert.deepEqual(calls[0].body, { chatId: '55', title: 'позвонить Анне', dueAt: '2026-06-10T12:00:00.000Z', clientId: 'c1', description: null })
+  assert.deepEqual(calls[0].body, { chatId: '55', title: 'позвонить Анне', dueAt: '2026-06-10T12:00:00.000Z', clientId: 'c1', dealId: null, description: null })
   assert.match(res.message, /Задача создана/)
+})
+
+// AI-TASK-LINK-TO-DEAL-CLIENT-1
+test('preview shows the linked deal when payload.dealId is set', () => {
+  const text = renderCreateTaskPreview({ title: 'позвонить Тимуру', clientId: 'c1', clientName: 'Тимур', dealId: 'd1', dealLabel: 'Тимур · Чистопольская 20' })
+  assert.match(text, /Клиент: Тимур/)
+  assert.match(text, /Сделка: Тимур · Чистопольская 20/)
+})
+
+test('confirm sends dealId to /telegram/bot/tasks when linked', async () => {
+  const { store, registry } = setup()
+  const calls = []
+  const fakeCrm = async (path, opts) => { calls.push({ path, body: JSON.parse(opts.body) }); return { id: 'task1', title: 'позвонить Тимуру' } }
+  const draft = createDraftAction(store, registry, {
+    chatId: '55', intentType: 'create_task',
+    payload: { title: 'позвонить Тимуру', dueAt: null, clientId: 'c1', clientName: 'Тимур', dealId: 'd1', dealLabel: 'Тимур · Чистопольская 20' },
+  })
+  const res = await handleDraftConfirm(store, registry, draft.id, { crm: fakeCrm, chatId: '55' })
+  assert.equal(res.ok, true)
+  assert.equal(calls[0].body.dealId, 'd1')
+  assert.equal(calls[0].body.clientId, 'c1')
+  assert.match(res.message, /сделка привязана/)
 })
 
 test('cancel prevents task creation', async () => {

@@ -886,12 +886,13 @@ function maskPhoneForDisplay(phone: string | null | undefined): string | null {
   return `${digits[0] === '7' || digits[0] === '8' ? '+7' : ''}•••••${last4}`
 }
 
-/** Create a standalone task from the bot (post-confirmation). clientId ownership is re-validated by tasks.service. */
+/** Create a standalone task from the bot (post-confirmation). clientId/dealId ownership is re-validated by tasks.service. */
 export async function createTaskFromTelegram(input: {
   chatId: string
   title: string
   dueAt?: string | null
   clientId?: string | null
+  dealId?: string | null
   description?: string | null
 }) {
   const settings = await findSettingsByChatId(input.chatId)
@@ -899,6 +900,7 @@ export async function createTaskFromTelegram(input: {
     title: input.title,
     dueAt: input.dueAt ?? null,
     clientId: input.clientId ?? null,
+    dealId: input.dealId ?? null,
     description: input.description ?? null,
   })
 }

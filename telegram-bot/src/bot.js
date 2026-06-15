@@ -1473,6 +1473,24 @@ async function maybeHandleTextToTask(message, chatId, text) {
     }
   }
 
+  // AI-TASK-LINK-TO-DEAL-CLIENT-1 — once a client is confidently linked, attach their
+  // SOLE active deal too (reuse the safe /deals/search). 0 or >1 active deals → client
+  // only (NEVER guess a deal). Search-by-name returns the user's active rent deals.
+  let dealId = null
+  let dealLabel = null
+  if (clientId) {
+    try {
+      const res = await crm(`/telegram/bot/deals/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(clientName || parsed.clientNameGuess)}`)
+      const deals = Array.isArray(res.deals) ? res.deals : []
+      if (deals.length === 1) {
+        dealId = deals[0].id
+        dealLabel = deals[0].label || null
+      }
+    } catch (err) {
+      console.error('[telegram-bot] task deal search failed:', err.message)
+    }
+  }
+
   const draft = createDraftAction(draftStore, draftRegistry, {
     chatId,
     intentType: 'create_task',
@@ -1483,6 +1501,8 @@ async function maybeHandleTextToTask(message, chatId, text) {
       timeLabel: parsed.timeLabel,
       clientId,
       clientName,
+      dealId,
+      dealLabel,
       propertyHint: parsed.propertyHint,
       description: parsed.propertyHint ? `Контекст: ${parsed.propertyHint}` : null,
       rawText: parsed.rawText,

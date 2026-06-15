@@ -15,6 +15,8 @@ function renderCreateTaskPreview(payload) {
   if (payload.dateLabel) lines.push(`Дата: ${payload.dateLabel}`)
   lines.push(`Время: ${payload.timeLabel || 'не указано'}`)
   lines.push(clientLine(payload))
+  // AI-TASK-LINK-TO-DEAL-CLIENT-1 — show the linked deal when one was resolved.
+  if (payload.dealId) lines.push(`Сделка: ${payload.dealLabel || 'привязана'}`)
   if (payload.propertyHint) lines.push(`Объект (контекст): ${payload.propertyHint}`)
   return lines.join('\n')
 }
@@ -46,6 +48,7 @@ function buildCreateTaskIntent() {
           title: p.title,
           dueAt: p.dueAt || null,
           clientId: p.clientId || null,
+          dealId: p.dealId || null,
           description: p.description || null,
         }),
       })
@@ -53,6 +56,7 @@ function buildCreateTaskIntent() {
       const parts = [`✅ Задача создана: «${title}»`]
       if (p.dateLabel) parts.push(p.timeLabel ? `${p.dateLabel} в ${p.timeLabel}` : p.dateLabel)
       if (p.clientId && p.clientName) parts.push(`клиент ${p.clientName}`)
+      if (p.dealId) parts.push('сделка привязана')
       return { message: parts.join(' · '), task: created }
     },
   }

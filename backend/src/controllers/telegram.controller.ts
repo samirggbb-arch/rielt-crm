@@ -132,7 +132,7 @@ export async function botCreateLead(req: Request, res: Response) {
 export async function botCreateTask(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
-    const { chatId, title, dueAt, clientId, description } = req.body ?? {}
+    const { chatId, title, dueAt, clientId, dealId, description } = req.body ?? {}
     if (!chatId || !title || typeof title !== 'string' || !title.trim()) {
       res.status(400).json({ error: 'chatId and title are required' })
       return
@@ -142,6 +142,7 @@ export async function botCreateTask(req: Request, res: Response) {
       title: String(title),
       dueAt: dueAt ? String(dueAt) : null,
       clientId: clientId ? String(clientId) : null,
+      dealId: dealId ? String(dealId) : null,
       description: description ? String(description) : null,
     })
     res.status(201).json(task)
