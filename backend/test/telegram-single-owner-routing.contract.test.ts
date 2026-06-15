@@ -46,6 +46,17 @@ test('bot.js routes inbound text through runTextPipeline (single owner) with AI 
   // AI intake is ONLY the fallback (not in the deterministic array).
   assert.ok(!det.includes('handleIntakeLead'), 'handleIntakeLead is NOT a deterministic handler')
   assert.ok(/aiFallback:\s*async \(\) => await handleIntakeLead\(message\)/.test(src), 'handleIntakeLead wired as the AI fallback')
+  // AI-MULTI-INTENT-DRAFTS-1 — the multi-intent pre-dispatch runs BEFORE the single-owner
+  // pipeline and FALLS BACK to it (additive; single-intent path unchanged).
+  const multiIdx = src.indexOf('detectMultiIntentSegments(text)')
+  const pipelineIdx = src.indexOf('await runTextPipeline({')
+  assert.ok(multiIdx > 0 && multiIdx < pipelineIdx, 'multi-intent detection runs before the single-owner pipeline')
+  const multiBlock = src.match(/const multiActions = detectMultiIntentSegments[\s\S]*?await runTextPipeline\(\{/)?.[0] ?? ''
+  assert.ok(/if \(multiActions\) \{/.test(multiBlock), 'multi path only fires when ≥2 distinct actions detected (else single-owner)')
+  for (const fn of ['maybeHandleTextToTask', 'maybeHandleTextToLead', 'maybeHandleTextToShowing']) {
+    assert.ok(multiBlock.includes(fn), `multi path reuses ${fn} per segment (no duplicated parser logic)`)
+  }
+  assert.ok(!/\/telegram\/bot\/(leads|tasks|showings)/.test(multiBlock), 'multi path never writes directly — handlers stay confirm-gated')
   // After the pipeline: terminate if handled (the handled branch records the inbox
   // event then returns), else the generic unsupported fallback.
   assert.ok(/if \(routed\.handled\) \{/.test(src), 'pipeline result terminates handleMessage when handled')

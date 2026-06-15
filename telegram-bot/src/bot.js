@@ -207,6 +207,9 @@ draftRegistry.register('update_client', buildUpdateClientIntent())
 // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — pure single-owner text pipeline runner.
 const { runTextPipeline } = require('./textRouter')
 
+// AI-MULTI-INTENT-DRAFTS-1 — pure multi-action detector (segments → distinct high-conf intents).
+const { detectMultiIntentSegments } = require('./multiIntent')
+
 // TELEGRAM-AI-INTENT-FALLBACK-1 / -CLASSIFY-BACKEND-1 — draft-only AI fallback: the
 // classifier runs in the backend (balance-gated); the bot only renders a confirm-gated
 // draft or a clarification. NEVER a direct CRM write. `crm` is hoisted (declared below).
@@ -2117,6 +2120,31 @@ async function handleMessage(message) {
   //   4) create-showing        — explicit показ/просмотр triggers
   //   5) update-client         — explicit update marker + client target
   //   6) AI intake (fallback)  — ONLY when none of the above owned the message
+  // AI-MULTI-INTENT-DRAFTS-1 — if the message contains ≥2 DISTINCT high-confidence actions,
+  // prepare a confirm-gated draft per action (reusing the existing handlers on each segment).
+  // Each handler keeps its own behavior (lead dedupe, task client/deal linking, showing deal
+  // resolution, ambiguity). Anything short of a clear multi-action message → the unchanged
+  // single-owner pipeline below (zero regression for single-intent messages).
+  const multiActions = detectMultiIntentSegments(text)
+  if (multiActions) {
+    currentRoute = null
+    const handlerByIntent = {
+      task: (seg) => maybeHandleTextToTask(message, chatId, seg),
+      lead: (seg) => maybeHandleTextToLead(message, chatId, seg),
+      showing: (seg) => maybeHandleTextToShowing(message, chatId, seg),
+    }
+    await send(chatId, 'Я нашёл несколько действий — подтвердите нужные ниже:')
+    for (const { segment, intent } of multiActions) {
+      try {
+        await handlerByIntent[intent](segment)
+      } catch (err) {
+        console.error(`[telegram-bot] multi-intent "${intent}" failed:`, err && err.message)
+      }
+    }
+    await recordInbox({ message, handler: 'multi_intent', routeResult: 'handled' })
+    return
+  }
+
   currentRoute = null // TELEGRAM-INBOX-EVENT-LOG-1 — reset per inbound text message
   const routed = await runTextPipeline({
     deterministic: [
