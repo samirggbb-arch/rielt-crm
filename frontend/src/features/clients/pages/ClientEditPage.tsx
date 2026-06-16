@@ -18,16 +18,11 @@ import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
 import type { Client, ClientFormData, ClientStatus } from '@/types/client'
 import type { Deal } from '@/types/deal'
 import { formatEmail, formatPhone, getTelegramId } from '@/utils/formatContact'
+// CLIENT-DETAIL-PAGE-AUDIT-1 — shared status labels (single source across list/quick-view/detail/form).
+import { STATUS_LABELS } from '@/features/clients/constants'
 
 // ─── Local types & constants ─────────────────────────────────────────────────
 type Tab = 'deals' | 'comments' | 'history'
-
-const STATUS_LABELS: Record<ClientStatus, string> = {
-  Hot: 'Горячий',
-  Warm: 'Тёплый',
-  Cold: 'Холодный',
-  Closed: 'Закрыт',
-}
 
 const STATUS_TONES: Record<ClientStatus, StatusBadgeTone> = {
   Hot: 'rose',

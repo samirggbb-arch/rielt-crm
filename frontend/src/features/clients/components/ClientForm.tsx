@@ -6,6 +6,8 @@ import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
 import type { ClientFormData } from '@/types/client'
 import { formatEmail, getTelegramId } from '@/utils/formatContact'
+// CLIENT-DETAIL-PAGE-AUDIT-1 — shared status labels (was inline with a "Теплый" ё-mismatch).
+import { STATUS_OPTIONS } from '@/features/clients/constants'
 
 const schema = z.object({
   fullName: z.string().min(2, 'Минимум 2 символа').max(100),
@@ -32,13 +34,6 @@ interface Props {
   submitLabel?: string
   serverError?: string
 }
-
-const STATUS_OPTIONS = [
-  { value: 'Hot', label: 'Горячий' },
-  { value: 'Warm', label: 'Теплый' },
-  { value: 'Cold', label: 'Холодный' },
-  { value: 'Closed', label: 'Закрыт' },
-]
 
 export function ClientForm({
   defaultValues,
