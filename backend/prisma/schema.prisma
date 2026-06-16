@@ -163,6 +163,10 @@ model Property {
   price       Float?
   area        Float?
   rooms       Int?
+  // PROPERTY-CREATE-EDIT-FLOW-AUDIT-1 — dedicated bathrooms count. The web forms already
+  // collect/display it; it was previously accepted by validation but silently dropped
+  // (no column) → demo data loss. Additive & nullable — non-destructive.
+  bathrooms   Int?
   floor       Int?
   totalFloors Int?
   description String?
