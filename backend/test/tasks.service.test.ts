@@ -271,6 +271,16 @@ test('updateTask: include + mapTask preserved', () => {
   assert.ok(/return mapTask\(task\)/.test(block))
 })
 
+// TASK-LIST-DETAIL-UX-AUDIT-1 — editing a task (title/desc/priority/dueAt/status) must NEVER
+// touch the client/deal link. The web edit form omits clientId/dealId from the PATCH, and the
+// service must not write them either, so an unrelated edit can't wipe the linked client/deal.
+test('updateTask: never writes clientId/dealId (linked client/deal preserved on edit)', () => {
+  const block = SERVICE_SRC.match(/export async function updateTask[\s\S]*?(?=\nexport )/)?.[0] ?? ''
+  assert.ok(block.length > 0, 'updateTask present')
+  assert.ok(!/data\[['"]clientId['"]\]\s*=/.test(block), 'updateTask must not assign data.clientId')
+  assert.ok(!/data\[['"]dealId['"]\]\s*=/.test(block), 'updateTask must not assign data.dealId')
+})
+
 // ── 5. Service: deleteTask semantics ──────────────────────────────────────
 
 test('deleteTask: ownership findFirst → TASK_NOT_FOUND, then prisma.dealTask.delete', () => {
