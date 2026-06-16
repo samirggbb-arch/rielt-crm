@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { dealsApi } from '@/api/deals'
 import { Button } from '@/components/ui/Button'
 import type { Deal, DealFormData, DealStatus, DealType } from '@/types/deal'
+import type { ClientStatus } from '@/types/client'
+// DEMO-READY-CRM-FLOW-1 — shared client status labels (the client picker showed the raw
+// "(Hot)" enum key instead of "(Горячий)").
+import { STATUS_LABELS as CLIENT_STATUS_LABELS } from '@/features/clients/constants'
 
 interface ClientOption { id: string; fullName: string; status: string }
 interface PropertyOption { id: string; address: string; price: number }
@@ -152,7 +156,7 @@ export function DealForm({
             <option value="">Выберите клиента</option>
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.fullName} ({c.status})
+                {c.fullName} ({CLIENT_STATUS_LABELS[c.status as ClientStatus] ?? c.status})
               </option>
             ))}
           </select>
