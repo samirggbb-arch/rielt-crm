@@ -134,7 +134,12 @@ export function validateUpdatePropertyBody(body: unknown): PropertyUpdateInput {
   if (!isRecord(body)) throw new Error('PAYLOAD_INVALID')
   const result: PropertyUpdateInput = {}
   if ('address' in body) result.address = requireText(body['address'], 'ADDRESS', 300)
-  if ('listingCategory' in body) result.listingCategory = requireListingCategory(body['listingCategory'])
+  // PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — only apply listingCategory when a REAL value
+  // is sent. A present-but-empty value ('' / null) must be treated as "no change" — never
+  // silently coerced to the create-default 'residential', which would wipe a persisted
+  // rent/commercial category on an unrelated edit. (Omitting the key already preserves it.)
+  if ('listingCategory' in body && body['listingCategory'] != null && body['listingCategory'] !== '')
+    result.listingCategory = requireListingCategory(body['listingCategory'])
   if ('propertyType' in body) result.propertyType = requireType(body['propertyType'])
   if ('price' in body) result.price = requirePositiveNumber(body['price'], 'PRICE')
   if ('area' in body) result.area = optionalPositiveNumber(body['area'], 'AREA')
