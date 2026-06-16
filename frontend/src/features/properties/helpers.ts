@@ -10,19 +10,17 @@ import type { ListingCategory, Property, PropertyPhoto, PropertyStatus } from '@
 import { STATUS_LABELS, TYPE_LABELS } from '@/features/properties/constants'
 
 export function getCategory(property: Property): ListingCategory {
-  return property.listingCategory ?? (property.propertyType === 'commercial' ? 'commercial' : 'residential')
+  // PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 — `listingCategory` is now a persisted,
+  // always-present column (residential | rent | commercial); read it directly. The old
+  // `type`-derived fallback is dead — the API never returns a property without it.
+  return property.listingCategory
 }
 
 /**
- * Defensive category match — used by PropertiesListPage to filter the visible
- * list and the counts по одному предикату. Это защищает UI даже если backend
- * deployment ещё stale и не учитывает `listingCategory` query param
- * (PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1).
- *
- * Про 'rent': текущая Prisma `Property` НЕ хранит rent-флаг; backend всегда
- * мапит `listingCategory` в `'commercial'` или `'residential'` based on
- * `type`. Будущий PROPERTY-LISTING-CATEGORY-PERSISTENCE-1 добавит persistence;
- * до этого rent-вкладка пуста by design, но фильтр остаётся честным.
+ * Defensive category match — PropertiesListPage mirrors the backend `listingCategory`
+ * filter on the already-fetched page so the visible list and any derived counts stay
+ * consistent with the selected tab. Backend filtering is the source of truth; this is a
+ * thin client-side echo (rent IS persisted now) — PROPERTY-FILTER-AND-PHOTO-VISIBILITY-FIX-1.
  */
 export function matchesCategory(property: Property, category: ListingCategory): boolean {
   return getCategory(property) === category

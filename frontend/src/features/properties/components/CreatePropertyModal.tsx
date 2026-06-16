@@ -4,7 +4,7 @@ import { getApiErrorMessage } from '@/api/errors'
 import { ModalShell } from '@/components/comisio'
 import { parseNumberInput } from '@/utils/numbers'
 import { PhotoUpload, type UploadedPhoto } from '@/features/properties/components/PhotoUpload'
-import { CATEGORY_CONFIG, TYPE_OPTIONS } from '@/features/properties/constants'
+import { CATEGORY_CONFIG, TYPE_OPTIONS, propertyStatusOptions } from '@/features/properties/constants'
 import type { ListingCategory, Property, PropertyStatus, PropertyType } from '@/types/property'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
@@ -147,11 +147,10 @@ export function CreatePropertyModal({
                 value={status}
                 onChange={(event) => setStatus(event.target.value as PropertyStatus)}
               >
-                <option value="active">{category === 'rent' ? 'Сдаётся' : 'Продаётся'}</option>
-                <option value="reserved">{category === 'rent' ? 'Занята' : 'Бронь'}</option>
-                <option value="sold">{category === 'rent' ? 'Освобождается' : 'Продан'}</option>
-                <option value="draft">Черновик</option>
-                <option value="archived">Архив</option>
+                {/* PROPERTY-LIST-DETAIL-UX-POLISH-1 — shared status labels (single source). */}
+                {propertyStatusOptions(category === 'rent').map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
               </select>
             </div>
 

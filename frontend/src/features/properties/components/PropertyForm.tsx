@@ -7,6 +7,10 @@ import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
 import { PhotoUpload, type UploadedPhoto } from './PhotoUpload'
 import type { Property } from '@/types/property'
+// PROPERTY-LIST-DETAIL-UX-POLISH-1 — share the SAME type/status labels the create modal
+// and the list/quick-view/detail use, so the edit form никогда не расходится.
+import { TYPE_OPTIONS, propertyStatusOptions } from '@/features/properties/constants'
+import { getCategory } from '@/features/properties/helpers'
 
 const schema = z.object({
   address: z.string().min(1, 'Адрес обязателен').max(300),
@@ -33,21 +37,6 @@ const schema = z.object({
 
 type FormInput = z.input<typeof schema>
 
-const TYPE_OPTIONS = [
-  { value: 'apartment', label: 'Квартира' },
-  { value: 'house', label: 'Дом' },
-  { value: 'commercial', label: 'Коммерческая' },
-  { value: 'land', label: 'Земельный участок' },
-]
-
-const STATUS_OPTIONS = [
-  { value: 'draft', label: 'Черновик' },
-  { value: 'active', label: 'Активный' },
-  { value: 'reserved', label: 'Зарезервирован' },
-  { value: 'sold', label: 'Продан' },
-  { value: 'archived', label: 'Архив' },
-]
-
 interface Props {
   initial?: Property
   onSubmit: (data: FormInput, photos: UploadedPhoto[]) => Promise<void>
@@ -69,6 +58,8 @@ export function PropertyForm({
   submitLabel = 'Сохранить',
   serverError,
 }: Props) {
+  // Rent-context status labels (Сдаётся / Занято / …) mirror the list/quick-view display.
+  const STATUS_OPTIONS = propertyStatusOptions(!!initial && getCategory(initial) === 'rent')
   const [photos, setPhotos] = useState<UploadedPhoto[]>(
     (initial?.photos ?? []).map((p) => ({
       storagePath: p.storagePath,
@@ -134,7 +125,7 @@ export function PropertyForm({
 
       <div className="grid grid-cols-2 gap-4">
         <Input
-          label="Спальни"
+          label="Комнат"
           type="number"
           min="0"
           placeholder="2"
@@ -142,7 +133,7 @@ export function PropertyForm({
           {...register('bedrooms')}
         />
         <Input
-          label="Санузлы"
+          label="Санузлов"
           type="number"
           min="0"
           placeholder="1"
