@@ -251,6 +251,9 @@ const outboxClient = createOutboxClient(crm)
 // disabled for local/dev by default so dev/tests aren't blocked by backend availability.
 const { createLeaseClient } = require('./leaseClient')
 const { createLeaseRecovery } = require('./leaseRecovery')
+// VOICE-MESSAGE-INGESTION-1 — voice-note ingestion (transcribe + preview only; no CRM writes).
+const { handleVoiceMessage, isVoiceMessage, isOtherAudio, MSG: VOICE_MSG } = require('./voiceMessage')
+const { transcribeVoiceMessage } = require('./voiceTranscription')
 const leaseClient = createLeaseClient(crm)
 const LEASE_TTL_SECONDS = 90
 const LEASE_RENEW_MS = 30 * 1000
@@ -611,6 +614,35 @@ async function sendWithOutbox(chatId, text, extra = {}, meta = {}) {
 
 async function send(chatId, text, extra = {}) {
   return sendWithOutbox(chatId, text, extra)
+}
+
+// VOICE-MESSAGE-INGESTION-1 — download a Telegram file as an in-memory Buffer. The file URL
+// contains the bot token, so it is NEVER logged and never included in a thrown error. Returns
+// { buffer, sizeBytes, filePath }. Caller (voiceMessage) only ever sees the buffer.
+async function downloadTelegramFile(fileId) {
+  const info = await tg('getFile', { file_id: fileId }) // { file_path, file_size, ... }
+  if (!info || !info.file_path) throw new Error('getfile_no_path')
+  const url = `https://api.telegram.org/file/bot${token}/${info.file_path}`
+  let res
+  try {
+    res = await fetch(url)
+  } catch {
+    throw new Error('download_fetch_failed') // never attach url/token
+  }
+  if (!res.ok) throw new Error(`download_http_${res.status}`)
+  const arrayBuf = await res.arrayBuffer()
+  return { buffer: Buffer.from(arrayBuf), sizeBytes: arrayBuf.byteLength, filePath: info.file_path }
+}
+
+// VOICE-MESSAGE-INGESTION-1 — structured, secret-free voice logs. The caller only passes safe
+// fields (env, userId, duration, size, provider, latency, transcriptChars) — never token, file
+// URL, raw audio, or raw transcript.
+function voiceLog(event, fields) {
+  try {
+    console.log(`[telegram-bot] ${event} ${JSON.stringify(fields || {})}`)
+  } catch {
+    console.log(`[telegram-bot] ${event}`)
+  }
 }
 
 const COMMAND_MENU = [
@@ -2106,6 +2138,25 @@ async function handleMessage(message) {
   if (text === '/cancel') {
     clearAllPendingFlows(chatId)
     await send(chatId, 'Ввод сброшен.', MAIN_REPLY_KEYBOARD)
+    return
+  }
+
+  // VOICE-MESSAGE-INGESTION-1 — voice notes: download → transcribe → reply recognized text.
+  // v1 is preview ONLY (no intent classifier, parser, draft, or CRM write). Other audio/video
+  // types are politely steered to a voice note. Text/'/start'/Mini App paths are unchanged.
+  if (isVoiceMessage(message)) {
+    await handleVoiceMessage(message, {
+      tg,
+      send,
+      downloadFile: downloadTelegramFile,
+      transcribe: transcribeVoiceMessage,
+      log: voiceLog,
+      environment: inspectRuntime(process.env, {}).env,
+    })
+    return
+  }
+  if (isOtherAudio(message)) {
+    await send(chatId, VOICE_MSG.unsupported)
     return
   }
 
