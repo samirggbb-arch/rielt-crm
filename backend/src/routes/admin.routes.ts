@@ -3,6 +3,7 @@ import { authMiddleware } from '../middleware/auth.middleware'
 import { isAdminMiddleware } from '../middleware/isAdmin.middleware'
 import * as adminController from '../controllers/admin.controller'
 import * as adminAiController from '../controllers/admin-ai.controller'
+import * as adminAiProvidersController from '../controllers/admin-ai-providers.controller'
 
 const router = Router()
 
@@ -48,5 +49,12 @@ router.patch('/ai/runtime-controls', isAdminMiddleware, adminAiController.update
 router.get('/ai/jobs/:id', isAdminMiddleware, adminAiController.jobDetail)
 router.post('/ai/jobs/:id/retry', isAdminMiddleware, adminAiController.retryJob)
 router.post('/ai/jobs/:id/cancel', isAdminMiddleware, adminAiController.cancelJob)
+
+// AI provider config (ADMIN-AI-PROVIDER-CONTROL-1) — admin-managed provider/model/cost/limits.
+// Read + write the SELECTION only; never stores/returns API keys. Audit-logged mutations.
+router.get('/ai/providers', isAdminMiddleware, adminAiProvidersController.listProviders)
+router.patch('/ai/providers/:useCase', isAdminMiddleware, adminAiProvidersController.updateProvider)
+router.post('/ai/providers/test', isAdminMiddleware, adminAiProvidersController.testProvider)
+router.post('/ai/providers/test-voice-capability', isAdminMiddleware, adminAiProvidersController.testVoiceCapability)
 
 export default router

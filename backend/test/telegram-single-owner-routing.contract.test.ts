@@ -30,8 +30,12 @@ test('bot.js routes inbound text through runTextPipeline (single owner) with AI 
   const src = readBot('src/bot.js')
   assert.ok(/const \{ runTextPipeline \} = require\('\.\/textRouter'\)/.test(src), 'bot.js imports the router')
   assert.ok(/await runTextPipeline\(\{/.test(src), 'handleMessage calls runTextPipeline')
-  // The five deterministic handlers are registered in the pipeline, in order.
-  const det = src.match(/deterministic:\s*\[[\s\S]*?\]/)?.[0] ?? ''
+  // VOICE-TO-CRM-DRAFT-ACTION-1 added a SECOND, voice-scoped runTextPipeline (voice_task/
+  // voice_lead) earlier in the file — anchor this contract to the TEXT pipeline: the call AT/
+  // AFTER multi-intent detection, and extract its deterministic array from the slice after it.
+  const multiIdx = src.indexOf('detectMultiIntentSegments(text)')
+  const pipelineIdx = src.indexOf('await runTextPipeline({', multiIdx)
+  const det = src.slice(pipelineIdx).match(/deterministic:\s*\[[\s\S]*?\]/)?.[0] ?? ''
   assert.ok(det.length > 0, 'deterministic array present')
   const order = ['task', 'lead', 'note', 'showing', 'update_client']
   let last = -1
@@ -48,8 +52,6 @@ test('bot.js routes inbound text through runTextPipeline (single owner) with AI 
   assert.ok(/aiFallback:\s*async \(\) => await handleIntakeLead\(message\)/.test(src), 'handleIntakeLead wired as the AI fallback')
   // AI-MULTI-INTENT-DRAFTS-1 — the multi-intent pre-dispatch runs BEFORE the single-owner
   // pipeline and FALLS BACK to it (additive; single-intent path unchanged).
-  const multiIdx = src.indexOf('detectMultiIntentSegments(text)')
-  const pipelineIdx = src.indexOf('await runTextPipeline({')
   assert.ok(multiIdx > 0 && multiIdx < pipelineIdx, 'multi-intent detection runs before the single-owner pipeline')
   const multiBlock = src.match(/const multiActions = detectMultiIntentSegments[\s\S]*?await runTextPipeline\(\{/)?.[0] ?? ''
   assert.ok(/if \(multiActions\) \{/.test(multiBlock), 'multi path only fires when ≥2 distinct actions detected (else single-owner)')

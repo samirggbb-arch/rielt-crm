@@ -40,14 +40,16 @@ const VOICE_FALLBACK_USD_PER_MINUTE = 0.006
 export function computeVoiceTranscriptionCost(
   durationSec: number,
   model = 'whisper-1',
+  // ADMIN-AI-PROVIDER-CONTROL-1 — admin-config rates override env/table when provided.
+  opts: { usdPerMinute?: number | null; usdRubRate?: number | null } = {},
 ): ProviderCostResult {
-  const rubRate = Number(process.env.AI_USD_RUB_RATE ?? '90')
+  const rubRate = opts.usdRubRate != null ? opts.usdRubRate : Number(process.env.AI_USD_RUB_RATE ?? '90')
   const envPerMinute = process.env.AI_WHISPER_USD_PER_MINUTE
   const tablePerMinute = VOICE_PRICE_PER_MINUTE_USD[model]
-  const isEstimated = tablePerMinute == null && envPerMinute == null
-  const perMinute = envPerMinute != null
-    ? Number(envPerMinute)
-    : (tablePerMinute ?? VOICE_FALLBACK_USD_PER_MINUTE)
+  const isEstimated = opts.usdPerMinute == null && tablePerMinute == null && envPerMinute == null
+  const perMinute = opts.usdPerMinute != null
+    ? opts.usdPerMinute
+    : (envPerMinute != null ? Number(envPerMinute) : (tablePerMinute ?? VOICE_FALLBACK_USD_PER_MINUTE))
 
   const safeDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0
   const costUsd = (safeDuration / 60) * perMinute

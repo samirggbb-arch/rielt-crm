@@ -189,3 +189,43 @@ export type AiFinanceFilters = {
   model?: string
   status?: string
 }
+
+// ── AI Providers (ADMIN-AI-PROVIDER-CONTROL-1) — selection/diagnostics only; never keys ──
+
+export type AdminAiProviderConfig = {
+  useCase: string
+  provider: string
+  model: string | null
+  enabled: boolean
+  fallbackProvider: string | null
+  pricePerMinuteUsd: number | null
+  priceInputPer1MUsd: number | null
+  priceOutputPer1MUsd: number | null
+  usdRubRate: number
+  maxDurationSec: number | null
+  maxBytes: number | null
+  source: 'db' | 'env_default'
+  keyStatus: 'configured' | 'missing' | 'n/a'
+  capabilitySupported: boolean
+  lastSuccessAt: string | null
+  lastErrorAt: string | null
+  lastErrorClass: string | null
+}
+
+export type AdminAiProvidersResponse = {
+  providers: AdminAiProviderConfig[]
+  providerOptions: string[]
+  useCases: string[]
+  capabilities: Record<string, string[]>
+}
+
+export type AdminAiProviderPatch = Partial<{
+  provider: string
+  model: string | null
+  enabled: boolean
+  fallbackProvider: string | null
+  pricePerMinuteUsd: number | null
+  usdRubRate: number | null
+  maxDurationSec: number | null
+  maxBytes: number | null
+}>

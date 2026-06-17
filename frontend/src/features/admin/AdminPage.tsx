@@ -12,9 +12,10 @@ import { AiIcon } from '@/components/comisio'
 import AdminUserBillingDrawer from './AdminUserBillingDrawer'
 import AdminAiFinanceSection from './AdminAiFinanceSection'
 import AdminAiRuntimeSection from './AdminAiRuntimeSection'
+import AdminAiProvidersSection from './AdminAiProvidersSection'
 import AdminAiControllerPage from './ai-controller/AdminAiControllerPage'
 
-type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-controller' | 'ai-finance' | 'ai-runtime' | 'support'
+type Section = 'overview' | 'tenants' | 'users' | 'access' | 'billing' | 'ai-controller' | 'ai-finance' | 'ai-runtime' | 'ai-providers' | 'support'
 
 const sectionLabels: Record<Section, string> = {
   overview: 'Обзор',
@@ -25,6 +26,7 @@ const sectionLabels: Record<Section, string> = {
   'ai-controller': 'AI Controller',
   'ai-finance': 'AI Финансы',
   'ai-runtime': 'AI Runtime',
+  'ai-providers': 'AI Провайдеры',
   support: 'Тикеты поддержки',
 }
 
@@ -375,6 +377,9 @@ export default function AdminPage() {
         <AdminNavItem active={section === 'ai-runtime'} label="AI Runtime" onClick={() => setSection('ai-runtime')}>
           <AiIcon className="h-4 w-4" />
         </AdminNavItem>
+        <AdminNavItem active={section === 'ai-providers'} label="AI Провайдеры" onClick={() => setSection('ai-providers')}>
+          <AiIcon className="h-4 w-4" />
+        </AdminNavItem>
 
         <div className="px-2 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">Поддержка</div>
         <AdminNavItem active={section === 'support'} label="Тикеты поддержки" count="0" warn onClick={() => setSection('support')}>
@@ -583,6 +588,8 @@ export default function AdminPage() {
 
           {/* ── AI Runtime (observability/control) ──────────────────────────── */}
           {section === 'ai-runtime' ? <AdminAiRuntimeSection /> : null}
+
+          {section === 'ai-providers' ? <AdminAiProvidersSection /> : null}
 
           {/* ── Support ─────────────────────────────────────────────────────── */}
           {section === 'support' ? (

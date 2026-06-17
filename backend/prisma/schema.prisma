@@ -692,3 +692,36 @@ model TelegramRuntimeLease {
   @@index([status, expiresAt])
   @@map("telegram_runtime_leases")
 }
+
+// ADMIN-AI-PROVIDER-CONTROL-1 — admin-managed AI provider/model/cost/limit selection per
+// use-case. Additive: own table, no relation to existing models, free-form String fields
+// (provider/useCase/model) so new providers/use-cases need no migration. SECRETS NEVER stored
+// here — actual API keys stay in env; this table only holds the SELECTION + cost/limits + last
+// success/error diagnostics. Falls back to env defaults when a row is missing (emergency
+// rollback). One row per useCase (global scope; per-org override is a future column).
+model AiProviderConfig {
+  id              String   @id @default(cuid())
+  useCase         String   @unique // voice_transcription | lead_parse | task_parse | message_reply
+  provider        String // openai | anthropic | eu_gateway | disabled
+  model           String?
+  enabled         Boolean  @default(true)
+  fallbackProvider String?
+  // Cost settings (nullable → env/default fallback in the cost calculator).
+  pricePerMinuteUsd   Decimal? @db.Decimal(10, 6)
+  priceInputPer1MUsd  Decimal? @db.Decimal(10, 4)
+  priceOutputPer1MUsd Decimal? @db.Decimal(10, 4)
+  usdRubRate          Decimal? @db.Decimal(10, 4)
+  // Limits (voice).
+  maxDurationSec  Int?
+  maxBytes        Int?
+  // Diagnostics (no secrets).
+  lastSuccessAt   DateTime?
+  lastErrorAt     DateTime?
+  lastErrorClass  String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([useCase])
+  @@map("ai_provider_configs")
+}

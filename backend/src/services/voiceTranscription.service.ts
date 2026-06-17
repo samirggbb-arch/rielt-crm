@@ -1,6 +1,12 @@
 import { PrismaClient } from '@prisma/client'
 import { recordVoiceTranscriptionUsage } from './ai-credits.service'
 import { computeVoiceTranscriptionCost } from './aiProviderCost.service'
+import {
+  getAiProviderConfig,
+  providerSupportsUseCase,
+  recordProviderOutcome,
+  type ResolvedProviderConfig,
+} from './aiProviderConfig.service'
 
 // VOICE-AI-USAGE-LEDGER-1 — backend-owned voice transcription. The Telegram bot POSTs the
 // downloaded audio here (bot-authed) instead of calling OpenAI directly, so the provider key
@@ -81,6 +87,9 @@ interface OrchestratorDeps {
   resolveUserId?: (chatId: string) => Promise<string | null>
   recordUsage?: typeof recordVoiceTranscriptionUsage
   computeCost?: typeof computeVoiceTranscriptionCost
+  // ADMIN-AI-PROVIDER-CONTROL-1 — admin-driven provider/model/cost selection (env fallback).
+  config?: ResolvedProviderConfig
+  recordOutcome?: typeof recordProviderOutcome
   now?: () => number
 }
 
@@ -98,16 +107,33 @@ export async function transcribeVoiceForTelegram(
   input: TranscribeForTelegramInput,
   deps: OrchestratorDeps = {},
 ): Promise<TranscribeForTelegramResult> {
-  const transcribe = deps.transcribe ?? ((i) => transcribeAudioOpenAI(i))
   const resolveUserId = deps.resolveUserId ?? defaultResolveUserId
   const recordUsage = deps.recordUsage ?? recordVoiceTranscriptionUsage
   const computeCost = deps.computeCost ?? computeVoiceTranscriptionCost
+  const recordOutcome = deps.recordOutcome ?? recordProviderOutcome
   const now = deps.now ?? (() => Date.now())
+
+  // ADMIN-AI-PROVIDER-CONTROL-1 — resolve the admin-selected provider/model/cost (env fallback).
+  const config = deps.config ?? (await getAiProviderConfig('voice_transcription'))
+  const cfgModel = config.model ?? DEFAULT_MODEL
+  const transcribe = deps.transcribe ?? ((i) => transcribeAudioOpenAI(i, { model: cfgModel }))
 
   const durationSec = Number(input.durationSec) || 0
   const audioBytes = input.audioBuffer ? input.audioBuffer.length : 0
   const userId = await resolveUserId(String(input.chatId))
 
+  // Provider disabled / not capable of voice (e.g. anthropic/eu_gateway are text-only) → clear
+  // reason, NO provider call, NO silent fallback. OpenAI Whisper remains the supported path.
+  if (!config.enabled) {
+    await recordOutcome('voice_transcription', { ok: false, errorClass: 'provider_disabled' })
+    return { ok: false, reason: 'provider_disabled', billed: false }
+  }
+  if (!providerSupportsUseCase(config.provider, 'voice_transcription')) {
+    await recordOutcome('voice_transcription', { ok: false, errorClass: 'provider_unsupported_for_voice' })
+    return { ok: false, reason: 'provider_unsupported_for_voice', billed: false }
+  }
+
+  const costOpts = { usdPerMinute: config.pricePerMinuteUsd, usdRubRate: config.usdRubRate }
   const started = now()
   let result: TranscribeProviderResult
   try {
@@ -115,12 +141,13 @@ export async function transcribeVoiceForTelegram(
   } catch (err) {
     const durationMs = now() - started
     const reason = (err as Error)?.message || 'transcription_error'
+    await recordOutcome('voice_transcription', { ok: false, errorClass: reason })
     if (userId) {
       await recordUsage({
         userId,
         callStatus: 'error',
-        provider: 'openai',
-        model: DEFAULT_MODEL,
+        provider: config.provider,
+        model: cfgModel,
         durationMs,
         audioBytes,
         errorClass: reason,
@@ -132,14 +159,15 @@ export async function transcribeVoiceForTelegram(
 
   const durationMs = now() - started
   const text = (result.text || '').trim()
-  const cost = computeCost(durationSec, result.model)
+  const cost = computeCost(durationSec, result.model, costOpts)
 
   if (!text) {
+    await recordOutcome('voice_transcription', { ok: false, errorClass: 'empty_transcript' })
     if (userId) {
       await recordUsage({
         userId,
         callStatus: 'error',
-        provider: 'openai',
+        provider: config.provider,
         model: result.model,
         durationMs,
         audioBytes,
@@ -150,11 +178,12 @@ export async function transcribeVoiceForTelegram(
     return { ok: false, reason: 'empty_transcript', billed: !!userId }
   }
 
+  await recordOutcome('voice_transcription', { ok: true })
   if (userId) {
     await recordUsage({
       userId,
       callStatus: 'success',
-      provider: 'openai',
+      provider: config.provider,
       model: result.model,
       durationMs,
       audioBytes,
@@ -166,5 +195,5 @@ export async function transcribeVoiceForTelegram(
     })
   }
 
-  return { ok: true, text, provider: 'openai', model: result.model, billed: !!userId }
+  return { ok: true, text, provider: config.provider, model: result.model, billed: !!userId }
 }

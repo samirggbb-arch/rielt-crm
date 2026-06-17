@@ -12,6 +12,9 @@ import type {
   AiFinanceUsageRow,
   AiFinanceFilters,
   AdminTelegramLogRow,
+  AdminAiProvidersResponse,
+  AdminAiProviderConfig,
+  AdminAiProviderPatch,
 } from '@/types/admin'
 
 export const adminApi = {
@@ -118,6 +121,15 @@ export const adminApi = {
   aiRuntimeControls: () => api.get<AdminAiRuntimeControls>('/admin/ai/runtime-controls'),
   updateAiRuntimeControls: (patch: AdminAiRuntimeControlsPatch) =>
     api.patch<AdminAiRuntimeControls>('/admin/ai/runtime-controls', patch),
+
+  // ── AI Providers (ADMIN-AI-PROVIDER-CONTROL-1) — selection only; never keys ──
+  listAiProviders: () => api.get<AdminAiProvidersResponse>('/admin/ai/providers'),
+  updateAiProvider: (useCase: string, patch: AdminAiProviderPatch) =>
+    api.patch<AdminAiProviderConfig>(`/admin/ai/providers/${useCase}`, patch),
+  testAiProvider: (provider: string) =>
+    api.post<{ provider: string; keyStatus: string; textCapable: boolean; message: string }>('/admin/ai/providers/test', { provider }),
+  testAiVoiceCapability: (provider: string) =>
+    api.post<{ provider: string; supportsVoice: boolean; keyStatus: string; message: string }>('/admin/ai/providers/test-voice-capability', { provider }),
 }
 
 // ── Admin AI Runtime types (DTOs from the admin AI endpoints) ──────────────────

@@ -6,6 +6,7 @@ import * as telegramInboxEventService from '../services/telegram-inbox-event.ser
 import * as telegramOutboxService from '../services/telegram-outbox.service'
 import * as telegramRuntimeLeaseService from '../services/telegram-runtime-lease.service'
 import { transcribeVoiceForTelegram } from '../services/voiceTranscription.service'
+import { getAiProviderConfig } from '../services/aiProviderConfig.service'
 import { logger } from '../utils/logger'
 
 // VOICE-AI-USAGE-LEDGER-1 — guards for the bot voice-transcription endpoint.
@@ -705,8 +706,12 @@ export async function botTranscribeVoice(req: Request, res: Response) {
       res.status(400).json({ error: 'chatId and audioBase64 are required' })
       return
     }
+    // ADMIN-AI-PROVIDER-CONTROL-1 — limits come from admin config (env fallback).
+    const cfg = await getAiProviderConfig('voice_transcription')
+    const maxDur = cfg.maxDurationSec ?? VOICE_MAX_DURATION_SEC
+    const maxBytes = cfg.maxBytes ?? VOICE_MAX_AUDIO_BYTES
     const dur = Number(durationSec) || 0
-    if (dur > VOICE_MAX_DURATION_SEC) {
+    if (dur > maxDur) {
       res.status(200).json({ ok: false, reason: 'too_long' })
       return
     }
@@ -721,7 +726,7 @@ export async function botTranscribeVoice(req: Request, res: Response) {
       res.status(200).json({ ok: false, reason: 'empty_audio' })
       return
     }
-    if (audioBuffer.length > VOICE_MAX_AUDIO_BYTES) {
+    if (audioBuffer.length > maxBytes) {
       res.status(200).json({ ok: false, reason: 'too_large' })
       return
     }
