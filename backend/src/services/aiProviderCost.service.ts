@@ -27,3 +27,31 @@ export function computeProviderCost(
 
   return { costUsd, costRub, isEstimated }
 }
+
+// VOICE-AI-USAGE-LEDGER-1 — transcription pricing (duration-based). Whisper-1 is billed by
+// OpenAI at $0.006/min (rounded to the second). Rate is configurable via env so finance can
+// adjust without a code change; cost is flagged estimated for non-whisper-1 models. Reuses the
+// same AI_USD_RUB_RATE as text AI so admin finance totals stay in one currency convention.
+const VOICE_PRICE_PER_MINUTE_USD: Record<string, number> = {
+  'whisper-1': 0.006,
+}
+const VOICE_FALLBACK_USD_PER_MINUTE = 0.006
+
+export function computeVoiceTranscriptionCost(
+  durationSec: number,
+  model = 'whisper-1',
+): ProviderCostResult {
+  const rubRate = Number(process.env.AI_USD_RUB_RATE ?? '90')
+  const envPerMinute = process.env.AI_WHISPER_USD_PER_MINUTE
+  const tablePerMinute = VOICE_PRICE_PER_MINUTE_USD[model]
+  const isEstimated = tablePerMinute == null && envPerMinute == null
+  const perMinute = envPerMinute != null
+    ? Number(envPerMinute)
+    : (tablePerMinute ?? VOICE_FALLBACK_USD_PER_MINUTE)
+
+  const safeDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0
+  const costUsd = (safeDuration / 60) * perMinute
+  const costRub = costUsd * rubRate
+
+  return { costUsd, costRub, isEstimated }
+}

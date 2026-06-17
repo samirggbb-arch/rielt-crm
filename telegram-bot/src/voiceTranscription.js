@@ -1,22 +1,49 @@
 'use strict'
 
-// VOICE-MESSAGE-INGESTION-1 — transcription provider abstraction (v1).
+// VOICE-MESSAGE-INGESTION-1 / VOICE-AI-USAGE-LEDGER-1 — transcription provider abstraction.
 //
-// The bot otherwise makes NO direct LLM calls — every AI feature runs in the backend behind
-// balance/spend (see aiIntentClient.js / telegram-intent.service.ts). Transcription is brand
-// new and there is no backend route for it yet, so v1 uses a small, gated, INJECTABLE provider
-// here. VOICE-AI-USAGE-LEDGER-1 tracks the debt to move transcription behind the backend +
-// usage ledger later (so audio spend is accounted like the rest of AI).
+// NORMAL operation: the bot sends the downloaded audio to the BACKEND
+// (POST /telegram/bot/transcribe-voice via the existing crm() helper), which owns the provider
+// key AND records usage in ai_usage_ledger (visible in admin AI finance). The bot makes NO
+// direct LLM call and needs NO OPENAI_API_KEY.
 //
-// SAFETY: the API key lives only in the Authorization header — it is never logged, never put
-// in an error message, and never returned. transcribeVoiceMessage() NEVER throws; it returns a
-// safe { ok, ... } result so the caller can degrade to a friendly reply.
+// DEV/TEST-ONLY fallback: a direct OpenAI Whisper path, DISABLED by default — only used when
+// VOICE_BOT_DIRECT_OPENAI is explicitly truthy AND OPENAI_API_KEY is set. It does NOT record
+// usage, so it must never be used in staging/prod.
+//
+// SAFETY: keys live only in the Authorization header — never logged, never returned.
+// transcribeVoiceMessage() NEVER throws; it returns a safe { ok, ... } result.
 
 const DEFAULT_MODEL = 'whisper-1'
 const OPENAI_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
-// Resolve the default provider from env. Returns null when unconfigured (no OPENAI_API_KEY)
-// so the caller degrades gracefully instead of throwing or hardcoding a secret.
+function directOpenAiEnabled(env) {
+  const v = String((env && env.VOICE_BOT_DIRECT_OPENAI) || '').toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes'
+}
+
+// PREFERRED — backend-routed transcription via crm(). The backend records the ledger row.
+function createBackendProvider(crm) {
+  return {
+    name: 'backend',
+    async transcribe({ buffer, mimeType, durationSec, chatId, telegramMessageId }) {
+      const resp = await crm('/telegram/bot/transcribe-voice', {
+        method: 'POST',
+        body: JSON.stringify({
+          chatId,
+          audioBase64: buffer.toString('base64'),
+          mimeType: mimeType || 'audio/ogg',
+          durationSec,
+          telegramMessageId,
+        }),
+      })
+      if (resp && resp.ok && typeof resp.text === 'string') return resp.text
+      throw new Error((resp && resp.reason) || 'backend_transcription_failed')
+    },
+  }
+}
+
+// DEV/TEST-ONLY — direct OpenAI Whisper. No usage recording; gated off by default.
 function resolveProvider(env = process.env, fetchImpl) {
   const apiKey = env.OPENAI_API_KEY
   if (!apiKey) return null
@@ -35,7 +62,6 @@ function resolveProvider(env = process.env, fetchImpl) {
         body: form,
       })
       if (!res.ok) {
-        // Surface only a safe status/code — never the key or response body verbatim.
         let code = ''
         try { const j = await res.json(); code = (j && j.error && j.error.code) || '' } catch { /* ignore */ }
         const err = new Error(`transcription_http_${res.status}${code ? '_' + code : ''}`)
@@ -48,21 +74,26 @@ function resolveProvider(env = process.env, fetchImpl) {
   }
 }
 
-// transcribeVoiceMessage — the abstraction the bot calls. Accepts an injected `provider`
-// (tests) or resolves the env provider. Returns a SAFE result, never throws.
-//   input: { buffer, mimeType, durationSec, userId, telegramMessageId, fileName }
-//   → { ok:true, text, provider, latencyMs } | { ok:false, reason, provider, latencyMs }
+// transcribeVoiceMessage — resolution order:
+//   1. an injected provider (tests)
+//   2. backend provider when a crm() function is provided (NORMAL operation)
+//   3. direct OpenAI ONLY if VOICE_BOT_DIRECT_OPENAI is enabled (dev/test)
+// Returns a SAFE result, never throws.
 async function transcribeVoiceMessage(input, deps = {}) {
-  const { buffer, mimeType, durationSec, userId, telegramMessageId, fileName } = input || {}
+  const { buffer } = input || {}
   const now = typeof deps.now === 'function' ? deps.now : () => Date.now()
-  const provider = deps.provider || resolveProvider(deps.env || process.env, deps.fetchImpl)
+  const env = deps.env || process.env
+
+  let provider = deps.provider
+  if (!provider && typeof deps.crm === 'function') provider = createBackendProvider(deps.crm)
+  if (!provider && directOpenAiEnabled(env)) provider = resolveProvider(env, deps.fetchImpl)
 
   if (!provider) return { ok: false, reason: 'provider_unconfigured', provider: 'none', latencyMs: 0 }
   if (!buffer || !buffer.length) return { ok: false, reason: 'empty_audio', provider: provider.name, latencyMs: 0 }
 
   const start = now()
   try {
-    const text = await provider.transcribe({ buffer, mimeType, fileName, durationSec, userId, telegramMessageId })
+    const text = await provider.transcribe(input)
     const latencyMs = now() - start
     const clean = (text || '').trim()
     if (!clean) return { ok: false, reason: 'empty_transcript', provider: provider.name, latencyMs }
@@ -72,4 +103,4 @@ async function transcribeVoiceMessage(input, deps = {}) {
   }
 }
 
-module.exports = { transcribeVoiceMessage, resolveProvider, DEFAULT_MODEL, OPENAI_URL }
+module.exports = { transcribeVoiceMessage, resolveProvider, createBackendProvider, directOpenAiEnabled, DEFAULT_MODEL, OPENAI_URL }

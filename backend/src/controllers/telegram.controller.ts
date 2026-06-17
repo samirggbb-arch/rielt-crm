@@ -5,7 +5,12 @@ import * as telegramDraftService from '../services/telegram-draft.service'
 import * as telegramInboxEventService from '../services/telegram-inbox-event.service'
 import * as telegramOutboxService from '../services/telegram-outbox.service'
 import * as telegramRuntimeLeaseService from '../services/telegram-runtime-lease.service'
+import { transcribeVoiceForTelegram } from '../services/voiceTranscription.service'
 import { logger } from '../utils/logger'
+
+// VOICE-AI-USAGE-LEDGER-1 — guards for the bot voice-transcription endpoint.
+const VOICE_MAX_DURATION_SEC = Number(process.env.VOICE_MAX_DURATION_SEC ?? '60')
+const VOICE_MAX_AUDIO_BYTES = Number(process.env.VOICE_MAX_AUDIO_BYTES ?? String(20 * 1024 * 1024))
 
 type BotRentAction = 'showing_liked' | 'ready_deposit' | 'to_contract' | 'move_in' | 'reject'
 
@@ -686,6 +691,52 @@ export async function botClassifyIntent(req: Request, res: Response) {
     logger.error('[telegram classify-intent] failed', err)
     // Degrade safely: no classification → the bot asks a clarification (never a draft/write).
     res.status(200).json({ aiSkipped: false, aiUsed: false, classification: null })
+  }
+}
+
+// VOICE-AI-USAGE-LEDGER-1 — transcribe a Telegram voice note (base64 audio in JSON) and record
+// usage in ai_usage_ledger. Bot-authed. Returns recognized text PREVIEW only — never creates a
+// CRM record/draft. Never logs the raw audio, the transcript, or the provider key.
+export async function botTranscribeVoice(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, audioBase64, mimeType, durationSec, telegramMessageId } = req.body ?? {}
+    if (!chatId || !audioBase64) {
+      res.status(400).json({ error: 'chatId and audioBase64 are required' })
+      return
+    }
+    const dur = Number(durationSec) || 0
+    if (dur > VOICE_MAX_DURATION_SEC) {
+      res.status(200).json({ ok: false, reason: 'too_long' })
+      return
+    }
+    let audioBuffer: Buffer
+    try {
+      audioBuffer = Buffer.from(String(audioBase64), 'base64')
+    } catch {
+      res.status(400).json({ error: 'invalid audioBase64' })
+      return
+    }
+    if (!audioBuffer.length) {
+      res.status(200).json({ ok: false, reason: 'empty_audio' })
+      return
+    }
+    if (audioBuffer.length > VOICE_MAX_AUDIO_BYTES) {
+      res.status(200).json({ ok: false, reason: 'too_large' })
+      return
+    }
+    const result = await transcribeVoiceForTelegram({
+      chatId: String(chatId),
+      audioBuffer,
+      mimeType: mimeType ? String(mimeType) : undefined,
+      durationSec: dur,
+      telegramMessageId,
+    })
+    // Never surface provider internals/secrets to the bot/user; only the safe result.
+    res.status(200).json(result)
+  } catch (err) {
+    logger.error('[telegram transcribe-voice] failed', err)
+    res.status(200).json({ ok: false, reason: 'transcription_error' })
   }
 }
 

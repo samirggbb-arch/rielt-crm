@@ -2149,7 +2149,9 @@ async function handleMessage(message) {
       tg,
       send,
       downloadFile: downloadTelegramFile,
-      transcribe: transcribeVoiceMessage,
+      // VOICE-AI-USAGE-LEDGER-1 — route transcription through the backend (records usage in
+      // ai_usage_ledger). Bot no longer needs OPENAI_API_KEY for normal operation.
+      transcribe: (input) => transcribeVoiceMessage(input, { crm }),
       log: voiceLog,
       environment: inspectRuntime(process.env, {}).env,
     })

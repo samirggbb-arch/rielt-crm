@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client'
 import { auditLogFireAndForget } from './audit-log.service'
+import { logger } from '../utils/logger'
 
 const prisma = new PrismaClient()
 
@@ -19,6 +20,9 @@ export const PLAN_MONTHLY_CREDITS: Record<string, number> = {
 export const ACTION_CREDIT_COSTS: Record<string, number> = {
   // ── Text lead parsing (direct + forwarded, AI and fallback paths) ──────────
   lead_parsing: 1,
+  // ── Telegram voice transcription (VOICE-AI-USAGE-LEDGER-1) — preview-only ingest;
+  //    recorded for finance visibility. Distinct from voice_lead_parse (future: voice→lead). ─
+  voice_transcription: 1,
   // ── Future actions (not yet implemented) ─────────────────────────────────
   screenshot_lead_parse: 3,
   voice_lead_parse: 2,
@@ -240,6 +244,78 @@ export async function checkAiBalance(
   const account = await prisma.aiCreditAccount.findUnique({ where: { userId } })
   const result = checkBalanceSufficiency(account, cost)
   return { ...result, cost }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VOICE-AI-USAGE-LEDGER-1 — record a Telegram voice transcription attempt
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Writes ONE ai_usage_ledger row per attempt (success or failure) purely for finance
+// VISIBILITY — unlike spendAiCredits this NEVER throws and does NOT mutate the credit
+// balance (voice v1 is preview-only; no enforcement yet). The row is recorded under the
+// usage ledger type so it shows up in admin AI-finance summary/usage/CSV automatically
+// (admin buildWhere filters only on that type). Never stores the raw
+// transcript or audio — only sizes/length and a safe error class.
+
+export interface VoiceTranscriptionUsage {
+  userId: string
+  callStatus: 'success' | 'error'
+  provider?: string
+  model?: string
+  durationMs?: number
+  audioBytes?: number
+  transcriptChars?: number
+  providerCostUsd?: number
+  providerCostRub?: number
+  costEstimated?: boolean
+  errorClass?: string
+  telegramMessageId?: string | number
+}
+
+interface VoiceUsageDeps {
+  prisma?: Pick<PrismaClient, 'aiUsageLedger' | 'aiCreditAccount'>
+}
+
+export async function recordVoiceTranscriptionUsage(
+  usage: VoiceTranscriptionUsage,
+  deps: VoiceUsageDeps = {},
+): Promise<string | null> {
+  const db = deps.prisma ?? prisma
+  try {
+    const account = await db.aiCreditAccount.findUnique({ where: { userId: usage.userId } })
+    // Nominal credit cost recorded for reporting only (balance is NOT decremented in v1).
+    const nominalCost = usage.callStatus === 'success' ? getActionCreditCost('voice_transcription') : 0
+    const ledger = await db.aiUsageLedger.create({
+      data: {
+        userId: usage.userId,
+        accountId: account?.id ?? null,
+        type: 'usage',
+        actionType: 'voice_transcription',
+        creditsDelta: nominalCost > 0 ? -nominalCost : 0,
+        creditsBalanceAfter: null,
+        provider: usage.provider ?? null,
+        model: usage.model ?? null,
+        inputTokens: usage.audioBytes ?? null, // audio size (bytes) as the input-size proxy
+        outputTokens: usage.transcriptChars ?? null, // transcript length as the output-size proxy
+        providerCostUsd: usage.providerCostUsd != null ? new Prisma.Decimal(usage.providerCostUsd) : null,
+        providerCostRub: usage.providerCostRub != null ? new Prisma.Decimal(usage.providerCostRub) : null,
+        durationMs: usage.durationMs ?? null,
+        callStatus: usage.callStatus,
+        relatedEntityType: 'telegram_voice',
+        relatedEntityId: usage.telegramMessageId != null ? String(usage.telegramMessageId) : null,
+        metadata: {
+          source: 'telegram_voice',
+          costEstimated: usage.costEstimated ?? null,
+          errorClass: usage.errorClass ?? null,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    })
+    return ledger.id
+  } catch (err) {
+    // Accounting must NEVER break the user-facing transcription. Log a safe message + swallow.
+    logger.error('[voice-usage] failed to record ledger row', (err as Error).message)
+    return null
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

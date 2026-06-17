@@ -51,6 +51,8 @@ router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)
 router.post('/bot/classify-intent', telegramController.botClassifyIntent)
+// VOICE-AI-USAGE-LEDGER-1 — voice-note transcription (preview only, records usage; no CRM write).
+router.post('/bot/transcribe-voice', telegramController.botTranscribeVoice)
 router.post('/bot/parsed-leads', telegramController.botCreateParsedLead)
 router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)

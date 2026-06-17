@@ -94,6 +94,7 @@ async function handleVoiceMessage(message, deps) {
     buffer,
     mimeType,
     durationSec,
+    chatId, // backend resolves the app user from chatId to record ledger usage
     userId,
     telegramMessageId: message.message_id,
     fileName: 'voice.ogg',

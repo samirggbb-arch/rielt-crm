@@ -387,8 +387,11 @@ test('ledger type labels are stable and writers do not drift', () => {
   // `grantMonthlyCredits` for subscription renewal AND `ensureAiCreditAccount`
   // for first-time account provisioning when the plan has a non-zero monthly
   // allowance — both are the same semantic event.
+  // `usage` has TWO writers: spendAiCredits (canonical text-AI spend) AND
+  // recordVoiceTranscriptionUsage (VOICE-AI-USAGE-LEDGER-1 — preview-only voice transcription
+  // recorded for finance visibility; type:'usage' so it shows in admin AI finance).
   const expected: Record<string, number> = {
-    usage: 1,
+    usage: 2,
     refund: 1,
     topup: 1,
     monthly_grant: 2,
