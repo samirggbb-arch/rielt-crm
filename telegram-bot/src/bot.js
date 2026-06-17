@@ -645,6 +645,35 @@ function voiceLog(event, fields) {
   }
 }
 
+// VOICE-TO-CRM-DRAFT-ACTION-1 — turn recognized voice text into a CRM DRAFT proposal using the
+// SAME deterministic parsers + durable draft + Да/Изменить/Отмена confirmation as typed text.
+// A CRM write therefore happens ONLY on explicit user confirmation (existing confirmBotDraft
+// path) — never from voice/AI output directly. Scoped to the two safest v1 actions: create_task
+// and create_client (parse_lead). Anything else / low confidence → safe fallback (no write).
+// Returns 'task_draft' | 'lead_draft' | 'fallback'.
+async function runVoiceDraftPipeline(message, chatId, text) {
+  // Distinct owner names ('voice_*') so this voice pipeline never collides with the single
+  // text-router lead/task owners (each remains a single entry in the deterministic text router).
+  const routed = await runTextPipeline({
+    deterministic: [
+      { name: 'voice_task', run: () => maybeHandleTextToTask(message, chatId, text) },
+      { name: 'voice_lead', run: () => maybeHandleTextToLead(message, chatId, text) },
+    ],
+    // No confident create_task / create_client → safe fallback (NO CRM write).
+    aiFallback: async () => {
+      await send(
+        chatId,
+        'Я распознал текст, но не уверен, какое CRM-действие подготовить:\n\n' +
+          text +
+          '\n\nМожете сказать проще: например, «создай клиента…» или «создай задачу…»',
+      )
+      return true
+    },
+    onError: (owner, err) => console.error(`[telegram-bot] voice draft handler "${owner}" failed:`, err && err.message),
+  })
+  return routed.owner === 'voice_task' ? 'task_draft' : routed.owner === 'voice_lead' ? 'lead_draft' : 'fallback'
+}
+
 const COMMAND_MENU = [
   '/add_client Имя +79001234567 — добавить клиента',
   '/today — что важно сегодня',
@@ -2152,6 +2181,8 @@ async function handleMessage(message) {
       // VOICE-AI-USAGE-LEDGER-1 — route transcription through the backend (records usage in
       // ai_usage_ledger). Bot no longer needs OPENAI_API_KEY for normal operation.
       transcribe: (input) => transcribeVoiceMessage(input, { crm }),
+      // VOICE-TO-CRM-DRAFT-ACTION-1 — recognized text → CRM draft proposal (confirm-gated write).
+      onTranscript: (msg, recognizedText) => runVoiceDraftPipeline(msg, chatId, recognizedText),
       log: voiceLog,
       environment: inspectRuntime(process.env, {}).env,
     })

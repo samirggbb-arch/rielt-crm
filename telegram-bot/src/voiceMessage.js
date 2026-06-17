@@ -38,7 +38,7 @@ function safeReason(err) {
 }
 
 async function handleVoiceMessage(message, deps) {
-  const { tg, send, downloadFile, transcribe, log = () => {}, environment = null } = deps
+  const { tg, send, downloadFile, transcribe, log = () => {}, environment = null, onTranscript = null } = deps
   const maxDurationSec = deps.maxDurationSec || DEFAULT_MAX_DURATION_SEC
   const maxFileBytes = deps.maxFileBytes || DEFAULT_MAX_FILE_BYTES
 
@@ -118,6 +118,28 @@ async function handleVoiceMessage(message, deps) {
     latencyMs: result.latencyMs,
     transcriptChars: result.text.length,
   })
+
+  // VOICE-TO-CRM-DRAFT-ACTION-1 — hand the recognized text to the CRM draft pipeline (the SAME
+  // deterministic parsers + durable draft + confirmation used for typed text, so a CRM write
+  // only ever happens on explicit user confirmation). If no draft handler is wired (legacy) or
+  // it errors, fall back to the plain recognized-text preview so transcription value is kept.
+  if (typeof onTranscript === 'function') {
+    log('voice_draft_started', { environment, userId, transcriptChars: result.text.length })
+    try {
+      const outcome = await onTranscript(message, result.text)
+      if (outcome === 'fallback') {
+        log('voice_draft_low_confidence', { environment, userId, transcriptChars: result.text.length })
+      } else {
+        log('voice_draft_pending_created', { environment, userId, draftType: outcome })
+      }
+      return { handled: true, outcome: 'draft', draft: outcome, text: result.text }
+    } catch (err) {
+      log('voice_draft_error', { environment, userId, detail: safeReason(err) })
+      await send(chatId, MSG.recognized(result.text)) // keep the transcription value
+      return { handled: true, outcome: 'preview_after_draft_error', text: result.text }
+    }
+  }
+
   await send(chatId, MSG.recognized(result.text))
   return { handled: true, outcome: 'ok', text: result.text }
 }
