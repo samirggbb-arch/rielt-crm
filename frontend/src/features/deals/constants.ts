@@ -8,7 +8,16 @@
  * labels, not duplicates.
  */
 
-import type { DealShowingResult, DealShowingUpdateStatus, DealStage, DealStatus, DealType } from '@/types/deal'
+import type { DealShowingResult, DealShowingUpdateStatus, DealStage, DealStatus, DealTaskPriority, DealType } from '@/types/deal'
+
+// DEMO-READY-CRM-FLOW-1 — single source for deal-task priority labels (the deal detail
+// page rendered the RAW key "low/normal/high" in its task list while its own create
+// dropdown showed Russian — a raw-enum leak on a core demo surface).
+export const DEAL_TASK_PRIORITY_LABELS: Record<DealTaskPriority, string> = {
+  low: 'Низкий',
+  normal: 'Обычный',
+  high: 'Высокий',
+}
 
 export interface DealStageColumn {
   stage: DealStage

@@ -5,6 +5,8 @@ import { getApiErrorMessage } from '@/api/errors'
 import { localYMD } from '@/utils/date'
 import type { Client } from '@/types/client'
 import type { TaskPriority } from '@/types/task'
+// TASK-LIST-DETAIL-UX-AUDIT-1 — shared priority labels (single source with the list/quick-view).
+import { PRIORITY_OPTIONS } from '@/features/tasks/constants'
 
 function Icon({ children, className = 'h-4 w-4' }: { children: React.ReactNode; className?: string }) {
   return (
@@ -133,9 +135,9 @@ export function CreateTaskPanel({
           <div className="cm-field">
             <label className="cm-label">Приоритет</label>
             <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className="cm-select">
-              <option value="low">Низкий</option>
-              <option value="medium">Средний</option>
-              <option value="high">Высокий</option>
+              {PRIORITY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
             </select>
           </div>
           <div className="cm-field">

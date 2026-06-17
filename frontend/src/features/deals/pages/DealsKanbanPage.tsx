@@ -21,7 +21,7 @@ import {
 } from '@/components/comisio'
 import { formatCompactMoney, formatCurrencyRub } from '@/utils/money'
 import { initials as makeInitials } from '@/utils/text'
-import { DEAL_TYPE_LABELS, RENT_COLUMNS, SALES_COLUMNS, statusFromStage } from '@/features/deals/constants'
+import { DEAL_TYPE_LABELS, RENT_COLUMNS, SALES_COLUMNS, SHOWING_UPDATE_STATUS_LABELS, statusFromStage } from '@/features/deals/constants'
 
 interface LocationState { notice?: string }
 
@@ -408,13 +408,11 @@ export default function DealsKanbanPage() {
     { id: 'all',        label: 'Все',       count: typeCounts.all },
   ]
 
-  const SHOWING_RESULT_LABELS: Record<string, string> = {
-    planned: 'Запланирован',
-    liked: 'Понравилось',
-    not_liked: 'Не понравилось',
-    thinking: 'Думает',
-    offer: 'Предложение',
-  }
+  // DEALS-SHOWINGS-FLOW-AUDIT-1 — use the SHARED showing-status labels (superset incl.
+  // completed/cancelled) so the kanban "Показы" tab matches ShowingQuickView for the same
+  // showing. The old local map diverged in wording and lacked completed/cancelled (those
+  // rendered the raw key).
+  const SHOWING_RESULT_LABELS = SHOWING_UPDATE_STATUS_LABELS as Record<string, string>
 
   const SHOWING_RESULT_STYLES: Record<string, string> = {
     planned: 'bg-slate-100 text-slate-600',
@@ -422,6 +420,8 @@ export default function DealsKanbanPage() {
     not_liked: 'bg-rose-100 text-rose-600',
     thinking: 'bg-violet-100 text-violet-700',
     offer: 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]',
+    completed: 'bg-emerald-100 text-emerald-700',
+    cancelled: 'bg-slate-100 text-slate-600',
   }
 
   const allShowings = useMemo(() => {

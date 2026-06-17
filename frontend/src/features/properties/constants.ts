@@ -31,6 +31,22 @@ export const TYPE_OPTIONS: { value: PropertyType; label: string }[] = [
   { value: 'land', label: TYPE_LABELS.land },
 ]
 
+// PROPERTY-LIST-DETAIL-UX-POLISH-1 — single source for the status dropdown so the
+// CREATE modal and the EDIT form show the SAME labels the list/quick-view/detail render
+// (via `statusLabel`). Rent-context overrides mirror that display helper exactly
+// (Сдаётся / Занято / Освобождается); everything else is the shared `STATUS_LABELS`.
+const RENT_STATUS_OVERRIDES: Partial<Record<PropertyStatus, string>> = {
+  active: 'Сдаётся',
+  reserved: 'Занято',
+  sold: 'Освобождается',
+}
+export function propertyStatusOptions(rentLike: boolean): { value: PropertyStatus; label: string }[] {
+  return (['active', 'reserved', 'sold', 'draft', 'archived'] as PropertyStatus[]).map((value) => ({
+    value,
+    label: (rentLike && RENT_STATUS_OVERRIDES[value]) || STATUS_LABELS[value],
+  }))
+}
+
 export const CATEGORY_ORDER: ListingCategory[] = ['residential', 'rent', 'commercial']
 
 export interface CategoryConfig {

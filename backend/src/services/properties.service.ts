@@ -8,6 +8,7 @@ function mapPhoto(p: { id: string; url: string }) {
 function mapProperty(row: {
   id: string; userId: string; title: string; type: string; address: string
   price: number | null; area: number | null; rooms: number | null
+  bathrooms: number | null
   floor: number | null; totalFloors: number | null; description: string | null
   status: string; listingCategory: string; createdAt: Date; updatedAt: Date
   photos: { id: string; url: string }[]
@@ -23,7 +24,8 @@ function mapProperty(row: {
     price: row.price ?? 0,
     area: row.area,
     bedrooms: row.rooms,
-    bathrooms: null as number | null,
+    // PROPERTY-CREATE-EDIT-FLOW-AUDIT-1 — read the persisted bathrooms column (was always null).
+    bathrooms: row.bathrooms,
     description: row.description ?? null,
     status: row.status,
     createdAt: row.createdAt.toISOString(),
@@ -89,6 +91,7 @@ export async function createProperty(userId: string, input: PropertyCreateInput)
       price: input.price,
       area: input.area,
       rooms: input.bedrooms,
+      bathrooms: input.bathrooms,
       description: input.description,
       status: input.status,
       listingCategory: input.listingCategory,
@@ -117,6 +120,7 @@ export async function updateProperty(id: string, userId: string, input: Property
   if ('price' in input) data['price'] = input.price
   if ('area' in input) data['area'] = input.area
   if ('bedrooms' in input) data['rooms'] = input.bedrooms
+  if ('bathrooms' in input) data['bathrooms'] = input.bathrooms
   if ('description' in input) data['description'] = input.description
   if ('status' in input) data['status'] = input.status
   if (Object.keys(data).length > 0) {

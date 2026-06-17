@@ -25,6 +25,8 @@ import type {
   DealType,
   RentAction,
 } from '@/types/deal'
+// DEMO-READY-CRM-FLOW-1 — shared deal-task priority labels (no raw "low/normal/high" leak).
+import { DEAL_TASK_PRIORITY_LABELS } from '@/features/deals/constants'
 import ScheduleShowingModal from '@/features/deals/components/ScheduleShowingModal'
 
 // ─── Local types & constants ─────────────────────────────────────────────────
@@ -718,9 +720,9 @@ export default function DealEditPage() {
                   onChange={(event) => setTaskPriority(event.target.value as DealTaskPriority)}
                   className="de-input"
                 >
-                  <option value="low">Низкий</option>
-                  <option value="normal">Обычный</option>
-                  <option value="high">Высокий</option>
+                  {(Object.keys(DEAL_TASK_PRIORITY_LABELS) as DealTaskPriority[]).map((p) => (
+                    <option key={p} value={p}>{DEAL_TASK_PRIORITY_LABELS[p]}</option>
+                  ))}
                 </select>
                 <Button type="submit" loading={taskSaving}>
                   Добавить
@@ -749,7 +751,7 @@ export default function DealEditPage() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className={`de-task-title${isDone ? ' is-done' : ''}`}>{task.title}</div>
                         <div className="de-task-meta">
-                          {task.dueDate ? formatDate(task.dueDate) : 'Без даты'} · {task.priority}
+                          {task.dueDate ? formatDate(task.dueDate) : 'Без даты'} · {DEAL_TASK_PRIORITY_LABELS[task.priority] ?? task.priority}
                         </div>
                       </div>
                     </div>
