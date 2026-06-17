@@ -128,6 +128,10 @@ export const router = createBrowserRouter([
     path: '/tg',
     element: lazyRoute(<TelegramLayout />),
     children: [
+      // MINIAPP-WHITE-SCREEN-AUTH-ROUTE-FIX-1 — bare /tg had no index route, so the
+      // TelegramLayout rendered an empty <Outlet/> = a pure white screen. Redirect to the
+      // auth entry (which authenticates inside Telegram and shows a friendly fallback outside).
+      { index: true, element: <Navigate to="/tg/auth" replace /> },
       { path: 'auth', element: lazyRoute(<TgAuthPage />) },
       { path: 'not-linked', element: lazyRoute(<TgNotLinkedPage />) },
       { path: 'dashboard', element: lazyRoute(<TgDashboardPage />) },
