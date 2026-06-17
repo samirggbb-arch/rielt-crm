@@ -67,14 +67,29 @@
           } catch (e) {}
           return 'unknown';
         }
-        function errText(err) {
-          if (!err) return '';
-          if (typeof err === 'string') return err;
-          var msg = err.message || String(err);
-          if (err.stack) msg += '\n' + err.stack;
-          return msg;
+        function safeStringify(o) {
+          try {
+            var seen = [];
+            return JSON.stringify(o, function (k, v) {
+              if (typeof v === 'object' && v !== null) {
+                for (var i = 0; i < seen.length; i++) { if (seen[i] === v) return '[circular]'; }
+                seen.push(v);
+              }
+              return v;
+            });
+          } catch (e) { return String(o); }
         }
-        function renderDiag(reason, err) {
+        function topStack(stack) {
+          if (!stack) return '';
+          return String(stack).split('\n').slice(0, 5).join('\n');
+        }
+        function blank(v) {
+          return (v === '' || v == null) ? '(n/a)' : String(v);
+        }
+        function blankInfo(reason) {
+          return { reason: reason, name: '', message: '', source: '', line: '', column: '', stack: '' };
+        }
+        function renderDiag(info) {
           if (shown || window.__BOOT_OK__) return;
           shown = true;
           var hasTg = !!window.Telegram;
@@ -87,14 +102,20 @@
               idLen = window.Telegram.WebApp.initData.length;
             }
           } catch (e2) {}
+          // Error fields FIRST so the real cause is at the top of the panel.
           var rows = [
-            ['reason', reason],
+            ['reason', info.reason],
+            ['errorName', blank(info.name)],
+            ['errorMessage', blank(info.message)],
+            ['source', blank(info.source)],
+            ['line', blank(info.line)],
+            ['column', blank(info.column)],
             ['path', location.pathname],
             ['build', buildMarker()],
-            ['window.Telegram', hasTg ? 'yes' : 'no'],
-            ['WebApp', hasWebApp ? 'yes' : 'no'],
             ['WebApp.version', version || '(n/a)'],
             ['initData length', String(idLen)],
+            ['window.Telegram', hasTg ? 'yes' : 'no'],
+            ['WebApp', hasWebApp ? 'yes' : 'no'],
             ['userAgent', navigator.userAgent]
           ];
           var html = '' +
@@ -111,10 +132,11 @@
             html += '<div style="word-break:break-all;"><span style="color:#7f8794;">' +
               esc(rows[r][0]) + ':</span> ' + esc(rows[r][1]) + '</div>';
           }
-          var et = errText(err);
-          if (et) {
-            html += '<div style="margin-top:8px;color:#ff8f8f;white-space:pre-wrap;word-break:break-word;">' +
-              esc(et) + '</div>';
+          var st = topStack(info.stack);
+          if (st) {
+            html += '<div style="margin-top:10px;color:#7f8794;">stack (first 5 lines):</div>' +
+              '<div style="margin-top:2px;color:#ff8f8f;white-space:pre-wrap;word-break:break-word;">' +
+              esc(st) + '</div>';
           }
           html += '</div></div></div>';
           try {
@@ -122,14 +144,43 @@
             if (root) root.innerHTML = html;
           } catch (e3) {}
         }
-        // capture=true also catches script resource/parse errors that do not bubble.
+        // capture=true also catches script/resource load errors that do not bubble.
         window.addEventListener('error', function (e) {
-          renderDiag('window.onerror', e && (e.error || e.message));
+          var info = blankInfo('window.onerror');
+          if (e) {
+            var t = e.target || e.srcElement;
+            if (t && t !== window && t.tagName && (t.src || t.href)) {
+              // Resource (script/style/img) failed to load — the event carries no message.
+              info.reason = 'resource-load-error';
+              info.name = 'ResourceLoadError';
+              info.message = 'Failed to load <' + String(t.tagName).toLowerCase() + '> ' + (t.src || t.href);
+            } else {
+              info.message = e.message || '';
+              info.source = e.filename || '';
+              info.line = (e.lineno != null ? e.lineno : '');
+              info.column = (e.colno != null ? e.colno : '');
+              if (e.error) {
+                info.name = e.error.name || '';
+                if (e.error.message) { info.message = e.error.message; }
+                info.stack = e.error.stack || '';
+              }
+            }
+          }
+          renderDiag(info);
         }, true);
         window.addEventListener('unhandledrejection', function (e) {
-          renderDiag('unhandledrejection', e && e.reason);
+          var info = blankInfo('unhandledrejection');
+          var reason = e ? e.reason : null;
+          if (reason && typeof reason === 'object') {
+            info.name = reason.name || '';
+            info.message = reason.message || safeStringify(reason);
+            info.stack = reason.stack || '';
+          } else if (reason != null) {
+            info.message = String(reason);
+          }
+          renderDiag(info);
         });
-        setTimeout(function () { renderDiag('timeout-5s (React did not mount)', null); }, 5000);
+        setTimeout(function () { renderDiag(blankInfo('timeout-5s (React did not mount)')); }, 5000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

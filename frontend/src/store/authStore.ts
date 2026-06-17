@@ -1,5 +1,31 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
+
+// MINIAPP-BOOT-ERROR-MESSAGE-CAPTURE-1 — zustand `persist` rehydrates at store init, which
+// is on the /tg/auth boot path. Telegram's Android WebView can throw on sessionStorage
+// access (storage blocked), so an unguarded access crashed boot before React mounted.
+// Probe once; if storage is unavailable, fall back to an in-memory no-op (no persistence,
+// but the session still works) instead of taking the whole app down.
+function resolveAuthStorage(): StateStorage {
+  try {
+    const s = window.sessionStorage
+    const probe = '__cmsio_probe__'
+    s.setItem(probe, '1')
+    s.removeItem(probe)
+    return s
+  } catch {
+    const mem: Record<string, string> = {}
+    return {
+      getItem: (key) => (key in mem ? mem[key] : null),
+      setItem: (key, value) => {
+        mem[key] = value
+      },
+      removeItem: (key) => {
+        delete mem[key]
+      },
+    }
+  }
+}
 
 interface User {
   id: string
@@ -30,7 +56,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage-v2',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(resolveAuthStorage),
       partialize: (state) => ({ user: state.user }),
     },
   ),

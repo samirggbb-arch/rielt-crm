@@ -48,6 +48,23 @@ test('index.html has an ES5 pre-mount watchdog with safe-only diagnostics', () =
   assert.ok(!/\b(const|let)\b/.test(script), 'watchdog uses var only (ES5-safe)')
 })
 
+test('watchdog captures the real error details (message/source/line/column/name/stack)', () => {
+  // MINIAPP-BOOT-ERROR-MESSAGE-CAPTURE-1 — the first cut only forwarded (error || message)
+  // and rendered nothing for resource-load errors. Lock that all error fields are now read.
+  assert.ok(/e\.message/.test(INDEX_HTML), 'reads ErrorEvent.message')
+  assert.ok(/e\.filename/.test(INDEX_HTML), 'reads ErrorEvent.filename (source)')
+  assert.ok(/e\.lineno/.test(INDEX_HTML), 'reads ErrorEvent.lineno')
+  assert.ok(/e\.colno/.test(INDEX_HTML), 'reads ErrorEvent.colno')
+  assert.ok(/e\.error\.stack/.test(INDEX_HTML) || /error\.stack/.test(INDEX_HTML), 'reads error.stack')
+  assert.ok(/reason\.stack/.test(INDEX_HTML), 'unhandledrejection reads reason.stack')
+  assert.ok(/resource-load-error/.test(INDEX_HTML), 'reports resource load failures (no-message events)')
+  // The panel surfaces the error fields, not just environment.
+  assert.ok(/errorName/.test(INDEX_HTML) && /errorMessage/.test(INDEX_HTML), 'panel shows errorName + errorMessage')
+  assert.ok(/'source'/.test(INDEX_HTML) && /'line'/.test(INDEX_HTML) && /'column'/.test(INDEX_HTML), 'panel shows source/line/column')
+  // Error fields appear BEFORE the userAgent/env rows in the panel.
+  assert.ok(INDEX_HTML.indexOf("'errorMessage'") < INDEX_HTML.indexOf("'userAgent'"), 'error fields ordered first')
+})
+
 test('watchdog never leaks initData content or tgWebAppData (location.search)', () => {
   // Isolate the IIFE body (real JS only) so the documentation comment above it — which
   // intentionally names const/let/location.search as things to avoid — can't self-trip.
