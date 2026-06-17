@@ -1,4 +1,7 @@
-const CACHE_NAME = 'rielt-crm-v2'
+// PROD-MINIAPP-BLACK-SCREEN-HOTFIX-1 — bump the cache version so the activate handler
+// purges any stale app-shell/asset cache from a prior deploy (the prod Telegram webview
+// could serve a stale shell → black screen). Bump this on every cache-affecting release.
+const CACHE_NAME = 'rielt-crm-v3'
 
 const APP_SHELL = [
   '/',
