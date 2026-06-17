@@ -81,6 +81,9 @@ function createRuntimeHealth(opts = {}) {
     pollingStoppedReason: null,
     // TELEGRAM-RUNTIME-LEASE-LOCK-1 — single-active-runtime lease state (no secrets).
     lease: { enabled: false, leaseKey: null, holderId: null, acquired: false, status: 'disabled', expiresAt: null, lastRenewedAt: null },
+    // TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — self-recovery after a transient lease loss.
+    leaseRenewFailures: 0,
+    leaseRecovery: { active: false, reason: null, attempts: 0, nextAttemptAt: null },
     // INFRA-BOT-CI-CD-HARDENING-1 — static identity/build provenance (no secrets).
     meta: {
       serviceName: null, role: null, environment: null, botUsername: null, container: null,
@@ -115,6 +118,14 @@ function createRuntimeHealth(opts = {}) {
 
     // TELEGRAM-RUNTIME-LEASE-LOCK-1 — record the runtime-lease state (secret-safe).
     setLease(patch) { s.lease = { ...s.lease, ...(patch || {}) } },
+
+    // TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — recovery + renew-failure observability (no secrets).
+    setLeaseRenewFailures(n) { s.leaseRenewFailures = Math.max(0, Number(n) || 0) },
+    setPollingStoppedReason(reason) { s.pollingStoppedReason = reason || null },
+    clearPollingStoppedReason() { s.pollingStoppedReason = null },
+    // patch.nextAttemptAt is epoch ms (or null); snapshot ISO-formats it.
+    setLeaseRecovery(patch) { s.leaseRecovery = { ...s.leaseRecovery, ...(patch || {}) } },
+    clearLeaseRecovery() { s.leaseRecovery = { active: false, reason: null, attempts: 0, nextAttemptAt: null } },
 
     // INFRA-BOT-CI-CD-HARDENING-1 — set static identity/build metadata (no secrets).
     setMeta(patch) { s.meta = { ...s.meta, ...(patch || {}) } },
@@ -166,6 +177,14 @@ function createRuntimeHealth(opts = {}) {
         duplicatePollingDetectedAt: iso(s.duplicatePollingDetectedAt),
         pollingStoppedReason: s.pollingStoppedReason,
         lease: s.lease,
+        // TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — recovery visibility for operators.
+        leaseRenewFailures: s.leaseRenewFailures,
+        leaseRecovery: {
+          active: s.leaseRecovery.active,
+          reason: s.leaseRecovery.reason,
+          attempts: s.leaseRecovery.attempts,
+          nextAttemptAt: iso(s.leaseRecovery.nextAttemptAt),
+        },
         serviceStartedAt: iso(s.serviceStartedAt),
         generatedAt: iso(now),
       }
