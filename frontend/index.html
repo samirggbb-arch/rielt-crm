@@ -32,7 +32,106 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- PROD-MINIAPP-WEBVIEW-PREMOUNT-CRASH-FIX-1 — static boot shell so the screen
+           is never pure white before React mounts. React (createRoot.render) replaces
+           #root's children on mount; main.tsx also removes #boot-shell explicitly. -->
+      <div id="boot-shell" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0f1117;color:#f1f3f5;font-family:'Inter',-apple-system,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box;">
+        <div style="font-size:17px;font-weight:600;">Загрузка Comisio…</div>
+        <div style="font-size:13px;color:#adb5bd;max-width:300px;line-height:1.5;">Если экран не обновился, закройте Telegram и откройте приложение снова.</div>
+      </div>
+    </div>
+
+    <!-- PROD-MINIAPP-WEBVIEW-PREMOUNT-CRASH-FIX-1 — ES5-ONLY boot watchdog. Must use no
+         modern syntax (no arrow fn / const / template literals / optional chaining) so it
+         still runs on an old Telegram WebView engine that may fail to parse the main module.
+         If React never sets window.__BOOT_OK__ (parse/runtime crash before mount), it paints
+         a visible dark diagnostic panel instead of a pure white screen. Shows only safe
+         fields — NEVER initData content, location.search (carries tgWebAppData), tokens,
+         cookies, localStorage or PII. -->
+    <script>
+      (function () {
+        'use strict';
+        var shown = false;
+        function esc(v) {
+          return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        function buildMarker() {
+          try {
+            var s = document.getElementsByTagName('script');
+            for (var i = 0; i < s.length; i++) {
+              var src = s[i].getAttribute('src') || '';
+              if (src.indexOf('/assets/index-') !== -1) return src;
+            }
+          } catch (e) {}
+          return 'unknown';
+        }
+        function errText(err) {
+          if (!err) return '';
+          if (typeof err === 'string') return err;
+          var msg = err.message || String(err);
+          if (err.stack) msg += '\n' + err.stack;
+          return msg;
+        }
+        function renderDiag(reason, err) {
+          if (shown || window.__BOOT_OK__) return;
+          shown = true;
+          var hasTg = !!window.Telegram;
+          var hasWebApp = !!(window.Telegram && window.Telegram.WebApp);
+          var version = '';
+          var idLen = 0;
+          try { if (hasWebApp) { version = window.Telegram.WebApp.version || ''; } } catch (e) {}
+          try {
+            if (hasWebApp && typeof window.Telegram.WebApp.initData === 'string') {
+              idLen = window.Telegram.WebApp.initData.length;
+            }
+          } catch (e2) {}
+          var rows = [
+            ['reason', reason],
+            ['path', location.pathname],
+            ['build', buildMarker()],
+            ['window.Telegram', hasTg ? 'yes' : 'no'],
+            ['WebApp', hasWebApp ? 'yes' : 'no'],
+            ['WebApp.version', version || '(n/a)'],
+            ['initData length', String(idLen)],
+            ['userAgent', navigator.userAgent]
+          ];
+          var html = '' +
+            '<div style="position:fixed;inset:0;overflow:auto;background:#0f1117;color:#f1f3f5;' +
+            'font-family:-apple-system,system-ui,sans-serif;padding:24px;box-sizing:border-box;">' +
+            '<div style="max-width:520px;margin:0 auto;text-align:left;">' +
+            '<div style="font-size:16px;font-weight:700;margin-bottom:4px;">MINIAPP_BOOT_ERROR</div>' +
+            '<div style="font-size:13px;color:#adb5bd;margin-bottom:16px;line-height:1.5;">' +
+            'Не удалось запустить Mini App в этом WebView. Закройте Telegram и откройте приложение снова. ' +
+            'Если не поможет — пришлите этот экран в поддержку.</div>' +
+            '<div style="font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.6;' +
+            'background:#171a21;border:1px solid #2a2f3a;border-radius:10px;padding:12px;color:#cdd3da;">';
+          for (var r = 0; r < rows.length; r++) {
+            html += '<div style="word-break:break-all;"><span style="color:#7f8794;">' +
+              esc(rows[r][0]) + ':</span> ' + esc(rows[r][1]) + '</div>';
+          }
+          var et = errText(err);
+          if (et) {
+            html += '<div style="margin-top:8px;color:#ff8f8f;white-space:pre-wrap;word-break:break-word;">' +
+              esc(et) + '</div>';
+          }
+          html += '</div></div></div>';
+          try {
+            var root = document.getElementById('root');
+            if (root) root.innerHTML = html;
+          } catch (e3) {}
+        }
+        // capture=true also catches script resource/parse errors that do not bubble.
+        window.addEventListener('error', function (e) {
+          renderDiag('window.onerror', e && (e.error || e.message));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          renderDiag('unhandledrejection', e && e.reason);
+        });
+        setTimeout(function () { renderDiag('timeout-5s (React did not mount)', null); }, 5000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -176,8 +176,24 @@ if (!frontend.found) {
 }
 
 if (frontend.found) {
-  app.use(express.static(frontend.distPath))
+  // PROD-MINIAPP-WEBVIEW-PREMOUNT-CRASH-FIX-1 — cache discipline so the Telegram WebView
+  // can never pin a stale app shell that references an old bundle:
+  //   • HTML (index.html / any *.html): no-store → always revalidated, always current.
+  //   • hashed assets (/assets/*): immutable long-cache → safe, content-addressed.
+  app.use(
+    express.static(frontend.distPath, {
+      setHeaders: (res, filePath) => {
+        if (/\.html$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-store, must-revalidate')
+        } else if (/[\\/]assets[\\/]/.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        }
+      },
+    }),
+  )
   app.get(/^(?!\/api).*/, (_req, res) => {
+    // SPA fallback always serves index.html — never let the webview cache it.
+    res.setHeader('Cache-Control', 'no-store, must-revalidate')
     res.sendFile(frontend.indexPath)
   })
 }

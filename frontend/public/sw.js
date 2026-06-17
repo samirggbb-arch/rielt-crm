@@ -1,10 +1,12 @@
 // PROD-MINIAPP-BLACK-SCREEN-HOTFIX-1 — bump the cache version so the activate handler
 // purges any stale app-shell/asset cache from a prior deploy (the prod Telegram webview
 // could serve a stale shell → black screen). Bump this on every cache-affecting release.
-const CACHE_NAME = 'rielt-crm-v3'
+// PROD-MINIAPP-WEBVIEW-PREMOUNT-CRASH-FIX-1 — v3→v4: purge old caches AND stop precaching
+// the HTML shell ('/' removed from APP_SHELL) so the service worker can never pin a stale
+// index.html that references an old bundle. Navigation stays network-first (below).
+const CACHE_NAME = 'rielt-crm-v4'
 
 const APP_SHELL = [
-  '/',
   '/offline.html',
   '/manifest.json',
   '/icons/icon-192.png',
