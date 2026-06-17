@@ -250,6 +250,7 @@ const outboxClient = createOutboxClient(crm)
 // reactive 409 guard). Enabled for staging/prod (or forced via TELEGRAM_RUNTIME_LEASE);
 // disabled for local/dev by default so dev/tests aren't blocked by backend availability.
 const { createLeaseClient } = require('./leaseClient')
+const { createLeaseRecovery } = require('./leaseRecovery')
 const leaseClient = createLeaseClient(crm)
 const LEASE_TTL_SECONDS = 90
 const LEASE_RENEW_MS = 30 * 1000
@@ -258,6 +259,9 @@ const leaseHolderStartedAt = new Date().toISOString()
 let leaseKey = null
 let leaseTimer = null
 let leaseLost = false
+// TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — remembered for lease re-acquisition during recovery.
+let currentBotUsername = null
+let shuttingDown = false
 
 const { buildInboxEvent } = require('./inboxLogger')
 let currentRoute = null
@@ -2589,23 +2593,36 @@ function onLeaseLost(reason) {
   if (automationTimer) { clearInterval(automationTimer); automationTimer = null }
   if (outboxTimer) { clearInterval(outboxTimer); outboxTimer = null }
   console.error(`[telegram-bot] ✖ runtime lease lost (${reason || 'unknown'}) — stopping polling. Another runtime may have taken over.`)
+  // TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — a transient lease loss (renew_failed / renew_denied
+  // from a backend/network blip during a CRM web deploy) must NOT stay dead until a manual
+  // container restart. Enter a backoff recovery loop that re-acquires via the lease — which
+  // is itself the single-active-poller guard, so this can never create a duplicate poller.
+  // Duplicate-polling (409) takes the separate hard-stop path (pollingStopped) and is
+  // excluded here AND in canRecover below.
+  if (!pollingStopped && !shuttingDown && leaseEnabled()) {
+    health.setPollingStoppedReason(`lease_lost_${reason || 'unknown'}`)
+    leaseRecovery.start(reason || 'unknown')
+  }
 }
 function startLeaseRenew() {
   leaseRenewFailures = 0
+  health.setLeaseRenewFailures(0)
   leaseTimer = setInterval(async () => {
     if (leaseLost || pollingStopped) return
     try {
       const res = await leaseClient.renew(leaseKey, leaseHolderId, LEASE_TTL_SECONDS)
       if (res && res.renewed) {
         leaseRenewFailures = 0
+        health.setLeaseRenewFailures(0)
         health.setLease({ acquired: true, status: 'active', expiresAt: res.expiresAt || null, lastRenewedAt: new Date().toISOString() })
       } else {
         onLeaseLost((res && res.reason) || 'renew_denied') // expired / stolen by another holder
       }
     } catch (err) {
       // A single transient backend blip shouldn't kill the runtime; repeated failures
-      // (≈ past TTL) mean the lease is effectively lost.
+      // (≈ past TTL) mean the lease is effectively lost → recover (see onLeaseLost).
       leaseRenewFailures += 1
+      health.setLeaseRenewFailures(leaseRenewFailures)
       console.error(`[telegram-bot] lease renew error (${leaseRenewFailures}):`, err.message)
       if (leaseRenewFailures >= 2) onLeaseLost('renew_failed')
     }
@@ -2614,6 +2631,47 @@ function startLeaseRenew() {
 async function releaseRuntimeLease() {
   if (!leaseKey) return
   try { await leaseClient.release(leaseKey, leaseHolderId) } catch (err) { console.error('[telegram-bot] lease release failed:', err.message) }
+}
+
+// TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — recovery controller (capped backoff 5s→10s→20s→…60s
+// with ±10% jitter). canRecover() is the safety gate: never recover while shutting down or
+// after a duplicate-polling (409) hard stop. acquire() re-acquires via the DB lease, so a
+// recovery attempt is single-poller-safe by construction.
+const leaseRecovery = createLeaseRecovery({
+  acquire: () => acquireRuntimeLease(currentBotUsername),
+  onRecovered: () => resumePollingAfterRecovery(),
+  canRecover: () => !shuttingDown && !pollingStopped,
+  onSchedule: (info) => {
+    health.setLeaseRecovery({ active: true, reason: info.reason, attempts: info.attempt, nextAttemptAt: info.nextAttemptAt })
+  },
+  log: (event, fields) => {
+    const detail = fields && fields.detail ? ` ${fields.detail}` : ''
+    console.log(`[telegram-bot] ${event}${detail}`)
+  },
+})
+
+// TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — resume polling after the lease is re-acquired. Mirrors
+// the post-acquire startup in poll() (renew + automation/outbox timers + getUpdates loop) but
+// skips one-time command/menu registration. Resets the transient lease-loss state.
+async function resumePollingAfterRecovery() {
+  leaseLost = false
+  leaseRenewFailures = 0
+  health.setLeaseRenewFailures(0)
+  health.clearPollingStoppedReason()
+  health.clearLeaseRecovery()
+  health.setPollingActive(true)
+  startLeaseRenew()
+  startBackgroundTimers()
+  console.log('[telegram-bot] lease_recovered → polling_resumed')
+  void runPollingLoop()
+}
+
+function startBackgroundTimers() {
+  automationTimer = setInterval(sendAutomations, 5 * 60 * 1000)
+  void sendAutomations()
+  // TELEGRAM-OUTBOX-RETRY-1 — resend due outbound messages on an interval (survives restarts).
+  outboxTimer = setInterval(() => { void processOutboxRetries() }, 60 * 1000)
+  void processOutboxRetries()
 }
 
 // TELEGRAM-RUNTIME-RELIABILITY-1 — optional safe health endpoint (opt-in via env).
@@ -2726,19 +2784,24 @@ async function poll() {
     health.setLease({ enabled: false, status: 'disabled' })
   }
 
+  currentBotUsername = botUsername
   health.setPollingActive(true)
   void registerBotCommands()
   void configureBotMenuButton()
-  automationTimer = setInterval(sendAutomations, 5 * 60 * 1000)
-  void sendAutomations()
-  // TELEGRAM-OUTBOX-RETRY-1 — resend due outbound messages on an interval (survives restarts).
-  outboxTimer = setInterval(() => { void processOutboxRetries() }, 60 * 1000)
-  void processOutboxRetries()
+  startBackgroundTimers()
 
+  await runPollingLoop()
+}
+
+// TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — the getUpdates loop, extracted so it can be re-entered
+// after a recovered lease (see resumePollingAfterRecovery). Exits when polling is stopped
+// (duplicate 409) or the lease is lost; on a recoverable lease loss the recovery controller
+// re-acquires the lease and calls this again.
+async function runPollingLoop() {
   await ensurePollingMode()
 
-  // Skip updates queued before this process started to prevent duplicate processing
-  // after crash/deploy. Trade-off: messages sent while bot was down are ignored.
+  // Skip updates queued before this loop (re)started to prevent duplicate processing after
+  // crash/deploy/recovery. Trade-off: messages sent while the bot was down are ignored.
   let offset = await drainPendingUpdates()
 
   while (!pollingStopped && !leaseLost) {
@@ -2785,11 +2848,15 @@ async function poll() {
 
 // TELEGRAM-RUNTIME-LEASE-LOCK-1 — best-effort lease release on shutdown so another
 // runtime can take over immediately (instead of waiting for the TTL to expire).
-let shuttingDown = false
+// `shuttingDown` is declared in module scope (near the lease state) so the recovery
+// controller's canRecover() guard can see it.
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     if (shuttingDown) return
     shuttingDown = true
+    // TELEGRAM-BOT-LEASE-SELF-RECOVERY-1 — cancel any in-flight recovery loop so it can't
+    // re-acquire the lease (or keep timers alive) during shutdown.
+    try { leaseRecovery.stop() } catch { /* best-effort */ }
     console.log(`[telegram-bot] ${sig} received — releasing runtime lease and exiting.`)
     void releaseRuntimeLease().finally(() => process.exit(0))
   })

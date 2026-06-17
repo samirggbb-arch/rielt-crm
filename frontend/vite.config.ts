@@ -29,6 +29,14 @@ export default defineConfig({
     },
   },
   build: {
+    /* PROD-MINIAPP-WEBVIEW-PREMOUNT-CRASH-FIX-1 — Vite 8 defaults to
+       `baseline-widely-available` (~Safari 16 / Chrome 107). Telegram in-app
+       WebViews (esp. outdated Android System WebView) can be older than that
+       baseline, so modern emitted syntax (logical assignment, private fields,
+       class static blocks…) can throw a parse/runtime error BEFORE React mounts
+       → pure white screen with no ErrorBoundary. Down-level the output to es2018
+       so the Mini App boots on old WebView engines. */
+    target: 'es2018',
     rollupOptions: {
       output: {
         /* PERF-2: split shared vendor into stable chunks. Order matters
