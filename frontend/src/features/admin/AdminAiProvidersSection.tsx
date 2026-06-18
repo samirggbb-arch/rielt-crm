@@ -46,15 +46,29 @@ export default function AdminAiProvidersSection() {
   }
 
   async function save(r: AdminAiProviderConfig) {
-    const patch = patchOf(r)
-    if (Object.keys(patch).length === 0) return
+    // ADMIN-AI-PROVIDER-SAVE-DEFAULT-FIX-1 — always persist the FULL current effective values
+    // (edits overlaid on the resolved row) so Save materialises a DB override row even when the
+    // values equal the env defaults. (Previously only the changed diff was sent, so a no-op Save
+    // on an env-default row sent nothing and never created a row.)
+    const e = patchOf(r)
+    const payload: AdminAiProviderPatch = {
+      provider: (e.provider as string) ?? r.provider,
+      model: e.model !== undefined ? (e.model as string | null) : r.model,
+      enabled: (e.enabled as boolean) ?? r.enabled,
+    }
+    if (r.useCase === 'voice_transcription') {
+      payload.pricePerMinuteUsd = e.pricePerMinuteUsd !== undefined ? (e.pricePerMinuteUsd as number | null) : r.pricePerMinuteUsd
+      payload.usdRubRate = e.usdRubRate !== undefined ? (e.usdRubRate as number | null) : r.usdRubRate
+      payload.maxDurationSec = e.maxDurationSec !== undefined ? (e.maxDurationSec as number | null) : r.maxDurationSec
+      payload.maxBytes = e.maxBytes !== undefined ? (e.maxBytes as number | null) : r.maxBytes
+    }
     setBusyUseCase(r.useCase)
     try {
-      await adminApi.updateAiProvider(r.useCase, patch)
+      await adminApi.updateAiProvider(r.useCase, payload)
       setEdits((prev) => { const n = { ...prev }; delete n[r.useCase]; return n })
       load()
-    } catch (e) {
-      setError(getApiErrorMessage(e, 'Не удалось сохранить'))
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Не удалось сохранить'))
     } finally {
       setBusyUseCase('')
     }
@@ -153,9 +167,11 @@ export default function AdminAiProvidersSection() {
             </div>
 
             <div className="mt-3 flex items-center gap-2">
-              <button type="button" onClick={() => save(r)} disabled={!dirty || busyUseCase === r.useCase}
+              {/* Always enabled (except while saving): saving materialises a DB override row even
+                  when values equal the env defaults — ADMIN-AI-PROVIDER-SAVE-DEFAULT-FIX-1. */}
+              <button type="button" onClick={() => save(r)} disabled={busyUseCase === r.useCase}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
-                {busyUseCase === r.useCase ? 'Сохранение…' : 'Сохранить'}
+                {busyUseCase === r.useCase ? 'Сохранение…' : dirty ? 'Сохранить изменения' : r.source === 'env_default' ? 'Сохранить (в БД)' : 'Сохранить'}
               </button>
               <button type="button" onClick={() => test(r)}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300">
