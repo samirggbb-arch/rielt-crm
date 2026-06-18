@@ -26,7 +26,8 @@ const crypto = require('crypto')
 const DRAFT_TTL_MS = 30 * 60 * 1000
 
 const DRAFT_CALLBACK_NS = 'draft'
-const DRAFT_CALLBACK_ACTIONS = ['confirm', 'edit', 'cancel']
+// TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — 'enrich' = "🧠 Улучшить ИИ" on fast-parsed drafts.
+const DRAFT_CALLBACK_ACTIONS = ['confirm', 'edit', 'cancel', 'enrich']
 
 const DRAFT_STATUS = {
   CREATED: 'draft_created',
@@ -80,19 +81,19 @@ function parseDraftCallback(data) {
   return { ns, action, draftId }
 }
 
-/** Reusable Confirm / Edit / Cancel inline keyboard for a draft. */
-function draftConfirmKeyboard(draftId) {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [{ text: '✅ Создать', callback_data: buildDraftCallback('confirm', draftId) }],
-        [
-          { text: '✏️ Изменить', callback_data: buildDraftCallback('edit', draftId) },
-          { text: '❌ Отмена', callback_data: buildDraftCallback('cancel', draftId) },
-        ],
-      ],
-    },
+/** Reusable Confirm / Edit / Cancel inline keyboard for a draft.
+ * TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — opts.showEnrich adds "🧠 Улучшить ИИ" on fast-parsed
+ * (deterministic) drafts so the user can ask for an AI pass; AI-produced drafts omit it. */
+function draftConfirmKeyboard(draftId, opts = {}) {
+  const rows = [[{ text: '✅ Создать', callback_data: buildDraftCallback('confirm', draftId) }]]
+  if (opts.showEnrich) {
+    rows.push([{ text: '🧠 Улучшить ИИ', callback_data: buildDraftCallback('enrich', draftId) }])
   }
+  rows.push([
+    { text: '✏️ Изменить', callback_data: buildDraftCallback('edit', draftId) },
+    { text: '❌ Отмена', callback_data: buildDraftCallback('cancel', draftId) },
+  ])
+  return { reply_markup: { inline_keyboard: rows } }
 }
 
 // ── Intent registry ───────────────────────────────────────────────────────────

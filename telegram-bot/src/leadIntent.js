@@ -23,16 +23,25 @@ function buildFollowUpTitle(p) {
 
 function renderCreateLeadPreview(payload) {
   const p = payload || {}
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — visible processing label. STRICT: '🧠 ИИ-анализ' only
+  // when an AI classify pass actually produced this draft (parserSource==='ai'); deterministic
+  // parser output is labelled '⚡ Быстрый разбор'. Unknown source → no processing label.
+  const procLabel = p.parserSource === 'ai'
+    ? '🧠 <b>ИИ-анализ заявки</b>'
+    : p.parserSource === 'deterministic'
+      ? '⚡ <b>Быстрый разбор заявки</b>'
+      : null
   // AI-LEAD-DEDUPE-1 — existing client matched → confirmation attaches a follow-up,
   // not a duplicate client.
   if (p.clientId) {
-    const lines = ['⚠️ <b>Клиент уже в базе</b>', '']
+    const lines = procLabel ? [procLabel, ''] : []
+    lines.push('⚠️ <b>Клиент уже в базе</b>', '')
     lines.push(`Найден: ${p.clientName || p.fullName || '—'}`)
     lines.push('Дубликат НЕ создаю. По заявке создам задачу:')
     lines.push(`Задача: ${buildFollowUpTitle(p)}`)
     return lines.join('\n')
   }
-  const lines = ['👤 <b>Создать лида?</b>', '']
+  const lines = [procLabel || '👤 <b>Создать лида?</b>', '']
   lines.push(`Клиент: ${p.fullName || '—'}`)
   lines.push(`Телефон: ${p.phone || 'не указан'}`)
   lines.push(`Намерение: ${p.intentLabel || 'не определено'}`)

@@ -44,11 +44,16 @@ const PREVIEW_MAX = 280
 
 // ── Russian user-facing copy (concise) ─────────────────────────────────────────
 const COPY = {
-  leadDraftIntro: 'Я распознал заявку через ИИ. Проверьте данные перед созданием.',
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — this draft came from the AI classifier (visible label).
+  leadDraftIntro: '🧠 ИИ-анализ заявки\n\nЯ разобрал сообщение через ИИ. Проверьте данные перед созданием.',
   leadMissingFields:
     'Я понял, что это может быть лид, но не хватает имени и телефона. Напишите, пожалуйста: имя клиента и номер.',
+  // The AI was actually tried (classify-intent ran) but still lacked data — say so, so it does
+  // not read like a dumb regex parser just failed.
   lowConfidence:
-    'Не уверен, что правильно понял. Напишите, пожалуйста, что нужно сделать: создать лида, задачу или показ.',
+    'Я попробовал разобрать сообщение через ИИ, но данных всё ещё недостаточно.\n\n' +
+    'Что нужно сделать?\n1. Создать лида\n2. Создать задачу\n3. Создать показ\n\n' +
+    'Например: «Создай клиента Алину, ищет 2-комнатную до 8 млн, телефон +7…»',
   unsupportedIntent:
     'Я понял намерение, но этот тип пока не создаю автоматически. Уточните детали или воспользуйтесь командами.',
 }

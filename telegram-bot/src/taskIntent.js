@@ -11,7 +11,15 @@ function clientLine(payload) {
 }
 
 function renderCreateTaskPreview(payload) {
-  const lines = ['📝 <b>Создать задачу?</b>', '', `Задача: ${payload.title}`]
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — visible processing label (strict: '🧠' only for AI).
+  const procLabel = payload.parserSource === 'ai'
+    ? '🧠 <b>ИИ-анализ задачи</b>'
+    : payload.parserSource === 'deterministic'
+      ? '⚡ <b>Быстрый разбор задачи</b>'
+      : null
+  const lines = procLabel
+    ? [procLabel, '', `Задача: ${payload.title}`]
+    : ['📝 <b>Создать задачу?</b>', '', `Задача: ${payload.title}`]
   if (payload.dateLabel) lines.push(`Дата: ${payload.dateLabel}`)
   lines.push(`Время: ${payload.timeLabel || 'не указано'}`)
   lines.push(clientLine(payload))

@@ -1010,7 +1010,7 @@ async function handleIntakeLead(message) {
             missingFields: [],
           }
           currentRoute = { routeResult: 'draft_created' }
-          await sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates)
+          await sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates, { parserSource: 'ai' })
           return
         }
         // No existing client → preserve the current AI fallback new-lead card (no regression).
@@ -1210,6 +1210,11 @@ async function handleCallback(callback) {
       } else if (parsed.action === 'cancel') {
         const res = await draftClient.cancel(parsed.draftId, chatId)
         message = (res && res.message) || 'Черновик отменён.'
+      } else if (parsed.action === 'enrich') {
+        // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — the AI enrichment ACTION (summary / next action /
+        // lead quality + its own ledger row) ships in the enrichment follow-up. v1 is honest: no
+        // fake AI call, no ledger, no CRM write — the draft stays intact and confirm-gated.
+        message = '🧠 ИИ-улучшение подключим следующим шагом. Черновик сохранён — можно создавать.'
       } else {
         message = handleDraftEdit(draftStore, parsed.draftId).message // edit placeholder (no write)
       }
@@ -1550,7 +1555,10 @@ async function sendDurableDraftConfirm(chatId, draft) {
     await send(chatId, 'Не удалось подготовить черновик. Попробуйте ещё раз.')
     return
   }
-  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id))
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — offer "🧠 Улучшить ИИ" only on fast-parsed
+  // (deterministic) drafts; AI-produced drafts are already analysed.
+  const showEnrich = !!(draft.payload && draft.payload.parserSource === 'deterministic')
+  await send(chatId, renderDraftPreview(draft, draftRegistry), draftConfirmKeyboard(draft.id, { showEnrich }))
   currentRoute = { routeResult: 'draft_created', draftId: draft.id } // TELEGRAM-INBOX-EVENT-LOG-1
   // TELEGRAM-DRAFT-AUDIT-FOUNDATION-1 — record preview_sent (best-effort; never breaks the flow).
   try { await draftClient.markPreviewSent(draft.id, chatId) } catch (err) { console.error('[telegram-bot] preview_sent audit failed:', err.message) }
@@ -1680,6 +1688,8 @@ async function maybeHandleTextToTask(message, chatId, text, context = null) {
       propertyHint: parsed.propertyHint,
       description: parsed.propertyHint ? `Контекст: ${parsed.propertyHint}` : null,
       rawText: parsed.rawText,
+      // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — deterministic task parse → ⚡ label + enrich button.
+      parserSource: 'deterministic',
     },
     sourceMessageId: message.message_id || null,
     confidence: parsed.confidence === 'high' ? 0.9 : 0.6,
@@ -1739,7 +1749,10 @@ async function maybeHandleTextToLead(message, chatId, text) {
 // `clientId`/`clientName` align with the ambiguousLinking 'client' field, so a chosen
 // candidate lands here too. `parsedLead` carries the canonical lead fields from either
 // the deterministic parser or the AI fallback mapping.
-async function sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates) {
+async function sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates, opts = {}) {
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — 'deterministic' (default) vs 'ai' (AI classify
+  // fallback). Drives the visible label + the "🧠 Улучшить ИИ" button.
+  const parserSource = opts.parserSource === 'ai' ? 'ai' : 'deterministic'
   const candidates = Array.isArray(dupeCandidates) ? dupeCandidates : []
   const clientId = candidates.length === 1 ? candidates[0].id : null
   const clientName = candidates.length === 1 ? candidates[0].fullName : null
@@ -1772,6 +1785,8 @@ async function sendParseLeadDraft(message, chatId, parsedLead, dupeCandidates) {
       source: parsedLead.source || null,
       sourceLabel: parsedLead.sourceLabel || null,
       sourceTextPreview: parsedLead.sourceTextPreview || null,
+      // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — processing label + enrich-button gating.
+      parserSource,
     },
     sourceMessageId: message.message_id || null,
     confidence,
