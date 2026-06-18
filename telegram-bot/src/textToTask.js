@@ -24,6 +24,27 @@ const TIME_RE = /(?<![\p{L}\p{N}])(?:в|к)\s*(\d{1,2})(?:[:.](\d{2}))?(?![\p{N}
 // Signals that the message is probably a LEAD (budget/area/rooms), not a task.
 const LEAD_SIGNALS_RE = /(бюджет|млн|тыс|руб|₽|снять|аренд|комнат|ипотек)/iu
 
+// PARSER-CONFIDENCE-AND-INTENT-PRECEDENCE-1 — STRONG lead-dominant signals. When present, a
+// reminder/task trigger ("напомни", "потом …") is a SUGGESTED next action, not the primary
+// intent: lead intent wins. The task parser backs off so the inbound-lead owner (or, when the
+// lead is too messy to parse deterministically, the AI lead_parse fallback) handles it.
+//   1) an explicit "add to base / as buyer/client/lead / разбери как лида / потенциальный
+//      покупатель" phrase, OR
+//   2) a phone together with a buy/rent intent or a budget (a fully-specified client capture).
+const STRONG_LEAD_RE =
+  /(?<![\p{L}])(?:внес\p{L}*\s+в\s+базу|добав\p{L}*(?:\s+\p{L}+){0,3}\s+в\s+базу|потенциальн\p{L}*\s+(?:покупател\p{L}*|клиент\p{L}*)|разбер\p{L}*\s+как\s+лид\p{L}*|как\s+(?:потенциальн\p{L}*\s+)?(?:покупател\p{L}*|клиент\p{L}*|лид\p{L}*))/iu
+const LEAD_DOMINANT_PHONE_RE = /(?:\+7|\b8|\b7)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}(?!\d)/
+const LEAD_BUY_RENT_RE = /(?<![\p{L}])(?:купить|куплю|покупател\p{L}*|приобрес\p{L}*|ипотек\p{L}*|снять|сним(?:ет|у|ает)|аренд\p{L}*)(?![\p{L}])/iu
+const LEAD_BUDGET_RE = /(?<![\p{L}])бюджет\p{L}*|(?<![\p{L}\p{N}])\d[\d\s.,]*\s*(?:млрд|млн|тысяч\p{L}*|тыс\.?|₽|руб\p{L}*)/iu
+
+/** True when the message is primarily a lead/client capture (not a task). */
+function isLeadDominant(text) {
+  const s = String(text || '')
+  if (STRONG_LEAD_RE.test(s)) return true
+  if (LEAD_DOMINANT_PHONE_RE.test(s) && (LEAD_BUY_RENT_RE.test(s) || LEAD_BUDGET_RE.test(s))) return true
+  return false
+}
+
 // Location prepositions/nouns — a capitalized word after these is an ADDRESS,
 // not a client name (so we don't mistake a street for a person).
 const LOCATION_BEFORE_RE = /^(?:на|по|в|во|улиц\p{L}*|ул\.?|кварти\p{L}*|кв\.?|дом\p{L}*|проспект\p{L}*|пр-?т|переул\p{L}*|пер\.?|шоссе|бульвар\p{L}*|мкр\p{L}*|жк)$/iu
@@ -99,6 +120,11 @@ function parseTextToTask(text, opts = {}) {
   const matched = hasTrigger || (hasVerb && (dateKind || hasTime))
   if (!matched) return null
 
+  // PARSER-CONFIDENCE-AND-INTENT-PRECEDENCE-1 — lead precedence wins even over an explicit task
+  // trigger: a message dominated by lead/client signals is primarily a LEAD, and the reminder
+  // part is a suggested next action. Back off so the lead owner / AI lead_parse handles it.
+  if (isLeadDominant(raw)) return null
+
   // Lead-hijack guard: only for the weaker verb+date path (no explicit trigger).
   if (!hasTrigger) {
     const wordCount = raw.split(/\s+/).length
@@ -157,4 +183,5 @@ module.exports = {
   // exported for tests
   guessClientName,
   cleanTitle,
+  isLeadDominant,
 }

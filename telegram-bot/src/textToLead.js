@@ -32,6 +32,13 @@ const NAME_STOPLIST = new Set([
   'Авито', 'Авита', 'Циан', 'Цian', 'ЦИАН', 'Юла', 'Домклик', 'ДомКлик', 'Лид', 'Клиент', 'Телефон', 'Бюджет',
   'Хочу', 'Ищу', 'Нужна', 'Нужен', 'Нужно', 'Куплю', 'Продам', 'Сниму', 'Сдам', 'Сдаю', 'Срочно', 'Есть',
   'Привет', 'Здравствуйте', 'Спасибо', 'Добрый', 'Интересует', 'Подбери', 'Ищет', 'Хочет',
+  // PARSER-CONFIDENCE-AND-INTENT-PRECEDENCE-1 — pronouns / sentence-initial imperatives that
+  // appear in messy forwarded text and must NOT be mistaken for a client name. When the only
+  // capitalized tokens are these, the lead has no usable name → it escalates to the AI fallback
+  // instead of producing a fast draft with a garbage name.
+  'Мне', 'Меня', 'Её', 'Его', 'Ему', 'Ей', 'Им', 'Он', 'Она', 'Они', 'Мы', 'Вы',
+  'Добавь', 'Добавьте', 'Внеси', 'Внесите', 'Запиши', 'Запишите', 'Разбери', 'Разберите',
+  'Запомни', 'Переслали', 'Пишет', 'Говорит', 'Просит', 'Это', 'Там', 'Потом',
 ])
 
 // Location prepositions/nouns — a capitalized word after these is an ADDRESS,
@@ -53,28 +60,49 @@ function extractPhone(text) {
   return null
 }
 
+// PARSER-CONFIDENCE-AND-INTENT-PRECEDENCE-1 — explicit NEGATION of a property format must
+// never be extracted as a positive target ("не студию" ≠ "студия", "не однушку" ≠ "1-комн").
+// We blank out negated format spans before extraction and report whether a negation was seen
+// (used to lower confidence). Covers: студия, однушка/двушка/трёшка/…, 1-к/1-комн/…,
+// одно/двух/трёхкомнатную, комната.
+const FORMAT_TOKEN_SRC =
+  '(?:(?:одно|двух|тр[её]х|четыр[её]х|пяти)комнатн\\p{L}*|студи\\p{L}*|(?:одн|дв|тр[её]|четыр[её]|пят)ушк\\p{L}*|комнат\\p{L}*|[1-5]\\s*-?\\s*(?:к(?![\\p{L}])|комн\\p{L}*|кк(?![\\p{L}])))'
+const NEGATED_FORMAT_RE = new RegExp(`(?<![\\p{L}])не\\s+${FORMAT_TOKEN_SRC}`, 'giu')
+
+/** Blank out "не <format>" spans. Returns { cleaned, negated }. */
+function stripNegatedFormats(text) {
+  let negated = false
+  const cleaned = String(text).replace(NEGATED_FORMAT_RE, (m) => {
+    negated = true
+    return ' '.repeat(m.length) // preserve offsets; positive formats are unaffected
+  })
+  return { cleaned, negated }
+}
+
 /**
- * Extract rooms / property format. Returns { rooms:number|null, propertyType:string|null }.
+ * Extract rooms / property format. Returns { rooms:number|null, propertyType:string|null, negated:boolean }.
  * Handles "студия", "1к/2к", "1-комнатная", "однушка/двушка/трёшка", "комната",
  * "дом", "коммерция". "2к" is rooms (not budget) because budget "к" needs >= 10.
+ * Explicitly negated formats ("не студию") are ignored and flagged via `negated`.
  */
 function extractPropertyFormat(text) {
-  if (/(?<![\p{L}])студи\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: 0, propertyType: 'студия' }
-  const word = text.match(/(?<![\p{L}])(?:одн|дв|тр[её]|четыр[её]|пят)(?:ушк\p{L}*)(?![\p{L}])/iu)
+  const { cleaned, negated } = stripNegatedFormats(text)
+  if (/(?<![\p{L}])студи\p{L}*(?![\p{L}])/iu.test(cleaned)) return { rooms: 0, propertyType: 'студия', negated }
+  const word = cleaned.match(/(?<![\p{L}])(?:одн|дв|тр[её]|четыр[её]|пят)(?:ушк\p{L}*)(?![\p{L}])/iu)
   if (word) {
     const w = word[0].toLowerCase()
     const n = w.startsWith('одн') ? 1 : w.startsWith('дв') ? 2 : w.startsWith('тр') ? 3 : w.startsWith('четыр') ? 4 : 5
-    return { rooms: n, propertyType: `${n}-комн` }
+    return { rooms: n, propertyType: `${n}-комн`, negated }
   }
-  const num = text.match(/(?<![\p{L}\p{N}])([1-5])\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}]))/iu)
+  const num = cleaned.match(/(?<![\p{L}\p{N}])([1-5])\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}]))/iu)
   if (num) {
     const n = parseInt(num[1], 10)
-    return { rooms: n, propertyType: `${n}-комн` }
+    return { rooms: n, propertyType: `${n}-комн`, negated }
   }
-  if (/(?<![\p{L}])комнат\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'комната' }
-  if (/(?<![\p{L}])коммерц\p{L}*(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'коммерция' }
-  if (/(?<![\p{L}])(?:дом|коттедж\p{L}*|таунхаус\p{L}*)(?![\p{L}])/iu.test(text)) return { rooms: null, propertyType: 'дом' }
-  return { rooms: null, propertyType: null }
+  if (/(?<![\p{L}])комнат\p{L}*(?![\p{L}])/iu.test(cleaned)) return { rooms: null, propertyType: 'комната', negated }
+  if (/(?<![\p{L}])коммерц\p{L}*(?![\p{L}])/iu.test(cleaned)) return { rooms: null, propertyType: 'коммерция', negated }
+  if (/(?<![\p{L}])(?:дом|коттедж\p{L}*|таунхаус\p{L}*)(?![\p{L}])/iu.test(cleaned)) return { rooms: null, propertyType: 'дом', negated }
+  return { rooms: null, propertyType: null, negated }
 }
 
 /** Extract budget in rubles. "до 70 тысяч"/"70к"/"8 млн"/"бюджет 5 млн". null if none. */
@@ -161,7 +189,7 @@ function parseLeadText(text, opts = {}) {
 
   const phone = extractPhone(raw)
   const budget = extractBudget(raw)
-  const { rooms, propertyType } = extractPropertyFormat(raw)
+  const { rooms, propertyType, negated: negatedFormat } = extractPropertyFormat(raw)
   const hasKeyword = LEAD_KEYWORD_RE.test(raw)
   const intent = classifyIntent(raw)
 
@@ -179,7 +207,11 @@ function parseLeadText(text, opts = {}) {
   if (!fullName) missingFields.push('fullName')
   if (!phone) missingFields.push('phone')
 
-  const confidence = hasKeyword && (phone != null || budget != null) ? 'high' : 'medium'
+  let confidence = hasKeyword && (phone != null || budget != null) ? 'high' : 'medium'
+  // PARSER-CONFIDENCE-AND-INTENT-PRECEDENCE-1 — a contradiction/negation around a key field
+  // (an explicitly negated format) lowers confidence: high→medium, medium→low. The positive
+  // format was already dropped above, so we never surface a negated value.
+  if (negatedFormat) confidence = confidence === 'high' ? 'medium' : 'low'
 
   return {
     ok: true,
@@ -193,6 +225,7 @@ function parseLeadText(text, opts = {}) {
     propertyType,
     rooms,
     area,
+    negatedFormat,
     notes: raw.slice(0, 500), // source preserved for the CRM lead notes
     rawText: raw.slice(0, 500), // kept for audit
     missingFields,
