@@ -29,6 +29,8 @@ const PENDING_SUMMARY = {
   showing: 'создание показа — жду дату и время',
   lead_phone: 'добавление клиента — жду телефон',
   lead: 'добавление клиента — жду уточнение',
+  // PENDING-ACTION-NEW-MESSAGE-UX-1 — a draft is waiting for a candidate/ambiguity selection.
+  ambiguity: 'незавершённый черновик — жду выбор варианта',
 }
 const PENDING_REMINDER = {
   showing: 'Продолжаем прошлое действие. Напишите дату и время показа, например: 15.05 19:30.',
@@ -104,6 +106,25 @@ function replacePromptText(pendingType) {
   return `У вас уже есть незавершённое действие: ${summarizePendingFlow(pendingType)}. Отменить его и начать новое?`
 }
 
+// PENDING-ACTION-NEW-MESSAGE-UX-1 — when a NEW actionable message arrives while a draft is waiting
+// for a candidate/ambiguity selection, offer an explicit choice instead of hard-blocking. Reuses
+// the same safe, length-guarded `pending:` callbacks (replace_confirm/continue/cancel) so the
+// existing callback handler resolves all three branches.
+function pendingActionChoicePrompt() {
+  return 'У вас есть незавершённое действие. Что сделать с новым сообщением?'
+}
+function buildPendingActionChoiceKeyboard(conflictId) {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '❌ Отменить старое и разобрать новое', callback_data: buildPendingCallback('replace_confirm', conflictId) }],
+        [{ text: '✅ Вернуться к старому действию', callback_data: buildPendingCallback('replace_continue', conflictId) }],
+        [{ text: '↩️ Оставить старое без изменений', callback_data: buildPendingCallback('replace_cancel', conflictId) }],
+      ],
+    },
+  }
+}
+
 // ── In-memory conflict store (TTL) ────────────────────────────────────────────
 function createConflictStore(opts = {}) {
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now()
@@ -162,4 +183,7 @@ module.exports = {
   parsePendingCallback,
   buildReplacePendingKeyboard,
   createConflictStore,
+  // PENDING-ACTION-NEW-MESSAGE-UX-1
+  pendingActionChoicePrompt,
+  buildPendingActionChoiceKeyboard,
 }

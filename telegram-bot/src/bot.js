@@ -335,6 +335,10 @@ const {
   parsePendingCallback,
   buildReplacePendingKeyboard,
   createConflictStore,
+  // PENDING-ACTION-NEW-MESSAGE-UX-1
+  detectNewActionableIntent,
+  pendingActionChoicePrompt,
+  buildPendingActionChoiceKeyboard,
 } = require('./pendingFlowGuard')
 const pendingConflicts = createConflictStore()
 let lastLoggedPollErrorCode = null
@@ -1275,6 +1279,10 @@ async function handleCallback(callback) {
     if (parsed.action === 'replace_confirm') {
       // Cancel the old pending flow, then re-run the stored new message through the
       // normal single-owner router (no old flow remains → no duplicate handling).
+      // PENDING-ACTION-NEW-MESSAGE-UX-1 — also cancel a pending ambiguity draft so "process new"
+      // truly clears the old action (no orphaned confirmable draft, no duplicate entity).
+      const oldAmbiguityDraftId = pendingAmbiguityByChat.get(chatId)
+      if (oldAmbiguityDraftId) handleDraftCancel(draftStore, oldAmbiguityDraftId)
       clearAllPendingFlows(chatId)
       pendingAmbiguityByChat.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id })
@@ -1282,12 +1290,20 @@ async function handleCallback(callback) {
       return
     }
     if (parsed.action === 'replace_continue') {
-      // Keep the old pending flow; remind what input is expected.
+      // Keep the old pending action; remind what input is expected. For a pending ambiguity draft,
+      // re-show its choose keyboard so the user can finish it with the existing buttons.
       await tg('answerCallbackQuery', { callback_query_id: callback.id })
-      await send(chatId, reminderForPendingFlow(conflict.pendingType))
+      const keepDraftId = pendingAmbiguityByChat.get(chatId)
+      const keepDraft = keepDraftId ? draftStore.get(keepDraftId) : null
+      if (keepDraft && keepDraft.status === DRAFT_STATUS.AWAITING && hasPendingAmbiguity(keepDraft)) {
+        const state = keepDraft.payload._ambiguity
+        await send(chatId, `${reminderForPendingFlow(conflict.pendingType)}\n\n${renderAmbiguousLinkingMessage(state)}`, buildAmbiguousLinkingKeyboard({ draftId: keepDraft.id, state }))
+      } else {
+        await send(chatId, reminderForPendingFlow(conflict.pendingType))
+      }
       return
     }
-    // replace_cancel — keep the pending flow, do NOT process the new text.
+    // replace_cancel — keep the pending action, do NOT process the new text.
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
     await send(chatId, 'Хорошо, оставил прошлое действие без изменений.')
     return
@@ -2441,6 +2457,16 @@ async function handleMessage(message) {
   if (pendingDraftId) {
     const pendingDraft = draftStore.get(pendingDraftId)
     if (pendingDraft && pendingDraft.status === DRAFT_STATUS.AWAITING && hasPendingAmbiguity(pendingDraft)) {
+      // PENDING-ACTION-NEW-MESSAGE-UX-1 — a NEW actionable message (lead/task/…) arrived while a
+      // candidate/ambiguity selection is pending. Don't hard-block: offer an explicit choice
+      // (cancel-old-and-process-new / return-to-old / leave-as-is). The new message is stored in
+      // the TTL conflict store so the chosen action can replay it without a resend. Non-actionable
+      // chatter still just re-shows the choose keyboard (so it can't spam the prompt).
+      if (detectNewActionableIntent(text)) {
+        const conflict = pendingConflicts.set({ chatId, pendingType: 'ambiguity', originalText: text })
+        await send(chatId, pendingActionChoicePrompt(), buildPendingActionChoiceKeyboard(conflict.id))
+        return
+      }
       const state = pendingDraft.payload._ambiguity
       await send(chatId, `${STATE_AWAIT_TEXT}\n\n${renderAmbiguousLinkingMessage(state)}`, buildAmbiguousLinkingKeyboard({ draftId: pendingDraft.id, state }))
       return
