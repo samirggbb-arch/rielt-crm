@@ -557,6 +557,16 @@ function aiConfirmKeyboard(key) {
   ])
 }
 
+// AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — buttons for the rich "🧠 ИИ-анализ" partial-lead draft.
+// ✅ saves the (confirm-gated) lead, ✏️ opens manual edit, ❌ cancels. The suggested follow-up
+// task is shown as a RECOMMENDATION in the card text only — never silently written.
+function aiLeadDraftKeyboard(key) {
+  return keyboard([
+    [{ text: '✅ Создать лида', callback_data: `ai:${key}:save` }],
+    [{ text: '✏️ Изменить', callback_data: `ai:${key}:edit` }, { text: '❌ Отмена', callback_data: `ai:${key}:cancel` }],
+  ])
+}
+
 const MAIN_REPLY_KEYBOARD = {
   reply_markup: {
     keyboard: [
@@ -1029,6 +1039,17 @@ async function handleIntakeLead(message) {
         const card = buildLeadCardLines(parsed, { sourceLabel: payload.sourceLabel || 'AI fallback', isLowData })
         await send(chatId, `${intro}\n\n${card}`, aiConfirmKeyboard(key))
       },
+      // AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — a useful partial lead (enough commercial signals, but
+      // not a clean name+phone): show the rich "🧠 ИИ-анализ" card + confirm-gated buttons. The
+      // card text IS the message; the payload is already in the canonical lead shape, so confirm
+      // (✅ Создать лида) reuses the SAME /telegram/bot/parsed-leads save path. NO write here.
+      createPartialLeadDraft: async (payload, { card }) => {
+        const key = `${Date.now()}`
+        const parsed = { ...payload, sourceMeta }
+        aiLeadStates.set(key, { chatId, rawText, parsed })
+        currentRoute = { routeResult: 'draft_created', draftId: key }
+        await send(chatId, card, aiLeadDraftKeyboard(key))
+      },
       sendClarification: async (text) => {
         currentRoute = { routeResult: 'clarification_sent' }
         await send(chatId, text)
@@ -1493,6 +1514,14 @@ async function handleCallback(callback) {
       aiLeadStates.delete(dealId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Открыл ручной ввод' })
       await handleLeadStart(chatId)
+      return
+    }
+
+    // AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — ❌ Отмена on the partial-lead card: drop the draft, no write.
+    if (value === 'cancel') {
+      aiLeadStates.delete(dealId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
+      await send(chatId, 'Черновик отменён. Ничего не сохранено.')
       return
     }
 

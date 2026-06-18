@@ -17,8 +17,11 @@
 // boundaries use Unicode lookarounds `(?<![\p{L}])` / `(?![\p{L}])` with `u`.
 
 // Lead keywords — explicit "this is a lead/client" signals.
+// AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — added `покупател*` so "потенциальный покупатель" / "добавь
+// покупателя" register as a lead (the create aliases "создать/создай/добавь/сохрани/внеси лида"
+// already match via `лид*`).
 const LEAD_KEYWORD_RE =
-  /(?<![\p{L}])(?:лид\p{L}*|клиент\p{L}*|ищ(?:ет|у|em)|подбер\p{L}*|интересу(?:ет|ется|юсь)|хоч(?:ет|у)\s+(?:купить|снять|арендовать)|сним(?:ет|у|ает)|снять|купить|куплю|продать|продаёт|продает|аренд\p{L}*|ипотек\p{L}*|нужн\p{L}*\s+(?:кварти\p{L}*|студи\p{L}*|комнат\p{L}*|дом\p{L}*))(?![\p{L}])/iu
+  /(?<![\p{L}])(?:лид\p{L}*|клиент\p{L}*|покупател\p{L}*|ищ(?:ет|у|em)|подбер\p{L}*|интересу(?:ет|ется|юсь)|хоч(?:ет|у)\s+(?:купить|снять|арендовать)|сним(?:ет|у|ает)|снять|купить|куплю|продать|продаёт|продает|аренд\p{L}*|ипотек\p{L}*|нужн\p{L}*\s+(?:кварти\p{L}*|студи\p{L}*|комнат\p{L}*|дом\p{L}*))(?![\p{L}])/iu
 
 // Intent classification.
 const BUY_RE = /(?<![\p{L}])(?:купить|куплю|покупк\p{L}*|приобрес\p{L}*|ипотек\p{L}*|интересу\p{L}*)(?![\p{L}])/iu
@@ -77,6 +80,28 @@ function stripNegatedFormats(text) {
     return ' '.repeat(m.length) // preserve offsets; positive formats are unaffected
   })
   return { cleaned, negated }
+}
+
+// AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — human labels for explicitly negated formats, so the AI lead
+// card can render "Формат: не студия" / "Не подходит: студия, однушка" instead of dropping the
+// constraint. Each pattern maps a negated mention to a normalized label.
+const NEGATED_FORMAT_LABELS = [
+  [/(?<![\p{L}])не\s+студи\p{L}*/iu, 'студия'],
+  [/(?<![\p{L}])не\s+(?:однушк\p{L}*|однокомнатн\p{L}*|1\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}])))/iu, 'однушка'],
+  [/(?<![\p{L}])не\s+(?:двушк\p{L}*|двухкомнатн\p{L}*|2\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}])))/iu, 'двушка'],
+  [/(?<![\p{L}])не\s+(?:тр[её]шк\p{L}*|тр[её]хкомнатн\p{L}*|3\s*-?\s*(?:к(?![\p{L}])|комн\p{L}*|кк(?![\p{L}])))/iu, 'трёшка'],
+  [/(?<![\p{L}])не\s+комнат\p{L}*/iu, 'комната'],
+]
+
+/** Human labels of the formats explicitly negated in the text, in order of appearance. */
+function extractNegatedFormatLabels(text) {
+  const s = String(text || '')
+  const hits = []
+  for (const [re, label] of NEGATED_FORMAT_LABELS) {
+    const m = s.match(re)
+    if (m && !hits.some((h) => h.label === label)) hits.push({ label, index: m.index })
+  }
+  return hits.sort((a, b) => a.index - b.index).map((h) => h.label)
 }
 
 /**
@@ -142,7 +167,7 @@ function formatBudget(value) {
 /** Best-effort location/area phrase. */
 function extractArea(text) {
   const m = text.match(
-    /(?:район[^,.;!?]*|кварта\p{L}[^,.;!?]*|мкр[^,.;!?]*|на\s+[А-ЯЁ][^,.;!?]*|ул\.?\s*[А-ЯЁ][^,.;!?]*|улиц\p{L}*\s+[А-ЯЁ][^,.;!?]*)/iu,
+    /(?:район[^,.;!?]*|кварта\p{L}[^,.;!?]*|мкр[^,.;!?]*|на\s+[А-ЯЁ][^,.;!?]*|ул\.?\s*[А-ЯЁ][^,.;!?]*|улиц\p{L}*\s+[А-ЯЁ][^,.;!?]*|(?<![\p{L}])(?:около\s+)?центр\p{L}*[^,.;!?]*)/iu,
   )
   return m ? m[0].trim().replace(/\s{2,}/g, ' ').slice(0, 120) : null
 }
@@ -240,6 +265,7 @@ module.exports = {
   extractBudget,
   extractPropertyFormat,
   extractArea,
+  extractNegatedFormatLabels,
   guessLeadName,
   classifyIntent,
   formatBudget,
