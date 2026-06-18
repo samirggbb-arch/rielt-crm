@@ -28,7 +28,10 @@ const OBSERVED =
   'Мне переслали сообщение от клиента: "алин вроде хочет взять что-то для жизни не студию, чтобы рядом ' +
   'были школы и метро, деньги где-то восемь плюс-минус, номер 79991234567, лучше центр или около". ' +
   'Добавь её как потенциального покупателя и потом напомни связаться.'
-const BROKEN = 'Алинв хрчуeт снябю квадрати тпи команты бюдхет 64к'
+// NB: a heavily-misspelled-but-commercial message ("Алинв хрчуeт снябю …") is now rescued into a
+// low-confidence draft by AI-TYPO-TOLERANT-LEAD-DRAFT-1; the truly-insufficient case must be real
+// gibberish with no real-estate signal.
+const BROKEN = 'абра кадабра зеленый стол 555'
 
 // Realistic backend response for the messy forward: a lead intent, but LOW confidence (which is
 // exactly why the old code collapsed to "insufficient"). The fix rescues it via deterministic

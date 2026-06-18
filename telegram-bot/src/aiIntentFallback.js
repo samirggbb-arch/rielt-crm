@@ -295,8 +295,151 @@ function missingForPartial(ctx) {
   return m
 }
 
+// ── AI-TYPO-TOLERANT-LEAD-DRAFT-1 — fuzzy real-estate detection (AI FALLBACK ONLY) ──────────
+// The DETERMINISTIC parser stays strict (it must never guess from typo garbage). Only the AI
+// fallback may interpret a heavily misspelled but commercially meaningful message into a
+// tentative LOW-confidence draft. We Levenshtein-match tokens against real-estate stems; ≥2
+// distinct categories ⇒ a likely lead. Truly meaningless text matches 0 categories → unchanged.
+const MIN_TYPO_CATEGORIES = 2
+const TYPO_STEMS = {
+  rent: ['снять', 'снимать', 'аренда', 'арендовать', 'сниму', 'снимаю', 'аренду'],
+  buy: ['купить', 'куплю', 'покупка', 'приобрести'],
+  prop: ['квартиру', 'квартира', 'студию', 'студия', 'комнату', 'комнаты', 'комната', 'апартаменты'],
+  budget: ['бюджет', 'бюджета'],
+}
+const TYPO_NUM_WORDS = { один: 1, одну: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5 }
+
+function levenshtein(a, b) {
+  const m = a.length
+  const n = b.length
+  const d = Array.from({ length: m + 1 }, (_, i) => [i, ...new Array(n).fill(0)])
+  for (let j = 0; j <= n; j++) d[0][j] = j
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+    }
+  }
+  return d[m][n]
+}
+const fuzzyThreshold = (s) => Math.max(1, Math.ceil(s.length * 0.34))
+
+function matchTypoStem(token) {
+  for (const [cat, stems] of Object.entries(TYPO_STEMS)) {
+    for (const s of stems) if (levenshtein(token, s) <= fuzzyThreshold(s)) return { cat, stem: s }
+  }
+  return null
+}
+
+function fuzzyNumberWord(token) {
+  let best = null
+  for (const [w, n] of Object.entries(TYPO_NUM_WORDS)) {
+    const d = levenshtein(token, w)
+    if (d <= Math.max(1, Math.ceil(w.length * 0.34)) && (!best || d < best.d)) best = { n, d }
+  }
+  return best ? best.n : null
+}
+
+function formatThousands(v) {
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}
+
+/**
+ * Detect a likely (low-confidence) real-estate lead in heavily misspelled text. Returns null when
+ * fewer than MIN_TYPO_CATEGORIES distinct real-estate categories match (e.g. true gibberish), so
+ * the generic insufficient reply is preserved for meaningless text.
+ */
+function detectTypoLeadHints(text) {
+  const raw = typeof text === 'string' ? text : ''
+  if (!raw.trim()) return null
+  const rawTokens = raw.split(/\s+/)
+  const tokens = raw.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
+
+  const cats = new Set()
+  let dealType = null
+  let property = null
+  let roomWord = false
+  let numWord = null
+  for (const t of tokens) {
+    const m = matchTypoStem(t)
+    if (m) {
+      cats.add(m.cat)
+      if (m.cat === 'rent') dealType = dealType || 'rent'
+      else if (m.cat === 'buy') dealType = dealType || 'sale'
+      else if (m.cat === 'prop') {
+        // accusative forms so "снять/купить <property>" reads naturally
+        if (/^комнат/.test(m.stem)) roomWord = true
+        else if (/^квартир/.test(m.stem)) property = property || 'квартиру'
+        else if (/^студи/.test(m.stem)) property = property || 'студию'
+        else if (/^апартамент/.test(m.stem)) property = property || 'апартаменты'
+      }
+    }
+    const nn = fuzzyNumberWord(t)
+    if (nn) numWord = nn
+  }
+  if (cats.size < MIN_TYPO_CATEGORIES) return null
+
+  let rooms = roomWord && numWord ? numWord : null
+  if (rooms == null) {
+    const dm = raw.match(/(?<![\p{L}\p{N}])([1-5])\s*-?\s*комн/iu)
+    if (dm) rooms = parseInt(dm[1], 10)
+  }
+  if ((roomWord || rooms != null) && !property) property = 'квартиру'
+
+  let budget = null
+  let budgetRaw = null
+  const bm = raw.match(/(\d[\d\s.,]*)\s*(млн|тысяч\p{L}*|тыс\.?|к(?![\p{L}])|k(?![\p{L}])|₽|руб\p{L}*)/iu)
+  if (bm) {
+    let v = parseFloat(bm[1].replace(/\s/g, '').replace(',', '.'))
+    if (Number.isFinite(v)) {
+      const u = bm[2].toLowerCase()
+      if (u.startsWith('млн')) v *= 1e6
+      else if (u.startsWith('тыс')) v *= 1e3
+      else if (u === 'к' || u === 'k') v = v >= 10 ? v * 1e3 : NaN
+      budget = Number.isFinite(v) ? Math.round(v) : null
+    }
+  }
+  if (budget != null) budgetRaw = dealType === 'rent' ? `${formatThousands(budget)} ₽/мес` : formatBudget(budget)
+
+  // tentative name: first capitalized Cyrillic token that is not itself a (fuzzy) real-estate word
+  let name = null
+  for (const tok of rawTokens) {
+    const t = tok.replace(/[«»"().,!?;:]/g, '')
+    if (/^[А-ЯЁ][а-яё]{2,19}$/.test(t) && !matchTypoStem(t.toLowerCase())) {
+      name = t
+      break
+    }
+  }
+
+  return { name, dealType, property: property || 'квартиру', rooms, budget, budgetRaw, categories: [...cats] }
+}
+
+/** Build the low-confidence "🧠 ИИ-анализ" card for a typo-heavy, tentative lead. */
+function renderLowConfidenceLeadCard(ctx) {
+  const rent = ctx.dealType === 'rent'
+  const lines = ['🧠 <b>ИИ-анализ</b>', '']
+  lines.push(`Похоже, это заявка${rent ? ' на аренду' : ctx.dealType === 'sale' ? ' на покупку' : ''}.`, '')
+  lines.push(`Клиент: ${ctx.name ? `возможно ${ctx.name}` : 'не указан'}`)
+  if (ctx.dealType) lines.push(`Тип: ${rent ? 'арендатор' : 'покупатель'}`)
+  if (ctx.property) lines.push(`Запрос: ${rent ? 'снять' : 'купить'} ${ctx.property}`)
+  if (ctx.positiveFormat) lines.push(`Формат: возможно ${ctx.positiveFormat}`)
+  if (ctx.budgetRaw || ctx.budget != null) lines.push(`Бюджет: возможно ${ctx.budgetRaw || formatBudget(ctx.budget)}`)
+  lines.push(`Телефон: ${ctx.phone || 'не указан'}`)
+  lines.push('', 'Уверенность: низкая — сообщение сильно искажено.')
+  const missing = []
+  if (!ctx.phone) missing.push('телефон')
+  if (!ctx.location) missing.push('район')
+  missing.push(rent ? 'срок аренды' : 'срок покупки')
+  missing.push('точное имя') // name is, at best, a guess from garbled text
+  lines.push('', 'Не хватает:')
+  for (const m of missing) lines.push(`— ${m}`)
+  lines.push('', 'Рекомендую:', `Уточнить район, срок ${rent ? 'аренды' : 'покупки'} и телефон.`)
+  return lines.join('\n')
+}
+
 /** Render the "🧠 ИИ-анализ" partial-lead card (pure). Shows only known fields + what's missing. */
 function renderAiLeadAnalysisCard(ctx) {
+  if (ctx && ctx.lowConfidence) return renderLowConfidenceLeadCard(ctx)
   const lines = ['🧠 <b>ИИ-анализ</b>', '']
   lines.push(`Я понял: это потенциальный ${ctx.dealType === 'rent' ? 'арендатор' : 'покупатель'}.`, '')
   lines.push(`Клиент: ${ctx.name ? `возможно ${ctx.name}` : 'не указан'}`)
@@ -425,6 +568,39 @@ function evaluateAiIntent(parsed, { originalText } = {}) {
     }
   }
 
+  // AI-TYPO-TOLERANT-LEAD-DRAFT-1 — last resort before the generic insufficient reply: a heavily
+  // misspelled but commercially meaningful message (≥2 fuzzy real-estate categories) becomes a
+  // tentative LOW-confidence draft instead of "данных недостаточно". Confirm-gated; never a write.
+  const typo = detectTypoLeadHints(originalText)
+  if (typo) {
+    const ctx = {
+      name: typo.name,
+      phone: null,
+      budget: typo.budget,
+      budgetRaw: typo.budgetRaw,
+      dealType: typo.dealType,
+      location: null,
+      positiveFormat: typo.rooms != null ? `${typo.rooms}-комн` : null,
+      rooms: typo.rooms,
+      negativeFormats: [],
+      preferences: [],
+      purpose: null,
+      timeline: null,
+      nextAction: null,
+      comment: null,
+      leadish: true,
+      lowConfidence: true,
+      property: typo.property,
+    }
+    return {
+      action: 'create_partial_lead_draft',
+      reason: 'typo_low_confidence_lead',
+      message: renderLowConfidenceLeadCard(ctx),
+      draft: { kind: 'lead_partial', payload: { ...buildPartialLeadPayload(ctx, originalText), quality: 'typo_low_confidence_lead', lowConfidence: true } },
+      audit: { handler: 'ai_fallback', routeResult: 'draft_created', errorCode: 'typo_low_confidence_lead' },
+    }
+  }
+
   // Truly insufficient. If the model itself recognised a lead but the fields are too thin, keep
   // the lead-specific copy (preserves TELEGRAM-AI-INTENT-FALLBACK-VAGUE-TEXT-FIX-1). Otherwise
   // (malformed / low-confidence / unknown / no signals) → the generic "AI tried" copy. Reserved
@@ -524,4 +700,8 @@ module.exports = {
   classifyLeadQuality,
   renderAiLeadAnalysisCard,
   buildPartialLeadPayload,
+  // AI-TYPO-TOLERANT-LEAD-DRAFT-1 (exported for tests)
+  MIN_TYPO_CATEGORIES,
+  detectTypoLeadHints,
+  renderLowConfidenceLeadCard,
 }
