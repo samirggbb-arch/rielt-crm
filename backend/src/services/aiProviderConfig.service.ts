@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client'
 import sharedPrisma from '../utils/prisma'
 import { logger } from '../utils/logger'
+import { resolveModel } from './aiModelRouter.service'
 
 // ADMIN-AI-PROVIDER-CONTROL-1 — admin-managed AI provider/model/cost/limit selection per
 // use-case, with ENV FALLBACK (emergency rollback) and capability validation.
@@ -41,13 +42,15 @@ export function providerSupportsUseCase(provider: string, useCase: AiUseCase): b
 
 // Key STATUS only — never the key itself. Presence-based, env-driven.
 export function providerKeyStatus(provider: string): 'configured' | 'missing' | 'n/a' {
+  const gatewayConfigured = Boolean(process.env.AI_GATEWAY_URL && process.env.AI_GATEWAY_SHARED_SECRET)
   switch (provider) {
     case 'openai':
       return process.env.OPENAI_API_KEY ? 'configured' : 'missing'
     case 'anthropic':
-      return process.env.ANTHROPIC_API_KEY ? 'configured' : 'missing'
+      // Anthropic text works via the EU gateway OR a direct Anthropic key — either counts.
+      return process.env.ANTHROPIC_API_KEY || gatewayConfigured ? 'configured' : 'missing'
     case 'eu_gateway':
-      return process.env.AI_GATEWAY_URL && process.env.AI_GATEWAY_SHARED_SECRET ? 'configured' : 'missing'
+      return gatewayConfigured ? 'configured' : 'missing'
     case 'disabled':
       return 'n/a'
     default:
@@ -213,6 +216,33 @@ export async function updateProviderConfig(
     update: data,
   })
   return mergeConfig(useCase, row as unknown as Record<string, unknown>)
+}
+
+// ── MODEL-ROUTER-2 — live text routing ───────────────────────────────────────
+// Text transport is only IMPLEMENTED for anthropic/eu_gateway today. openai keeps its
+// text_generation capability (for the future), but selecting it for text routing returns
+// provider_unsupported with clear diagnostics rather than faking a call.
+const IMPLEMENTED_TEXT_PROVIDERS = new Set(['anthropic', 'eu_gateway'])
+
+export type TextRouting =
+  | { ok: true; provider: string; model: string; maxTokens: number; creditCost: number }
+  | { ok: false; reason: 'provider_disabled' | 'provider_unsupported' | 'provider_key_missing'; provider: string }
+
+// Resolve the live text model/provider for a use-case: admin config is the source of truth,
+// env defaults are the fallback. Gates disabled / non-capable / unimplemented / key-missing
+// BEFORE any provider call. NEVER throws (a DB error falls back to env via getAiProviderConfig).
+export async function resolveAiModelForUseCase(
+  useCase: AiUseCase,
+  opts: { plan?: string; actionType?: string; prisma?: Db } = {},
+): Promise<TextRouting> {
+  const cfg = await getAiProviderConfig(useCase, { prisma: opts.prisma })
+  if (!cfg.enabled) return { ok: false, reason: 'provider_disabled', provider: cfg.provider }
+  if (!providerSupportsUseCase(cfg.provider, useCase)) return { ok: false, reason: 'provider_unsupported', provider: cfg.provider }
+  if (!IMPLEMENTED_TEXT_PROVIDERS.has(cfg.provider)) return { ok: false, reason: 'provider_unsupported', provider: cfg.provider }
+  if (providerKeyStatus(cfg.provider) === 'missing') return { ok: false, reason: 'provider_key_missing', provider: cfg.provider }
+  // Admin model wins; env/static (resolveModel) supplies the fallback model + maxTokens + cost.
+  const env = resolveModel({ actionType: opts.actionType ?? useCase, plan: opts.plan })
+  return { ok: true, provider: cfg.provider, model: cfg.model ?? env.model, maxTokens: env.maxTokens, creditCost: env.creditCost }
 }
 
 // Best-effort diagnostics — never throws / blocks the AI call.

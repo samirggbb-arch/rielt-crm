@@ -238,7 +238,7 @@ export async function parseLeadTextFromTelegram(chatId: string, rawText: string)
   // Spend 1 Coin only when the AI provider actually ran (not a local fallback)
   if (parseResult.aiUsed) {
     await spendAiCredits(settings.userId, 'lead_parsing', {
-      provider: 'anthropic',
+      provider: parseResult.provider ?? 'anthropic', // MODEL-ROUTER-2 — admin-resolved provider
       model: parseResult.model,
       inputTokens: parseResult.inputTokens,
       outputTokens: parseResult.outputTokens,

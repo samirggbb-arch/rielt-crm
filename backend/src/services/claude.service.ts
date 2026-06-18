@@ -2,6 +2,15 @@ import { createHmac } from 'node:crypto'
 import { logAiCall } from './ai-limits.service'
 import { resolveModel } from './aiModelRouter.service'
 import { computeProviderCost } from './aiProviderCost.service'
+import { resolveAiModelForUseCase, recordProviderOutcome, type AiUseCase } from './aiProviderConfig.service'
+
+// MODEL-ROUTER-2 — map the text actionType to an admin-configurable use-case. Unmapped action
+// types (e.g. weekly_report) keep the env/static resolveModel behaviour unchanged.
+const TEXT_ACTION_TO_USECASE: Record<string, AiUseCase> = {
+  lead_parsing: 'lead_parse',
+  task_parse: 'task_parse',
+  message_reply: 'message_reply',
+}
 
 // Exported for unit tests — must match eu-gateway/src/hmac.ts verifySignature format exactly.
 // message = timestamp + "." + rawBody  (timestamp = Unix seconds as decimal string)
@@ -97,6 +106,7 @@ function normalizeParsedLead(value: unknown, rawText: string): ParsedLead {
 export interface ParseLeadResult {
   parsed: ParsedLead
   model: string
+  provider?: string
   tokensUsed: number
   inputTokens: number
   outputTokens: number
@@ -116,12 +126,21 @@ export async function parseLeadText(
   // Transitional: direct Anthropic key kept until gateway is verified in production
   const directApiKey = process.env.ANTHROPIC_API_KEY
 
-  if (!gatewayUrl && !directApiKey) {
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: 0, providerCostUsd: 0, providerCostRub: 0 }
+  // MODEL-ROUTER-2 — admin config is the source of truth (env fallback). Disabled / unsupported
+  // provider / missing key → SAFE local fallback (no provider call), surfaced via diagnostics.
+  const routed = await resolveAiModelForUseCase('lead_parse', { plan: options?.plan, actionType: 'lead_parsing' })
+  if (!routed.ok) {
+    // Preserve the existing aiUsed:false / model:'local-fallback' contract (no regression); the
+    // PRECISE reason (provider_disabled / unsupported / key_missing) goes to admin diagnostics.
+    void recordProviderOutcome('lead_parse', { ok: false, errorClass: routed.reason })
+    return { parsed: fallbackParse(text), model: 'local-fallback', provider: routed.provider, tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: 0, providerCostUsd: 0, providerCostRub: 0 }
   }
 
-  // TODO MODEL-ROUTER-2: pass plan resolved from AiCreditAccount so per-plan routing works end-to-end.
-  const resolution = resolveModel({ actionType: 'lead_parsing', plan: options?.plan })
+  if (!gatewayUrl && !directApiKey) {
+    return { parsed: fallbackParse(text), model: 'local-fallback', provider: routed.provider, tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: 0, providerCostUsd: 0, providerCostRub: 0 }
+  }
+
+  const resolution = { model: routed.model, maxTokens: routed.maxTokens }
   const started = Date.now()
 
   try {
@@ -196,7 +215,8 @@ export async function parseLeadText(
       success: true,
     }).catch(() => undefined)
 
-    return { parsed, model: resolution.model, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
+    void recordProviderOutcome('lead_parse', { ok: true })
+    return { parsed, model: resolution.model, provider: routed.provider, tokensUsed: inputTokens + outputTokens, inputTokens, outputTokens, aiUsed: true, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
   } catch (err) {
     // Fire-and-forget: same rationale
     logAiCall({
@@ -207,7 +227,8 @@ export async function parseLeadText(
       success: false,
       error: err instanceof Error ? err.message : 'Unknown Claude error',
     }).catch(() => undefined)
-    return { parsed: fallbackParse(text), model: 'local-fallback', tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: Date.now() - started, providerCostUsd: 0, providerCostRub: 0 }
+    void recordProviderOutcome('lead_parse', { ok: false, errorClass: 'provider_call_failed' })
+    return { parsed: fallbackParse(text), model: 'local-fallback', provider: routed.provider, tokensUsed: 0, inputTokens: 0, outputTokens: 0, aiUsed: false, durationMs: Date.now() - started, providerCostUsd: 0, providerCostRub: 0 }
   }
 }
 
@@ -266,7 +287,21 @@ export async function requestClaudeJson(req: ClaudeJsonRequest): Promise<ClaudeJ
     throw new ProviderUnavailableError('No AI provider configured (AI_GATEWAY_URL / ANTHROPIC_API_KEY unset)')
   }
 
-  const resolution = resolveModel({ actionType: req.actionType, plan: req.plan })
+  // MODEL-ROUTER-2 — admin-configurable text use-cases gate + select the model; unmapped action
+  // types (e.g. weekly_report) keep the env/static behaviour unchanged.
+  const mappedUseCase = TEXT_ACTION_TO_USECASE[req.actionType]
+  let resolution: { model: string; maxTokens: number }
+  if (mappedUseCase) {
+    const routed = await resolveAiModelForUseCase(mappedUseCase, { plan: req.plan, actionType: req.actionType })
+    if (!routed.ok) {
+      void recordProviderOutcome(mappedUseCase, { ok: false, errorClass: routed.reason })
+      throw new ProviderUnavailableError(routed.reason)
+    }
+    resolution = { model: routed.model, maxTokens: routed.maxTokens }
+  } else {
+    const env = resolveModel({ actionType: req.actionType, plan: req.plan })
+    resolution = { model: env.model, maxTokens: env.maxTokens }
+  }
   const started = Date.now()
   const bodyStr = JSON.stringify({
     model: resolution.model,
@@ -315,10 +350,12 @@ export async function requestClaudeJson(req: ClaudeJsonRequest): Promise<ClaudeJ
     const { costUsd, costRub } = computeProviderCost(resolution.model, inputTokens, outputTokens)
 
     logAiCall({ userId: req.userId, feature: req.feature, model: resolution.model, tokensUsed: inputTokens + outputTokens, durationMs, success: true }).catch(() => undefined)
+    if (mappedUseCase) void recordProviderOutcome(mappedUseCase, { ok: true })
 
     return { text: content?.text ?? '', model: resolution.model, inputTokens, outputTokens, durationMs, providerCostUsd: costUsd, providerCostRub: costRub }
   } catch (err) {
     logAiCall({ userId: req.userId, feature: req.feature, model: resolution.model, durationMs: Date.now() - started, success: false, error: err instanceof Error ? err.message : 'Unknown Claude error' }).catch(() => undefined)
+    if (mappedUseCase) void recordProviderOutcome(mappedUseCase, { ok: false, errorClass: 'provider_call_failed' })
     throw new ProviderUnavailableError(err instanceof Error ? err.message : 'AI provider call failed')
   }
 }
