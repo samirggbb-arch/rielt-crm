@@ -1,0 +1,146 @@
+'use strict'
+
+const assert = require('node:assert/strict')
+const { test } = require('node:test')
+const fs = require('node:fs')
+const path = require('node:path')
+
+// PROPERTY-CREATE-DRAFT-1 — additive property/object create draft. Deterministic parser + render +
+// safe callbacks (pure). Confirm is HONEST: no bot-side create endpoint yet → no fake write.
+
+const { parsePropertyText } = require('../src/textToProperty')
+const {
+  renderPropertyCard,
+  propertyDraftKeyboard,
+  parsePropertyCallback,
+  PROPERTY_CREATE_UNSUPPORTED,
+} = require('../src/propertyDraft')
+
+// existing parsers — to prove a property message is NOT a lead/task/note/client-update
+const { parseLeadText } = require('../src/textToLead')
+const { parseTextToTask } = require('../src/textToTask')
+const { parseNoteText } = require('../src/textToNote')
+const { parseClientUpdateText } = require('../src/textToClientUpdate')
+
+const BOT_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'bot.js'), 'utf8')
+
+const EX1 = 'Создай объект: 2-комнатная, центр, 64 м2, 8.4 млн, 9 этаж'
+const EX_FULL = 'Добавь объект: 2-комнатная на Достоевского, 64 м2, 9 этаж, цена 8.4 млн, ремонт хороший, рядом метро'
+const EX_RENT = 'Добавь объект под аренду: 1к, 45м, квартал, 65к в месяц'
+
+// ── AC1/AC3 — a property message yields a property draft with the structured fields ─────
+test('AC1: "Создай объект: …" parses into a create_property draft', () => {
+  const p = parsePropertyText(EX1)
+  assert.ok(p && p.ok)
+  assert.equal(p.intentType, 'create_property')
+})
+
+test('AC3: draft includes rooms, area, price, floor, location when present', () => {
+  const p = parsePropertyText(EX1)
+  assert.equal(p.rooms, 2)
+  assert.equal(p.propertyType, '2-комн')
+  assert.equal(p.area, 64)
+  assert.equal(p.price, 8400000)
+  assert.equal(p.floor, 9)
+  assert.ok(/центр/.test(p.location))
+  const full = parsePropertyText(EX_FULL)
+  assert.equal(full.floor, 9)
+  assert.equal(full.price, 8400000)
+  assert.ok(/Достоевск/.test(full.location))
+  assert.equal(full.condition && /ремонт/.test(full.condition), true)
+  assert.deepEqual(full.features, ['метро'])
+})
+
+// ── AC4 — rent object parses a MONTHLY price ────────────────────────────────────────────
+test('AC4: rent object parses monthly rent', () => {
+  const p = parsePropertyText(EX_RENT)
+  assert.equal(p.dealType, 'rent')
+  assert.equal(p.price, 65000)
+  assert.equal(p.pricePeriod, 'month')
+  assert.ok(/\/мес/.test(p.priceLabel))
+})
+
+// ── AC2 — property text is NOT a lead/task/client-update; note WOULD grab it, so property
+//    must (and does) run FIRST in the router ──────────────────────────────────────────────
+test('AC2: property text is not a task/lead/client-update intent', () => {
+  assert.equal(parseTextToTask(EX1), null)
+  assert.equal(parseLeadText(EX1), null) // no lead keyword / phone
+  assert.equal(parseClientUpdateText(EX1), null)
+})
+
+test('AC2: note WOULD hijack "объект: …" — so property runs FIRST in the deterministic pipeline', () => {
+  // demonstrates the risk the ordering guards against
+  assert.ok(parseNoteText(EX1), 'note parser matches "объект:" + colon (would mis-handle it)')
+  // bot.js: property is the first deterministic handler, before task/lead/note
+  assert.ok(/deterministic: \[\s*[\s\S]*?name: 'property', run: \(\) => maybeHandleTextToProperty\([\s\S]*?name: 'task'[\s\S]*?name: 'lead'[\s\S]*?name: 'note'/.test(BOT_SRC),
+    'property handler is registered first, before task/lead/note')
+})
+
+// ── existing flows preserved: the property parser never steals lead/task/note/client text ──
+test('property parser returns null for lead/task/note/client/showing messages (no regression)', () => {
+  for (const t of [
+    'Создай клиента Алина, хочет 2-комнатную до 8 млн, телефон +79991234567, район центр',
+    'напомни завтра в 12 позвонить Анне',
+    'заметка по Анне: любит центр',
+    'Добавь её как потенциального покупателя и потом напомни связаться',
+    'у Анны бюджет теперь 8 млн',
+    'завтра в 15 показ Анне на Чистопольской',
+  ]) {
+    assert.equal(parsePropertyText(t), null, `must not match: ${t}`)
+  }
+})
+
+// ── render + label honesty (⚡ deterministic; 🧠 only for a real AI pass) ─────────────────
+test('renderPropertyCard: deterministic → "⚡ Быстрый разбор объекта", never a fake 🧠', () => {
+  const card = renderPropertyCard(parsePropertyText(EX_FULL))
+  assert.ok(card.includes('⚡') && card.includes('Быстрый разбор объекта'))
+  assert.ok(!card.includes('🧠'), 'no fake AI label on a deterministic draft')
+  assert.ok(/Цена: .*8\.4 млн/.test(card) && /Этаж: 9/.test(card) && /Площадь: 64 м²/.test(card))
+})
+
+test('renderPropertyCard: 🧠 label only when parserSource === "ai"', () => {
+  const aiCard = renderPropertyCard({ ...parsePropertyText(EX1), parserSource: 'ai' })
+  assert.ok(aiCard.includes('🧠') && aiCard.includes('ИИ-анализ объекта'))
+  assert.ok(!aiCard.includes('⚡'))
+})
+
+// ── buttons + safe callbacks ────────────────────────────────────────────────────────────
+test('property keyboard: ✅ Создать объект / ✏️ Изменить / ❌ Отмена with safe callbacks', () => {
+  const kb = propertyDraftKeyboard('k1')
+  const flat = kb.reply_markup.inline_keyboard.flat()
+  assert.deepEqual(flat.map((b) => b.text), ['✅ Создать объект', '✏️ Изменить', '❌ Отмена'])
+  assert.deepEqual(flat.map((b) => b.callback_data), ['prop:create:k1', 'prop:edit:k1', 'prop:cancel:k1'])
+  assert.deepEqual(parsePropertyCallback('prop:create:k1'), { ns: 'prop', action: 'create', key: 'k1' })
+  assert.equal(parsePropertyCallback('prop:bogus:k1'), null)
+  assert.equal(parsePropertyCallback('other:create:k1'), null)
+  assert.equal(parsePropertyCallback('prop:create:bad id!'), null)
+})
+
+// ── AC5/AC6 — confirm is honest; NO CRM write before/at confirmation ────────────────────
+test('AC6: ✅ Создать объект returns the honest unsupported message (no fake success)', () => {
+  assert.match(PROPERTY_CREATE_UNSUPPORTED, /подключим следующим шагом/)
+  // bot.js: the create branch sends the honest message and makes NO crm() call
+  assert.ok(/parsedCb\.action[\s\S]*?create[\s\S]*?PROPERTY_CREATE_UNSUPPORTED/.test(BOT_SRC) || /send\(chatId, PROPERTY_CREATE_UNSUPPORTED\)/.test(BOT_SRC),
+    'create branch sends the honest message')
+})
+
+test('AC5: no CRM write — the property modules make no network/crm/provider call', () => {
+  for (const f of ['textToProperty.js', 'propertyDraft.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8')
+    assert.ok(!/\bfetch\s*\(/.test(src) && !/\bcrm\s*\(/.test(src), `${f} makes no network/crm call`)
+    assert.ok(!/process\.env/.test(src), `${f} reads no env`)
+  }
+  // bot.js: the `prop:` callback branch contains no crm( call
+  const propIdx = BOT_SRC.indexOf("if (type === 'prop')")
+  const nextBranch = BOT_SRC.indexOf('// TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1', propIdx)
+  const slice = BOT_SRC.slice(propIdx, nextBranch)
+  assert.ok(propIdx > 0 && !/\bcrm\(/.test(slice), 'property callback branch performs no CRM write')
+})
+
+// ── bot.js wiring ───────────────────────────────────────────────────────────────────────
+test('bot.js wires the property handler + draft state + honest confirm', () => {
+  assert.ok(/async function maybeHandleTextToProperty\(message, chatId, text\)/.test(BOT_SRC))
+  assert.ok(/propertyDraftStates\.set\(key, \{ chatId, parsed \}\)/.test(BOT_SRC), 'stores pending draft state')
+  assert.ok(/await send\(chatId, renderPropertyCard\(parsed\), propertyDraftKeyboard\(key\)\)/.test(BOT_SRC), 'renders card + keyboard')
+  assert.ok(/if \(type === 'prop'\)/.test(BOT_SRC), 'prop callback branch present')
+})

@@ -27,7 +27,9 @@ test('draftActions module exists and is pure (no network / no provider)', () => 
 test('callback data is namespaced + action-allowlisted (safe parse)', () => {
   const src = readBot(MODULE)
   assert.ok(/DRAFT_CALLBACK_NS\s*=\s*'draft'/.test(src), "namespace is 'draft'")
-  assert.ok(/DRAFT_CALLBACK_ACTIONS\s*=\s*\[\s*'confirm',\s*'edit',\s*'cancel'\s*\]/.test(src), 'action allowlist confirm/edit/cancel')
+  // BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — 'enrich' was added by TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1
+  // ("🧠 Улучшить ИИ"); the action allowlist is still closed/safe.
+  assert.ok(/DRAFT_CALLBACK_ACTIONS\s*=\s*\[\s*'confirm',\s*'edit',\s*'cancel'(?:,\s*'enrich')?\s*\]/.test(src), 'action allowlist confirm/edit/cancel (+enrich)')
   assert.ok(/Buffer\.byteLength\([^)]*\)\s*>\s*64/.test(src), 'enforces the 64-byte callback_data limit')
   assert.ok(/function parseDraftCallback/.test(src) && /return null/.test(src), 'parse rejects malformed data safely')
 })

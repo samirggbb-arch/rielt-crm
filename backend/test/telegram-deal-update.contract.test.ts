@@ -65,9 +65,12 @@ test('bot registers deal_update and wires it BEFORE update_client in the single-
   assert.ok(/draftRegistry\.register\('deal_update', buildDealUpdateIntent\(\)\)/.test(src), 'deal_update registered')
   assert.ok(/maybeHandleTextToDealUpdate\(message, chatId, text\)/.test(src), 'deal-update detection wired into the pipeline')
   assert.ok(/createDraftAction\(draftStore, draftRegistry, \{[\s\S]*intentType: 'deal_update'/.test(src), 'creates a deal_update draft (no direct write in the handler)')
-  const dealIdx = src.indexOf("{ name: 'deal_update', run: () => maybeHandleTextToDealUpdate(")
-  const updIdx = src.indexOf("{ name: 'update_client', run: () => maybeHandleTextToClientUpdate(")
-  const showIdx = src.indexOf("{ name: 'showing', run: () => maybeHandleTextToShowing(")
+  // BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — anchor on the pipeline `name:` so the ordering
+  // contract survives the LEAD-DOMINANT-CLIENT-LOOKUP-BYPASS-1 `guarded(() => …)` wrapping of the
+  // note/showing/deal_update/update_client handlers (the actual ordering is unchanged).
+  const dealIdx = src.indexOf("name: 'deal_update'")
+  const updIdx = src.indexOf("name: 'update_client'")
+  const showIdx = src.indexOf("name: 'showing'")
   assert.ok(dealIdx > 0 && updIdx > 0 && showIdx > 0, 'all three wired in the pipeline')
   assert.ok(showIdx < dealIdx && dealIdx < updIdx, 'order: showing → deal_update → update_client (deal-refusal wins over client-update)')
 })

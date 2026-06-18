@@ -4,6 +4,8 @@ import { parseLeadText, type ParsedLead } from './claude.service'
 import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError, AiBlockedError } from './ai-credits.service'
 import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
 import { classifyTelegramIntent } from './telegram-intent.service'
+import { enrichLeadDraft, type EnrichDraftInput } from './telegram-enrich.service'
+import { runAssistant, ASSISTANT_KINDS, type AssistantKind, type AssistantContext } from './telegram-assistant.service'
 import { logger } from '../utils/logger'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
@@ -301,6 +303,79 @@ export async function classifyIntentFromTelegram(chatId: string, rawText: string
   })
 
   return { aiSkipped: false, aiUsed: result.aiUsed, classification: result.parsed }
+}
+
+// AI-DRAFT-ENRICHMENT-1 — real AI enrichment for an existing lead DRAFT (behind "🧠 Улучшить ИИ").
+// Analysis ONLY (no CRM write). Balance-gated; charges 1 Coin via the existing `lead_parsing`
+// operationType ONLY when the provider actually ran and returned a valid object (3-state policy).
+export async function enrichLeadFromTelegram(chatId: string, draft: EnrichDraftInput) {
+  const settings = await findSettingsByChatId(chatId)
+
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
+  if (!balanceCheck.allowed) {
+    return { ok: false as const, aiSkipped: true as const, reason: 'insufficient_credits' as const, balance: balanceCheck.balance, enrichment: null }
+  }
+
+  const result = await enrichLeadDraft(settings.userId, draft || {})
+
+  // Provider unavailable / unparseable output → no charge, honest failure (bot shows unavailable).
+  if (!result.aiUsed || !result.parsed) {
+    return { ok: false as const, aiUsed: false as const, enrichment: null }
+  }
+
+  await spendAiCredits(settings.userId, 'lead_parsing', {
+    provider: 'anthropic',
+    model: result.model,
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+    providerCostUsd: result.providerCostUsd,
+    providerCostRub: result.providerCostRub,
+    durationMs: result.durationMs,
+    callStatus: 'success',
+    relatedEntityType: 'telegram_lead_enrichment',
+  })
+
+  logger.info('[telegram lead enrich]', { feature: 'telegram_lead_enrichment', source: 'telegram_draft_enrich', aiUsed: true })
+
+  return { ok: true as const, aiSkipped: false as const, aiUsed: true as const, enrichment: result.parsed, usage: { ledgered: true } }
+}
+
+// TELEGRAM-AI-ASSISTANT-MVP-1 — real AI assistant answer (daily / risk / reply_coach / client_status).
+// Analysis ONLY (no CRM write). Balance-gated; charges 1 Coin via the existing `lead_parsing`
+// operationType ONLY when the provider actually ran and returned a valid object (3-state policy).
+export async function assistantFromTelegram(chatId: string, kind: string, context: AssistantContext) {
+  if (!(ASSISTANT_KINDS as readonly string[]).includes(kind)) {
+    return { ok: false as const, error: 'invalid_kind' as const, answer: null }
+  }
+  const settings = await findSettingsByChatId(chatId)
+
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
+  if (!balanceCheck.allowed) {
+    return { ok: false as const, aiSkipped: true as const, reason: 'insufficient_credits' as const, balance: balanceCheck.balance, answer: null }
+  }
+
+  const result = await runAssistant(settings.userId, kind as AssistantKind, context || {})
+
+  // Provider unavailable / unparseable → no charge, honest failure (bot shows unavailable).
+  if (!result.aiUsed || !result.parsed) {
+    return { ok: false as const, aiUsed: false as const, answer: null }
+  }
+
+  await spendAiCredits(settings.userId, 'lead_parsing', {
+    provider: 'anthropic',
+    model: result.model,
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+    providerCostUsd: result.providerCostUsd,
+    providerCostRub: result.providerCostRub,
+    durationMs: result.durationMs,
+    callStatus: 'success',
+    relatedEntityType: 'telegram_ai_assistant',
+  })
+
+  logger.info('[telegram ai assistant]', { feature: 'telegram_ai_assistant', kind, aiUsed: true })
+
+  return { ok: true as const, aiSkipped: false as const, aiUsed: true as const, answer: result.parsed, usage: { ledgered: true } }
 }
 
 export async function parseIntakeFromTelegram(
@@ -978,6 +1053,104 @@ export async function searchDealsForChat(chatId: string, query: string) {
     const client = deal.client?.fullName ?? 'Клиент'
     const property = deal.property?.address ?? null
     return { id: deal.id, label: property ? `${client} · ${property}` : client }
+  })
+}
+
+// BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — READ-ONLY, bot-scoped data for property matching.
+// chatId→userId is resolved here (never trusted from the request) and every query is filtered by
+// userId (strict tenant scoping). No writes, no secrets (phones are masked), no schema change.
+
+function summarizeNotes(notes: string | null | undefined): string | null {
+  const t = (notes || '').replace(/\s+/g, ' ').trim()
+  return t ? t.slice(0, 200) : null
+}
+
+// Compact ruble price label (+ "/мес" for rent). Local to keep the bot endpoints self-contained.
+function formatPriceLabel(price: number | null | undefined, isRent: boolean): string | null {
+  if (price == null || !Number.isFinite(price)) return null
+  let base: string
+  if (price >= 1e6) {
+    const m = price / 1e6
+    base = `${Number.isInteger(m) ? m : Number(m.toFixed(1))} млн ₽`
+  } else if (price >= 1e3) {
+    base = `${Math.round(price / 1e3)} тыс ₽`
+  } else {
+    base = `${Math.round(price)} ₽`
+  }
+  return isRent ? `${base}/мес` : base
+}
+
+/**
+ * Compact client matching context for the bot. Client preferences are sparse in the schema
+ * (budget/status/notes), so we enrich with the client's most recent deal (dealType/budget/title)
+ * — strictly userId+clientId scoped. Returns null if the client is not owned by this chat's user.
+ */
+export async function getClientContextForChat(chatId: string, clientId: string) {
+  const settings = await findSettingsByChatId(chatId)
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, userId: settings.userId },
+    select: { id: true, fullName: true, phone: true, status: true, budget: true, notes: true },
+  })
+  if (!client) return null
+  const deal = await prisma.deal.findFirst({
+    where: { userId: settings.userId, clientId },
+    orderBy: { updatedAt: 'desc' },
+    select: { dealType: true, budget: true, notes: true, title: true, stage: true },
+  })
+  const dealType = deal ? (deal.dealType === 'rent' ? 'rent' : 'sale') : null
+  return {
+    id: client.id,
+    fullName: client.fullName,
+    phoneMasked: maskPhoneForDisplay(client.phone),
+    status: client.status ?? null,
+    budget: client.budget ?? deal?.budget ?? null,
+    dealType,
+    request: deal?.title ?? null,
+    stage: deal?.stage ?? null,
+    notesSummary: summarizeNotes(client.notes ?? deal?.notes),
+  }
+}
+
+/**
+ * Compact, userId-scoped list of ACTIVE properties for bot-side matching. Maps the Property schema
+ * to a compact card the ranking engine understands. `listingCategory === 'rent'` → dealType 'rent'
+ * (else 'sale'); rooms → a `студия`/`N-комн` propertyType hint. Read-only; no secrets.
+ */
+export async function searchPropertiesForChat(chatId: string, query: string, limit = 30) {
+  const settings = await findSettingsByChatId(chatId)
+  const cap = Math.min(50, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 30))
+  const q = (query || '').trim()
+  const rows = await prisma.property.findMany({
+    where: {
+      userId: settings.userId,
+      status: 'active',
+      ...(q.length >= 2 ? { OR: [{ title: { contains: q } }, { address: { contains: q } }] } : {}),
+    },
+    orderBy: { updatedAt: 'desc' },
+    take: cap,
+    select: {
+      id: true, title: true, type: true, address: true, price: true, area: true,
+      rooms: true, floor: true, status: true, listingCategory: true, description: true,
+    },
+  })
+  return rows.map((p) => {
+    const dealType = p.listingCategory === 'rent' ? 'rent' : 'sale'
+    const propertyType = p.rooms == null ? null : p.rooms === 0 ? 'студия' : `${p.rooms}-комн`
+    return {
+      id: p.id,
+      title: p.title,
+      location: p.address ?? null,
+      dealType,
+      category: p.type ?? null,
+      propertyType,
+      rooms: p.rooms ?? null,
+      area: p.area ?? null,
+      price: p.price ?? null,
+      priceLabel: formatPriceLabel(p.price, dealType === 'rent'),
+      floor: p.floor ?? null,
+      status: p.status ?? null,
+      notes: summarizeNotes(p.description),
+    }
   })
 }
 

@@ -553,6 +553,49 @@ export async function botSearchDeals(req: Request, res: Response) {
   }
 }
 
+// BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — READ-ONLY compact client matching context (bot-secret
+// guarded; chatId→userId scoped in the service). No writes, masked phone only.
+export async function botClientContext(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId } = req.query
+    const { clientId } = req.params
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const context = await telegramService.getClientContextForChat(String(chatId), String(clientId))
+    if (!context) {
+      res.status(404).json({ error: 'client not found' })
+      return
+    }
+    res.json({ context })
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
+// BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — READ-ONLY compact property cards for bot matching
+// (bot-secret guarded; chatId→userId scoped in the service). No writes.
+export async function botSearchProperties(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, q, limit } = req.query
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const properties = await telegramService.searchPropertiesForChat(
+      String(chatId),
+      q ? String(q) : '',
+      limit ? Number(limit) : 30,
+    )
+    res.json({ properties })
+  } catch (err) {
+    res.status(400).json({ error: messageForError(err) })
+  }
+}
+
 export async function botToday(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {
@@ -692,6 +735,46 @@ export async function botClassifyIntent(req: Request, res: Response) {
     logger.error('[telegram classify-intent] failed', err)
     // Degrade safely: no classification → the bot asks a clarification (never a draft/write).
     res.status(200).json({ aiSkipped: false, aiUsed: false, classification: null })
+  }
+}
+
+// AI-DRAFT-ENRICHMENT-1 — real AI enrichment for an existing lead DRAFT ("🧠 Улучшить ИИ").
+// Bot-secret guarded; chatId resolved server-side; analysis ONLY (no CRM write); 1 Coin via the
+// existing lead_parsing operationType ONLY when the provider actually ran (handled in the service).
+export async function botEnrichLead(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, draft } = req.body ?? {}
+    if (!chatId) {
+      res.status(400).json({ error: 'chatId is required' })
+      return
+    }
+    const safeDraft = draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}
+    res.json(await telegramService.enrichLeadFromTelegram(String(chatId), safeDraft))
+  } catch (err) {
+    logger.error('[telegram enrich-lead] failed', err)
+    // Degrade safely: honest failure → the bot shows an "unavailable" message (never a fake card).
+    res.status(200).json({ ok: false, aiUsed: false, enrichment: null })
+  }
+}
+
+// TELEGRAM-AI-ASSISTANT-MVP-1 — real AI assistant answers (daily/risk/reply_coach/client_status).
+// Bot-secret guarded; chatId resolved server-side; analysis ONLY (no CRM write); 1 Coin via the
+// existing lead_parsing operationType ONLY when the provider actually ran (handled in the service).
+export async function botAssistant(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, kind, context } = req.body ?? {}
+    if (!chatId || !kind) {
+      res.status(400).json({ error: 'chatId and kind are required' })
+      return
+    }
+    const safeContext = context && typeof context === 'object' && !Array.isArray(context) ? context : {}
+    res.json(await telegramService.assistantFromTelegram(String(chatId), String(kind), safeContext))
+  } catch (err) {
+    logger.error('[telegram assistant] failed', err)
+    // Degrade safely: honest failure → the bot shows an "unavailable" message (never a fake answer).
+    res.status(200).json({ ok: false, aiUsed: false, answer: null })
   }
 }
 

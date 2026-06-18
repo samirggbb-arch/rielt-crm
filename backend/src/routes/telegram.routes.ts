@@ -19,6 +19,10 @@ router.post('/bot/showings', telegramController.botScheduleShowing)
 // client search for linking. Bot-secret guarded; chatId→userId in the service.
 router.post('/bot/tasks', telegramController.botCreateTask)
 router.get('/bot/clients/search', telegramController.botSearchClients)
+// BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — READ-ONLY bot-scoped matching data (bot-secret guarded;
+// chatId→userId scoped). No writes, no schema change.
+router.get('/bot/clients/:clientId/context', telegramController.botClientContext)
+router.get('/bot/properties/search', telegramController.botSearchProperties)
 // TELEGRAM-ADD-NOTE-1 — append a note to an owned client/deal (post-confirmation).
 router.post('/bot/notes', telegramController.botAddNote)
 // TELEGRAM-CREATE-SHOWING-1 — safe deal search (by client) to resolve a showing's deal.
@@ -51,6 +55,12 @@ router.post('/bot/rent-action', telegramController.botRentAction)
 router.post('/bot/rent-stage', telegramController.botRentStage)
 router.post('/bot/parse-lead', telegramController.botParseLead)
 router.post('/bot/classify-intent', telegramController.botClassifyIntent)
+// AI-DRAFT-ENRICHMENT-1 — real AI enrichment of an existing lead draft ("🧠 Улучшить ИИ"). Analysis
+// only (no CRM write); charges via the existing lead_parsing operationType. No schema change.
+router.post('/bot/enrich-lead', telegramController.botEnrichLead)
+// TELEGRAM-AI-ASSISTANT-MVP-1 — real AI assistant answers (daily/risk/reply_coach/client_status).
+// Analysis only (no CRM write); charges via the existing lead_parsing operationType. No schema change.
+router.post('/bot/assistant', telegramController.botAssistant)
 // VOICE-AI-USAGE-LEDGER-1 — voice-note transcription (preview only, records usage; no CRM write).
 router.post('/bot/transcribe-voice', telegramController.botTranscribeVoice)
 router.post('/bot/parsed-leads', telegramController.botCreateParsedLead)

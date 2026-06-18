@@ -53,11 +53,19 @@ test('AI-tried low-confidence copy mentions ИИ (not a bare "не понял")'
   assert.ok(/Создать лида|Создать задачу|Создать показ/.test(copyBlock), 'offers concrete next actions')
 })
 
-test('enrich action is an honest placeholder — no AI call / no ledger / no CRM write', () => {
+// AI-DRAFT-ENRICHMENT-1 — the enrich button now performs REAL AI enrichment via the backend route
+// (analysis only). It must call /bot/enrich-lead, render via the enrichment formatter, and never do
+// a CRM write / confirm in the enrich branch (no draftClient.confirm, no create POST).
+test('enrich action calls the backend enrich route (real AI), no CRM write/confirm', () => {
   const src = BOT('bot.js')
-  // isolate the enrich branch in handleCallback
-  const branch = src.match(/parsed\.action === 'enrich'\)[\s\S]*?\} else \{/)?.[0] ?? ''
+  // isolate from the enrich case to the outer edit-placeholder branch (the enrich block contains a
+  // nested `} else {`, so anchor the end on handleDraftEdit which begins the edit branch).
+  const branch = src.match(/parsed\.action === 'enrich'\)[\s\S]*?handleDraftEdit/)?.[0] ?? ''
   assert.ok(branch.length > 0, 'enrich branch present')
-  assert.ok(/подключим следующим шагом/.test(branch), 'honest "coming next" message')
-  assert.ok(!/draftClient\.confirm|crm\(|spendAiCredits|recordVoiceTranscriptionUsage/.test(branch), 'no CRM write / no provider / no ledger in enrich v1')
+  assert.ok(!/подключим следующим шагом/.test(branch), 'old placeholder removed from the success path')
+  assert.ok(/\/telegram\/bot\/enrich-lead/.test(branch), 'calls the backend enrich-lead route')
+  assert.ok(/buildEnrichRequest\(enrichDraft\.payload\)/.test(branch), 'sends compact draft fields only')
+  assert.ok(/messageFromEnrichResponse\(/.test(branch), 'renders via the honest enrichment formatter')
+  assert.ok(!/draftClient\.confirm|spendAiCredits|recordVoiceTranscriptionUsage/.test(branch), 'no confirm/ledger in the bot enrich branch (ledger lives in the backend)')
+  assert.ok(!/method:\s*'POST'\s*,\s*body:[\s\S]*?\/bot\/leads/.test(branch), 'no CRM create write')
 })

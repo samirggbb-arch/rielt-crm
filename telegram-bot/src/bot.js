@@ -220,6 +220,42 @@ const { runTextPipeline } = require('./textRouter')
 // AI-MULTI-INTENT-DRAFTS-1 — pure multi-action detector (segments → distinct high-conf intents).
 const { detectMultiIntentSegments } = require('./multiIntent')
 
+// PROPERTY-CREATE-DRAFT-1 — ADDITIVE property/object create draft (deterministic parse → confirm-
+// gated draft). No bot-side property-create endpoint exists yet, so confirm returns an honest
+// "подключим следующим шагом" message — never a fake creation. Does not touch lead/task/note flows.
+const { parsePropertyText } = require('./textToProperty')
+const {
+  parsePropertyCallback,
+  propertyDraftKeyboard,
+  renderPropertyCard,
+  PROPERTY_CREATE_UNSUPPORTED,
+} = require('./propertyDraft')
+const propertyDraftStates = new Map() // key → { chatId, parsed }
+
+// PROPERTY-MATCHING-FOR-CLIENT-1 — ADDITIVE "подбери объекты клиенту" intent. The bot has no
+// property-list / client-preference read endpoint, so the live flow finds the client (honest
+// not-found / multiple-choose) and then honestly reports "objects unavailable" — never fakes a
+// match. The deterministic ranking engine in propertyMatching.js is ready for when an endpoint lands.
+const { parseMatchIntent, rankPropertiesForClient, renderMatchCard, MATCH_COPY } = require('./propertyMatching')
+
+// AI-DRAFT-ENRICHMENT-1 — real AI enrichment for an existing lead draft (behind "🧠 Улучшить ИИ").
+// The bot POSTs compact draft fields to the backend /bot/enrich-lead route (provider runs + ledgers
+// via lead_parsing); this module only builds the request + renders the card. No CRM write here.
+const { buildEnrichRequest, messageFromEnrichResponse, ENRICH_COPY } = require('./aiDraftEnrichment')
+
+// TELEGRAM-AI-ASSISTANT-MVP-1 — ADDITIVE text assistant intent (daily priorities / risk / client
+// status / reply coach). DETERMINISTIC over existing read endpoints (today + client context); NO
+// CRM write. Real AI answers (reply-coach) need a backend assistant route (not built yet) — until
+// then the label is "📋 Ассистент" (NOT a fake "🧠"), and reply-coach reports honestly.
+const {
+  parseAssistantQuestion,
+  renderDailyCard,
+  renderRiskCard,
+  renderClientStatusCard,
+  renderAssistantAnswer,
+  ASSIST_COPY,
+} = require('./aiAssistant')
+
 // LEAD-DOMINANT-CLIENT-LOOKUP-BYPASS-1 — explicit client lookup/update commands. When present,
 // the message is a deliberate lookup/update (not a lead capture) and must NOT be bypassed even
 // if it is lead-dominant (e.g. "обнови клиента Алина телефон …, бюджет …"). Matches:
@@ -1243,10 +1279,26 @@ async function handleCallback(callback) {
         const res = await draftClient.cancel(parsed.draftId, chatId)
         message = (res && res.message) || 'Черновик отменён.'
       } else if (parsed.action === 'enrich') {
-        // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 — the AI enrichment ACTION (summary / next action /
-        // lead quality + its own ledger row) ships in the enrichment follow-up. v1 is honest: no
-        // fake AI call, no ledger, no CRM write — the draft stays intact and confirm-gated.
-        message = '🧠 ИИ-улучшение подключим следующим шагом. Черновик сохранён — можно создавать.'
+        // AI-DRAFT-ENRICHMENT-1 — REAL AI enrichment of the existing lead draft. Sends ONLY compact
+        // draft fields to the backend /bot/enrich-lead route (provider runs + ledgers via
+        // lead_parsing); analysis ONLY — the draft stays intact and confirm-gated, no CRM write.
+        // Provider/backend failure → honest "unavailable" message (never a fake 🧠 card).
+        const enrichDraft = draftStore.get(parsed.draftId)
+        if (!enrichDraft) {
+          message = ENRICH_COPY.draftGone
+        } else {
+          let enrichResp = null
+          try {
+            enrichResp = await crm('/telegram/bot/enrich-lead', {
+              method: 'POST',
+              body: JSON.stringify({ chatId, draft: buildEnrichRequest(enrichDraft.payload) }),
+            })
+          } catch (err) {
+            console.error('[telegram-bot] draft enrich failed:', err.message)
+            enrichResp = null
+          }
+          message = messageFromEnrichResponse(enrichResp)
+        }
       } else {
         message = handleDraftEdit(draftStore, parsed.draftId).message // edit placeholder (no write)
       }
@@ -1306,6 +1358,39 @@ async function handleCallback(callback) {
     // replace_cancel — keep the pending action, do NOT process the new text.
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
     await send(chatId, 'Хорошо, оставил прошлое действие без изменений.')
+    return
+  }
+
+  // PROPERTY-CREATE-DRAFT-1 — property draft confirm/edit/cancel: `prop:create|edit|cancel:<key>`.
+  // create is HONEST: there is no bot-side property-create endpoint yet, so it never fakes a write.
+  if (type === 'prop') {
+    const parsedCb = parsePropertyCallback(data)
+    if (!parsedCb) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Некорректное действие.' })
+      return
+    }
+    const state = propertyDraftStates.get(parsedCb.key)
+    if (!state || state.chatId !== chatId) {
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Черновик устарел.' })
+      await send(chatId, 'Черновик объекта устарел. Отправьте запрос заново.')
+      return
+    }
+    if (parsedCb.action === 'edit') {
+      propertyDraftStates.delete(parsedCb.key)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, 'Отправьте исправленный текст объекта, например: «Добавь объект: 2к, 64 м2, 8.4 млн, центр, 9 этаж».')
+      return
+    }
+    if (parsedCb.action === 'cancel') {
+      propertyDraftStates.delete(parsedCb.key)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
+      await send(chatId, 'Черновик объекта отменён. Ничего не сохранено.')
+      return
+    }
+    // create — honest: no CRM write (endpoint not wired yet); never reports a fake success.
+    propertyDraftStates.delete(parsedCb.key)
+    await tg('answerCallbackQuery', { callback_query_id: callback.id })
+    await send(chatId, PROPERTY_CREATE_UNSUPPORTED)
     return
   }
 
@@ -1665,6 +1750,179 @@ async function resolveSameMessageContext(chatId, multiActions) {
   }
 
   return { clientId, clientName, dealId, dealLabel }
+}
+
+// PROPERTY-CREATE-DRAFT-1 — detect an explicit "add object/property" message and send a confirm-
+// gated property draft. Deterministic only — NO provider call, NO CRM write. Returns true if it
+// handled the message; false → let other handlers run. The actual CRM create is NOT wired (no
+// bot-side endpoint), so confirm replies honestly (see the `prop:` callback) — never a fake write.
+async function maybeHandleTextToProperty(message, chatId, text) {
+  const parsed = parsePropertyText(text)
+  if (!parsed) return false
+  const key = `${Date.now()}`
+  propertyDraftStates.set(key, { chatId, parsed })
+  currentRoute = { routeResult: 'draft_created', draftId: key }
+  await send(chatId, renderPropertyCard(parsed), propertyDraftKeyboard(key))
+  return true
+}
+
+// PROPERTY-MATCHING-FOR-CLIENT-1 — detect a "подбери объекты клиенту" request, resolve the target
+// client (reusing the safe /bot/clients/search), and report matches. Deterministic, NO CRM write.
+// Returns true if it handled the message; false → let other handlers run. Property data is not yet
+// exposed to the bot, so once a client is resolved we report objects-unavailable HONESTLY.
+async function maybeHandleTextToPropertyMatch(message, chatId, text) {
+  const intent = parseMatchIntent(text)
+  if (!intent) return false
+  currentRoute = { routeResult: 'handled' }
+  if (!intent.clientQuery) {
+    await send(chatId, MATCH_COPY.needClient)
+    return true
+  }
+  let candidates = []
+  try {
+    const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(intent.clientStem || intent.clientQuery)}`)
+    candidates = Array.isArray(res.clients) ? res.clients : []
+  } catch (err) {
+    console.error('[telegram-bot] property-match client search failed:', err.message)
+    candidates = []
+  }
+  if (candidates.length === 0) {
+    await send(chatId, MATCH_COPY.notFound(intent.clientQuery)) // never invents a client
+    return true
+  }
+  if (candidates.length > 1) {
+    const names = candidates.slice(0, 6).map((c) => c.fullName).filter(Boolean)
+    await send(chatId, MATCH_COPY.chooseClient(intent.clientQuery, names)) // ask to choose, no random pick
+    return true
+  }
+  // Exactly one client → load compact matching data via the READ-ONLY bot endpoints
+  // (BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1) and rank with the deterministic engine. Any
+  // 404/empty/error degrades gracefully to the honest "objects unavailable" fallback — NEVER a
+  // fabricated match, NEVER a CRM write.
+  const client = candidates[0]
+  let ctx = null
+  try {
+    const r = await crm(`/telegram/bot/clients/${encodeURIComponent(client.id)}/context?chatId=${encodeURIComponent(chatId)}`)
+    ctx = (r && r.context) || null
+  } catch (err) {
+    console.error('[telegram-bot] property-match client context failed:', err.message)
+  }
+  let properties = []
+  try {
+    const r = await crm(`/telegram/bot/properties/search?chatId=${encodeURIComponent(chatId)}&limit=30`)
+    properties = Array.isArray(r && r.properties) ? r.properties : []
+  } catch (err) {
+    console.error('[telegram-bot] property-match property search failed:', err.message)
+  }
+  if (!properties.length) {
+    await send(chatId, MATCH_COPY.propertiesUnavailable(client.fullName)) // honest, no fabrication
+    return true
+  }
+  const matchClient = {
+    fullName: (ctx && ctx.fullName) || client.fullName,
+    dealType: (ctx && ctx.dealType) || null,
+    budget: ctx && ctx.budget != null ? ctx.budget : null,
+    rooms: ctx && ctx.rooms != null ? ctx.rooms : null,
+    propertyType: (ctx && ctx.propertyType) || null,
+    district: (ctx && ctx.district) || null,
+    prefs: Array.isArray(ctx && ctx.prefs) ? ctx.prefs : [],
+    avoidFormats: Array.isArray(ctx && ctx.avoidFormats) ? ctx.avoidFormats : [],
+  }
+  // Preferences are sparse in the schema (budget/dealType only today) → flag the matching as
+  // preliminary and tell the realtor what to clarify.
+  const weakPreferences = !(matchClient.rooms != null || matchClient.district || matchClient.prefs.length)
+  const ranked = rankPropertiesForClient(matchClient, properties, { limit: 3 })
+  await send(chatId, renderMatchCard(matchClient.fullName, ranked, { aiUsed: false, weakPreferences }))
+  return true
+}
+
+// TELEGRAM-AI-ASSISTANT-MVP-1 — answer realtor questions (daily priorities / risk / client status /
+// reply coach). Deterministic over existing read endpoints; NO CRM write. Returns true if handled,
+// false → let other handlers run. reply-coach needs a backend AI route (not built) → honest message.
+async function maybeHandleAssistant(message, chatId, text) {
+  const q = parseAssistantQuestion(text)
+  if (!q) return false
+  currentRoute = { routeResult: 'handled' }
+
+  // Call the backend AI assistant route (provider runs + ledgers via lead_parsing). Returns the
+  // rendered 🧠 card on success, null on credits/provider failure (caller falls back honestly).
+  // `context` is the COMPACT deterministic CRM snapshot — no raw/unrelated data, no secrets.
+  const askAssistant = async (kind, context) => {
+    let resp = null
+    try {
+      resp = await crm('/telegram/bot/assistant', { method: 'POST', body: JSON.stringify({ chatId, kind, context }) })
+    } catch (err) {
+      console.error('[telegram-bot] assistant route failed:', err.message)
+      return { credits: false, card: null }
+    }
+    if (resp && resp.aiSkipped) return { credits: true, card: null }
+    if (resp && resp.ok && resp.answer) {
+      const card = renderAssistantAnswer(resp.answer) // '' when the AI answer has no usable content
+      return { credits: false, card: card || null }
+    }
+    return { credits: false, card: null }
+  }
+
+  if (q.kind === 'reply_coach') {
+    const { credits, card } = await askAssistant('reply_coach', { question: text, objectionText: text })
+    if (credits) await send(chatId, ASSIST_COPY.insufficientCredits)
+    else if (card) await send(chatId, card) // 🧠 soft / sales / short variants
+    else await send(chatId, ASSIST_COPY.replyCoachUnavailable) // no deterministic fallback → honest
+    return true
+  }
+
+  if (q.kind === 'client_status') {
+    if (!q.clientQuery) {
+      await send(chatId, ASSIST_COPY.needClientName)
+      return true
+    }
+    let candidates = []
+    try {
+      const res = await crm(`/telegram/bot/clients/search?chatId=${encodeURIComponent(chatId)}&q=${encodeURIComponent(q.clientStem || q.clientQuery)}`)
+      candidates = Array.isArray(res.clients) ? res.clients : []
+    } catch (err) {
+      console.error('[telegram-bot] assistant client search failed:', err.message)
+    }
+    if (candidates.length === 0) {
+      await send(chatId, ASSIST_COPY.clientNotFound(q.clientQuery)) // never invents a client; no AI call
+      return true
+    }
+    if (candidates.length > 1) {
+      await send(chatId, ASSIST_COPY.chooseClient(q.clientQuery, candidates.slice(0, 6).map((c) => c.fullName).filter(Boolean)))
+      return true
+    }
+    const client = candidates[0]
+    let ctx = null
+    try {
+      const res = await crm(`/telegram/bot/clients/${encodeURIComponent(client.id)}/context?chatId=${encodeURIComponent(chatId)}`)
+      ctx = (res && res.context) || null
+    } catch (err) {
+      console.error('[telegram-bot] assistant client context failed:', err.message)
+    }
+    // AI answer grounded ONLY in the found client context; fall back to the deterministic 📋 summary.
+    const { credits, card } = await askAssistant('client_status', { question: text, client: ctx })
+    if (credits) await send(chatId, ASSIST_COPY.insufficientCredits)
+    else if (card) await send(chatId, card)
+    else await send(chatId, renderClientStatusCard(client.fullName, ctx)) // honest deterministic fallback (real fields only)
+    return true
+  }
+
+  // daily | risk → load the compact /bot/today dashboard (read-only) and ground the AI answer in it.
+  let today = null
+  try {
+    today = await crm(`/telegram/bot/today?chatId=${encodeURIComponent(chatId)}`)
+  } catch (err) {
+    console.error('[telegram-bot] assistant today load failed:', err.message)
+  }
+  if (!today) {
+    await send(chatId, ASSIST_COPY.contextUnavailable) // honest when CRM context is unavailable
+    return true
+  }
+  const { credits, card } = await askAssistant(q.kind, { question: text, today })
+  if (credits) await send(chatId, ASSIST_COPY.insufficientCredits)
+  else if (card) await send(chatId, card) // 🧠 grounded priorities/risks/actions
+  else await send(chatId, q.kind === 'risk' ? renderRiskCard(today) : renderDailyCard(today)) // 📋 deterministic fallback
+  return true
 }
 
 // TELEGRAM-TEXT-TO-TASK-1 — detect a task message, link a client (safely), and
@@ -2527,6 +2785,16 @@ async function handleMessage(message) {
   const guarded = (fn) => (bypassClientLookup ? false : fn())
   const routed = await runTextPipeline({
     deterministic: [
+      // PROPERTY-CREATE-DRAFT-1 — explicit "добавь/создай/внеси объект/квартиру …" wins first so a
+      // property listing is never misrouted to lead/task/note/client-lookup. The parser is strict,
+      // so non-property text falls straight through (zero regression for existing flows).
+      { name: 'property', run: () => maybeHandleTextToProperty(message, chatId, text) },
+      // PROPERTY-MATCHING-FOR-CLIENT-1 — "подбери объекты клиенту" wins before lead (note: `подбер*`
+      // is also a lead keyword) so a match request is never consumed by the lead parser.
+      { name: 'property_match', run: () => maybeHandleTextToPropertyMatch(message, chatId, text) },
+      // TELEGRAM-AI-ASSISTANT-MVP-1 — assistant questions win before task/lead/note so e.g.
+      // "Что ответить клиенту: …" (has a colon) is not consumed by the note handler.
+      { name: 'assistant', run: () => maybeHandleAssistant(message, chatId, text) },
       { name: 'task', run: () => maybeHandleTextToTask(message, chatId, text) },
       { name: 'lead', run: () => maybeHandleTextToLead(message, chatId, text) },
       { name: 'note', run: () => guarded(() => maybeHandleTextToNote(message, chatId, text)) },

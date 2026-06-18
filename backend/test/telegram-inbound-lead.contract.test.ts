@@ -75,7 +75,9 @@ test('inbound-lead dedupes against existing clients via the shared helper (phone
   assert.ok(/candidates\.length > 1/.test(builder) && /buildAmbiguousLinkingState/.test(builder), 'multiple matches → reusable ambiguity, never silent duplicate')
   // The AI fallback path runs the SAME dedupe before any new-client write.
   assert.ok(/AI-FALLBACK-LEAD-DEDUPE-1[\s\S]*?resolveLeadDupeCandidates\(\{[\s\S]*?payload\.phone[\s\S]*?payload\.name/.test(src), 'AI fallback uses the same shared dedupe (phone+name) before writing')
-  assert.ok(/sendParseLeadDraft\(message, chatId, parsedLead, dupeCandidates\)/.test(src), 'AI fallback existing-client match routes into the shared parse_lead draft')
+  // BOT-PROPERTY-MATCHING-DATA-ENDPOINTS-1 — allow the optional 5th arg added by
+  // TELEGRAM-AI-FALLBACK-AND-VISIBILITY-1 (`{ parserSource: 'ai' }`); the shared-builder contract is unchanged.
+  assert.ok(/sendParseLeadDraft\(message, chatId, parsedLead, dupeCandidates(?:,\s*\{[^)]*\})?\)/.test(src), 'AI fallback existing-client match routes into the shared parse_lead draft')
   // Confirmation attaches a follow-up task to the existing client instead of creating a lead.
   const leadIntent = readBot('src/leadIntent.js')
   assert.ok(/if \(p\.clientId\)[\s\S]{0,200}\/telegram\/bot\/tasks/.test(leadIntent), 'existing client → posts /bot/tasks (no duplicate /bot/leads)')
