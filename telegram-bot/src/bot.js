@@ -167,7 +167,7 @@ const draftRegistry = registerTestNoopIntent(createIntentRegistry())
 // TELEGRAM-TEXT-TO-TASK-1 — first real intent: rules-based text → task draft →
 // confirm → CRM write (via the bot's chatId-resolving /bot/tasks endpoint).
 // Deterministic parsing only — NO provider/LLM/tokens.
-const { parseTextToTask } = require('./textToTask')
+const { parseTextToTask, isLeadDominant } = require('./textToTask')
 const { buildCreateTaskIntent } = require('./taskIntent')
 draftRegistry.register('create_task', buildCreateTaskIntent())
 
@@ -219,6 +219,13 @@ const { runTextPipeline } = require('./textRouter')
 
 // AI-MULTI-INTENT-DRAFTS-1 — pure multi-action detector (segments → distinct high-conf intents).
 const { detectMultiIntentSegments } = require('./multiIntent')
+
+// LEAD-DOMINANT-CLIENT-LOOKUP-BYPASS-1 — explicit client lookup/update commands. When present,
+// the message is a deliberate lookup/update (not a lead capture) and must NOT be bypassed even
+// if it is lead-dominant (e.g. "обнови клиента Алина телефон …, бюджет …"). Matches:
+// найди / покажи / показать / открой / что по / обнови / измени / поменяй (+ Cyrillic suffixes).
+const EXPLICIT_CLIENT_CMD_RE =
+  /(?<![\p{L}])(?:найд\p{L}*|покаж\p{L}*|показать|откр\p{L}*|что\s+по(?![\p{L}])|обнов\p{L}*|измен\p{L}*|поменя\p{L}*)(?![\p{L}])/iu
 
 // AI-CONTEXT-MEMORY-1 — pure same-message context-reference detector ("ему", "по нему", …).
 const { hasContextReference } = require('./contextMemory')
@@ -2453,14 +2460,24 @@ async function handleMessage(message) {
   }
 
   currentRoute = null // TELEGRAM-INBOX-EVENT-LOG-1 — reset per inbound text message
+  // LEAD-DOMINANT-CLIENT-LOOKUP-BYPASS-1 — a lead-dominant free-text message ("…от клиента: …
+  // добавь как потенциального покупателя…") must NOT be hijacked by the generic client
+  // lookup/search handlers (note/showing/deal_update/update_client), which would otherwise use
+  // the raw message as a client search query ("Не нашёл клиента «…»"). When the text is
+  // lead-dominant AND is not an explicit lookup/update command, we bypass those handlers so the
+  // message falls through to lead intake (the `lead` owner above) or the AI lead_parse fallback.
+  // Explicit lookup/update commands ("найди/покажи/открой/что по/обнови/измени клиента …") are
+  // preserved (requirement: lead-create wins ONLY when it is not an explicit command).
+  const bypassClientLookup = isLeadDominant(text) && !EXPLICIT_CLIENT_CMD_RE.test(text)
+  const guarded = (fn) => (bypassClientLookup ? false : fn())
   const routed = await runTextPipeline({
     deterministic: [
       { name: 'task', run: () => maybeHandleTextToTask(message, chatId, text) },
       { name: 'lead', run: () => maybeHandleTextToLead(message, chatId, text) },
-      { name: 'note', run: () => maybeHandleTextToNote(message, chatId, text) },
-      { name: 'showing', run: () => maybeHandleTextToShowing(message, chatId, text) },
-      { name: 'deal_update', run: () => maybeHandleTextToDealUpdate(message, chatId, text) },
-      { name: 'update_client', run: () => maybeHandleTextToClientUpdate(message, chatId, text) },
+      { name: 'note', run: () => guarded(() => maybeHandleTextToNote(message, chatId, text)) },
+      { name: 'showing', run: () => guarded(() => maybeHandleTextToShowing(message, chatId, text)) },
+      { name: 'deal_update', run: () => guarded(() => maybeHandleTextToDealUpdate(message, chatId, text)) },
+      { name: 'update_client', run: () => guarded(() => maybeHandleTextToClientUpdate(message, chatId, text)) },
     ],
     // AI intake is the LAST-RESORT fallback — runs ONLY if every deterministic handler declined.
     aiFallback: async () => await handleIntakeLead(message),
