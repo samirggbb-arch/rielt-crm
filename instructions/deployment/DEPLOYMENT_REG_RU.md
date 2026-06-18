@@ -1,5 +1,9 @@
 # REG.RU Staging Deployment
 
+> **Legacy / historical.** This documents the old REG.RU + PM2 + `test.evometr.ru` box. It is **not** the current
+> stand. Current deploy is **Coolify**: `dev` → `https://staging.evometr.ru`, `main` → `https://comisio.ru` (RU VPS =
+> backend/web/db; EU VPS = Telegram bot only). See `AGENTS.md` → "Deploy model" and `ENVIRONMENTS.md`. Kept for history.
+
 ## Current Stand
 
 - Domain: `https://test.evometr.ru`

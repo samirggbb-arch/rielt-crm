@@ -39,13 +39,15 @@ package. It is the single source of truth for *where the AI block is going*; per
 - ✅ User-facing AI job status UX (queued/processing/terminal, safe error copy)
 - ✅ Production rollout checklist (`qa/ai-runtime-production-rollout-checklist.md`)
 - ✅ Admin **soft** controls (runtime/worker toggles, emergency stop; `ai_runtime_control`)
+- ✅ **Admin AI Providers (ADMIN-AI-PROVIDER-CONTROL-1)** — admin section + `ai_provider_configs` (NO secrets in DB; key status env-derived via `providerKeyStatus`; env defaults shown; `lastSuccessAt`/`lastErrorAt`/`lastErrorClass` diagnostics). Save («Сохранить (в БД)») persists env defaults as DB override rows after **ADMIN-AI-PROVIDER-SAVE-DEFAULT-FIX-1**.
+- ✅ **Text model routing (MODEL-ROUTER-2)** — `lead_parse`/`task_parse`/`message_reply` route through the admin provider config; resolved provider/model logged in `ai_usage_ledger`. OpenAI text transport intentionally not implemented yet; explicit failure classes `provider_disabled`/`provider_unsupported`/`provider_key_missing`.
 
 ### ⬜ Remaining (planned)
 - 🟡 STAGING-AI-CONTROLS-SMOKE-1 — runbook prepared (`qa/staging-ai-controls-smoke-1-runbook.md`); execution owner-gated (needs commit→deploy→owner run)
 - ✅ AI-CONTROLLER-DOCS-1 — **this document**
 - ✅ ADMIN-AI-CONTROLLER-SHELL-1 — the unified "AI Controller" admin section shell (nav + tabbed shell reusing Runtime/Queue/Budget + Finance; Overview + Roadmap placeholders; read-only on open)
 - ✅ WEEKLY-REPORT-V2-PROMPT-QUALITY-1 — richer realtor-specific structured output (prompt V2 + V2 content superset + renderer; back-compatible with V1 cached reports; no runtime/billing/schema change)
-- ⬜ AI-MODEL-POLICY-1 — per-taskType/tariff/user model selection
+- 🟡 AI-MODEL-POLICY-1 — per-taskType/tariff/user model selection. **Partially shipped:** Admin AI Providers + MODEL-ROUTER-2 already give per-useCase provider/model selection for text (`lead_parse`/`task_parse`/`message_reply`) + voice (`voice_transcription`); per-**tariff**/per-**user** policy is still future.
 - ⬜ USER-AI-POLICY-1 — per-user AI enable/limits/blocks
 - ⬜ AI-FINANCE-MARGIN-1 — cost vs. credit-revenue margin analytics
 - ⬜ AI-LEAD-ANALYSIS-1 — per-lead AI analysis
@@ -77,7 +79,7 @@ Status legend: ✅ exists · 🟡 partial (exists elsewhere, not yet unified) ·
 | 5 | **AI Finance** | Cost & usage finance | usage rows, `providerCostUsd`, credits, CSV export | filters, export | rounded cost only; no raw usage/prompt | 🟡 (AI Finance section exists; fold in) |
 | 6 | **Insights** | Cached AI outputs | `ai_insights` by user/scope/type, status, generatedAt | invalidate/refresh (future, explicit) | no provider on view; content is sanitized | 🟡 (cache + job-linkage exist; no browser) |
 | 7 | **Users / Blocks** | Per-user AI policy | per-user AI-block, credits, usage | block/unblock, set limits (future) | billing stays authority; no credit bypass | 🟡 (`isAiBlocked`/credits exist; not unified) |
-| 8 | **Models / Policies** | Model selection policy | model per taskType/tariff/user, fallbacks | edit policy (future, persisted) | no secret; cost/latency aware; defaults safe | ⬜ (AI-MODEL-POLICY-1) |
+| 8 | **Models / Policies** | Model selection policy | provider/model per useCase (text + voice), fallbacks; per-tariff/user TBD | edit + persist per-useCase config (Admin AI Providers); per-tariff/user policy future | NO secrets in DB; key status env-derived; OpenAI text transport not yet implemented | 🟡 per-useCase shipped (ADMIN-AI-PROVIDER-CONTROL-1 + MODEL-ROUTER-2); per-tariff/user = AI-MODEL-POLICY-1 ⬜ |
 | 9 | **Prompts** | Prompt policy/versioning | prompt version per taskType, change history | edit/version (future) | prompts never shown to end users; admin-only; redacted in logs | ⬜ (prompts in code today) |
 | 10 | **Audit Log** | AI admin action trail | `ai_runtime_controls_updated` + future AI admin events (actor/before/after/reason) | filter/view | scrubbed metadata; no secrets | 🟡 (`auditLog` writes exist; no view) |
 | 11 | **Rollout / Smoke** | Rollout & smoke status | checklist state, last staging/prod smoke result, deployed SHA | links to runbooks | docs-driven; owner-gated actions | 🟡 (checklist + runbooks exist as docs) |

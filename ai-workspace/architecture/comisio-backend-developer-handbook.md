@@ -304,6 +304,8 @@ AI Runtime; нет прямых вызовов провайдера из кон�
 только из billing; никаких секретов/промптов/raw-output в UI; каждый taskType = cost+model+permissions+cache+
 admin-visibility+error-mapping+tests; failed/cancelled/budget-blocked не списывают; admin может только СУЗИТЬ, env — hard switch.
 
+**Admin AI Providers + маршрутизация моделей (ADMIN-AI-PROVIDER-CONTROL-1, MODEL-ROUTER-2, ADMIN-AI-PROVIDER-SAVE-DEFAULT-FIX-1 — на dev `6b08d82`, live на staging; prod/`main` = `8ff59d8`, ещё не промотировано):** конфиг провайдеров в таблице `ai_provider_configs` — **секреты в БД не хранятся**, реальные ключи только в env. Статус ключа env-derived (`providerKeyStatus`; `providerKeyStatus('anthropic')` засчитывает EU-gateway-конфиг, не только прямой Anthropic-ключ). UI может показывать env-дефолты; «Сохранить (в БД)» материализует DB-override строку (upsert) даже при значениях = env-дефолтам, бейдж переключается env→БД. Текстовые useCases `lead_parse`/`task_parse`/`message_reply` маршрутизируются через admin-конфиг, разрешённый provider/model пишется в `ai_usage_ledger`; **OpenAI text-транспорт намеренно не реализован** (`IMPLEMENTED_TEXT_PROVIDERS = ['anthropic','eu_gateway']`); классы отказа `provider_disabled`/`provider_unsupported`/`provider_key_missing`. Возможности: Anthropic / EU Gateway = текстовый AI; OpenAI Whisper = голосовая транскрипция (STT) — Anthropic/EU не являются прямым аудио-STT. Диагностика: `lastSuccessAt`/`lastErrorAt`/`lastErrorClass`. Голос на staging пока не работает (`OPENAI_API_KEY` отсутствует → OPENAI-VOICE-STAGING-ENABLE-1). Канон: `ai-controller-architecture.md`.
+
 Полная история: `ai-workspace/current-status.md` + `ai-workspace/plans/ai-runtime-queue-readiness-plan-1.md`.
 
 ---

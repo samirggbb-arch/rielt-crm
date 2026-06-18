@@ -23,6 +23,12 @@ surface (bot replies, admin, logs, or these docs).
 > AI Controller shell) already exists for async/billable/generative tasks. The Telegram AI Operator described here
 > builds on these — it does **not** rewrite the existing synchronous `lead_parsing`.
 
+> **Current-state update (2026-06-18, beyond the 2026-06-10 snapshot above):**
+> - **Parser-first, then AI fallback.** Inbound text runs the **deterministic parser first** (fast, low-cost, no provider call). On parser failure / low confidence it falls back to the backend **AI classification** (draft-only). Confirm-before-save is unchanged: AI may create/update a **draft only**; an actual CRM entity is created **only** after the explicit **«✅ Создать»** tap.
+> - **Visible processing labels (planned / in progress):** `⚡ Быстрый разбор` (deterministic), `🧠 ИИ-анализ` (AI fallback), and `⚡ + 🧠 Быстрый разбор + ИИ-улучшение` (deterministic + AI enrichment).
+> - **Voice ingestion path exists** (voice → STT transcription → text → parser / AI fallback → draft). STT is **OpenAI Whisper** in the backend and **requires `OPENAI_API_KEY`**. On **staging today `OPENAI_API_KEY` is missing**, so voice transcription is not configured and voice fails (future block **OPENAI-VOICE-STAGING-ENABLE-1**). Anthropic / EU Gateway can analyze the resulting **transcript text** but are **not** a direct audio-transcription (STT) provider.
+> - **Text model routing (MODEL-ROUTER-2):** the backend AI useCases (`lead_parse`/`task_parse`/`message_reply`) resolve provider/model from the Admin AI Providers config; the bot still makes **no direct provider call**. See `ai-controller-architecture.md`.
+
 ---
 
 ## 1. Product positioning

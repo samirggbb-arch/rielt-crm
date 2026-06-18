@@ -354,12 +354,12 @@ sed -i "s|%%VITE_API_URL%%|${VITE_API_URL:-/api}|g" /app/frontend/dist/index.htm
 
 ### Coolify (staging/production)
 
-- Staging: `https://test.evometr.ru` (подтверждено)
-- Production: домен — **уточнить** (см. Открытые вопросы)
+- Staging: `https://staging.evometr.ru` (НЕ `test.evometr.ru`)
+- Production: `https://comisio.ru` (live)
 - Деплой: push в нужную ветку → Coolify автоматически пересобирает и деплоит
 - Ветки:
-  - `dev` → staging
-  - `main` → production (предположительно)
+  - `dev` → staging (`staging.evometr.ru`)
+  - `main` → production (`comisio.ru`)
 - GitHub workflows: `.github/workflows/deploy.yml`, `.github/workflows/quality.yml`
 
 ### Зоны риска деплоя
@@ -614,8 +614,8 @@ curl http://localhost:5001/api/health
 | # | Вопрос | Где уточнять |
 |---|---|---|
 | 1 | Точная конфигурация Coolify сервисов (сколько сервисов, как называются) | Coolify dashboard |
-| 2 | Production домен (comisio.ru? другой?) | Product owner |
-| 3 | Деплоится ли `telegram-bot/` отдельно или не деплоится в production? | Dockerfile не включает бота |
+| 2 | ~~Production домен~~ — **подтверждено: `comisio.ru`** (live; deploy с ветки `main`). | — |
+| 3 | ~~Деплоится ли `telegram-bot/` отдельно?~~ — **подтверждено: да**, отдельным рантаймом на **EU VPS** (staging `comisio-telegram-bot-staging`:3001, prod `comisio-telegram-bot-prod`:3002); RU VPS держит только backend/web/db. | — |
 | 4 | Полный список env-переменных в Coolify staging vs production (они могут отличаться) | Coolify secrets |
 | 5 | Стратегия ребрендинга: когда начинать менять UI-строки? | ADR-006, BL-001 |
 | 6 | Путь миграции с Supabase на Prisma: есть ли план, есть ли дедлайн? | ADR-001 |

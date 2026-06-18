@@ -238,10 +238,10 @@ Use this table when planning a PR. Required = must pass before merge. Optional =
 
 | Change type | Required commands | Optional / Manual QA | Deploy / staging |
 |---|---|---|---|
-| **Frontend-only UI change** | `npm run build --workspace frontend` | `npm run lint --workspace frontend`, Manual QA Flow 1 + the affected flow (2–8) | Push to `dev` → verify on test.evometr.ru |
+| **Frontend-only UI change** | `npm run build --workspace frontend` | `npm run lint --workspace frontend`, Manual QA Flow 1 + the affected flow (2–8) | Push to `dev` → verify on staging.evometr.ru |
 | **Frontend CSS change** | `npm run build --workspace frontend` | Visual smoke (Flow 12), mobile viewports (Flow 11), dark/light theme | Same |
 | **Modal change** | `npm run build --workspace frontend` | Open the modal + the modal that wraps it (if nested); verify ESC + backdrop + form submit + scroll lock | Same |
-| **Backend route/service change** | `npm run build --workspace backend`, `npm run test --workspace backend` | Manual QA for affected feature flow; if API contract changed, run **Section 4 checklist** end-to-end | Push to `dev` → manual smoke on test.evometr.ru API |
+| **Backend route/service change** | `npm run build --workspace backend`, `npm run test --workspace backend` | Manual QA for affected feature flow; if API contract changed, run **Section 4 checklist** end-to-end | Push to `dev` → manual smoke on staging.evometr.ru API |
 | **Prisma migration change** | `npm run build --workspace backend`, `npm run test --workspace backend`, review migration SQL for **additive-only** (no DROP COLUMN / DROP TABLE) | Manual: shadow-DB diff if Prisma's auto-shadow is unreliable | **Never** `db push` to staging/prod. Use `db:migrate:deploy` on production only after review. |
 | **Telegram bot change** | None automated (no tests) | Manual: deploy on staging Telegram bot → run `/start` + `/lead` flow end-to-end | Production: verify `CRM_API_URL` includes `/api`, `NODE_OPTIONS=--dns-result-order=ipv4first`, `drainPendingUpdates: true` |
 | **EU Gateway change** | `npm --prefix eu-gateway run build`, `npm --prefix eu-gateway test` (HMAC roundtrip) | Manual: hit `/health` on staging gateway | Production: verify HMAC shared secret unchanged unless rotation planned |

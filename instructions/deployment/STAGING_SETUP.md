@@ -1,5 +1,10 @@
 # Staging Setup
 
+> **Legacy.** This describes the older Supabase + REG.RU/pm2 staging path. **Current** deploy is Coolify-driven:
+> `dev` branch → `https://staging.evometr.ru` (RU VPS = backend/web/db; EU VPS = Telegram bot only), runtime uses
+> Prisma + PostgreSQL (Supabase being phased out). See `AGENTS.md` → "Deploy model" and `ENVIRONMENTS.md` for the
+> current branch/env discipline. Do **not** use `test.evometr.ru` for staging.
+
 This project uses a separate Supabase project for the public test stand.
 
 ## Staging Supabase

@@ -16,5 +16,7 @@ git push origin dev
 git checkout main
 git merge dev
 git push origin main
-# → auto deploys to test.evometr.ru
+# → auto deploys to comisio.ru (production)
 ```
+
+> Never force-push `main`; merge `dev → main` only with explicit product owner approval. Staging is `staging.evometr.ru` (not `test.evometr.ru`).

@@ -74,6 +74,22 @@ Main product scenarios:
 - Revenue estimate env: `AI_COIN_SELL_PRICE_RUB` (default `'1'`)
 - Exchange rate env: `AI_USD_RUB_RATE` (default `'90'`)
 
+### Admin AI Providers & text model routing (ADMIN-AI-PROVIDER-CONTROL-1, MODEL-ROUTER-2)
+
+- Admin panel → **AI Providers** section. Config lives in `ai_provider_configs` (Prisma). **No secrets are ever stored in the DB** — real API keys stay in env only.
+- **Provider key status is env-derived** (`aiProviderConfig.service.ts → providerKeyStatus`). `providerKeyStatus('anthropic')` counts an **EU-gateway config** (`AI_GATEWAY_URL` + `AI_GATEWAY_SHARED_SECRET`), not only a direct `ANTHROPIC_API_KEY`.
+- The UI may display **env defaults**. After ADMIN-AI-PROVIDER-SAVE-DEFAULT-FIX-1, clicking **«Сохранить (в БД)»** persists the current effective values as a **DB override row (upsert)** even when they equal the env defaults; the source badge then flips «env по умолчанию» → «из БД» on refetch.
+- **MODEL-ROUTER-2:** text-AI useCases `lead_parse` / `task_parse` / `message_reply` route through the admin config; the resolved provider/model is logged in `ai_usage_ledger`. **OpenAI text transport is intentionally NOT implemented yet** (`IMPLEMENTED_TEXT_PROVIDERS = ['anthropic','eu_gateway']`). Explicit failure classes: `provider_disabled`, `provider_unsupported`, `provider_key_missing`.
+- **Capability rules:** Anthropic / EU Gateway = **text AI only**; OpenAI Whisper = **voice transcription (STT) only**. Do **not** describe Anthropic / EU Gateway as direct audio-transcription providers.
+- Diagnostics on each config row: `lastSuccessAt`, `lastErrorAt`, `lastErrorClass`.
+
+### Voice pipeline (STT)
+
+- Correct flow: **voice → STT transcription → text → deterministic parser / AI fallback → draft** (confirm-before-save still applies — no CRM write without explicit «✅ Создать»).
+- STT runs in the backend via **OpenAI Whisper** (`voiceTranscription.service.ts`); it **requires `OPENAI_API_KEY`** and fails if missing. The bot makes no direct provider call.
+- **Staging today:** `OPENAI_API_KEY` is missing → the voice-transcription provider is not configured, so voice ingestion fails. Future block: **OPENAI-VOICE-STAGING-ENABLE-1**.
+- Anthropic / EU Gateway can analyze the **transcript text**, but are not a direct STT path. Do not document voice as fully working while `OPENAI_API_KEY` is absent.
+
 ### Admin panel
 
 - `AdminPage.tsx` — sections: Обзор, Тенанты, Пользователи, Доступ, Биллинг, AI Финансы, Поддержка
@@ -83,10 +99,16 @@ Main product scenarios:
 
 ### Deploy model
 
-- **Branch `dev`** → Coolify auto-deploy → `staging.evometr.ru`
-- **Branch `main`** → Coolify auto-deploy → production (currently not in sync — PROD-ROLLOUT-1 pending)
+- **Branch `dev`** → Coolify auto-deploy → **staging** (`staging.evometr.ru`). Do **not** use `test.evometr.ru` for staging.
+- **Branch `main`** → Coolify auto-deploy → **production** (`comisio.ru`). Production is live; `main`/prod is intentionally **behind `dev`** — new dev/staging features (e.g. ADMIN-AI-PROVIDER-CONTROL-1, MODEL-ROUTER-2) are promoted to prod only after explicit owner approval.
 - Never force-push `main`. Never merge `dev → main` without explicit product owner confirmation.
-- After code changes: `git push origin dev` first, wait for Coolify staging deploy, then verify
+- After code changes: `git push origin dev` first, wait for Coolify staging deploy, then verify.
+
+#### VPS split
+
+- **Russian VPS** — backend / web / DB runtime only (staging from `dev`, prod from `main`).
+- **EU VPS (Amsterdam)** — Telegram bot runtimes only. Staging container `comisio-telegram-bot-staging` (health `127.0.0.1:3001/health`, → `https://staging.evometr.ru/api`); prod container `comisio-telegram-bot-prod` (health `127.0.0.1:3002/health`, → `https://comisio.ru/api`). Separate tokens per env — never reuse.
+- The staging bot may still report an older `gitSha` (e.g. `d278433`) until the bot image is rebuilt; this is expected when no `telegram-bot/` files changed.
 
 ---
 
