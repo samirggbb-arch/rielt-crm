@@ -24,9 +24,9 @@ Comisio is currently positioned as an **AI agent layer for realtors, not just a 
 
 ### Branch / runtime split
 
-- **`origin/dev`** latest: `4094f17` → source for **staging** (`staging.evometr.ru`).
-- **`origin/main` / production**: `8ff59d8` — **untouched**; prod is intentionally behind dev. Do not merge/deploy to prod without explicit owner approval.
-- **Staging Telegram bot** (`rielt_crm_bot`): intended/latest dev runtime `4094f17`; prior confirmed runtime `e6ed2f1`. Treat the live runtime as "staging intended/latest dev runtime" — **verify with `127.0.0.1:3001/health` before operating**.
+- **Current `origin/dev` HEAD**: `4a1d67c` (docs: sync project state) → source for **staging** (`staging.evometr.ru`). Latest Telegram bot behavior commit: `90cbbc6` (handle property price correction messages). Prior rent sanity guard: `4094f17`.
+- **`origin/main` / production**: `8ff59d8` — **untouched**; prod is intentionally behind dev, and stays `8ff59d8` until an explicit prod rollout. Do not merge/deploy to prod without explicit owner approval.
+- **Staging Telegram bot** (`rielt_crm_bot`): latest bot behavior commit `90cbbc6` (prior rent sanity guard `4094f17`; earlier confirmed runtime `e6ed2f1`). Treat the live runtime as "staging intended/latest dev runtime" — **verify with `127.0.0.1:3001/health` before operating**.
 - **Production Telegram bot** (`Comisio_bot`): `main-8ff59d8`, separate token/runtime/container (`127.0.0.1:3002/health`). Staging and prod bots use **separate tokens and containers** and must never be merged or share a token.
 
 ### Telegram bot capabilities (staging dev runtime)
@@ -173,7 +173,7 @@ Backend Telegram bot routes live on staging (verify with `/health` / `401`-guard
 
 - **Russian VPS** — backend / web / DB runtime only (staging from `dev`, prod from `main`).
 - **EU VPS (Amsterdam)** — Telegram bot runtimes only. Staging container `comisio-telegram-bot-staging` (health `127.0.0.1:3001/health`, → `https://staging.evometr.ru/api`); prod container `comisio-telegram-bot-prod` (health `127.0.0.1:3002/health`, → `https://comisio.ru/api`). Separate tokens per env — never reuse.
-- The staging bot may report an older `gitSha` until the bot image is rebuilt; this is expected when no `telegram-bot/` files changed. As of 2026-06-19 the staging bot's intended/latest dev runtime is `4094f17` (prior confirmed `e6ed2f1`) — always confirm the live value with `127.0.0.1:3001/health` rather than assuming.
+- The staging bot may report an older `gitSha` until the bot image is rebuilt; this is expected when no `telegram-bot/` files changed. As of 2026-06-19 the latest Telegram bot behavior commit is `90cbbc6` (prior rent sanity guard `4094f17`; earlier confirmed `e6ed2f1`) — always confirm the live value with `127.0.0.1:3001/health` rather than assuming.
 
 ---
 
