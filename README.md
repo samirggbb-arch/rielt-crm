@@ -1,12 +1,14 @@
-# BieltCRM MVP
+# Comisio (RieltCRM)
 
-CRM для риэлторов: регистрация и вход, личный кабинет, база клиентов, статусы сделок и простая аналитика по воронке и выручке.
+Comisio — **AI-агент для риэлторов, а не просто CRM**. Поверх классической CRM (клиенты, объекты, сделки, задачи, показы, аналитика) работает AI-слой, который захватывает лиды и разбирает свободный текст/объекты из Telegram в подтверждаемые CRM-действия. Публичный бренд: Comisio / comisio.ru; внутреннее кодовое имя — RieltCRM.
+
+> Этот README — гид по локальной разработке. Актуальная карта продукта, правила для агентов, инварианты AI-биллинга и текущее состояние staging/prod описаны в **[AGENTS.md](AGENTS.md)** (раздел «Current project state — 2026-06-19») и в `ai-workspace/architecture/comisio-current-project-map.md`. **Проверяйте live-состояние через `/health` перед операциями** — prod остаётся `main` `8ff59d8`, если явно не смержено/задеплоено позже.
 
 Проект собран как единый workspace:
 
-- `backend` - REST API на Express, TypeScript, Prisma и SQLite/libSQL.
+- `backend` - REST API на Express, TypeScript, Prisma и PostgreSQL (локально SQLite/libSQL).
 - `frontend` - SPA на React, TypeScript, Vite, Tailwind CSS, Zustand и Recharts.
-- `telegram-bot` - отдельный процесс Telegram-бота, который работает через backend API.
+- `telegram-bot` - отдельный процесс Telegram-бота, который работает через backend API (отдельные токены/контейнеры для staging и prod).
 
 ## Возможности
 

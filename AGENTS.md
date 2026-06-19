@@ -18,6 +18,71 @@ Main product scenarios:
 
 ---
 
+## Current project state — 2026-06-19
+
+Comisio is currently positioned as an **AI agent layer for realtors, not just a CRM**. CRM writes from Telegram are confirmation-gated. Deterministic parsing is free. Paid AI calls are ledgered and debit AI credits (Comisio Coins) only on useful successful AI output.
+
+### Branch / runtime split
+
+- **`origin/dev`** latest: `4094f17` → source for **staging** (`staging.evometr.ru`).
+- **`origin/main` / production**: `8ff59d8` — **untouched**; prod is intentionally behind dev. Do not merge/deploy to prod without explicit owner approval.
+- **Staging Telegram bot** (`rielt_crm_bot`): intended/latest dev runtime `4094f17`; prior confirmed runtime `e6ed2f1`. Treat the live runtime as "staging intended/latest dev runtime" — **verify with `127.0.0.1:3001/health` before operating**.
+- **Production Telegram bot** (`Comisio_bot`): `main-8ff59d8`, separate token/runtime/container (`127.0.0.1:3002/health`). Staging and prod bots use **separate tokens and containers** and must never be merged or share a token.
+
+### Telegram bot capabilities (staging dev runtime)
+
+Backend Telegram bot routes live on staging (verify with `/health` / `401`-guard before relying):
+
+- `POST /api/telegram/bot/enrich-lead` — AI lead enrichment / recommendations.
+- `POST /api/telegram/bot/assistant` — Telegram AI assistant (daily / risk / client_status / reply_coach MVP).
+- `GET  /api/telegram/bot/properties/search` — read-only property search for matching.
+- `GET  /api/telegram/bot/clients/:id/context` — read-only client context for matching.
+- `POST /api/telegram/bot/parse-property` — AI property-text parse (fallback for unclear/typo messages).
+- `POST /api/telegram/bot/parsed-properties` — confirmed property create from Telegram.
+
+**Lead enrichment labels:** deterministic drafts show **"⚡ Быстрый разбор"**; AI enrichment shows **"🧠 ИИ-рекомендации"**. A useful enrichment success charges exactly 1 Coin; failures do not debit.
+
+**AI assistant:** a real AI response is labeled **"🧠 AI-ассистент"**. Failures are honest — they never fake an AI label or fabricate output.
+
+### AI billing / ledger invariants
+
+- **No paid AI without a ledger entry and a Coin debit.** Deterministic parsing is free (0 Coins).
+- AI labels (🧠) appear **only when real AI was used**; deterministic results use ⚡.
+- Useful successful AI output charges exactly **1 Coin**; failures / fallbacks do **not** debit.
+- Monthly credits are spent **before** purchased credits.
+- **AI Finance dashboard labels:** Telegram lead enrichment → **"AI-рекомендации по лиду"**; property AI parse → **"AI-разбор объекта"**; true lead parse → **"Разбор лида"**.
+- **AI Credits UI** shows: total available, monthly used/limit, monthly remaining, purchased credits, and explains that monthly credits are spent before purchased.
+
+### Property creation from Telegram
+
+- Telegram can **parse property text into a draft**. Confirmed property creation writes to the CRM **only after the user taps "✅ Создать объект"** (no CRM write without explicit confirmation).
+- **Text-only** property creation is supported. **Photos are not supported yet** (see `TELEGRAM-PROPERTY-PHOTO-UPLOAD-1`).
+- `floor` is currently folded into the description if it is not persisted by the shared property-create service (see follow-up below).
+- **User-facing labels are human-readable:** deal type → `Продажа / Аренда / Коммерция`; type → `квартира / дом / участок / коммерция`. Raw internal values (e.g. `residential`, `apartment`) must **not** be shown to users.
+
+### AI property parse and rent price sanity
+
+- Unclear / typo property messages can use the **AI fallback**, labeled **"🧠 ИИ-анализ объекта"**.
+- A property AI parse charges **1 Coin only on a useful successful AI parse**; ledger `relatedEntityType = telegram_property_parse`; Admin AI Finance label = **"AI-разбор объекта"**.
+- **Rent price sanity:** a suspicious rent price (e.g. `12 млн ₽/мес`) triggers a warning. The user can **confirm rent**, **convert to sale**, or **correct the price**. The clarification step **does not call AI, does not debit a Coin, and does not write to the CRM**.
+
+### Known limitations / follow-ups
+
+- `TELEGRAM-PROPERTY-PHOTO-UPLOAD-1` — Telegram property photos not implemented yet.
+- `AI-LAST-DEBIT-LINE-1` — last-debit line follow-up.
+- `TELEGRAM-PROPERTY-PRICE-FIX-FOLLOWUP-1` — rent/price fix follow-up (if not already implemented/deployed).
+- Durable backend **idempotency for property create** is not implemented.
+- `floor` field persistence in the shared property-create service.
+- `EU-GATEWAY-HEALTHCHECK-FIX-1` — EU gateway healthcheck.
+- `SECURITY-AUDIT-MVP-1`.
+- `PROPERTY-QUICKVIEW-THUMBNAIL-DEEP-FIX-LATER`.
+- `PROPERTY-CREATED-OBJECT-LOAD-PERF-1`.
+- `CALENDAR-MONTH-EVENT-OVERFLOW-FIX-1`.
+
+> Live status note: staging features depend on the latest bot/backend deploy — verify with `/health` before operating. Production remains `main` `8ff59d8` unless explicitly merged/deployed later.
+
+---
+
 ## Current architecture
 
 ### Service topology
@@ -108,7 +173,7 @@ Main product scenarios:
 
 - **Russian VPS** — backend / web / DB runtime only (staging from `dev`, prod from `main`).
 - **EU VPS (Amsterdam)** — Telegram bot runtimes only. Staging container `comisio-telegram-bot-staging` (health `127.0.0.1:3001/health`, → `https://staging.evometr.ru/api`); prod container `comisio-telegram-bot-prod` (health `127.0.0.1:3002/health`, → `https://comisio.ru/api`). Separate tokens per env — never reuse.
-- The staging bot may still report an older `gitSha` (e.g. `d278433`) until the bot image is rebuilt; this is expected when no `telegram-bot/` files changed.
+- The staging bot may report an older `gitSha` until the bot image is rebuilt; this is expected when no `telegram-bot/` files changed. As of 2026-06-19 the staging bot's intended/latest dev runtime is `4094f17` (prior confirmed `e6ed2f1`) — always confirm the live value with `127.0.0.1:3001/health` rather than assuming.
 
 ---
 
@@ -612,7 +677,7 @@ npm run build --workspace backend
 - **Never** deploy to production without explicit confirmation from product owner
 - After code changes on `dev`: commit + push, wait for Coolify staging deploy, verify deployed dist before claiming success
 - To verify deployed dist: `grep -r "some_new_string" backend/dist/` or check Coolify deploy logs
-- For AI/Gateway changes: test Telegram E2E (send lead, check `🤖 Распознано AI`, check `/ai_balance` -1, check AiUsageLedger row)
+- For AI/Gateway changes: test Telegram E2E (send lead, check the AI label — deterministic `⚡ Быстрый разбор` vs AI `🧠 ИИ-рекомендации` / `🧠 ИИ-анализ объекта` — check `/ai_balance` -1 only on useful AI success, check AiUsageLedger row)
 
 ---
 
@@ -712,6 +777,8 @@ Coin spend invariants (never break these):
 - Provider exception → catch → fallback parse → 0 Coins, `callStatus: 'error'`
 
 Both spend paths must include `providerCostUsd`, `providerCostRub`, `durationMs`, `callStatus` when calling `spendAiCredits`.
+
+The same Coin-spend invariants apply to the newer Telegram AI paths (lead enrichment, property parse, assistant): 1 Coin only on useful AI success, 0 on fallback/error, deterministic parsing is free. Property AI parse is ledgered with `relatedEntityType = telegram_property_parse` (Admin AI Finance label "AI-разбор объекта"). See **Current project state — 2026-06-19** above for the full label/ledger map and the confirmation-gated property-create flow.
 
 ---
 
