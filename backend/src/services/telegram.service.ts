@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import prisma from '../utils/prisma'
-import { parseLeadText, type ParsedLead } from './claude.service'
+import { parseLeadText, requestClaudeJson, ProviderUnavailableError, type ParsedLead } from './claude.service'
 import { checkAiBalance, spendAiCredits, getAiBalance, InsufficientCreditsError, AiBlockedError } from './ai-credits.service'
 import { parseIntakeMessage, type IntakeSource, type IntakeSourceMeta } from './ai-intake.service'
 import { classifyTelegramIntent } from './telegram-intent.service'
@@ -13,6 +13,7 @@ import * as tasksService from './tasks.service'
 import { createProperty } from './properties.service'
 import { validateCreatePropertyBody } from '../validators/properties.validator'
 import { mapTelegramDraftToProperty, type TelegramPropertyDraft } from './telegram-property.service'
+import { PROPERTY_PARSE_SYSTEM_PROMPT, buildPropertyParsePrompt, validateParsedProperty } from './telegram-property-parse.service'
 import type { DealUpdateInput } from '../validators/deals.validator'
 import { normalizeRuPhone, matchClientsByNormalizedPhone } from '../utils/phone'
 
@@ -476,6 +477,61 @@ export async function createPropertyFromTelegram(chatId: string, draft: Telegram
       propertyType: property.propertyType,
     },
   }
+}
+
+// TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — AI parse of an UNCLEAR/typo property-add message
+// into a draft (analysis ONLY — NEVER writes to CRM; the confirm-gated /bot/parsed-properties create
+// is unchanged). Balance-gated; charges 1 Coin via the existing `lead_parsing` operationType ONLY
+// when the provider actually ran AND returned a USEFUL parse (3-state policy). relatedEntityType =
+// 'telegram_property_parse' so admin finance can label it distinctly (no new operationType/migration).
+export async function parsePropertyFromTelegram(chatId: string, rawText: string) {
+  let settings
+  try {
+    settings = await findSettingsByChatId(chatId)
+  } catch {
+    return { ok: false as const, code: 'not_linked' as const, aiUsed: false as const, draft: null }
+  }
+
+  const balanceCheck = await checkAiBalance(settings.userId, 'lead_parsing')
+  if (!balanceCheck.allowed) {
+    return { ok: false as const, code: 'insufficient_credits' as const, aiUsed: false as const, balance: balanceCheck.balance, draft: null }
+  }
+
+  let r
+  try {
+    r = await requestClaudeJson({
+      userId: settings.userId,
+      actionType: 'lead_parsing', // reuse existing billing/model-routing path (no new operationType)
+      feature: 'telegram_property_parse',
+      systemPrompt: PROPERTY_PARSE_SYSTEM_PROMPT,
+      userPrompt: buildPropertyParsePrompt(rawText),
+      maxTokens: 1024,
+    })
+  } catch (err) {
+    void (err instanceof ProviderUnavailableError)
+    return { ok: false as const, code: 'provider_unavailable' as const, aiUsed: false as const, draft: null }
+  }
+
+  const draft = validateParsedProperty(r.text, rawText)
+  if (!draft) {
+    // Provider ran but the output was not a useful parse → honest failure, NO charge.
+    return { ok: false as const, code: 'invalid_ai_response' as const, aiUsed: false as const, draft: null }
+  }
+
+  await spendAiCredits(settings.userId, 'lead_parsing', {
+    provider: 'anthropic',
+    model: r.model,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    providerCostUsd: r.providerCostUsd,
+    providerCostRub: r.providerCostRub,
+    durationMs: r.durationMs,
+    callStatus: 'success',
+    relatedEntityType: 'telegram_property_parse',
+  })
+
+  logger.info('[telegram property parse]', { feature: 'telegram_property_parse', aiUsed: true, confidence: draft.confidence })
+  return { ok: true as const, aiUsed: true as const, parserSource: 'ai' as const, confidence: draft.confidence, draft }
 }
 
 export async function listActiveRentDealsForChat(chatId: string) {

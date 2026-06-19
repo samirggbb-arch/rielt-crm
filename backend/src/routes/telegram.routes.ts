@@ -66,6 +66,8 @@ router.post('/bot/transcribe-voice', telegramController.botTranscribeVoice)
 router.post('/bot/parsed-leads', telegramController.botCreateParsedLead)
 // TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — confirmed text-only property create from a Telegram draft.
 router.post('/bot/parsed-properties', telegramController.botCreateParsedProperty)
+// TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — AI parse of an unclear/typo property message (analysis only).
+router.post('/bot/parse-property', telegramController.botParseProperty)
 router.get('/bot/pending-reminders', telegramController.botPendingReminders)
 router.get('/bot/pending-post-showing', telegramController.botPendingPostShowing)
 router.get('/bot/pending-follow-ups', telegramController.botPendingFollowUps)

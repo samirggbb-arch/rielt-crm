@@ -94,6 +94,7 @@ test('actionDisplayLabel — Telegram AI features are distinguishable, not gener
   assert.equal(actionDisplayLabel('lead_parsing', 'telegram_lead_enrichment'), 'AI-рекомендации по лиду')
   assert.equal(actionDisplayLabel('lead_parsing', 'telegram_ai_assistant'), 'Telegram AI-ассистент')
   assert.equal(actionDisplayLabel('lead_parsing', 'telegram_intent_classification'), 'Классификация заявки')
+  assert.equal(actionDisplayLabel('lead_parsing', 'telegram_property_parse'), 'AI-разбор объекта')
   assert.equal(actionDisplayLabel('voice_transcription', 'telegram_voice'), 'Голосовой разбор')
 })
 

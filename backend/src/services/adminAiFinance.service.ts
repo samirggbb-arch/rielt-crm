@@ -83,6 +83,7 @@ export function buildWhere(filters: AiFinanceFilters): Prisma.AiUsageLedgerWhere
 const RELATED_ENTITY_ACTION_LABELS: Record<string, string> = {
   telegram_lead_enrichment: 'AI-рекомендации по лиду',
   telegram_ai_assistant: 'Telegram AI-ассистент',
+  telegram_property_parse: 'AI-разбор объекта',
   telegram_intent_classification: 'Классификация заявки',
   telegram_voice: 'Голосовой разбор',
 }

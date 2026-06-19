@@ -8,7 +8,7 @@ const path = require('node:path')
 // PROPERTY-CREATE-DRAFT-1 — additive property/object create draft. Deterministic parser + render +
 // safe callbacks (pure). Confirm is HONEST: no bot-side create endpoint yet → no fake write.
 
-const { parsePropertyText } = require('../src/textToProperty')
+const { parsePropertyText, looksLikePropertyForAi } = require('../src/textToProperty')
 const {
   renderPropertyCard,
   propertyDraftKeyboard,
@@ -16,7 +16,9 @@ const {
   renderPropertyCreated,
   propertyValidationMessage,
   messageFromPropertyCreateOutcome,
+  messageFromPropertyParseOutcome,
   PROPERTY_CREATE_COPY,
+  PROPERTY_PARSE_COPY,
 } = require('../src/propertyDraft')
 
 // existing parsers — to prove a property message is NOT a lead/task/note/client-update
@@ -150,12 +152,16 @@ test('outcome mapper: only ok:true renders a created card; failures NEVER fake s
   for (const c of Object.values(PROPERTY_CREATE_COPY)) assert.ok(!/Объект создан/.test(c))
 })
 
-test('plain property text alone does NOT create — only the confirm callback calls the backend', () => {
-  // The deterministic parse path stores a draft + shows the keyboard; it makes no crm() call.
+test('plain property text alone does NOT create — only the confirm callback writes to CRM', () => {
+  // The parse/draft path may call the analysis-only AI parse endpoint, but NEVER a CRM-write endpoint
+  // (/parsed-properties). The actual create happens only in the prop:create callback branch.
   const handlerIdx = BOT_SRC.indexOf('async function maybeHandleTextToProperty')
-  const handlerEnd = BOT_SRC.indexOf('\n}', handlerIdx)
+  const handlerEnd = BOT_SRC.indexOf('async function maybeHandleTextToPropertyMatch', handlerIdx)
   const handler = BOT_SRC.slice(handlerIdx, handlerEnd)
-  assert.ok(!/\bcrm\(/.test(handler), 'parsing/draft path performs NO CRM write')
+  assert.ok(!/\/telegram\/bot\/parsed-properties/.test(handler), 'parse/draft path performs NO CRM-create write')
+  assert.ok(!/method:\s*'POST'\s*,\s*body:[\s\S]*?\/bot\/leads/.test(handler), 'no lead write either')
+  // the only backend call here is the analysis-only AI parse
+  assert.ok(/\/telegram\/bot\/parse-property/.test(handler) && (handler.match(/\bcrm\(/g) || []).length === 1, 'only the analysis AI parse call')
 })
 
 test('bot.js: prop:create calls /parsed-properties only on the create tap; consume on success, keep on failure; anti double-tap', () => {
@@ -175,6 +181,65 @@ test('bot.js: prop:create calls /parsed-properties only on the create tap; consu
   assert.ok(/propertyCreateInFlight\.(has|add|delete)\(/.test(slice), 'in-flight guard against double-tap')
   assert.ok(/resp && resp\.ok === true\) propertyDraftStates\.delete/.test(slice), 'draft consumed ONLY on success')
   assert.ok(/messageFromPropertyCreateOutcome\(resp, createErr\)/.test(slice), 'honest outcome message')
+})
+
+// ── TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — Part 1: human-readable labels ─────────────
+test('success card shows RU human labels (Продажа/Аренда/Коммерция, квартира/дом/участок) — no raw values', () => {
+  const sale = renderPropertyCreated({ title: 'центр', price: '12 000 000 ₽', listingCategory: 'residential', propertyType: 'apartment', id: 'p1' })
+  assert.match(sale, /Сделка: Продажа/)
+  assert.match(sale, /Тип: квартира/)
+  assert.ok(!/residential|apartment/.test(sale), 'no raw internal values shown')
+  assert.match(renderPropertyCreated({ listingCategory: 'rent', propertyType: 'apartment' }), /Сделка: Аренда/)
+  assert.match(renderPropertyCreated({ listingCategory: 'commercial', propertyType: 'commercial' }), /Сделка: Коммерция/)
+  assert.match(renderPropertyCreated({ listingCategory: 'residential', propertyType: 'house' }), /Тип: дом/)
+  assert.match(renderPropertyCreated({ listingCategory: 'residential', propertyType: 'land' }), /Тип: участок/)
+})
+
+// ── Part 2: AI property parse fallback ───────────────────────────────────────────────────
+test('looksLikePropertyForAi: typo/unclear object-add → true; leads/tasks/clean → false', () => {
+  for (const t of [
+    'добвь обьект прадажа двушка 58 квадратов 12 млн центр 7 этаж ремонт',
+    'хата на сдачу центр 2 комнаты 80к 50м',
+    'комерция помещение 100 квадратов 15 млн первая линия',
+    'обькт 3к в советском 9 млн 72м этаж 5',
+  ]) {
+    assert.equal(parsePropertyText(t), null, `strict parser does not handle: ${t}`)
+    assert.equal(looksLikePropertyForAi(t), true, `loose detector flags: ${t}`)
+  }
+  for (const t of ['Алина хочет снять 2к квартиру, бюджет 80к', 'Напомни завтра позвонить Алине', 'подбери Алине квартиру 3к 9 млн']) {
+    assert.equal(looksLikePropertyForAi(t), false, `must not steal: ${t}`)
+  }
+})
+
+test('AI parse outcome: success renders the draft (🧠 via parserSource); failures are honest, never fake 🧠', () => {
+  // render of an AI draft uses the 🧠 label (parserSource: 'ai')
+  const card = renderPropertyCard({ parserSource: 'ai', dealType: 'sale', dealLabel: 'Продажа', category: 'квартира', rooms: 2, area: 58, price: 12000000, priceLabel: '12 000 000 ₽', location: 'центр', floor: 7, missingFields: [] })
+  assert.match(card, /🧠/)
+  assert.match(card, /ИИ-анализ объекта/)
+  // failure copy: distinct, honest, none fakes a 🧠 card
+  assert.equal(messageFromPropertyParseOutcome({ code: 'insufficient_credits' }, null), PROPERTY_PARSE_COPY.insufficientCredits)
+  assert.equal(messageFromPropertyParseOutcome({ code: 'invalid_ai_response' }, null), PROPERTY_PARSE_COPY.cannotUnderstand)
+  assert.equal(messageFromPropertyParseOutcome({ code: 'provider_unavailable' }, null), PROPERTY_PARSE_COPY.cannotUnderstand)
+  assert.equal(messageFromPropertyParseOutcome({ code: 'not_linked' }, null), PROPERTY_PARSE_COPY.notLinked)
+  const mk = (s) => { const e = new Error('x'); if (s != null) e.status = s; return e }
+  assert.equal(messageFromPropertyParseOutcome(null, mk(404)), PROPERTY_PARSE_COPY.notDeployed)
+  assert.equal(messageFromPropertyParseOutcome(null, mk(401)), PROPERTY_PARSE_COPY.accessError)
+  assert.equal(messageFromPropertyParseOutcome(null, mk(500)), PROPERTY_PARSE_COPY.serverError)
+  for (const c of Object.values(PROPERTY_PARSE_COPY)) assert.ok(!/🧠/.test(c), 'failure copy never fakes a 🧠 card')
+})
+
+test('bot.js: deterministic property draft stays free (no AI call); AI fallback only when strict parse fails AND property-like', () => {
+  const idx = BOT_SRC.indexOf('async function maybeHandleTextToProperty')
+  const end = BOT_SRC.indexOf('async function maybeHandleTextToPropertyMatch', idx)
+  const handler = BOT_SRC.slice(idx, end)
+  // deterministic branch returns BEFORE any AI call
+  assert.ok(/if \(parsed\)[\s\S]*?propertyDraftStates\.set[\s\S]*?return true/.test(handler), 'deterministic parse → draft, returns first (free)')
+  // AI fallback gated by looksLikePropertyForAi, calls the parse endpoint, renders on ok, honest on failure
+  assert.ok(/if \(!looksLikePropertyForAi\(text\)\) return false/.test(handler), 'AI only for property-like text')
+  assert.ok(/\/telegram\/bot\/parse-property/.test(handler), 'calls the AI parse endpoint')
+  assert.equal((handler.match(/\bcrm\(/g) || []).length, 1, 'exactly one crm() call (AI parse only); no CRM write')
+  assert.ok(/resp && resp\.ok === true && resp\.draft/.test(handler), 'renders draft only on a real AI success')
+  assert.ok(/messageFromPropertyParseOutcome\(resp, parseErr\)/.test(handler), 'honest failure message (no fake 🧠)')
 })
 
 // ── bot.js wiring ───────────────────────────────────────────────────────────────────────

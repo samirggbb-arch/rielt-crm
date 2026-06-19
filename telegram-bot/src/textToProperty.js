@@ -169,8 +169,26 @@ function parsePropertyText(text) {
   }
 }
 
+// TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — loose, typo-tolerant detector for an "add object"
+// message that the STRICT parser (parsePropertyText) could not handle. Used ONLY to decide whether to
+// pay for an AI parse: it requires an explicit object/add cue (so it never steals a lead/task) AND at
+// least one property metric (price/area/floor/rooms). Conservative on purpose.
+const PROPERTY_AI_CUE_RE =
+  /(?<![\p{L}])(?:об[ъь]?[еэ]?кт?\p{L}*|добав\p{L}*|внес\p{L}*|загруз\p{L}*|помещени\p{L}*|коммерц\p{L}*|комерц\p{L}*|недвиж\p{L}*|хата\b|двушк\p{L}*|однушк\p{L}*|тр[её]шк\p{L}*|студи\p{L}*|на\s+сдачу)/iu
+const PROPERTY_AI_METRIC_RE =
+  /(?<![\p{L}\p{N}])(?:\d[\d\s.,]*\s*(?:млн|млрд|тыс\.?|к(?![\p{L}])|₽|руб\p{L}*|м2|м²|кв\.?\s*м|метр\p{L}*|квадрат\p{L}*)|этаж\p{L}*|\d\s*комнат\p{L}*|\d\s*к(?![\p{L}]))/iu
+// A lead (client wants property) must NOT be treated as an object-add.
+const PROPERTY_AI_LEAD_GUARD_RE = /(?<![\p{L}])(?:клиент\p{L}*|хочет|ищет|нужн\p{L}*|подбер\p{L}*|сним(?:ет|у|ает)\p{L}*)/iu
+
+function looksLikePropertyForAi(text) {
+  const s = String(text || '')
+  if (PROPERTY_AI_LEAD_GUARD_RE.test(s)) return false
+  return PROPERTY_AI_CUE_RE.test(s) && PROPERTY_AI_METRIC_RE.test(s)
+}
+
 module.exports = {
   parsePropertyText,
+  looksLikePropertyForAi,
   // exported for tests
   detectDealType,
   extractAreaM2,

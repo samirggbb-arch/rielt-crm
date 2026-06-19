@@ -226,12 +226,13 @@ const { detectMultiIntentSegments } = require('./multiIntent')
 // PROPERTY-CREATE-DRAFT-1 — ADDITIVE property/object create draft (deterministic parse → confirm-
 // gated draft). No bot-side property-create endpoint exists yet, so confirm returns an honest
 // "подключим следующим шагом" message — never a fake creation. Does not touch lead/task/note flows.
-const { parsePropertyText } = require('./textToProperty')
+const { parsePropertyText, looksLikePropertyForAi } = require('./textToProperty')
 const {
   parsePropertyCallback,
   propertyDraftKeyboard,
   renderPropertyCard,
   messageFromPropertyCreateOutcome,
+  messageFromPropertyParseOutcome,
 } = require('./propertyDraft')
 const propertyDraftStates = new Map() // key → { chatId, parsed }
 const propertyCreateInFlight = new Set() // keys with an in-flight create (anti double-tap double-write)
@@ -1830,12 +1831,36 @@ async function resolveSameMessageContext(chatId, multiActions) {
 // handled the message; false → let other handlers run. The actual CRM create is NOT wired (no
 // bot-side endpoint), so confirm replies honestly (see the `prop:` callback) — never a fake write.
 async function maybeHandleTextToProperty(message, chatId, text) {
+  // Deterministic first — clear "add object" text → ⚡ Быстрый разбор объекта (FREE, no AI/no coin).
   const parsed = parsePropertyText(text)
-  if (!parsed) return false
-  const key = `${Date.now()}`
-  propertyDraftStates.set(key, { chatId, parsed })
-  currentRoute = { routeResult: 'draft_created', draftId: key }
-  await send(chatId, renderPropertyCard(parsed), propertyDraftKeyboard(key))
+  if (parsed) {
+    const key = `${Date.now()}`
+    propertyDraftStates.set(key, { chatId, parsed })
+    currentRoute = { routeResult: 'draft_created', draftId: key }
+    await send(chatId, renderPropertyCard(parsed), propertyDraftKeyboard(key))
+    return true
+  }
+  // TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — typo/unclear but property-like → AI fallback.
+  // The backend charges 1 Coin ONLY on a useful AI parse; failures never fake a 🧠 draft.
+  if (!looksLikePropertyForAi(text)) return false
+  currentRoute = { routeResult: 'handled' }
+  let resp = null
+  let parseErr = null
+  try {
+    resp = await crm('/telegram/bot/parse-property', { method: 'POST', body: JSON.stringify({ chatId, rawText: text }) })
+  } catch (err) {
+    parseErr = err
+  }
+  if (resp && resp.ok === true && resp.draft) {
+    const key = `${Date.now()}`
+    // resp.draft.parserSource === 'ai' → renderPropertyCard shows "🧠 ИИ-анализ объекта".
+    propertyDraftStates.set(key, { chatId, parsed: resp.draft })
+    currentRoute = { routeResult: 'draft_created', draftId: key }
+    await send(chatId, renderPropertyCard(resp.draft), propertyDraftKeyboard(key))
+    return true
+  }
+  // Honest failure — no fake 🧠, no draft, no coin (backend already declined to charge).
+  await send(chatId, messageFromPropertyParseOutcome(resp, parseErr))
   return true
 }
 

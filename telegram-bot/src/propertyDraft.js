@@ -33,16 +33,62 @@ function propertyValidationMessage(missingFields) {
   return `Не хватает данных для создания объекта${tail}. Дополните черновик и подтвердите снова.`
 }
 
-/** Success card for a created object (id + title; link only if the backend returns one). */
+// TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — human-readable RU labels for the success card so
+// the user never sees raw internal values (residential/rent/commercial/apartment/house/land).
+function dealLabelFromInternal(listingCategory, propertyType) {
+  if (listingCategory === 'rent') return 'Аренда'
+  if (listingCategory === 'commercial' || propertyType === 'commercial') return 'Коммерция'
+  return 'Продажа' // residential sale (apartment/house/land)
+}
+function propertyTypeLabelFromInternal(propertyType) {
+  switch (propertyType) {
+    case 'apartment': return 'квартира'
+    case 'house': return 'дом'
+    case 'land': return 'участок'
+    case 'commercial': return 'коммерция'
+    default: return null
+  }
+}
+
+/** Success card for a created object — RU human labels only (id + title; link if the backend returns one). */
 function renderPropertyCreated(property) {
   const p = property || {}
   const lines = ['✅ <b>Объект создан</b>', '']
   if (p.title || p.address) lines.push(`${p.title || p.address}`)
+  lines.push(`Сделка: ${dealLabelFromInternal(p.listingCategory, p.propertyType)}`)
+  const typeLabel = propertyTypeLabelFromInternal(p.propertyType)
+  if (typeLabel) lines.push(`Тип: ${typeLabel}`)
   if (p.price) lines.push(`Цена: ${p.price}`)
-  if (p.listingCategory) lines.push(`Категория: ${p.listingCategory}`)
   if (p.id) lines.push(`ID: ${p.id}`)
   if (p.url) lines.push(p.url)
   return lines.join('\n')
+}
+
+// AI property-parse outcome copy (honest; a failure NEVER fakes a 🧠 draft — success renders a card).
+const PROPERTY_PARSE_COPY = {
+  insufficientCredits: '🪙 Недостаточно AI-коинов для ИИ-разбора объекта. Пополните баланс и попробуйте снова.',
+  cannotUnderstand: '⚠️ Не удалось распознать объект из сообщения. Уточните формат, площадь, цену и район и попробуйте снова.',
+  notLinked: '⚠️ Этот чат не привязан к CRM. Привяжите аккаунт и попробуйте снова.',
+  notDeployed: '⚠️ ИИ-разбор объектов ещё не подключён на сервере. Попробуйте описать объект точнее.',
+  accessError: '⚠️ Ошибка доступа к ИИ-разбору объектов. Попробуйте позже.',
+  serverError: '⚠️ Не удалось разобрать объект из-за ошибки сервера. Попробуйте ещё раз позже.',
+}
+
+/**
+ * Pick the honest failure message for an AI property-parse attempt. `resp` is the backend JSON (when
+ * reached), `err` the thrown request error (with `.status`). NEVER renders a 🧠 draft — success is
+ * handled by the caller rendering the returned draft via renderPropertyCard.
+ */
+function messageFromPropertyParseOutcome(resp, err) {
+  if (err) {
+    if (err.status === 404) return PROPERTY_PARSE_COPY.notDeployed
+    if (err.status === 401 || err.status === 403) return PROPERTY_PARSE_COPY.accessError
+    return PROPERTY_PARSE_COPY.serverError // 5xx / network
+  }
+  if (resp && resp.code === 'insufficient_credits') return PROPERTY_PARSE_COPY.insufficientCredits
+  if (resp && resp.code === 'not_linked') return PROPERTY_PARSE_COPY.notLinked
+  if (resp && (resp.code === 'invalid_ai_response' || resp.code === 'provider_unavailable')) return PROPERTY_PARSE_COPY.cannotUnderstand
+  return PROPERTY_PARSE_COPY.serverError
 }
 
 /**
@@ -127,6 +173,7 @@ module.exports = {
   PROPERTY_ACTIONS,
   PROPERTY_CREATE_COPY,
   PROPERTY_FIELD_LABELS,
+  PROPERTY_PARSE_COPY,
   buildPropertyCallback,
   parsePropertyCallback,
   propertyDraftKeyboard,
@@ -134,4 +181,7 @@ module.exports = {
   renderPropertyCreated,
   propertyValidationMessage,
   messageFromPropertyCreateOutcome,
+  messageFromPropertyParseOutcome,
+  dealLabelFromInternal,
+  propertyTypeLabelFromInternal,
 }

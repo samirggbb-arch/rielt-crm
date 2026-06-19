@@ -846,6 +846,25 @@ export async function botCreateParsedLead(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — AI parse of an unclear/typo property-add message
+// into a DRAFT. Bot-secret guarded; userId resolved server-side from chatId; analysis ONLY (NEVER
+// writes to CRM); 1 Coin via the existing lead_parsing operationType ONLY on a useful AI parse.
+export async function botParseProperty(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, rawText } = req.body ?? {}
+    if (!chatId || !rawText) {
+      res.status(400).json({ error: 'chatId and rawText are required' })
+      return
+    }
+    res.json(await telegramService.parsePropertyFromTelegram(String(chatId), String(rawText)))
+  } catch (err) {
+    logger.error('[telegram parse-property] failed', err)
+    // Degrade safely: honest failure → the bot shows an "unavailable" message (never a fake 🧠 draft).
+    res.status(200).json({ ok: false, code: 'server_error', aiUsed: false, draft: null })
+  }
+}
+
 // TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — create a text-only property from a CONFIRMED Telegram draft.
 // Bot-secret guarded; userId is resolved server-side from chatId (NEVER trusted from the body); the
 // write is scoped to that user. Known outcomes (not_linked / validation_failed / success) return 200
