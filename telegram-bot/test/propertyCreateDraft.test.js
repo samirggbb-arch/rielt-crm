@@ -8,7 +8,7 @@ const path = require('node:path')
 // PROPERTY-CREATE-DRAFT-1 — additive property/object create draft. Deterministic parser + render +
 // safe callbacks (pure). Confirm is HONEST: no bot-side create endpoint yet → no fake write.
 
-const { parsePropertyText, looksLikePropertyForAi } = require('../src/textToProperty')
+const { parsePropertyText, looksLikePropertyForAi, parsePriceCorrection } = require('../src/textToProperty')
 const {
   renderPropertyCard,
   propertyDraftKeyboard,
@@ -350,6 +350,57 @@ test('bot.js: rent-sanity resolution (buttons + text) makes NO AI/CRM call (clar
   const txtEnd = BOT_SRC.indexOf('TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1', txtIdx)
   const txtSlice = BOT_SRC.slice(txtIdx, txtEnd)
   assert.ok(txtIdx > 0 && !/\bcrm\(/.test(txtSlice), 'text clarification performs no backend call')
+})
+
+// ── TELEGRAM-PROPERTY-PRICE-FIX-FOLLOWUP-1 — price correction after "✏️ Исправить цену" ──────
+test('parsePriceCorrection: bare numbers AND unit forms; rejects ambiguous small numbers', () => {
+  for (const t of ['120000', '120 000', '120к', '120 к', '120 тысяч', '120 тыс', '120 тыс.', '120 000 ₽', '120к в месяц']) {
+    assert.equal(parsePriceCorrection(t, 'rent'), 120000, `parses ${t}`)
+  }
+  assert.equal(parsePriceCorrection('12 млн', 'rent'), 12000000)
+  assert.equal(parsePriceCorrection('120', 'rent'), null) // too small / ambiguous
+  assert.equal(parsePriceCorrection('просто текст', 'rent'), null)
+})
+
+test('AC1/AC2/AC3: correcting 12M rent to 120000 (any format) clears the warning; price patched', () => {
+  for (const input of ['120 000', '120к', '120 тысяч', '120000']) {
+    const fixed = patchDraftPrice(applyRentSanity(RENT_12M), parsePriceCorrection(input, 'rent'))
+    assert.equal(fixed.price, 120000, `from "${input}"`)
+    assert.equal(fixed.rentPriceNeedsConfirmation, false)
+    assert.ok(!/Проверьте цену аренды/.test(renderPropertyCard(fixed)))
+  }
+})
+
+test('AC8: a corrected price still ≥ threshold keeps the warning', () => {
+  const still = patchDraftPrice(applyRentSanity(RENT_12M), parsePriceCorrection('6 млн', 'rent'))
+  assert.equal(still.price, 6000000)
+  assert.equal(still.rentPriceNeedsConfirmation, true)
+})
+
+test('AC9/AC10: price correction preserves the parser source label (🧠 AI / ⚡ deterministic)', () => {
+  const ai = patchDraftPrice(applyRentSanity({ ...RENT_12M, parserSource: 'ai' }), 120000)
+  assert.equal(ai.parserSource, 'ai')
+  assert.match(renderPropertyCard(ai), /🧠/)
+  const det = patchDraftPrice(applyRentSanity({ ...RENT_12M }), 120000) // no parserSource → deterministic
+  assert.ok(!det.parserSource)
+  assert.match(renderPropertyCard(det), /⚡/)
+})
+
+test('AC4/AC5/AC6: bot.js intercepts the price BEFORE generic handlers; no AI/CRM call', () => {
+  // the price-fix interceptor is inside handleMessage and runs BEFORE the pending-flow/lead/pipeline
+  const anchor = BOT_SRC.indexOf('after "✏️ Исправить цену", the NEXT message is the new')
+  const pendingFlowIdx = BOT_SRC.indexOf('const pendingFlow = getActivePendingFlow(chatId)')
+  const pipelineIdx = BOT_SRC.indexOf('await runTextPipeline(', anchor) // the message pipeline (after the interceptor)
+  assert.ok(anchor > 0, 'price-fix interceptor present')
+  assert.ok(anchor < pendingFlowIdx, 'runs before the generic pending-flow handler')
+  assert.ok(anchor < pipelineIdx, 'runs before the intent pipeline / AI fallback')
+  // the interceptor block makes no AI/CRM call and uses the robust parser
+  const block = BOT_SRC.slice(anchor, anchor + 2000)
+  assert.ok(/parsePriceCorrection\(text, pState\.parsed\.dealType\)/.test(block), 'uses the robust price parser')
+  assert.ok(!/\bcrm\(/.test(block), 'no backend/CRM call during price correction')
+  assert.ok(!/parse-property/.test(block), 'no AI re-parse during price correction')
+  assert.ok(/patchDraftPrice\(/.test(block) && /Цена обновлена/.test(block), 'local patch + confirmation message')
+  assert.ok(/return\b/.test(block), 'consumes the message (no fallthrough to AI fallback)')
 })
 
 // ── bot.js wiring ───────────────────────────────────────────────────────────────────────

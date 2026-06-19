@@ -186,9 +186,25 @@ function looksLikePropertyForAi(text) {
   return PROPERTY_AI_CUE_RE.test(s) && PROPERTY_AI_METRIC_RE.test(s)
 }
 
+// TELEGRAM-PROPERTY-PRICE-FIX-FOLLOWUP-1 — parse a price the user typed to CORRECT a draft. Accepts
+// the unit forms extractPrice handles (120к / 120 тыс / 12 млн / 120 000 ₽) AND a BARE number
+// (120000 / "120 000") which extractPrice rejects. Returns the ruble amount, or null. Bare numbers
+// must be ≥ 1000 to avoid reading a stray "120" (or rooms/area) as a price.
+function parsePriceCorrection(text, dealType) {
+  const withUnit = extractPrice(String(text || ''), dealType)
+  if (withUnit && withUnit.price != null) return withUnit.price
+  const m = String(text || '').match(/(?<![\p{L}\p{N}])(\d[\d\s]{2,})\s*(?:₽|р\.?|руб\p{L}*)?(?![\p{L}\p{N}])/u)
+  if (m) {
+    const n = parseInt(m[1].replace(/\s/g, ''), 10)
+    if (Number.isFinite(n) && n >= 1000) return n
+  }
+  return null
+}
+
 module.exports = {
   parsePropertyText,
   looksLikePropertyForAi,
+  parsePriceCorrection,
   // exported for tests
   detectDealType,
   extractAreaM2,

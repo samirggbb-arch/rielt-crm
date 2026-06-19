@@ -226,7 +226,7 @@ const { detectMultiIntentSegments } = require('./multiIntent')
 // PROPERTY-CREATE-DRAFT-1 — ADDITIVE property/object create draft (deterministic parse → confirm-
 // gated draft). No bot-side property-create endpoint exists yet, so confirm returns an honest
 // "подключим следующим шагом" message — never a fake creation. Does not touch lead/task/note flows.
-const { parsePropertyText, looksLikePropertyForAi, extractPrice } = require('./textToProperty')
+const { parsePropertyText, looksLikePropertyForAi, parsePriceCorrection } = require('./textToProperty')
 const {
   parsePropertyCallback,
   propertyDraftKeyboard,
@@ -2637,6 +2637,8 @@ function clearAllPendingFlows(chatId) {
   showingStates.delete(chatId)
   rejectionStates.delete(chatId)
   aiInputStates.delete(chatId)
+  pendingPropertyPriceByChat.delete(chatId) // TELEGRAM-PROPERTY-PRICE-FIX-FOLLOWUP-1
+  activePropertyDraftByChat.delete(chatId)
 }
 
 async function handleMessage(message) {
@@ -2670,6 +2672,34 @@ async function handleMessage(message) {
   if (isOtherAudio(message)) {
     await send(chatId, VOICE_MSG.unsupported)
     return
+  }
+
+  // TELEGRAM-PROPERTY-PRICE-FIX-FOLLOWUP-1 — after "✏️ Исправить цену", the NEXT message is the new
+  // price for the active property draft. Intercept it FIRST (before lead/task/AI fallback) so a
+  // price-only message ("120 000") never leaks to the generic AI fallback. Local patch only: no AI,
+  // no Coin, no CRM write. Preserves the draft's parser source (⚡ deterministic / 🧠 AI).
+  const pendingPriceKey = pendingPropertyPriceByChat.get(chatId)
+  if (pendingPriceKey) {
+    const pState = propertyDraftStates.get(pendingPriceKey)
+    if (pState && pState.chatId === chatId) {
+      const corrected = parsePriceCorrection(text, pState.parsed.dealType)
+      if (corrected != null) {
+        pendingPropertyPriceByChat.delete(chatId)
+        pState.parsed = patchDraftPrice(pState.parsed, corrected)
+        propertyDraftStates.set(pendingPriceKey, pState)
+        currentRoute = { routeResult: 'draft_updated', draftId: pendingPriceKey }
+        const risky = pState.parsed.rentPriceNeedsConfirmation && !pState.parsed.rentPriceConfirmed
+        if (risky) activePropertyDraftByChat.set(chatId, pendingPriceKey)
+        else if (activePropertyDraftByChat.get(chatId) === pendingPriceKey) activePropertyDraftByChat.delete(chatId)
+        await send(chatId, `Цена обновлена: ${pState.parsed.priceLabel}`)
+        await send(chatId, renderPropertyCard(pState.parsed), risky ? rentSanityKeyboard(pendingPriceKey) : propertyDraftKeyboard(pendingPriceKey))
+        return
+      }
+      // couldn't read a price → stay in correction mode, ask again (no fallthrough to AI)
+      await send(chatId, 'Не понял цену. Отправьте, например: «120 000», «120к» или «12 млн».')
+      return
+    }
+    pendingPropertyPriceByChat.delete(chatId) // stale draft → leave correction mode
   }
 
   // TELEGRAM-PENDING-FLOW-CANCEL-OR-REPLACE-1 — if a clarification flow is active and
@@ -2916,29 +2946,6 @@ async function handleMessage(message) {
     // no extractable field and not a new intent → fall through to normal handling (don't hijack chatter)
   }
 
-  // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — if a property draft is awaiting a re-entered price
-  // (✏️ Исправить цену), the next message is the new price. Deterministic, no AI, no CRM write.
-  const pendingPriceKey = pendingPropertyPriceByChat.get(chatId)
-  if (pendingPriceKey) {
-    const pState = propertyDraftStates.get(pendingPriceKey)
-    if (pState && pState.chatId === chatId) {
-      const pr = extractPrice(text, pState.parsed.dealType)
-      if (pr && pr.price != null) {
-        pendingPropertyPriceByChat.delete(chatId)
-        pState.parsed = patchDraftPrice(pState.parsed, pr.price)
-        propertyDraftStates.set(pendingPriceKey, pState)
-        const risky = pState.parsed.rentPriceNeedsConfirmation && !pState.parsed.rentPriceConfirmed
-        if (risky) activePropertyDraftByChat.set(chatId, pendingPriceKey)
-        else if (activePropertyDraftByChat.get(chatId) === pendingPriceKey) activePropertyDraftByChat.delete(chatId)
-        await send(chatId, renderPropertyCard(pState.parsed), risky ? rentSanityKeyboard(pendingPriceKey) : propertyDraftKeyboard(pendingPriceKey))
-        return
-      }
-      await send(chatId, 'Не понял цену. Отправьте, например: «120к в месяц» или «12 млн».')
-      return
-    }
-    pendingPropertyPriceByChat.delete(chatId) // stale
-  }
-
   // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — clarification text for an active risky rent draft:
   // "это продажа" → convert; a price ("120к") → patch; "да, аренда"/"да, верно" → confirm. Anything
   // else falls through to normal handling (don't hijack chatter). No AI, no CRM write.
@@ -2953,9 +2960,9 @@ async function handleMessage(message) {
       await send(chatId, renderPropertyCard(activeProp.parsed), propertyDraftKeyboard(activePropKey))
       return
     }
-    const pr = extractPrice(text, 'rent')
-    if (pr && pr.price != null) {
-      activeProp.parsed = patchDraftPrice(activeProp.parsed, pr.price)
+    const corrected = parsePriceCorrection(text, 'rent')
+    if (corrected != null) {
+      activeProp.parsed = patchDraftPrice(activeProp.parsed, corrected)
       propertyDraftStates.set(activePropKey, activeProp)
       const risky = activeProp.parsed.rentPriceNeedsConfirmation && !activeProp.parsed.rentPriceConfirmed
       if (!risky) activePropertyDraftByChat.delete(chatId)
