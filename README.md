@@ -2,7 +2,7 @@
 
 Comisio — **AI-агент для риэлторов, а не просто CRM**. Поверх классической CRM (клиенты, объекты, сделки, задачи, показы, аналитика) работает AI-слой, который захватывает лиды и разбирает свободный текст/объекты из Telegram в подтверждаемые CRM-действия. Публичный бренд: Comisio / comisio.ru; внутреннее кодовое имя — RieltCRM.
 
-> Этот README — гид по локальной разработке. Актуальная карта продукта, правила для агентов, инварианты AI-биллинга и текущее состояние staging/prod описаны в **[AGENTS.md](AGENTS.md)** (раздел «Current project state — 2026-06-19») и в `ai-workspace/architecture/comisio-current-project-map.md`. **Проверяйте live-состояние через `/health` перед операциями** — prod остаётся `main` `8ff59d8`, если явно не смержено/задеплоено позже.
+> Этот README — гид по локальной разработке. Актуальная карта продукта, правила для агентов, инварианты AI-биллинга и текущее состояние staging/prod описаны в **[AGENTS.md](AGENTS.md)** (раздел «Current project state — 2026-06-19») и в `ai-workspace/architecture/comisio-current-project-map.md`. **Проверяйте live-состояние через `/health` перед операциями.** Telegram AI / property-flow блок — **PROD LIVE с 2026-06-19**: `main` = `dev` = `a42eb6e`; prod backend/frontend под Coolify, prod-бот (`Comisio_bot`, порт 3002) временно управляется вручную на EU VPS — **не нажимайте Deploy/Restart для Coolify bot-приложений** до `COOLIFY-PROD-BOT-OWNERSHIP-RECONCILE-1`. staging-бот (`rielt_crm_bot`, 3001) отдельный.
 
 Проект собран как единый workspace:
 

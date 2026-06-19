@@ -22,16 +22,25 @@ Main product scenarios:
 
 Comisio is currently positioned as an **AI agent layer for realtors, not just a CRM**. CRM writes from Telegram are confirmation-gated. Deterministic parsing is free. Paid AI calls are ledgered and debit AI credits (Comisio Coins) only on useful successful AI output.
 
+### Production status — Telegram AI / property flow is **PROD LIVE** as of 2026-06-19
+
+- The Telegram AI / property flow block was promoted dev → main (fast-forward) and rolled out to production on **2026-06-19**. `main` = `dev` = **`a42eb6e`** (previous prod tip was `8ff59d8`).
+- Production DB migration applied: `20260618120000_add_ai_provider_config` (additive table `ai_provider_configs`; non-destructive — do not roll back / drop without approval).
+- **Prod backend & frontend are Coolify-managed** (live & healthy on `a42eb6e`).
+- **Prod Telegram bot is temporarily MANUAL-managed on the EU VPS** after the rollout (recreated by hand). Coolify's bot app may show red / out-of-sync.
+  - ⚠️ **Do NOT click Deploy/Restart on Coolify Telegram bot apps** until `COOLIFY-PROD-BOT-OWNERSHIP-RECONCILE-1` — risk of a second poller → duplicate polling / TELEGRAM_409.
+- **Staging and prod bot runtimes are separate** and must never share a token. Prod bot = `Comisio_bot` on port **3002**; staging bot = `rielt_crm_bot` on port **3001**.
+
 ### Branch / runtime split
 
-- **Current `origin/dev` HEAD**: `4a1d67c` (docs: sync project state) → source for **staging** (`staging.evometr.ru`). Latest Telegram bot behavior commit: `90cbbc6` (handle property price correction messages). Prior rent sanity guard: `4094f17`.
-- **`origin/main` / production**: `8ff59d8` — **untouched**; prod is intentionally behind dev, and stays `8ff59d8` until an explicit prod rollout. Do not merge/deploy to prod without explicit owner approval.
-- **Staging Telegram bot** (`rielt_crm_bot`): latest bot behavior commit `90cbbc6` (prior rent sanity guard `4094f17`; earlier confirmed runtime `e6ed2f1`). Treat the live runtime as "staging intended/latest dev runtime" — **verify with `127.0.0.1:3001/health` before operating**.
-- **Production Telegram bot** (`Comisio_bot`): `main-8ff59d8`, separate token/runtime/container (`127.0.0.1:3002/health`). Staging and prod bots use **separate tokens and containers** and must never be merged or share a token.
+- **`origin/main` / production**: **`a42eb6e`** — **PROD LIVE** (rolled out 2026-06-19). Latest Telegram bot behavior commit: `90cbbc6` (docs `4a1d67c`, `a42eb6e` on top did not change bot code).
+- **`origin/dev`**: `a42eb6e` — in sync with main (source for **staging**, `staging.evometr.ru`).
+- **Production Telegram bot** (`Comisio_bot`): `main-a42eb6e` (gitSha `a42eb6e`), port **3002**, lease `telegram-bot:prod:Comisio_bot`, menu `https://comisio.ru/tg/auth`. **Manual-managed on the EU VPS** (see Production status above). Separate token/container.
+- **Staging Telegram bot** (`rielt_crm_bot`): `dev-90cbbc6`, port **3001** (`127.0.0.1:3001/health`). Untouched by the prod rollout. Separate token/container — never merge or share a token with prod.
 
-### Telegram bot capabilities (staging dev runtime)
+### Telegram bot capabilities (PROD LIVE @ a42eb6e; same on staging)
 
-Backend Telegram bot routes live on staging (verify with `/health` / `401`-guard before relying):
+Backend Telegram bot routes are live in **production and staging** (verify with `/health` / `401`-guard before relying):
 
 - `POST /api/telegram/bot/enrich-lead` — AI lead enrichment / recommendations.
 - `POST /api/telegram/bot/assistant` — Telegram AI assistant (daily / risk / client_status / reply_coach MVP).
@@ -78,8 +87,10 @@ Backend Telegram bot routes live on staging (verify with `/health` / `401`-guard
 - `PROPERTY-QUICKVIEW-THUMBNAIL-DEEP-FIX-LATER`.
 - `PROPERTY-CREATED-OBJECT-LOAD-PERF-1`.
 - `CALENDAR-MONTH-EVENT-OVERFLOW-FIX-1`.
+- `COOLIFY-PROD-BOT-OWNERSHIP-RECONCILE-1` — prod Telegram bot is healthy but **manual-managed on the EU VPS** after the 2026-06-19 rollout; Coolify bot app shows red/out-of-sync. Reconcile ownership in a controlled window; **do not Deploy/Restart Coolify bot apps** until then (duplicate-polling risk).
+- `SECURITY-DEPENDENCY-AUDIT-NODEMAILER-1` — GitHub Quality job fails on an npm-audit HIGH vuln involving **nodemailer**. Do **not** run `npm audit fix --force` (it proposes a breaking `nodemailer@9.0.1`). Investigate separately (`npm audit --json`, `npm ls nodemailer`) and fix in its own PR with tests.
 
-> Live status note: staging features depend on the latest bot/backend deploy — verify with `/health` before operating. Production remains `main` `8ff59d8` unless explicitly merged/deployed later.
+> Live status note: **production is PROD LIVE on `main` `a42eb6e` as of 2026-06-19** (backend/frontend Coolify-managed; prod bot temporarily manual-managed on the EU VPS — see Production status). Verify with `/health` before operating.
 
 ---
 
