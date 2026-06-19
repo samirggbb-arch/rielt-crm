@@ -846,6 +846,27 @@ export async function botCreateParsedLead(req: Request, res: Response) {
   }
 }
 
+// TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — create a text-only property from a CONFIRMED Telegram draft.
+// Bot-secret guarded; userId is resolved server-side from chatId (NEVER trusted from the body); the
+// write is scoped to that user. Known outcomes (not_linked / validation_failed / success) return 200
+// with an `ok` flag so the bot keeps the draft on failure and never fakes success; only an unexpected
+// error → 500. The bot must send `draft` (parsed fields) — userId in the body is ignored.
+export async function botCreateParsedProperty(req: Request, res: Response) {
+  if (!hasBotAccess(req)) return botUnauthorized(res)
+  try {
+    const { chatId, draft } = req.body ?? {}
+    if (!chatId || !draft || typeof draft !== 'object' || Array.isArray(draft)) {
+      res.status(400).json({ error: 'chatId and draft are required' })
+      return
+    }
+    res.json(await telegramService.createPropertyFromTelegram(String(chatId), draft))
+  } catch (err) {
+    logger.error('[telegram parsed-properties] failed', err)
+    // Degrade safely: honest server error → the bot keeps the draft and shows a temporary error.
+    res.status(500).json({ ok: false, code: 'server_error' })
+  }
+}
+
 export async function botPendingReminders(req: Request, res: Response) {
   if (!hasBotAccess(req)) return botUnauthorized(res)
   try {

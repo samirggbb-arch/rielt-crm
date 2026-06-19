@@ -13,7 +13,10 @@ const {
   renderPropertyCard,
   propertyDraftKeyboard,
   parsePropertyCallback,
-  PROPERTY_CREATE_UNSUPPORTED,
+  renderPropertyCreated,
+  propertyValidationMessage,
+  messageFromPropertyCreateOutcome,
+  PROPERTY_CREATE_COPY,
 } = require('../src/propertyDraft')
 
 // existing parsers — to prove a property message is NOT a lead/task/note/client-update
@@ -116,29 +119,66 @@ test('property keyboard: ✅ Создать объект / ✏️ Изменит
   assert.equal(parsePropertyCallback('prop:create:bad id!'), null)
 })
 
-// ── AC5/AC6 — confirm is honest; NO CRM write before/at confirmation ────────────────────
-test('AC6: ✅ Создать объект returns the honest unsupported message (no fake success)', () => {
-  assert.match(PROPERTY_CREATE_UNSUPPORTED, /подключим следующим шагом/)
-  // bot.js: the create branch sends the honest message and makes NO crm() call
-  assert.ok(/parsedCb\.action[\s\S]*?create[\s\S]*?PROPERTY_CREATE_UNSUPPORTED/.test(BOT_SRC) || /send\(chatId, PROPERTY_CREATE_UNSUPPORTED\)/.test(BOT_SRC),
-    'create branch sends the honest message')
-})
-
-test('AC5: no CRM write — the property modules make no network/crm/provider call', () => {
+// ── TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — confirmed create: write ONLY on ✅, honest outcomes ─────
+test('the modules themselves stay pure (no network/crm/provider/env); the write lives in bot.js→backend', () => {
   for (const f of ['textToProperty.js', 'propertyDraft.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8')
     assert.ok(!/\bfetch\s*\(/.test(src) && !/\bcrm\s*\(/.test(src), `${f} makes no network/crm call`)
     assert.ok(!/process\.env/.test(src), `${f} reads no env`)
   }
-  // bot.js: the `prop:` callback branch contains no crm( call
+})
+
+test('outcome mapper: only ok:true renders a created card; failures NEVER fake success', () => {
+  const ok = messageFromPropertyCreateOutcome({ ok: true, property: { id: 'p1', title: 'центр', price: '12 000 000', listingCategory: 'residential' } }, null)
+  assert.match(ok, /Объект создан/)
+  assert.match(ok, /p1/)
+  // validation failure → keep-and-ask copy, with the missing field; not a success
+  const val = messageFromPropertyCreateOutcome({ ok: false, code: 'validation_failed', missingFields: ['price', 'address'] }, null)
+  assert.match(val, /Не хватает/)
+  assert.match(val, /цена/)
+  assert.match(val, /адрес/)
+  assert.ok(!/Объект создан/.test(val))
+  // not linked
+  assert.equal(messageFromPropertyCreateOutcome({ ok: false, code: 'not_linked' }, null), PROPERTY_CREATE_COPY.notLinked)
+  // transport errors map distinctly + keep the draft; none fake success
+  const mk = (s) => { const e = new Error('x'); if (s != null) e.status = s; return e }
+  assert.equal(messageFromPropertyCreateOutcome(null, mk(404)), PROPERTY_CREATE_COPY.notDeployed)
+  assert.equal(messageFromPropertyCreateOutcome(null, mk(401)), PROPERTY_CREATE_COPY.accessError)
+  assert.equal(messageFromPropertyCreateOutcome(null, mk(403)), PROPERTY_CREATE_COPY.accessError)
+  assert.equal(messageFromPropertyCreateOutcome(null, mk(500)), PROPERTY_CREATE_COPY.serverError)
+  assert.equal(messageFromPropertyCreateOutcome(null, mk(null)), PROPERTY_CREATE_COPY.serverError)
+  for (const c of Object.values(PROPERTY_CREATE_COPY)) assert.ok(!/Объект создан/.test(c))
+})
+
+test('plain property text alone does NOT create — only the confirm callback calls the backend', () => {
+  // The deterministic parse path stores a draft + shows the keyboard; it makes no crm() call.
+  const handlerIdx = BOT_SRC.indexOf('async function maybeHandleTextToProperty')
+  const handlerEnd = BOT_SRC.indexOf('\n}', handlerIdx)
+  const handler = BOT_SRC.slice(handlerIdx, handlerEnd)
+  assert.ok(!/\bcrm\(/.test(handler), 'parsing/draft path performs NO CRM write')
+})
+
+test('bot.js: prop:create calls /parsed-properties only on the create tap; consume on success, keep on failure; anti double-tap', () => {
   const propIdx = BOT_SRC.indexOf("if (type === 'prop')")
   const nextBranch = BOT_SRC.indexOf('// TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1', propIdx)
   const slice = BOT_SRC.slice(propIdx, nextBranch)
-  assert.ok(propIdx > 0 && !/\bcrm\(/.test(slice), 'property callback branch performs no CRM write')
+  assert.ok(propIdx > 0 && nextBranch > propIdx, 'prop branch located')
+  // single create call to the new endpoint
+  assert.ok(/\/telegram\/bot\/parsed-properties/.test(slice), 'create tap calls the parsed-properties endpoint')
+  assert.equal((slice.match(/\bcrm\(/g) || []).length, 1, 'exactly one crm() call in the whole prop branch (create only)')
+  // edit/cancel must NOT write
+  assert.ok(/action === 'edit'[\s\S]*?propertyDraftStates\.delete/.test(slice), 'edit consumes draft, no write')
+  assert.ok(/action === 'cancel'[\s\S]*?propertyDraftStates\.delete/.test(slice), 'cancel consumes draft, no write')
+  // userId is never sent as a payload field from the bot (backend resolves it from chatId)
+  assert.ok(!/userId:/.test(slice), 'bot never sends a userId payload field (resolved server-side)')
+  // anti double-tap guard + consume-on-success + honest outcome mapping
+  assert.ok(/propertyCreateInFlight\.(has|add|delete)\(/.test(slice), 'in-flight guard against double-tap')
+  assert.ok(/resp && resp\.ok === true\) propertyDraftStates\.delete/.test(slice), 'draft consumed ONLY on success')
+  assert.ok(/messageFromPropertyCreateOutcome\(resp, createErr\)/.test(slice), 'honest outcome message')
 })
 
 // ── bot.js wiring ───────────────────────────────────────────────────────────────────────
-test('bot.js wires the property handler + draft state + honest confirm', () => {
+test('bot.js wires the property handler + draft state + confirm keyboard', () => {
   assert.ok(/async function maybeHandleTextToProperty\(message, chatId, text\)/.test(BOT_SRC))
   assert.ok(/propertyDraftStates\.set\(key, \{ chatId, parsed \}\)/.test(BOT_SRC), 'stores pending draft state')
   assert.ok(/await send\(chatId, renderPropertyCard\(parsed\), propertyDraftKeyboard\(key\)\)/.test(BOT_SRC), 'renders card + keyboard')

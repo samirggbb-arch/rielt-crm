@@ -1,16 +1,66 @@
 'use strict'
 
-// PROPERTY-CREATE-DRAFT-1 — rendering + safe callbacks for the property (object) create draft.
-// PURE module: no network/provider/env/secrets. The draft is confirm-gated; the actual CRM write
-// is NOT wired yet (no bot-side property-create endpoint exists), so the confirm handler in bot.js
-// returns an honest "подключим следующим шагом" message — it NEVER fakes a successful creation.
+// PROPERTY-CREATE-DRAFT-1 / TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — rendering + safe callbacks for the
+// property (object) create draft. PURE module: no network/provider/env/secrets. The draft is
+// confirm-gated; the actual CRM write happens in the backend ONLY after the user taps ✅ Создать
+// объект (bot.js → POST /telegram/bot/parsed-properties). This module owns the honest outcome copy
+// (success / validation / access / not-deployed / server error) — it NEVER fakes a successful write.
 
 const PROPERTY_CALLBACK_NS = 'prop'
 const PROPERTY_ACTIONS = ['create', 'edit', 'cancel']
 
-// Honest message shown on ✅ Создать объект until a bot-side property-create endpoint lands.
-const PROPERTY_CREATE_UNSUPPORTED =
-  'Создание объекта из Telegram подключим следующим шагом — черновик уже разобран.'
+// Canonical missing-field keys (from the backend) → user-facing Russian labels.
+const PROPERTY_FIELD_LABELS = {
+  address: 'адрес/район',
+  price: 'цена',
+  propertytype: 'тип объекта',
+  listingcategory: 'категория',
+}
+
+// Honest outcome copy for the confirmed-create flow. Success is rendered from the created object.
+const PROPERTY_CREATE_COPY = {
+  notLinked: '⚠️ Этот чат не привязан к CRM. Объект не создан. Привяжите аккаунт и попробуйте снова.',
+  accessError: '⚠️ Ошибка доступа к CRM. Объект не создан, черновик сохранён.',
+  notDeployed: '⚠️ Создание объектов ещё не подключено на сервере. Черновик сохранён.',
+  serverError: '⚠️ Не удалось создать объект из-за ошибки сервера. Черновик сохранён, попробуйте ещё раз.',
+}
+
+/** "Не хватает: …" message for a structured validation failure; the draft is kept. */
+function propertyValidationMessage(missingFields) {
+  const labels = (Array.isArray(missingFields) ? missingFields : [])
+    .map((f) => PROPERTY_FIELD_LABELS[String(f).toLowerCase()] || String(f))
+  const tail = labels.length ? `: ${labels.join(', ')}` : ''
+  return `Не хватает данных для создания объекта${tail}. Дополните черновик и подтвердите снова.`
+}
+
+/** Success card for a created object (id + title; link only if the backend returns one). */
+function renderPropertyCreated(property) {
+  const p = property || {}
+  const lines = ['✅ <b>Объект создан</b>', '']
+  if (p.title || p.address) lines.push(`${p.title || p.address}`)
+  if (p.price) lines.push(`Цена: ${p.price}`)
+  if (p.listingCategory) lines.push(`Категория: ${p.listingCategory}`)
+  if (p.id) lines.push(`ID: ${p.id}`)
+  if (p.url) lines.push(p.url)
+  return lines.join('\n')
+}
+
+/**
+ * Map the confirmed-create outcome to a user message. `resp` is the backend JSON (when the request
+ * reached the server); `err` is the thrown request error (with `.status` for HTTP failures, absent
+ * for network errors). NEVER fabricates success — only resp.ok===true renders the created card.
+ */
+function messageFromPropertyCreateOutcome(resp, err) {
+  if (err) {
+    if (err.status === 404) return PROPERTY_CREATE_COPY.notDeployed
+    if (err.status === 401 || err.status === 403) return PROPERTY_CREATE_COPY.accessError
+    return PROPERTY_CREATE_COPY.serverError // 5xx / network (no status)
+  }
+  if (resp && resp.ok === true && resp.property) return renderPropertyCreated(resp.property)
+  if (resp && resp.code === 'not_linked') return PROPERTY_CREATE_COPY.notLinked
+  if (resp && resp.code === 'validation_failed') return propertyValidationMessage(resp.missingFields)
+  return PROPERTY_CREATE_COPY.serverError // unexpected shape → honest, no fake success
+}
 
 function buildPropertyCallback(action, key) {
   if (!PROPERTY_ACTIONS.includes(action)) throw new Error(`bad property action: ${action}`)
@@ -75,9 +125,13 @@ function renderPropertyCard(parsed) {
 module.exports = {
   PROPERTY_CALLBACK_NS,
   PROPERTY_ACTIONS,
-  PROPERTY_CREATE_UNSUPPORTED,
+  PROPERTY_CREATE_COPY,
+  PROPERTY_FIELD_LABELS,
   buildPropertyCallback,
   parsePropertyCallback,
   propertyDraftKeyboard,
   renderPropertyCard,
+  renderPropertyCreated,
+  propertyValidationMessage,
+  messageFromPropertyCreateOutcome,
 }

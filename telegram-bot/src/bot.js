@@ -231,9 +231,10 @@ const {
   parsePropertyCallback,
   propertyDraftKeyboard,
   renderPropertyCard,
-  PROPERTY_CREATE_UNSUPPORTED,
+  messageFromPropertyCreateOutcome,
 } = require('./propertyDraft')
 const propertyDraftStates = new Map() // key → { chatId, parsed }
+const propertyCreateInFlight = new Set() // keys with an in-flight create (anti double-tap double-write)
 
 // PROPERTY-MATCHING-FOR-CLIENT-1 — ADDITIVE "подбери объекты клиенту" intent. The bot has no
 // property-list / client-preference read endpoint, so the live flow finds the client (honest
@@ -1416,10 +1417,30 @@ async function handleCallback(callback) {
       await send(chatId, 'Черновик объекта отменён. Ничего не сохранено.')
       return
     }
-    // create — honest: no CRM write (endpoint not wired yet); never reports a fake success.
-    propertyDraftStates.delete(parsedCb.key)
+    // create — TELEGRAM-PROPERTY-CREATE-CONFIRM-1: real CRM write, ONLY on this explicit tap. The
+    // backend resolves the owner from chatId (userId in the payload would be ignored).
+    if (propertyCreateInFlight.has(parsedCb.key)) {
+      // Anti double-tap: a create for this draft is already running → no second write.
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Уже создаётся…' })
+      return
+    }
+    propertyCreateInFlight.add(parsedCb.key)
     await tg('answerCallbackQuery', { callback_query_id: callback.id })
-    await send(chatId, PROPERTY_CREATE_UNSUPPORTED)
+    let resp = null
+    let createErr = null
+    try {
+      resp = await crm('/telegram/bot/parsed-properties', {
+        method: 'POST',
+        body: JSON.stringify({ chatId, draftId: parsedCb.key, draft: state.parsed, rawText: state.parsed.rawText }),
+      })
+    } catch (err) {
+      createErr = err
+    } finally {
+      propertyCreateInFlight.delete(parsedCb.key)
+    }
+    // Consume the draft ONLY on a real success; keep it on any failure so the user can fix & retry.
+    if (resp && resp.ok === true) propertyDraftStates.delete(parsedCb.key)
+    await send(chatId, messageFromPropertyCreateOutcome(resp, createErr))
     return
   }
 

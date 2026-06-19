@@ -10,6 +10,9 @@ import { logger } from '../utils/logger'
 import * as clientsService from './clients.service'
 import * as dealsService from './deals.service'
 import * as tasksService from './tasks.service'
+import { createProperty } from './properties.service'
+import { validateCreatePropertyBody } from '../validators/properties.validator'
+import { mapTelegramDraftToProperty, type TelegramPropertyDraft } from './telegram-property.service'
 import type { DealUpdateInput } from '../validators/deals.validator'
 import { normalizeRuPhone, matchClientsByNormalizedPhone } from '../utils/phone'
 
@@ -432,6 +435,47 @@ export async function createParsedLeadFromTelegram(input: TelegramParsedLeadInpu
     pets: parsed.pets ? 'да' : null,
     notes,
   })
+}
+
+// TELEGRAM-PROPERTY-CREATE-CONFIRM-1 — create a text-only property from a confirmed Telegram draft.
+// CRM write happens ONLY here (after the user tapped ✅ Создать объект). The userId is resolved
+// server-side from the bound chatId — never trusted from the bot payload — and ALL writes are scoped
+// to it. Reuses the existing properties.service + validator (no new property schema/migration).
+export async function createPropertyFromTelegram(chatId: string, draft: TelegramPropertyDraft) {
+  // Resolve the owner from the bound chat. Unbound chat → honest failure, NEVER a write.
+  let settings
+  try {
+    settings = await findSettingsByChatId(chatId)
+  } catch {
+    return { ok: false as const, code: 'not_linked' as const }
+  }
+
+  const mapped = mapTelegramDraftToProperty(draft)
+  if (!mapped.ok) {
+    return { ok: false as const, code: 'validation_failed' as const, missingFields: mapped.missingFields }
+  }
+
+  // Defensive re-validation through the canonical create validator (enum/required normalization).
+  let input
+  try {
+    input = validateCreatePropertyBody(mapped.body)
+  } catch (err) {
+    const field = err instanceof Error ? err.message.replace(/_INVALID$/i, '').toLowerCase() : 'payload'
+    return { ok: false as const, code: 'validation_failed' as const, missingFields: [field] }
+  }
+
+  const property = await createProperty(settings.userId, input)
+  return {
+    ok: true as const,
+    property: {
+      id: property.id,
+      title: property.address, // create sets title = address
+      address: property.address,
+      price: property.price,
+      listingCategory: property.listingCategory,
+      propertyType: property.propertyType,
+    },
+  }
 }
 
 export async function listActiveRentDealsForChat(chatId: string) {
