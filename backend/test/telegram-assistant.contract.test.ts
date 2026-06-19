@@ -74,3 +74,10 @@ test('no migration / schema change shipped with the assistant', () => {
   const schema = readBack('prisma/schema.prisma')
   assert.ok(!/telegram_ai_assistant/.test(schema), 'no new enum/value added to schema for the assistant')
 })
+
+// DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — the assistant JSON also exceeds the 300-token default.
+test('fix: assistant requests a larger output budget than the lead_parse default (300)', () => {
+  const svc = readBack('src/services/telegram-assistant.service.ts')
+  const m = svc.match(/requestClaudeJson\(\{[\s\S]*?maxTokens:\s*(\d+)/)
+  assert.ok(m && Number(m[1]) >= 700, `assistant maxTokens (${m && m[1]}) comfortably exceeds 300`)
+})

@@ -83,3 +83,29 @@ test('no migration / schema change shipped with enrichment', () => {
   const schema = readBack('prisma/schema.prisma')
   assert.ok(!/telegram_lead_enrichment/.test(schema), 'no new enum/value added to schema for enrichment')
 })
+
+// ── DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — root cause: 300-token truncation → invalid JSON ──
+test('root cause: a truncated (mid-string) enrichment JSON → validateEnrichmentResponse null', () => {
+  // A full answer parses…
+  const full = '{"quality":"warm","risk":"medium","missingFields":["район"],"questions":["Когда?"],' +
+    '"clientMessage":"Алина, поняла вас, давайте уточним детали.","nextTask":"Перезвонить","recommendation":"Уточнить бюджет"}'
+  assert.ok(validateEnrichmentResponse(full), 'complete JSON parses')
+  // …but the SAME answer cut off at ~300 tokens (mid-clientMessage) is invalid JSON → null (the
+  // exact failure that surfaced to the bot as "ИИ-рекомендации временно недоступны").
+  const truncated = full.slice(0, 120)
+  assert.equal(validateEnrichmentResponse(truncated), null, 'truncated JSON → null → ok:false → unavailable')
+})
+
+test('fix: enrichment requests a larger output budget than the lead_parse default (300)', () => {
+  const svc = readBack('src/services/telegram-enrich.service.ts')
+  assert.ok(/requestClaudeJson\(\{[\s\S]*?maxTokens:\s*(\d+)/.test(svc), 'enrich passes an explicit maxTokens')
+  const m = svc.match(/requestClaudeJson\(\{[\s\S]*?maxTokens:\s*(\d+)/)
+  assert.ok(m && Number(m[1]) >= 700, `enrich maxTokens (${m && m[1]}) comfortably exceeds 300`)
+})
+
+test('fix: requestClaudeJson honours a per-call maxTokens override (raise-only, clamped)', () => {
+  const claude = readBack('src/services/claude.service.ts')
+  assert.ok(/maxTokens\?:\s*number/.test(claude), 'ClaudeJsonRequest exposes an optional maxTokens')
+  assert.ok(/req\.maxTokens > resolution\.maxTokens[\s\S]*?Math\.min\(req\.maxTokens, 2048\)/.test(claude), 'raise-only + clamped to 2048')
+  assert.ok(/max_tokens:\s*effectiveMaxTokens/.test(claude), 'request body uses the effective budget')
+})

@@ -147,6 +147,10 @@ export async function enrichLeadDraft(userId: string, draft: EnrichDraftInput): 
       feature: 'telegram_lead_enrichment',
       systemPrompt: ENRICH_SYSTEM_PROMPT,
       userPrompt: buildEnrichUserPrompt(draft),
+      // DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — the enrichment JSON (quality/risk/missing/
+      // questions/clientMessage/nextTask/recommendation, in Russian) exceeds the lead_parse 300-token
+      // budget; without this the answer truncates → invalid JSON → "временно недоступны".
+      maxTokens: 1024,
     })
     const parsed = validateEnrichmentResponse(r.text)
     return {

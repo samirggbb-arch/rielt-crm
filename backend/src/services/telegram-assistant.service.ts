@@ -146,6 +146,9 @@ export async function runAssistant(userId: string, kind: AssistantKind, context:
       feature: 'telegram_ai_assistant',
       systemPrompt: ASSISTANT_SYSTEM_PROMPT,
       userPrompt: buildAssistantUserPrompt(kind, context),
+      // DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — the assistant JSON (priorities/risks/3 message
+      // variants/nextActions/recommendation) also exceeds the lead_parse 300-token budget → truncation.
+      maxTokens: 1024,
     })
     const parsed = validateAssistantResponse(r.text)
     return {

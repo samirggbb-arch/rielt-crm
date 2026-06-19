@@ -265,6 +265,13 @@ export interface ClaudeJsonRequest {
   /** User message (bounded; no secrets / no raw CRM PII). */
   userPrompt: string
   plan?: string
+  /**
+   * DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — optional per-call output budget. The routed/env
+   * maxTokens (lead_parsing = 300) is sized for the COMPACT intent/lead-parse JSON and truncates the
+   * larger enrichment/assistant JSON → invalid JSON → no result. Callers that need a bigger answer
+   * pass this; it RAISES the cap only (never lowers the routed value) and is clamped to a safe ceiling.
+   */
+  maxTokens?: number
 }
 
 export interface ClaudeJsonResult {
@@ -302,10 +309,16 @@ export async function requestClaudeJson(req: ClaudeJsonRequest): Promise<ClaudeJ
     const env = resolveModel({ actionType: req.actionType, plan: req.plan })
     resolution = { model: env.model, maxTokens: env.maxTokens }
   }
+  // DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — allow a caller to RAISE the output budget (never
+  // below the routed value), clamped to a safe ceiling, so large JSON answers aren't truncated.
+  const effectiveMaxTokens =
+    typeof req.maxTokens === 'number' && req.maxTokens > resolution.maxTokens
+      ? Math.min(req.maxTokens, 2048)
+      : resolution.maxTokens
   const started = Date.now()
   const bodyStr = JSON.stringify({
     model: resolution.model,
-    max_tokens: resolution.maxTokens,
+    max_tokens: effectiveMaxTokens,
     system: [{ type: 'text', text: req.systemPrompt, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: req.userPrompt }],
   })
