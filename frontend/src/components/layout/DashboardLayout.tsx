@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '@/api/admin'
 import { authApi } from '@/api/auth'
 import { settingsApi } from '@/api/settings'
-import { aiApi, type CoinsBalance } from '@/api/ai'
+import { aiApi, COIN_SPEND_ORDER_COPY, type CoinsBalance } from '@/api/ai'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { SpotlightSearch } from '@/components/SpotlightSearch'
 import { BottomNav } from '@/components/BottomNav'
@@ -406,14 +406,23 @@ export default function DashboardLayout() {
             <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--c-muted-2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               Comisio Coins
             </span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--c-ink)' }}>
-              {coinsBalance.monthlyRemaining} / {coinsBalance.monthlyLimit}
+            {/* AI-CREDITS-BALANCE-VISIBILITY-1 — lead with the TOTAL so a debit is always visible,
+                then break down monthly used/remaining + purchased (always shown, even at 0). */}
+            <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--c-ink)' }}>
+              Всего доступно: {coinsBalance.totalAvailable}
             </span>
-            {coinsBalance.purchasedBalance > 0 && (
-              <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
-                Купленные: {coinsBalance.purchasedBalance}
-              </span>
-            )}
+            <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
+              Месячные · использовано {coinsBalance.monthlyUsed} из {coinsBalance.monthlyLimit}
+            </span>
+            <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
+              Осталось месячных: {coinsBalance.monthlyRemaining}
+            </span>
+            <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
+              Купленные: {coinsBalance.purchasedBalance}
+            </span>
+            <span style={{ fontSize: '10.5px', color: 'var(--c-muted-2)', lineHeight: 1.4 }}>
+              {COIN_SPEND_ORDER_COPY}
+            </span>
             {coinsBalance.resetInDays > 0 && (
               <span style={{ fontSize: '11px', color: 'var(--c-muted)' }}>
                 Обновятся через {coinsBalance.resetInDays} дн.

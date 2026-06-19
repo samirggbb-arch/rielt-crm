@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { analyticsApi } from '@/api/analytics'
 import { dealsApi } from '@/api/deals'
 import { tasksApi } from '@/api/tasks'
-import { aiApi, type CoinsBalance } from '@/api/ai'
+import { aiApi, COIN_SPEND_ORDER_COPY, type CoinsBalance } from '@/api/ai'
 import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Deal, DealStage } from '@/types/deal'
@@ -279,19 +279,26 @@ export default function TgDashboardPage() {
               AI временно отключён
             </div>
           ) : (
+            <>
             <div className="flex items-end justify-between">
+              {/* AI-CREDITS-BALANCE-VISIBILITY-1 — total as the headline (so a debit is always
+                  visible), with the monthly used/remaining + purchased breakdown beneath. */}
               <div>
                 <div className="text-[20px] font-extrabold leading-none" style={{ color: 'var(--text-primary)' }}>
-                  {coins.monthlyRemaining}
+                  {coins.totalAvailable}
                   <span className="text-[13px] font-normal" style={{ color: 'var(--text-tertiary)' }}>
-                    {' '}/ {coins.monthlyLimit}
+                    {' '}всего доступно
                   </span>
                 </div>
-                {coins.purchasedBalance > 0 && (
-                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                    Купленные: {coins.purchasedBalance}
-                  </div>
-                )}
+                <div className="mt-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Месячные · использовано {coins.monthlyUsed} из {coins.monthlyLimit}
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Осталось месячных: {coins.monthlyRemaining}
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Купленные: {coins.purchasedBalance}
+                </div>
               </div>
               {coins.resetInDays > 0 && (
                 <div className="text-right text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
@@ -299,6 +306,10 @@ export default function TgDashboardPage() {
                 </div>
               )}
             </div>
+            <div className="mt-2 text-[10.5px] leading-snug" style={{ color: 'var(--text-tertiary)' }}>
+              {COIN_SPEND_ORDER_COPY}
+            </div>
+            </>
           )}
         </div>
       )}

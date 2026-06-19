@@ -76,6 +76,36 @@ test('calculateSpendBreakdown allows exact spend of total balance', () => {
   assert.equal(result.total, 100)
 })
 
+// ── AI-CREDITS-BALANCE-VISIBILITY-1 — total drops on a monthly spend even if purchased unchanged ──
+// This is the accounting fact behind the "coins не списались" confusion: the debit comes from the
+// monthly bucket first, so purchasedCreditsBalance is untouched while TOTAL available drops by 1.
+// totalAvailable is computed (in getAiBalance) as monthlyRemaining + purchasedCreditsBalance.
+test('spend from the monthly bucket reduces total available; purchased balance stays unchanged', () => {
+  const monthlyLimit = 100
+  const monthlyUsedBefore = 40
+  const purchased = 5
+  const monthlyRemainingBefore = monthlyLimit - monthlyUsedBefore // 60
+  const totalBefore = monthlyRemainingBefore + purchased // 65
+
+  const breakdown = calculateSpendBreakdown(monthlyRemainingBefore, purchased, 1)
+  assert.deepEqual(breakdown, { fromMonthly: 1, fromPurchased: 0, total: 1 }) // monthly spent first
+
+  const purchasedAfter = purchased - breakdown!.fromPurchased // 5 (unchanged)
+  const monthlyRemainingAfter = monthlyLimit - (monthlyUsedBefore + breakdown!.fromMonthly) // 59
+  const totalAfter = monthlyRemainingAfter + purchasedAfter // 64
+
+  assert.equal(purchasedAfter, purchased, 'purchased balance is unchanged when monthly covers the cost')
+  assert.equal(totalAfter, totalBefore - 1, 'TOTAL available still drops by exactly 1 — the visible signal')
+})
+
+test('spend spills to purchased only after monthly is exhausted; total still drops by 1', () => {
+  const breakdown = calculateSpendBreakdown(0, 5, 1)
+  assert.deepEqual(breakdown, { fromMonthly: 0, fromPurchased: 1, total: 1 })
+  const totalBefore = 0 + 5
+  const totalAfter = 0 + (5 - breakdown!.fromPurchased)
+  assert.equal(totalAfter, totalBefore - 1, 'total drops by 1 from the purchased bucket')
+})
+
 // ── 3. Balance sufficiency check ──────────────────────────────────────────────
 
 test('checkBalanceSufficiency returns no_account for null input', () => {

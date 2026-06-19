@@ -14,6 +14,11 @@ export interface CoinsBalance {
   isAiBlocked: boolean
 }
 
+// AI-CREDITS-BALANCE-VISIBILITY-1 — shared Russian wording so the balance cards explain that a
+// successful AI action spends the MONTHLY bucket first (so "Купленные" can stay unchanged while the
+// total drops). Keeps copy consistent across the header dropdown and the Telegram dashboard card.
+export const COIN_SPEND_ORDER_COPY = 'Сначала расходуются месячные коины, затем купленные.'
+
 // ── Dashboard cached weekly_report insight (DASHBOARD-AI-WEEKLY-REPORT-WIDGET-1) ──
 
 export type AiInsightState = 'MISSING' | 'READY' | 'STALE' | 'GENERATING' | 'FAILED' | 'INVALIDATED'
