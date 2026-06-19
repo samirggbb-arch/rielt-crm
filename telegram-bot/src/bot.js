@@ -226,16 +226,25 @@ const { detectMultiIntentSegments } = require('./multiIntent')
 // PROPERTY-CREATE-DRAFT-1 — ADDITIVE property/object create draft (deterministic parse → confirm-
 // gated draft). No bot-side property-create endpoint exists yet, so confirm returns an honest
 // "подключим следующим шагом" message — never a fake creation. Does not touch lead/task/note flows.
-const { parsePropertyText, looksLikePropertyForAi } = require('./textToProperty')
+const { parsePropertyText, looksLikePropertyForAi, extractPrice } = require('./textToProperty')
 const {
   parsePropertyCallback,
   propertyDraftKeyboard,
   renderPropertyCard,
   messageFromPropertyCreateOutcome,
   messageFromPropertyParseOutcome,
+  applyRentSanity,
+  convertDraftToSale,
+  patchDraftPrice,
+  confirmRentPrice,
+  rentSanityKeyboard,
 } = require('./propertyDraft')
 const propertyDraftStates = new Map() // key → { chatId, parsed }
 const propertyCreateInFlight = new Set() // keys with an in-flight create (anti double-tap double-write)
+// TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — chat → key of a property draft awaiting rent-price
+// clarification; and chat → key of a draft whose price the user is being asked to re-enter.
+const activePropertyDraftByChat = new Map()
+const pendingPropertyPriceByChat = new Map()
 
 // PROPERTY-MATCHING-FOR-CLIENT-1 — ADDITIVE "подбери объекты клиенту" intent. The bot has no
 // property-list / client-preference read endpoint, so the live flow finds the client (honest
@@ -1408,18 +1417,53 @@ async function handleCallback(callback) {
     }
     if (parsedCb.action === 'edit') {
       propertyDraftStates.delete(parsedCb.key)
+      if (activePropertyDraftByChat.get(chatId) === parsedCb.key) activePropertyDraftByChat.delete(chatId)
+      pendingPropertyPriceByChat.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id })
       await send(chatId, 'Отправьте исправленный текст объекта, например: «Добавь объект: 2к, 64 м2, 8.4 млн, центр, 9 этаж».')
       return
     }
     if (parsedCb.action === 'cancel') {
       propertyDraftStates.delete(parsedCb.key)
+      if (activePropertyDraftByChat.get(chatId) === parsedCb.key) activePropertyDraftByChat.delete(chatId)
+      pendingPropertyPriceByChat.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
       await send(chatId, 'Черновик объекта отменён. Ничего не сохранено.')
       return
     }
+    // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — resolve a suspicious rent price (no CRM write, no AI).
+    if (parsedCb.action === 'rentok') {
+      state.parsed = confirmRentPrice(state.parsed)
+      propertyDraftStates.set(parsedCb.key, state)
+      if (activePropertyDraftByChat.get(chatId) === parsedCb.key) activePropertyDraftByChat.delete(chatId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Цена подтверждена' })
+      await send(chatId, renderPropertyCard(state.parsed), propertyDraftKeyboard(parsedCb.key))
+      return
+    }
+    if (parsedCb.action === 'tosale') {
+      state.parsed = convertDraftToSale(state.parsed)
+      propertyDraftStates.set(parsedCb.key, state)
+      if (activePropertyDraftByChat.get(chatId) === parsedCb.key) activePropertyDraftByChat.delete(chatId)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Изменено на продажу' })
+      await send(chatId, renderPropertyCard(state.parsed), propertyDraftKeyboard(parsedCb.key))
+      return
+    }
+    if (parsedCb.action === 'fixprice') {
+      pendingPropertyPriceByChat.set(chatId, parsedCb.key)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, 'Отправьте новую цену, например: «120к в месяц» или «12 млн».')
+      return
+    }
     // create — TELEGRAM-PROPERTY-CREATE-CONFIRM-1: real CRM write, ONLY on this explicit tap. The
     // backend resolves the owner from chatId (userId in the payload would be ignored).
+    // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — a suspicious rent price must be acknowledged first:
+    // intercept create and re-show the warning instead of writing.
+    if (state.parsed.rentPriceNeedsConfirmation && !state.parsed.rentPriceConfirmed) {
+      activePropertyDraftByChat.set(chatId, parsedCb.key)
+      await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Сначала проверьте цену аренды' })
+      await send(chatId, renderPropertyCard(state.parsed), rentSanityKeyboard(parsedCb.key))
+      return
+    }
     if (propertyCreateInFlight.has(parsedCb.key)) {
       // Anti double-tap: a create for this draft is already running → no second write.
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Уже создаётся…' })
@@ -1440,7 +1484,10 @@ async function handleCallback(callback) {
       propertyCreateInFlight.delete(parsedCb.key)
     }
     // Consume the draft ONLY on a real success; keep it on any failure so the user can fix & retry.
-    if (resp && resp.ok === true) propertyDraftStates.delete(parsedCb.key)
+    if (resp && resp.ok === true) {
+      propertyDraftStates.delete(parsedCb.key)
+      if (activePropertyDraftByChat.get(chatId) === parsedCb.key) activePropertyDraftByChat.delete(chatId)
+    }
     await send(chatId, messageFromPropertyCreateOutcome(resp, createErr))
     return
   }
@@ -1830,16 +1877,28 @@ async function resolveSameMessageContext(chatId, multiActions) {
 // gated property draft. Deterministic only — NO provider call, NO CRM write. Returns true if it
 // handled the message; false → let other handlers run. The actual CRM create is NOT wired (no
 // bot-side endpoint), so confirm replies honestly (see the `prop:` callback) — never a fake write.
+// TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — store a (deterministic OR AI) draft and present it. A
+// suspicious rent price → ⚠️ warning card + sanity keyboard (create is gated until resolved); a
+// normal draft → the usual card + confirm keyboard. Both parse paths funnel through here so the
+// sanity guard is applied uniformly. Never writes to CRM.
+async function presentPropertyDraft(chatId, draft) {
+  const parsed = applyRentSanity(draft)
+  const key = `${Date.now()}`
+  propertyDraftStates.set(key, { chatId, parsed })
+  currentRoute = { routeResult: 'draft_created', draftId: key }
+  if (parsed.rentPriceNeedsConfirmation && !parsed.rentPriceConfirmed) {
+    activePropertyDraftByChat.set(chatId, key) // enables text clarification ("это продажа" / "120к" / "да")
+    await send(chatId, renderPropertyCard(parsed), rentSanityKeyboard(key))
+  } else {
+    await send(chatId, renderPropertyCard(parsed), propertyDraftKeyboard(key))
+  }
+  return true
+}
+
 async function maybeHandleTextToProperty(message, chatId, text) {
   // Deterministic first — clear "add object" text → ⚡ Быстрый разбор объекта (FREE, no AI/no coin).
   const parsed = parsePropertyText(text)
-  if (parsed) {
-    const key = `${Date.now()}`
-    propertyDraftStates.set(key, { chatId, parsed })
-    currentRoute = { routeResult: 'draft_created', draftId: key }
-    await send(chatId, renderPropertyCard(parsed), propertyDraftKeyboard(key))
-    return true
-  }
+  if (parsed) return presentPropertyDraft(chatId, parsed)
   // TELEGRAM-PROPERTY-CATEGORY-UX-AND-AI-PARSE-1 — typo/unclear but property-like → AI fallback.
   // The backend charges 1 Coin ONLY on a useful AI parse; failures never fake a 🧠 draft.
   if (!looksLikePropertyForAi(text)) return false
@@ -1852,12 +1911,9 @@ async function maybeHandleTextToProperty(message, chatId, text) {
     parseErr = err
   }
   if (resp && resp.ok === true && resp.draft) {
-    const key = `${Date.now()}`
-    // resp.draft.parserSource === 'ai' → renderPropertyCard shows "🧠 ИИ-анализ объекта".
-    propertyDraftStates.set(key, { chatId, parsed: resp.draft })
-    currentRoute = { routeResult: 'draft_created', draftId: key }
-    await send(chatId, renderPropertyCard(resp.draft), propertyDraftKeyboard(key))
-    return true
+    // resp.draft.parserSource === 'ai' → renderPropertyCard shows "🧠 ИИ-анализ объекта"; the rent
+    // sanity guard applies to AI drafts too.
+    return presentPropertyDraft(chatId, resp.draft)
   }
   // Honest failure — no fake 🧠, no draft, no coin (backend already declined to charge).
   await send(chatId, messageFromPropertyParseOutcome(resp, parseErr))
@@ -2858,6 +2914,62 @@ async function handleMessage(message) {
       return
     }
     // no extractable field and not a new intent → fall through to normal handling (don't hijack chatter)
+  }
+
+  // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — if a property draft is awaiting a re-entered price
+  // (✏️ Исправить цену), the next message is the new price. Deterministic, no AI, no CRM write.
+  const pendingPriceKey = pendingPropertyPriceByChat.get(chatId)
+  if (pendingPriceKey) {
+    const pState = propertyDraftStates.get(pendingPriceKey)
+    if (pState && pState.chatId === chatId) {
+      const pr = extractPrice(text, pState.parsed.dealType)
+      if (pr && pr.price != null) {
+        pendingPropertyPriceByChat.delete(chatId)
+        pState.parsed = patchDraftPrice(pState.parsed, pr.price)
+        propertyDraftStates.set(pendingPriceKey, pState)
+        const risky = pState.parsed.rentPriceNeedsConfirmation && !pState.parsed.rentPriceConfirmed
+        if (risky) activePropertyDraftByChat.set(chatId, pendingPriceKey)
+        else if (activePropertyDraftByChat.get(chatId) === pendingPriceKey) activePropertyDraftByChat.delete(chatId)
+        await send(chatId, renderPropertyCard(pState.parsed), risky ? rentSanityKeyboard(pendingPriceKey) : propertyDraftKeyboard(pendingPriceKey))
+        return
+      }
+      await send(chatId, 'Не понял цену. Отправьте, например: «120к в месяц» или «12 млн».')
+      return
+    }
+    pendingPropertyPriceByChat.delete(chatId) // stale
+  }
+
+  // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — clarification text for an active risky rent draft:
+  // "это продажа" → convert; a price ("120к") → patch; "да, аренда"/"да, верно" → confirm. Anything
+  // else falls through to normal handling (don't hijack chatter). No AI, no CRM write.
+  const activePropKey = activePropertyDraftByChat.get(chatId)
+  const activeProp = activePropKey ? propertyDraftStates.get(activePropKey) : null
+  if (activeProp && activeProp.chatId === chatId && activeProp.parsed.rentPriceNeedsConfirmation && !activeProp.parsed.rentPriceConfirmed) {
+    const lower = text.trim().toLowerCase()
+    if (/(?:^|\s)(?:это\s+)?продаж\p{L}*/u.test(lower) || /не\s+аренд/u.test(lower)) {
+      activeProp.parsed = convertDraftToSale(activeProp.parsed)
+      propertyDraftStates.set(activePropKey, activeProp)
+      activePropertyDraftByChat.delete(chatId)
+      await send(chatId, renderPropertyCard(activeProp.parsed), propertyDraftKeyboard(activePropKey))
+      return
+    }
+    const pr = extractPrice(text, 'rent')
+    if (pr && pr.price != null) {
+      activeProp.parsed = patchDraftPrice(activeProp.parsed, pr.price)
+      propertyDraftStates.set(activePropKey, activeProp)
+      const risky = activeProp.parsed.rentPriceNeedsConfirmation && !activeProp.parsed.rentPriceConfirmed
+      if (!risky) activePropertyDraftByChat.delete(chatId)
+      await send(chatId, renderPropertyCard(activeProp.parsed), risky ? rentSanityKeyboard(activePropKey) : propertyDraftKeyboard(activePropKey))
+      return
+    }
+    if (/да[,!.\s]|верн\p{L}*|подтвержда|именно|правильн\p{L}*/u.test(lower)) {
+      activeProp.parsed = confirmRentPrice(activeProp.parsed)
+      propertyDraftStates.set(activePropKey, activeProp)
+      activePropertyDraftByChat.delete(chatId)
+      await send(chatId, renderPropertyCard(activeProp.parsed), propertyDraftKeyboard(activePropKey))
+      return
+    }
+    // unrecognized → fall through (don't hijack)
   }
 
   // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — strict single-owner routing: the FIRST

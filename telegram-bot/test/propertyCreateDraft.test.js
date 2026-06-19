@@ -19,6 +19,14 @@ const {
   messageFromPropertyParseOutcome,
   PROPERTY_CREATE_COPY,
   PROPERTY_PARSE_COPY,
+  RENT_PRICE_SANITY_LIMITS,
+  rentPriceSanityLevel,
+  applyRentSanity,
+  convertDraftToSale,
+  patchDraftPrice,
+  confirmRentPrice,
+  renderRentSanityWarning,
+  rentSanityKeyboard,
 } = require('../src/propertyDraft')
 
 // existing parsers — to prove a property message is NOT a lead/task/note/client-update
@@ -179,7 +187,7 @@ test('bot.js: prop:create calls /parsed-properties only on the create tap; consu
   assert.ok(!/userId:/.test(slice), 'bot never sends a userId payload field (resolved server-side)')
   // anti double-tap guard + consume-on-success + honest outcome mapping
   assert.ok(/propertyCreateInFlight\.(has|add|delete)\(/.test(slice), 'in-flight guard against double-tap')
-  assert.ok(/resp && resp\.ok === true\) propertyDraftStates\.delete/.test(slice), 'draft consumed ONLY on success')
+  assert.ok(/resp && resp\.ok === true\) \{[\s\S]*?propertyDraftStates\.delete/.test(slice), 'draft consumed ONLY on success')
   assert.ok(/messageFromPropertyCreateOutcome\(resp, createErr\)/.test(slice), 'honest outcome message')
 })
 
@@ -232,14 +240,116 @@ test('bot.js: deterministic property draft stays free (no AI call); AI fallback 
   const idx = BOT_SRC.indexOf('async function maybeHandleTextToProperty')
   const end = BOT_SRC.indexOf('async function maybeHandleTextToPropertyMatch', idx)
   const handler = BOT_SRC.slice(idx, end)
-  // deterministic branch returns BEFORE any AI call
-  assert.ok(/if \(parsed\)[\s\S]*?propertyDraftStates\.set[\s\S]*?return true/.test(handler), 'deterministic parse → draft, returns first (free)')
+  // deterministic branch returns BEFORE any AI call (via the shared presentPropertyDraft)
+  assert.ok(/if \(parsed\) return presentPropertyDraft\(chatId, parsed\)/.test(handler), 'deterministic parse → draft, returns first (free)')
   // AI fallback gated by looksLikePropertyForAi, calls the parse endpoint, renders on ok, honest on failure
   assert.ok(/if \(!looksLikePropertyForAi\(text\)\) return false/.test(handler), 'AI only for property-like text')
   assert.ok(/\/telegram\/bot\/parse-property/.test(handler), 'calls the AI parse endpoint')
   assert.equal((handler.match(/\bcrm\(/g) || []).length, 1, 'exactly one crm() call (AI parse only); no CRM write')
   assert.ok(/resp && resp\.ok === true && resp\.draft/.test(handler), 'renders draft only on a real AI success')
   assert.ok(/messageFromPropertyParseOutcome\(resp, parseErr\)/.test(handler), 'honest failure message (no fake 🧠)')
+})
+
+// ── TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — suspicious rent price guard ───────────────────
+const RENT_12M = { dealType: 'rent', dealLabel: 'Аренда', category: 'квартира', rooms: 2, area: 58, price: 12000000, priceLabel: '12 000 000 ₽/мес', location: 'центр', floor: 7, missingFields: [] }
+
+test('rentPriceSanityLevel: thresholds apply to rent only', () => {
+  assert.equal(RENT_PRICE_SANITY_LIMITS.high, 1000000)
+  assert.equal(RENT_PRICE_SANITY_LIMITS.veryHigh, 5000000)
+  assert.equal(rentPriceSanityLevel({ dealType: 'rent', price: 12000000 }), 'very_high')
+  assert.equal(rentPriceSanityLevel({ dealType: 'rent', price: 1500000 }), 'high')
+  assert.equal(rentPriceSanityLevel({ dealType: 'rent', price: 120000 }), null) // normal rent
+  assert.equal(rentPriceSanityLevel({ dealType: 'sale', price: 12000000 }), null) // sale never flagged
+})
+
+test('AC1/AC6/AC7: rent 12M flags + shows "⚠️ Проверьте цену аренды"; sale 12M & rent 120k do NOT', () => {
+  const flagged = applyRentSanity(RENT_12M)
+  assert.equal(flagged.rentPriceNeedsConfirmation, true)
+  assert.match(renderPropertyCard(flagged), /⚠️.*Проверьте цену аренды/s)
+  assert.match(renderPropertyCard(flagged), /Это точно аренда\?/)
+  assert.ok(!/residential|apartment/.test(renderPropertyCard(flagged)), 'no raw internal values')
+  assert.equal(applyRentSanity({ dealType: 'sale', price: 12000000 }).rentPriceNeedsConfirmation, false)
+  const normalRent = applyRentSanity({ dealType: 'rent', price: 120000 })
+  assert.equal(normalRent.rentPriceNeedsConfirmation, false)
+  assert.ok(!/Проверьте цену аренды/.test(renderPropertyCard(normalRent)))
+})
+
+test('AC8: commercial rent high price warns but does not assume an impossible value', () => {
+  const com = applyRentSanity({ dealType: 'rent', category: 'коммерция', price: 6000000, priceLabel: '6 000 000 ₽/мес' })
+  assert.equal(com.rentPriceNeedsConfirmation, true)
+  const w = renderRentSanityWarning(com)
+  assert.match(w, /коммерции/)
+  assert.ok(!/имели в виду продажу/.test(w), 'commercial wording is softer (no sale/÷100 guess)')
+})
+
+test('AC4: convertDraftToSale → Продажа/residential intent, no /мес suffix, warning cleared', () => {
+  const sale = convertDraftToSale(applyRentSanity(RENT_12M))
+  assert.equal(sale.dealType, 'sale')
+  assert.equal(sale.dealLabel, 'Продажа')
+  assert.ok(!/мес/.test(sale.priceLabel))
+  assert.equal(sale.rentPriceNeedsConfirmation, false)
+  assert.match(renderPropertyCard(sale), /Сделка: Продажа/)
+  assert.ok(!/Аренда/.test(renderPropertyCard(sale)))
+})
+
+test('AC5: patchDraftPrice 120000 clears the high-risk warning; AC3: confirmRentPrice unlocks normal card', () => {
+  const fixed = patchDraftPrice(applyRentSanity(RENT_12M), 120000)
+  assert.equal(fixed.price, 120000)
+  assert.equal(fixed.rentPriceNeedsConfirmation, false)
+  assert.ok(!/Проверьте цену аренды/.test(renderPropertyCard(fixed)))
+  const ok = confirmRentPrice(applyRentSanity(RENT_12M))
+  assert.equal(ok.rentPriceConfirmed, true)
+  assert.equal(ok.rentPriceNeedsConfirmation, false)
+  assert.match(renderPropertyCard(ok), /подтвердите ниже/)
+})
+
+test('AC9: AI draft (parserSource ai) with rent 12M is guarded too', () => {
+  const ai = applyRentSanity({ ...RENT_12M, parserSource: 'ai' })
+  assert.equal(ai.rentPriceNeedsConfirmation, true)
+  const card = renderPropertyCard(ai)
+  assert.match(card, /🧠/)
+  assert.match(card, /Проверьте цену аренды/)
+})
+
+test('rent sanity keyboard exposes confirm / to-sale / fix-price / cancel', () => {
+  const btns = rentSanityKeyboard('k1').reply_markup.inline_keyboard.flat()
+  assert.deepEqual(btns.map((b) => b.callback_data), ['prop:rentok:k1', 'prop:tosale:k1', 'prop:fixprice:k1', 'prop:cancel:k1'])
+  assert.ok(btns.some((b) => /Да, аренда верная/.test(b.text)))
+  assert.ok(btns.some((b) => /Это продажа/.test(b.text)))
+  // callbacks parse back
+  assert.deepEqual(parsePropertyCallback('prop:rentok:k1'), { ns: 'prop', action: 'rentok', key: 'k1' })
+  assert.deepEqual(parsePropertyCallback('prop:tosale:k1'), { ns: 'prop', action: 'tosale', key: 'k1' })
+})
+
+test('bot.js: drafts funnel through presentPropertyDraft (sanity applied uniformly); create is gated on risky rent', () => {
+  // both deterministic + AI paths present via presentPropertyDraft (sanity applied once, centrally)
+  assert.ok(/async function presentPropertyDraft\(chatId, draft\)/.test(BOT_SRC))
+  assert.ok(/const parsed = applyRentSanity\(draft\)/.test(BOT_SRC), 'sanity applied before storing')
+  assert.ok(/rentPriceNeedsConfirmation && !parsed\.rentPriceConfirmed[\s\S]*?rentSanityKeyboard\(key\)/.test(BOT_SRC), 'risky → sanity keyboard')
+  // create tap is intercepted before the CRM write when the rent price is unconfirmed
+  const propIdx = BOT_SRC.indexOf("if (type === 'prop')")
+  const nextBranch = BOT_SRC.indexOf('// TELEGRAM-AMBIGUOUS-LINKING-FOUNDATION-1', propIdx)
+  const slice = BOT_SRC.slice(propIdx, nextBranch)
+  assert.ok(/state\.parsed\.rentPriceNeedsConfirmation && !state\.parsed\.rentPriceConfirmed\)[\s\S]*?rentSanityKeyboard\(parsedCb\.key\)[\s\S]*?return/.test(slice), 'create intercepted → re-show warning, no write')
+  const createIdx = slice.indexOf("backend resolves the owner")
+  const interceptIdx = slice.indexOf('rentPriceNeedsConfirmation && !state.parsed.rentPriceConfirmed')
+  const crmIdx = slice.indexOf('/telegram/bot/parsed-properties')
+  assert.ok(interceptIdx > 0 && crmIdx > interceptIdx, 'the rent-price intercept runs BEFORE the create crm() call')
+})
+
+test('bot.js: rent-sanity resolution (buttons + text) makes NO AI/CRM call (clarification is free)', () => {
+  // the rentok/tosale/fixprice callback branches contain no crm() call
+  const okIdx = BOT_SRC.indexOf("parsedCb.action === 'rentok'")
+  const createIdx = BOT_SRC.indexOf('backend resolves the owner', okIdx)
+  const sanitySlice = BOT_SRC.slice(okIdx, createIdx)
+  assert.ok(okIdx > 0 && createIdx > okIdx)
+  assert.ok(!/\bcrm\(/.test(sanitySlice), 'rentok/tosale/fixprice perform no backend call (no AI charge)')
+  assert.ok(!/parse-property/.test(sanitySlice), 'no AI re-parse on clarification')
+  // the text clarification interceptor also makes no crm() call
+  const txtIdx = BOT_SRC.indexOf('clarification text for an active risky rent draft')
+  const txtEnd = BOT_SRC.indexOf('TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1', txtIdx)
+  const txtSlice = BOT_SRC.slice(txtIdx, txtEnd)
+  assert.ok(txtIdx > 0 && !/\bcrm\(/.test(txtSlice), 'text clarification performs no backend call')
 })
 
 // ── bot.js wiring ───────────────────────────────────────────────────────────────────────

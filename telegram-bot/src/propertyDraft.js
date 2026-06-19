@@ -6,8 +6,114 @@
 // объект (bot.js → POST /telegram/bot/parsed-properties). This module owns the honest outcome copy
 // (success / validation / access / not-deployed / server error) — it NEVER fakes a successful write.
 
+const { formatBudget } = require('./textToLead') // pure formatter, no network/env
+
 const PROPERTY_CALLBACK_NS = 'prop'
-const PROPERTY_ACTIONS = ['create', 'edit', 'cancel']
+// TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — rentok / tosale / fixprice resolve a suspicious rent price.
+const PROPERTY_ACTIONS = ['create', 'edit', 'cancel', 'rentok', 'tosale', 'fixprice']
+
+// Rent monthly-price sanity thresholds (RUB/month). A rent draft at/above `high` is flagged for
+// confirmation; `veryHigh` is "very high" (stronger wording). Sale is never flagged.
+const RENT_PRICE_SANITY_LIMITS = { high: 1_000_000, veryHigh: 5_000_000 }
+
+function isCommercialDraft(draft) {
+  const p = draft || {}
+  return p.category === 'коммерция' || p.propertyType === 'commercial' || p.propertyType === 'коммерция'
+}
+
+/** 'very_high' | 'high' | null — only for rent drafts with a parsed monthly price. */
+function rentPriceSanityLevel(draft) {
+  const p = draft || {}
+  if (p.dealType !== 'rent' || typeof p.price !== 'number' || !Number.isFinite(p.price)) return null
+  if (p.price >= RENT_PRICE_SANITY_LIMITS.veryHigh) return 'very_high'
+  if (p.price >= RENT_PRICE_SANITY_LIMITS.high) return 'high'
+  return null
+}
+
+/**
+ * Returns a NEW draft annotated with rent-price sanity flags. A suspicious rent price sets
+ * rentPriceNeedsConfirmation:true (unless already rentPriceConfirmed) so the create tap is gated.
+ * Pure — never writes anything.
+ */
+function applyRentSanity(draft) {
+  const d = { ...(draft || {}) }
+  const level = rentPriceSanityLevel(d)
+  if (level && !d.rentPriceConfirmed) {
+    d.rentSanityLevel = level
+    d.rentPriceNeedsConfirmation = true
+    d.sanityWarnings = ['rent_price_high']
+  } else {
+    d.rentSanityLevel = level || null
+    d.rentPriceNeedsConfirmation = false
+    d.sanityWarnings = []
+  }
+  return d
+}
+
+/** Convert a draft to a SALE listing (clears the rent suffix + rent sanity flags). Pure. */
+function convertDraftToSale(draft) {
+  const d = { ...(draft || {}) }
+  d.dealType = 'sale'
+  d.dealLabel = 'Продажа'
+  d.pricePeriod = 'once'
+  if (typeof d.price === 'number') d.priceLabel = formatBudget(d.price)
+  d.rentPriceNeedsConfirmation = false
+  d.rentPriceConfirmed = false
+  d.rentSanityLevel = null
+  d.sanityWarnings = []
+  return d
+}
+
+/** Patch a draft's price (keeps deal type) and re-run sanity. Pure. */
+function patchDraftPrice(draft, newPrice) {
+  const d = { ...(draft || {}) }
+  d.price = newPrice
+  d.priceLabel = d.dealType === 'rent' ? `${formatBudget(newPrice)}/мес` : formatBudget(newPrice)
+  d.rentPriceConfirmed = false // a new price must pass sanity again
+  return applyRentSanity(d)
+}
+
+/** Confirm the rent price is intentional → unlock the normal confirm flow. Pure. */
+function confirmRentPrice(draft) {
+  const d = { ...(draft || {}) }
+  d.rentPriceConfirmed = true
+  d.rentPriceNeedsConfirmation = false
+  d.sanityWarnings = []
+  return d
+}
+
+const RENT_SANITY_HEADER = '⚠️ <b>Проверьте цену аренды</b>'
+
+/** The ⚠️ warning block shown beneath a suspicious rent draft. Commercial rent gets softer wording. */
+function renderRentSanityWarning(draft) {
+  const p = draft || {}
+  const priceLabel = p.priceLabel || (typeof p.price === 'number' ? `${formatBudget(p.price)}/мес` : '—')
+  const lines = [RENT_SANITY_HEADER, `Вы указали ${priceLabel}. Это точно аренда?`]
+  if (isCommercialDraft(p)) {
+    lines.push('Для коммерции такая аренда возможна, но подтвердите, что это аренда в месяц.')
+  } else if (typeof p.price === 'number') {
+    const saleHint = formatBudget(p.price)
+    const rentHint = formatBudget(Math.round(p.price / 100))
+    lines.push(`Возможно, вы имели в виду продажу за ${saleHint} или аренду за ${rentHint}/мес.`)
+  }
+  return lines.join('\n')
+}
+
+/** ✅ Да, аренда верная / 🏷 Это продажа / ✏️ Исправить цену / ❌ Отмена. */
+function rentSanityKeyboard(key) {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '✅ Да, аренда верная', callback_data: buildPropertyCallback('rentok', key) }],
+        [{ text: '🏷 Это продажа', callback_data: buildPropertyCallback('tosale', key) }],
+        [
+          { text: '✏️ Исправить цену', callback_data: buildPropertyCallback('fixprice', key) },
+          { text: '❌ Отмена', callback_data: buildPropertyCallback('cancel', key) },
+        ],
+      ],
+    },
+  }
+}
 
 // Canonical missing-field keys (from the backend) → user-facing Russian labels.
 const PROPERTY_FIELD_LABELS = {
@@ -164,6 +270,12 @@ function renderPropertyCard(parsed) {
   if (p.missingFields && p.missingFields.length) {
     lines.push('', `Не хватает: ${p.missingFields.join(', ')}`)
   }
+  // TELEGRAM-PROPERTY-RENT-PRICE-SANITY-1 — surface a suspicious rent price inline so the user never
+  // sees a confidently-presented absurd "12 000 000 ₽/мес" without a guard.
+  if (p.rentPriceNeedsConfirmation && !p.rentPriceConfirmed) {
+    lines.push('', renderRentSanityWarning(p))
+    return lines.join('\n')
+  }
   lines.push('', 'Проверьте черновик и подтвердите ниже.')
   return lines.join('\n')
 }
@@ -174,6 +286,7 @@ module.exports = {
   PROPERTY_CREATE_COPY,
   PROPERTY_FIELD_LABELS,
   PROPERTY_PARSE_COPY,
+  RENT_PRICE_SANITY_LIMITS,
   buildPropertyCallback,
   parsePropertyCallback,
   propertyDraftKeyboard,
@@ -184,4 +297,12 @@ module.exports = {
   messageFromPropertyParseOutcome,
   dealLabelFromInternal,
   propertyTypeLabelFromInternal,
+  rentPriceSanityLevel,
+  isCommercialDraft,
+  applyRentSanity,
+  convertDraftToSale,
+  patchDraftPrice,
+  confirmRentPrice,
+  renderRentSanityWarning,
+  rentSanityKeyboard,
 }
