@@ -111,10 +111,9 @@ const NAV_ITEMS: ResultItem[] = [
     id: 'nav-settings', title: 'Настройки', subtitle: 'Профиль, тариф, интеграции', type: 'nav', route: '/app/settings',
     icon: <SpotIc d={<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>} />,
   },
-  {
-    id: 'nav-reports', title: 'Отчёты', subtitle: 'Аналитика и статистика', type: 'nav', route: '/app/reports',
-    icon: <SpotIc d={<><path d="M3 17l6-6 4 4 8-9" /><path d="M14 6h7v7" /></>} />,
-  },
+  // FE-STUB-PAGES-1 — "Отчёты" is a placeholder shell (no backend reports endpoint
+  // yet) and is gated off everywhere else via `modules.reports=false`. Removed from
+  // Spotlight so search never surfaces a "Coming Soon" page. Re-add when it's real.
   {
     id: 'nav-integrations', title: 'Интеграции', subtitle: 'Telegram, сторонние сервисы', type: 'nav', route: '/app/integrations',
     icon: <SpotIc d={<path d="M21 4L3 11l7 3 3 7 8-17z" />} />,

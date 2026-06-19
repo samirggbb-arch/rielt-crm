@@ -7,6 +7,7 @@ import { dealsApi } from '@/api/deals'
 import { getApiErrorMessage } from '@/api/errors'
 import { tasksApi } from '@/api/tasks'
 import { CreateDealModal } from '@/features/deals/components/CreateDealModal'
+import { CreateTaskPanel } from '@/features/tasks/components/CreateTaskPanel'
 import DealQuickView from '@/features/deals/components/DealQuickView'
 import ShowingQuickView from '@/features/deals/components/ShowingQuickView'
 import ClientQuickView from '@/features/clients/components/ClientQuickView'
@@ -16,7 +17,7 @@ import { useAuthStore } from '@/store/authStore'
 import type { AnalyticsData } from '@/types/analytics'
 import type { Client, ClientStatus } from '@/types/client'
 import type { Deal, DealShowing, DealStatus } from '@/types/deal'
-import type { Task } from '@/types/task'
+import type { Task, TaskPriority } from '@/types/task'
 import { formatPhone, getTelegramId } from '@/utils/formatContact'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -881,6 +882,38 @@ function NewLeadsCard({ clients, onOpenClient }: { clients: Client[]; onOpenClie
 }
 
 // ── Main Dashboard Page ────────────────────────────────────────────────────
+// FE-AI-TELEGRAM-CLARITY-1 — short, practical explanation of what the Telegram
+// bot + AI assistant do and how AI Coins are charged, plus a connect CTA. Pure
+// presentational: no API calls, no spend logic, no Telegram backend behavior.
+function AiTelegramHint() {
+  return (
+    <div className="comisio-card" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+      <span
+        aria-hidden="true"
+        style={{ flexShrink: 0, width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 9, background: 'var(--c-accent-soft)', color: 'var(--c-accent)' }}
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+          <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.24 3.64 11.95c-.88-.25-.89-.86.2-1.3L19.83 4.6c.73-.33 1.43.18 1.15 1.3l-3.26 15.32c-.19.91-.74 1.13-1.5.71L12.5 17.7l-1.99 1.93c-.23.23-.42.42-.86.42z" />
+        </svg>
+      </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="text-[13px] font-bold" style={{ color: 'var(--c-ink)' }}>Telegram-бот и ИИ-ассистент</div>
+        <p className="mt-1 text-[12px] leading-snug" style={{ color: 'var(--c-muted)' }}>
+          Telegram-бот помогает разобрать заявки, объекты и задачи из сообщений. Быстрый разбор без ИИ — бесплатный. ИИ-коины списываются только когда используется реальный ИИ-анализ.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          <Link to="/app/integrations" className="text-[12px] font-semibold" style={{ color: 'var(--c-accent)' }}>
+            Подключить Telegram →
+          </Link>
+          <Link to="/app/settings" className="text-[12px] font-medium" style={{ color: 'var(--c-muted)' }}>
+            Тариф и ИИ-коины
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function DashboardPage() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.user)
@@ -891,6 +924,12 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  // TASK-CREATE-MODAL-DASHBOARD-PARITY-1: host the create-task modal on the
+  // dashboard tasks widget, reusing the same CreateTaskPanel + tasksApi.create
+  // flow as TasksPage and the layout FAB (no new component, no API change).
+  const [createTaskOpen, setCreateTaskOpen] = useState(false)
+  const [taskModalClients, setTaskModalClients] = useState<Client[]>([])
+  const [taskModalSaving, setTaskModalSaving] = useState(false)
   const [quickViewDeal, setQuickViewDeal] = useState<Deal | null>(null)
   const [quickViewShowing, setQuickViewShowing] = useState<ExtendedShowing | null>(null)
   const [quickViewClient, setQuickViewClient] = useState<Client | null>(null)
@@ -985,6 +1024,55 @@ export default function DashboardPage() {
     }
   }
 
+  // TASK-CREATE-MODAL-DASHBOARD-PARITY-1: open the dashboard create-task modal.
+  // Lazy-fetch the full client list on first open (the dashboard `clients` state
+  // only holds the 10 most recent for the leads card).
+  async function openCreateTaskModal() {
+    setCreateTaskOpen(true)
+    if (taskModalClients.length === 0) {
+      try {
+        const res = await clientsApi.getAll({ limit: 100, sortBy: 'fullName', sortOrder: 'asc' })
+        setTaskModalClients(res.data.data)
+      } catch {
+        /* can still create a task without linking a client */
+      }
+    }
+  }
+
+  // Same tasksApi.create payload as TasksPage — no API contract change. RE-THROWS
+  // on error (we never catch the create) so CreateTaskPanel keeps the modal open
+  // with an inline error + preserved values (parity with TasksPage). The list
+  // refresh is isolated so a refresh failure never surfaces as a create error.
+  async function createTaskFromDashboard(data: {
+    title: string
+    description: string
+    priority: TaskPriority
+    dueDate: string
+    dueTime: string
+    clientId: string
+  }) {
+    setTaskModalSaving(true)
+    try {
+      const dueAt = data.dueDate ? `${data.dueDate}T${data.dueTime || '00:00'}:00` : null
+      await tasksApi.create({
+        title: data.title,
+        description: data.description,
+        priority: data.priority,
+        dueAt,
+        clientId: data.clientId || null,
+      })
+      window.dispatchEvent(new Event('tasks-changed'))
+      try {
+        const fresh = await tasksApi.getAll()
+        setTasks(fresh)
+      } catch {
+        /* list refresh is best-effort; the task was created successfully */
+      }
+    } finally {
+      setTaskModalSaving(false)
+    }
+  }
+
   // ── Deal stage move (dashboard funnel) ────────────────────────────────
   async function moveDeal(dealId: string, targetStatus: DealStatus) {
     const deal = deals.find(d => d.id === dealId)
@@ -1068,6 +1156,9 @@ export default function DashboardPage() {
             {/* ── AI weekly report (the genuine cached AI surface) ───── */}
             <WeeklyReportWidget />
 
+            {/* ── FE-AI-TELEGRAM-CLARITY-1: what Telegram/AI does + coin policy ── */}
+            <AiTelegramHint />
+
             {/* ── KPI Cubes ────────────────────────────────────────── */}
             <KpiCubesRow
               kpi={analytics?.kpi}
@@ -1117,9 +1208,22 @@ export default function DashboardPage() {
                           title="Задачи на сегодня"
                           sub={`${activeTasks.length} активных · ${overdueTasks.length} просрочено`}
                           action={
-                            <Link to="/app/tasks" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
-                              Все →
-                            </Link>
+                            <div className="flex items-center gap-3">
+                              {/* TASK-CREATE-MODAL-DASHBOARD-PARITY-1: opens the same
+                                  CreateTaskPanel flow as TasksPage / the FAB. */}
+                              <button
+                                type="button"
+                                onClick={() => void openCreateTaskModal()}
+                                className="text-[12px] font-medium"
+                                style={{ color: 'var(--c-accent)' }}
+                                title="Новая задача"
+                              >
+                                + Задача
+                              </button>
+                              <Link to="/app/tasks" className="text-[12px] font-medium" style={{ color: 'var(--c-accent)' }}>
+                                Все →
+                              </Link>
+                            </div>
                           }
                         />
                         <CTasksList tasks={todayTasks} onToggle={toggleTask} onOpen={setQuickViewTask} />
@@ -1145,6 +1249,17 @@ export default function DashboardPage() {
             setDeals(prev => [deal, ...prev])
             void loadDashboard()
           }}
+        />
+      )}
+
+      {/* TASK-CREATE-MODAL-DASHBOARD-PARITY-1: dashboard-hosted create-task modal,
+          reusing the shared CreateTaskPanel. Independent of the layout FAB modal. */}
+      {createTaskOpen && (
+        <CreateTaskPanel
+          clients={taskModalClients}
+          saving={taskModalSaving}
+          onCreate={createTaskFromDashboard}
+          onClose={() => setCreateTaskOpen(false)}
         />
       )}
 
