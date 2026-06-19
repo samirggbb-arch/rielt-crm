@@ -8,6 +8,8 @@ import { validateProductionEnv } from './config/env'
 import { logger } from './utils/logger'
 import { resolveFrontendDistPath } from './utils/frontend-dist'
 import { errorMiddleware } from './middleware/error.middleware'
+import { authMiddleware } from './middleware/auth.middleware'
+import { requireVerifiedEmail } from './middleware/requireVerifiedEmail.middleware'
 import { parseLoadTestBypassIps, isLoadTestBypassIp } from './utils/load-test-bypass'
 import authRoutes from './routes/auth.routes'
 import clientsRoutes from './routes/clients.routes'
@@ -139,6 +141,16 @@ app.use('/api/auth/login', authLimiter)
 app.use('/api/auth/signup', authLimiter)
 app.use('/api/auth/telegram-miniapp', authLimiter)
 
+// ── Verification resend rate limit (AUTH-EMAIL-VERIFICATION-1) ──────────────────
+// Stricter than global; additive on top of the per-user cooldown enforced in the
+// service. Abuse protection for the resend endpoint (email-send amplification).
+const verificationResendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: 'Слишком много запросов на письмо, попробуйте позже' },
+})
+app.use('/api/auth/resend-verification', verificationResendLimiter)
+
 // ── Upload rate limit (avatar / photos) ───────────────────────────────────────
 // Separate counter, independent from global — allows up to 20 uploads per 15 min.
 // Must be registered before the settings route handler.
@@ -150,15 +162,21 @@ const uploadLimiter = rateLimit({
 app.use('/api/settings/profile', uploadLimiter)
 
 app.use('/api/auth', authRoutes)
-app.use('/api/clients', clientsRoutes)
-app.use('/api/analytics', analyticsRoutes)
-app.use('/api/deals', dealsRoutes)
-app.use('/api/properties', propertiesRoutes)
+// AUTH-EMAIL-VERIFICATION-1 — CRM/AI route groups are gated behind email verification
+// when EMAIL_VERIFICATION_REQUIRED === 'true' (otherwise requireVerifiedEmail is a no-op).
+// authMiddleware runs first to populate req.userId (the routers also auth per-route — a
+// harmless second pass). Only fully-authenticated groups are gated; settings/avito/telegram
+// are left as-is (avito/telegram expose public OAuth/webhook paths).
+const verifiedGate = [authMiddleware, requireVerifiedEmail]
+app.use('/api/clients', verifiedGate, clientsRoutes)
+app.use('/api/analytics', verifiedGate, analyticsRoutes)
+app.use('/api/deals', verifiedGate, dealsRoutes)
+app.use('/api/properties', verifiedGate, propertiesRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/avito', avitoRoutes)
-app.use('/api/tasks', tasksRoutes)
-app.use('/api/ai', aiRoutes)
+app.use('/api/tasks', verifiedGate, tasksRoutes)
+app.use('/api/ai', verifiedGate, aiRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime() })

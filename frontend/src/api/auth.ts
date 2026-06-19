@@ -6,6 +6,9 @@ export interface RegisterPayload { fullName: string; email: string; password: st
 export interface ForgotPayload { email: string }
 export interface ResetPayload { token: string; newPassword: string }
 export interface ChangePasswordPayload { currentPassword: string; newPassword: string }
+// AUTH-EMAIL-VERIFICATION-1
+export interface ResendVerificationResult { success: boolean; alreadyVerified?: boolean; devVerificationLink?: string }
+export interface VerifyEmailResult { success: boolean; status: 'verified' | 'already' }
 // Backend has no email-confirmation flow today — register always returns an authenticated
 // session. The previous `pending_confirmation` variant was dead code (the API client never
 // produced it); dropping it removes a misleading branch from RegisterPage.
@@ -36,5 +39,17 @@ export const authApi = {
 
   async logout(): Promise<void> {
     await api.post('/auth/logout')
+  },
+
+  // AUTH-EMAIL-VERIFICATION-1 — resend the confirmation email (authenticated user).
+  async resendVerification(): Promise<ResendVerificationResult> {
+    const res = await api.post<ResendVerificationResult>('/auth/resend-verification')
+    return res.data
+  },
+
+  // AUTH-EMAIL-VERIFICATION-1 — confirm an email via the raw token from the link.
+  async verifyEmail(token: string): Promise<VerifyEmailResult> {
+    const res = await api.post<VerifyEmailResult>('/auth/verify-email', { token })
+    return res.data
   },
 }

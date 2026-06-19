@@ -33,13 +33,18 @@ interface User {
   email: string
   companyName?: string
   avatarUrl?: string
+  // AUTH-EMAIL-VERIFICATION-1 — verification status carried from login/signup/me.
+  emailVerified?: boolean
 }
 
 interface AuthState {
   user: User | null
   token: null
   initialized: boolean
-  setAuth: (user: User) => void
+  // AUTH-EMAIL-VERIFICATION-1 — whether the backend gate is on (EMAIL_VERIFICATION_REQUIRED).
+  // Combined with user.emailVerified to decide routing to the "confirm email" screen.
+  verificationRequired: boolean
+  setAuth: (user: User, meta?: { verificationRequired?: boolean }) => void
   setInitialized: (initialized: boolean) => void
   logout: () => void
 }
@@ -50,14 +55,16 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       initialized: false,
-      setAuth: (user) => set({ user, token: null, initialized: true }),
+      verificationRequired: false,
+      setAuth: (user, meta) =>
+        set({ user, verificationRequired: meta?.verificationRequired ?? false, token: null, initialized: true }),
       setInitialized: (initialized) => set({ initialized }),
-      logout: () => set({ user: null, token: null, initialized: true }),
+      logout: () => set({ user: null, token: null, initialized: true, verificationRequired: false }),
     }),
     {
       name: 'auth-storage-v2',
       storage: createJSONStorage(resolveAuthStorage),
-      partialize: (state) => ({ user: state.user }),
+      partialize: (state) => ({ user: state.user, verificationRequired: state.verificationRequired }),
     },
   ),
 )

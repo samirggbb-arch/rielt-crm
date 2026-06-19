@@ -8,6 +8,8 @@ import LoginPage from '@/features/auth/pages/LoginPage'
 import RegisterPage from '@/features/auth/pages/RegisterPage'
 import ForgotPasswordPage from '@/features/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from '@/features/auth/pages/ResetPasswordPage'
+import VerifyPendingPage from '@/features/auth/pages/VerifyPendingPage'
+import VerifyEmailPage from '@/features/auth/pages/VerifyEmailPage'
 import DashboardLayout from '@/components/layout/DashboardLayout'
 import AppSectionPage from '@/features/dashboard/AppSectionPage'
 
@@ -55,11 +57,19 @@ function lazyRoute(element: React.ReactNode) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>
 }
 
-function PrivateRoute({ children }: { children: React.ReactNode }) {
+function PrivateRoute({ children, requireVerified = false }: { children: React.ReactNode; requireVerified?: boolean }) {
   const user = useAuthStore((s) => s.user)
   const initialized = useAuthStore((s) => s.initialized)
+  const verificationRequired = useAuthStore((s) => s.verificationRequired)
   if (!initialized) return null
-  return user ? <>{children}</> : <Navigate to="/auth/login" replace />
+  if (!user) return <Navigate to="/auth/login" replace />
+  // AUTH-EMAIL-VERIFICATION-1 — when the gate is on, an unverified user is routed to the
+  // confirm-email screen. `emailVerified === false` is explicit: legacy/persisted sessions
+  // without the field (undefined) are treated as verified, so they are never gated.
+  if (requireVerified && verificationRequired && user.emailVerified === false) {
+    return <Navigate to="/auth/verify-pending" replace />
+  }
+  return <>{children}</>
 }
 
 function AdminRoute() {
@@ -124,6 +134,9 @@ export const router = createBrowserRouter([
   { path: '/auth/signup', element: <RegisterPage /> },
   { path: '/auth/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/auth/reset-password', element: <ResetPasswordPage /> },
+  // AUTH-EMAIL-VERIFICATION-1 — public verification screens (no PrivateRoute → no loops).
+  { path: '/auth/verify-pending', element: <VerifyPendingPage /> },
+  { path: '/auth/verify-email', element: <VerifyEmailPage /> },
   {
     path: '/tg',
     element: lazyRoute(<TelegramLayout />),
@@ -142,7 +155,7 @@ export const router = createBrowserRouter([
   {
     path: '/admin',
     element: (
-      <PrivateRoute>
+      <PrivateRoute requireVerified>
         <AdminRoute />
       </PrivateRoute>
     ),
@@ -153,7 +166,7 @@ export const router = createBrowserRouter([
   {
     path: '/app',
     element: (
-      <PrivateRoute>
+      <PrivateRoute requireVerified>
         <DashboardLayout />
       </PrivateRoute>
     ),

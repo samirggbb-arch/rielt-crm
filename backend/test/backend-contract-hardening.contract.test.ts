@@ -79,6 +79,7 @@ const MUTATION_EXCEPTIONS: Array<{ file: string; pattern: RegExp; reason: string
   // auth flows (validate middleware применён к login/signup/forgot/reset/change-password; logout + telegram-miniapp special):
   { file: 'auth.routes.ts', pattern: /router\.post\(\s*['"]\/logout['"]/, reason: 'POST /logout — clears cookie, no body' },
   { file: 'auth.routes.ts', pattern: /router\.post\(\s*['"]\/telegram-miniapp['"]/, reason: 'POST /telegram-miniapp — initData verified through verifyTelegramInitData (covered by telegram-backend.contract.test.ts + telegramInitData.test.ts)' },
+  { file: 'auth.routes.ts', pattern: /router\.post\(\s*['"]\/resend-verification['"]/, reason: 'POST /resend-verification — no body (server resends from req.userId via authMiddleware); rate-limited + per-user cooldown, covered by auth-email-verification.test.ts (AUTH-EMAIL-VERIFICATION-1)' },
   // telegram bot routes (self-auth via x-telegram-bot-secret + inline required-field checks):
   { file: 'telegram.routes.ts', pattern: /router\.post\(\s*['"]\/link-token['"]/, reason: 'POST /link-token — no body needed (server generates token from req.userId)' },
   { file: 'telegram.routes.ts', pattern: /router\.delete\(\s*['"]\/connection['"]/, reason: 'DELETE /connection — no body' },

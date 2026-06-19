@@ -29,6 +29,11 @@ export const ChangePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Новый пароль должен быть не короче 8 символов').max(128),
 })
 
+// AUTH-EMAIL-VERIFICATION-1 — raw token from the verification link.
+export const VerifyEmailSchema = z.object({
+  token: z.string().min(1, 'Токен обязателен').max(256),
+})
+
 // ── Tasks ─────────────────────────────────────────────────────────────────────
 
 export const CreateTaskSchema = z.object({

@@ -90,11 +90,59 @@ export async function me(req: AuthRequest, res: Response) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
-      select: { id: true, email: true, fullName: true, avatarUrl: true, createdAt: true },
+      select: { id: true, email: true, fullName: true, avatarUrl: true, createdAt: true, emailVerifiedAt: true },
     })
-    res.json({ user })
+    // AUTH-EMAIL-VERIFICATION-1 — expose verification status + whether the gate is on,
+    // so the client can route an unverified user to the "confirm email" screen.
+    res.json({
+      user,
+      emailVerified: Boolean(user?.emailVerifiedAt),
+      verificationRequired: authService.isEmailVerificationRequired(),
+    })
   } catch {
     res.status(500).json({ error: 'Failed to fetch user', code: 'SERVER_ERROR' })
+  }
+}
+
+// AUTH-EMAIL-VERIFICATION-1 — resend the confirmation email for the AUTHENTICATED user.
+// Authenticated-only → no account-enumeration surface. Generic 200 on success;
+// 429 RESEND_COOLDOWN when called too soon; 200 alreadyVerified when nothing to do.
+export async function resendVerification(req: AuthRequest, res: Response) {
+  try {
+    const result = await authService.resendEmailVerification(req.userId!)
+    if (result.cooldown) {
+      res.status(429).json({ error: 'Письмо уже отправлено. Подождите перед повторной отправкой.', code: 'RESEND_COOLDOWN' })
+      return
+    }
+    res.json({
+      success: true,
+      alreadyVerified: result.alreadyVerified,
+      ...(result.devLink ? { devVerificationLink: result.devLink } : {}),
+    })
+  } catch {
+    res.status(500).json({ error: 'Failed to resend verification', code: 'SERVER_ERROR' })
+  }
+}
+
+// AUTH-EMAIL-VERIFICATION-1 — confirm an email via the raw token. Token-based, so it
+// never reveals whether an email exists. Distinguishes expired vs invalid; idempotent
+// for an already-verified account.
+export async function verifyEmail(req: Request, res: Response) {
+  try {
+    const { token } = req.body as { token?: string }
+    if (!token || typeof token !== 'string') {
+      res.status(400).json({ error: 'Invalid or expired link', code: 'VERIFICATION_TOKEN_INVALID' })
+      return
+    }
+    const result = await authService.verifyEmail(token)
+    res.json({ success: true, status: result.status })
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'VERIFICATION_TOKEN_EXPIRED') {
+      res.status(400).json({ error: 'Ссылка устарела. Отправьте новое письмо.', code: 'VERIFICATION_TOKEN_EXPIRED' })
+      return
+    }
+    // VERIFICATION_TOKEN_INVALID covers: not found, consumed-but-unverified, missing user.
+    res.status(400).json({ error: 'Ссылка недействительна.', code: 'VERIFICATION_TOKEN_INVALID' })
   }
 }
 

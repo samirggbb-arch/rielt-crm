@@ -50,7 +50,16 @@ export default function LoginPage() {
     setShowForgotHint(false)
     try {
       const body = await authApi.login(data)
-      setAuth(body.user)
+      setAuth(
+        { ...body.user, emailVerified: body.emailVerified ?? true },
+        { verificationRequired: body.verificationRequired ?? false },
+      )
+      // AUTH-EMAIL-VERIFICATION-1 — route unverified users to the confirm-email screen
+      // when the gate is on (existing/backfilled users are verified → unaffected).
+      if (body.verificationRequired && !body.emailVerified) {
+        navigate('/auth/verify-pending')
+        return
+      }
       try {
         const { data: adminData } = await adminApi.access()
         navigate(adminData.isAdmin ? '/admin' : '/app/dashboard')

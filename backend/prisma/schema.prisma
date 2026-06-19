@@ -15,11 +15,16 @@ model User {
   companyName    String?
   password       String
   avatarUrl      String?
+  // AUTH-EMAIL-VERIFICATION-1 — null = unverified. Existing users are backfilled to
+  // CURRENT_TIMESTAMP in the migration so the live base is never locked out when the
+  // EMAIL_VERIFICATION_REQUIRED flag is enabled. Additive & nullable — non-destructive.
+  emailVerifiedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   clients              Client[]
   resetTokens          PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   deals                Deal[]
   properties           Property[]
   settings             UserSettings?
@@ -45,6 +50,25 @@ model PasswordResetToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("password_reset_tokens")
+}
+
+// AUTH-EMAIL-VERIFICATION-1 — single-use, hashed, expiring email-verification tokens.
+// Only the SHA-256 hash of the raw token is stored (never the raw token). `usedAt`
+// enforces single-use; `expiresAt` enforces TTL; `sentAt` backs the resend cooldown.
+// Additive: a new table, no change to existing models beyond the User relation.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  sentAt    DateTime  @default(now())
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
 }
 
 model Client {

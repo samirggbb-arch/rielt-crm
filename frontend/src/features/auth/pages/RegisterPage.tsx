@@ -66,8 +66,18 @@ export default function RegisterPage() {
         password: data.password,
         companyName: data.companyName,
       })
-      setAuth(result.auth.user)
-      navigate('/app/dashboard')
+      const auth = result.auth
+      setAuth(
+        { ...auth.user, emailVerified: auth.emailVerified ?? true },
+        { verificationRequired: auth.verificationRequired ?? false },
+      )
+      // AUTH-EMAIL-VERIFICATION-1 — when the gate is on, new accounts are unverified →
+      // go to the confirm-email screen instead of the dashboard.
+      if (auth.verificationRequired && !auth.emailVerified) {
+        navigate('/auth/verify-pending')
+      } else {
+        navigate('/app/dashboard')
+      }
     } catch (error) {
       setServerError(describeRegisterError(error))
       const code = getApiErrorCode(error)

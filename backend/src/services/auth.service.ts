@@ -2,8 +2,134 @@ import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import prisma from '../utils/prisma'
 import { signToken } from '../utils/jwt'
-import { sendPasswordResetEmail } from '../utils/email'
+import { sendPasswordResetEmail, sendEmailVerificationEmail } from '../utils/email'
 import { getSupabaseAuth, isSupabaseConfigured } from '../utils/supabase'
+import { ensureAiCreditAccount } from './ai-credits.service'
+import { logger } from '../utils/logger'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUTH-EMAIL-VERIFICATION-1 — email verification (flag-gated, default OFF)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Hard gate is ON only when EMAIL_VERIFICATION_REQUIRED === 'true'. Default OFF so
+ *  rollout is safe before SMTP is configured (no lockout of the live user base). */
+export function isEmailVerificationRequired(): boolean {
+  return process.env.EMAIL_VERIFICATION_REQUIRED === 'true'
+}
+
+/** Only the SHA-256 hash of the raw token is ever stored / compared. */
+function hashVerificationToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex')
+}
+
+function verificationTtlMinutes(): number {
+  const v = Number(process.env.EMAIL_VERIFICATION_TTL_MINUTES)
+  // Clamp into the 30–60 min product range; default 45.
+  if (!Number.isFinite(v) || v <= 0) return 45
+  return Math.min(60, Math.max(30, Math.round(v)))
+}
+
+/** App URL base for the verification link. Uses the first FRONTEND_URL entry; warns
+ *  (never hard-fails) if it would emit a localhost link under NODE_ENV=production. */
+function appUrlBase(): string {
+  const base = (process.env.FRONTEND_URL || '').split(',').map((s) => s.trim()).filter(Boolean)[0]
+    || 'http://localhost:5173'
+  if (process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/.test(base)) {
+    logger.warn('[auth] verification link base is localhost in production — set FRONTEND_URL')
+  }
+  return base.replace(/\/+$/, '')
+}
+
+/** Create a fresh single-use token (invalidating prior unused ones) and email it.
+ *  Best-effort delivery: a missing/failing SMTP never throws. Returns an optional
+ *  devLink ONLY when EMAIL_VERIFICATION_DEV_RETURN_LINK === 'true' (staging testing). */
+export async function issueEmailVerification(
+  userId: string,
+  email: string,
+): Promise<{ delivered: boolean; devLink?: string }> {
+  const rawToken = crypto.randomBytes(32).toString('hex')
+  const tokenHash = hashVerificationToken(rawToken)
+  const ttl = verificationTtlMinutes()
+  const expiresAt = new Date(Date.now() + ttl * 60 * 1000)
+
+  // Single active token per user — drop prior unused ones.
+  await prisma.emailVerificationToken.deleteMany({ where: { userId, usedAt: null } })
+  await prisma.emailVerificationToken.create({ data: { userId, tokenHash, expiresAt } })
+
+  const verifyLink = `${appUrlBase()}/auth/verify-email?token=${rawToken}`
+  const { delivered } = await sendEmailVerificationEmail(email, verifyLink, ttl)
+
+  const devReturn = process.env.EMAIL_VERIFICATION_DEV_RETURN_LINK === 'true'
+  return { delivered, devLink: devReturn ? verifyLink : undefined }
+}
+
+/** Resend, for an authenticated unverified user. Enforces a per-user cooldown.
+ *  Returns flags so the controller can respond without leaking account existence. */
+export async function resendEmailVerification(
+  userId: string,
+): Promise<{ sent: boolean; alreadyVerified: boolean; cooldown: boolean; devLink?: string }> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, emailVerifiedAt: true },
+  })
+  if (!user) return { sent: false, alreadyVerified: false, cooldown: false }
+  if (user.emailVerifiedAt) return { sent: false, alreadyVerified: true, cooldown: false }
+
+  const cooldownSec = Number(process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS) || 60
+  const last = await prisma.emailVerificationToken.findFirst({
+    where: { userId },
+    orderBy: { sentAt: 'desc' },
+    select: { sentAt: true },
+  })
+  if (last && Date.now() - last.sentAt.getTime() < cooldownSec * 1000) {
+    return { sent: false, alreadyVerified: false, cooldown: true }
+  }
+
+  const { devLink } = await issueEmailVerification(user.id, user.email)
+  return { sent: true, alreadyVerified: false, cooldown: false, devLink }
+}
+
+/** Verify a raw token: hash → lookup → single-use + expiry checks → mark verified +
+ *  provision trial credits (idempotent). Token-based, so it never reveals an email. */
+export async function verifyEmail(rawToken: string): Promise<{ status: 'verified' | 'already' }> {
+  const tokenHash = hashVerificationToken(rawToken)
+  const record = await prisma.emailVerificationToken.findUnique({ where: { tokenHash } })
+  if (!record) throw new Error('VERIFICATION_TOKEN_INVALID')
+
+  const user = await prisma.user.findUnique({
+    where: { id: record.userId },
+    select: { id: true, emailVerifiedAt: true },
+  })
+  if (!user) throw new Error('VERIFICATION_TOKEN_INVALID')
+
+  // Single-use: a consumed token is only "ok" if the account is already verified
+  // (idempotent re-click), otherwise it is invalid.
+  if (record.usedAt) {
+    if (user.emailVerifiedAt) return { status: 'already' }
+    throw new Error('VERIFICATION_TOKEN_INVALID')
+  }
+  if (record.expiresAt < new Date()) throw new Error('VERIFICATION_TOKEN_EXPIRED')
+
+  if (user.emailVerifiedAt) {
+    // Already verified by an earlier token — consume this one, treat as success.
+    await prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })
+    return { status: 'already' }
+  }
+
+  await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } })
+  await prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })
+
+  // Provision trial AI credits on first verification. ensureAiCreditAccount is
+  // idempotent (returns the existing account) → no double-grant on repeat calls.
+  // Best-effort: a provisioning hiccup must never fail an otherwise-good verification.
+  try {
+    await ensureAiCreditAccount(user.id, 'trial')
+  } catch {
+    logger.warn('[auth] trial credit provisioning failed after verification (will retry on next access)')
+  }
+
+  return { status: 'verified' }
+}
 
 function mapSupabaseSession(session: { access_token: string; expires_in?: number; user: { id: string; email?: string; user_metadata: Record<string, unknown> } }) {
   return {
@@ -47,13 +173,32 @@ export async function register(fullName: string, email: string, password: string
   if (existing) throw new Error('EMAIL_TAKEN')
 
   const hashed = await bcrypt.hash(password, 12)
+  // AUTH-EMAIL-VERIFICATION-1 — new accounts start UNVERIFIED (emailVerifiedAt defaults
+  // to null). Trial AI credits are NOT provisioned here — only on successful verification.
   const user = await prisma.user.create({
     data: { fullName, email, password: hashed, companyName },
     select: { id: true, fullName: true, email: true, companyName: true },
   })
 
+  // Best-effort: issuing/sending the verification email must never fail signup.
+  let devVerificationLink: string | undefined
+  try {
+    const { devLink } = await issueEmailVerification(user.id, user.email)
+    devVerificationLink = devLink
+  } catch {
+    logger.warn('[auth] could not issue verification email on signup (user created)')
+  }
+
+  // A session is still issued so the user can reach the "confirm email" screen.
   const token = signToken({ userId: user.id, email: user.email })
-  return { user, token, expiresIn: 604800 }
+  return {
+    user,
+    token,
+    expiresIn: 604800,
+    emailVerified: false,
+    verificationRequired: isEmailVerificationRequired(),
+    ...(devVerificationLink ? { devVerificationLink } : {}),
+  }
 }
 
 export async function login(email: string, password: string) {
@@ -77,7 +222,16 @@ export async function login(email: string, password: string) {
 
   const token = signToken({ userId: user.id, email: user.email })
   const { password: _pw, ...safeUser } = user
-  return { user: safeUser, token, expiresIn: 604800 }
+  return {
+    user: safeUser,
+    token,
+    expiresIn: 604800,
+    // AUTH-EMAIL-VERIFICATION-1 — surface status so the client can route an unverified
+    // user to the "confirm email" screen when the gate is on. Existing users are
+    // backfilled verified, so they are unaffected.
+    emailVerified: Boolean(user.emailVerifiedAt),
+    verificationRequired: isEmailVerificationRequired(),
+  }
 }
 
 export async function forgotPassword(email: string) {
