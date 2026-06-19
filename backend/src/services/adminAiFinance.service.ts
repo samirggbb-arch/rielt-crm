@@ -39,6 +39,9 @@ export interface AiFinanceUsageRow {
   userName: string | null
   userCompany: string | null
   actionType: string | null
+  relatedEntityType: string | null
+  /** Human display label for the "ДЕЙСТВИЕ" column — distinguishes enrichment/assistant/etc. */
+  actionLabel: string
   provider: string | null
   model: string | null
   inputTokens: number | null
@@ -73,6 +76,29 @@ export function buildWhere(filters: AiFinanceFilters): Prisma.AiUsageLedgerWhere
   return where
 }
 
+// AI-COINS-DEBIT-AND-ENRICHMENT-LABEL-AUDIT-1 — the ledger reuses the `lead_parsing` operationType
+// for several Telegram AI features (no new Prisma enum / no migration). The admin "ДЕЙСТВИЕ" column
+// must still distinguish them, so derive a display label from relatedEntityType first, then fall back
+// to a friendly actionType label, then the raw actionType.
+const RELATED_ENTITY_ACTION_LABELS: Record<string, string> = {
+  telegram_lead_enrichment: 'AI-рекомендации по лиду',
+  telegram_ai_assistant: 'Telegram AI-ассистент',
+  telegram_intent_classification: 'Классификация заявки',
+  telegram_voice: 'Голосовой разбор',
+}
+const ACTION_TYPE_LABELS: Record<string, string> = {
+  lead_parsing: 'Разбор лида',
+  voice_transcription: 'Голосовой разбор',
+}
+
+export function actionDisplayLabel(actionType: string | null, relatedEntityType: string | null): string {
+  if (relatedEntityType && RELATED_ENTITY_ACTION_LABELS[relatedEntityType]) {
+    return RELATED_ENTITY_ACTION_LABELS[relatedEntityType]
+  }
+  if (actionType && ACTION_TYPE_LABELS[actionType]) return ACTION_TYPE_LABELS[actionType]
+  return actionType ?? '—'
+}
+
 export function csvEscape(val: unknown): string {
   if (val == null) return ''
   const str = String(val)
@@ -88,7 +114,7 @@ export function buildCsvRow(row: AiFinanceUsageRow): string {
 
 export const CSV_HEADERS = [
   'id', 'createdAt', 'userId', 'userEmail', 'userName',
-  'actionType', 'provider', 'model',
+  'actionType', 'relatedEntityType', 'actionLabel', 'provider', 'model',
   'inputTokens', 'outputTokens', 'cachedInputTokens',
   'providerCostUsd', 'providerCostRub', 'durationMs', 'callStatus',
   'creditsDelta', 'creditsBalanceAfter',
@@ -124,6 +150,7 @@ function serializeRow(
     createdAt: Date
     userId: string
     actionType: string | null
+    relatedEntityType: string | null
     provider: string | null
     model: string | null
     inputTokens: number | null
@@ -141,6 +168,7 @@ function serializeRow(
   const userInfo = userMap.get(row.userId)
   return {
     ...row,
+    actionLabel: actionDisplayLabel(row.actionType, row.relatedEntityType),
     providerCostUsd: row.providerCostUsd != null ? Number(row.providerCostUsd) : null,
     providerCostRub: row.providerCostRub != null ? Number(row.providerCostRub) : null,
     userEmail: userInfo?.email ?? null,
@@ -154,6 +182,7 @@ const ROW_SELECT = {
   createdAt: true,
   userId: true,
   actionType: true,
+  relatedEntityType: true,
   provider: true,
   model: true,
   inputTokens: true,

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { validateEnrichmentResponse, buildEnrichUserPrompt } from '../src/services/telegram-enrich.service'
+import { calculateSpendBreakdown, getActionCreditCost } from '../src/services/ai-credits.service'
 
 // AI-DRAFT-ENRICHMENT-1 — backend lead-draft enrichment: strict server-side validation of the model
 // output, compact privacy-safe prompt, bot-secret guarded route, ledger via the EXISTING
@@ -82,6 +83,34 @@ test('enrich service uses the EXISTING transport + no new operationType', () => 
 test('no migration / schema change shipped with enrichment', () => {
   const schema = readBack('prisma/schema.prisma')
   assert.ok(!/telegram_lead_enrichment/.test(schema), 'no new enum/value added to schema for enrichment')
+})
+
+// ── AI-COINS-DEBIT-AND-ENRICHMENT-LABEL-AUDIT-1 — billing actually debits the balance ──────
+test('billing: a successful enrichment costs exactly 1 coin and decrements the total balance by 1', () => {
+  assert.equal(getActionCreditCost('lead_parsing'), 1) // enrichment reuses lead_parsing (1 coin)
+  // calculateSpendBreakdown is the math spendAiCredits uses to decrement the account (monthly-first).
+  // Monthly covers it → monthlyCreditsUsed +1 (total available drops by 1).
+  const fromMonthly = calculateSpendBreakdown(100, 0, 1)
+  assert.deepEqual(fromMonthly, { fromMonthly: 1, fromPurchased: 0, total: 1 })
+  // Monthly exhausted → purchased balance -1 (total available drops by 1).
+  const fromPurchased = calculateSpendBreakdown(0, 50, 1)
+  assert.deepEqual(fromPurchased, { fromMonthly: 0, fromPurchased: 1, total: 1 })
+  // Empty account → no spend possible (gate denies; no debit).
+  assert.equal(calculateSpendBreakdown(0, 0, 1), null)
+})
+
+test('billing: enrich spend is gated, ordered after the aiUsed guard, success-stamped, no double charge', () => {
+  const svc = readBack('src/services/telegram.service.ts')
+  const block = svc.match(/export async function enrichLeadFromTelegram[\s\S]*?\n}/)?.[0] ?? ''
+  // 1) insufficient credits → aiSkipped, returns BEFORE any spend (no debit)
+  assert.ok(/if \(!balanceCheck\.allowed\)[\s\S]*?aiSkipped: true[\s\S]*?return/.test(block), 'gate returns aiSkipped before spend')
+  // 2) provider failure / unparseable → return ok:false BEFORE the single spend call (no debit)
+  const guardIdx = block.indexOf('!result.aiUsed')
+  const spendIdx = block.indexOf('spendAiCredits')
+  assert.ok(guardIdx > 0 && spendIdx > guardIdx, 'spend happens only after the aiUsed guard')
+  // 3) exactly one spend (no double charge) tagged success + the enrichment relatedEntityType
+  assert.equal((block.match(/spendAiCredits\(/g) ?? []).length, 1, 'exactly one debit per successful enrichment')
+  assert.ok(/relatedEntityType: 'telegram_lead_enrichment'/.test(block) && /callStatus: 'success'/.test(block), 'tagged enrichment + success')
 })
 
 // ── DEBUG-AI-ENRICHMENT-UNAVAILABLE-STAGING-1 — root cause: 300-token truncation → invalid JSON ──

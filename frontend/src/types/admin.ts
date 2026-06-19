@@ -169,6 +169,8 @@ export type AiFinanceUsageRow = {
   userName: string | null
   userCompany: string | null
   actionType: string | null
+  relatedEntityType: string | null
+  actionLabel: string
   provider: string | null
   model: string | null
   inputTokens: number | null

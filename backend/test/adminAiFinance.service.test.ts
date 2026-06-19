@@ -6,6 +6,7 @@ import {
   buildCsvRow,
   buildCsvContent,
   CSV_HEADERS,
+  actionDisplayLabel,
   type AiFinanceUsageRow,
 } from '../src/services/adminAiFinance.service'
 
@@ -87,6 +88,29 @@ test('csvEscape — Date is stringified via toString', () => {
   assert.equal(csvEscape(d), String(d))
 })
 
+// ── AI-COINS-DEBIT-AND-ENRICHMENT-LABEL-AUDIT-1 — "ДЕЙСТВИЕ" display mapping ───────────────
+test('actionDisplayLabel — Telegram AI features are distinguishable, not generic lead_parsing', () => {
+  // enrichment + assistant reuse actionType lead_parsing but carry a relatedEntityType
+  assert.equal(actionDisplayLabel('lead_parsing', 'telegram_lead_enrichment'), 'AI-рекомендации по лиду')
+  assert.equal(actionDisplayLabel('lead_parsing', 'telegram_ai_assistant'), 'Telegram AI-ассистент')
+  assert.equal(actionDisplayLabel('lead_parsing', 'telegram_intent_classification'), 'Классификация заявки')
+  assert.equal(actionDisplayLabel('voice_transcription', 'telegram_voice'), 'Голосовой разбор')
+})
+
+test('actionDisplayLabel — real lead parsing (no relatedEntityType) stays "Разбор лида"', () => {
+  assert.equal(actionDisplayLabel('lead_parsing', null), 'Разбор лида')
+})
+
+test('actionDisplayLabel — unknown relatedEntityType falls back to actionType label, then raw, then dash', () => {
+  assert.equal(actionDisplayLabel('lead_parsing', 'something_new'), 'Разбор лида') // unknown related → actionType label
+  assert.equal(actionDisplayLabel('weekly_report', null), 'weekly_report') // no friendly label → raw actionType
+  assert.equal(actionDisplayLabel(null, null), '—')
+})
+
+test('CSV_HEADERS expose relatedEntityType + actionLabel so enrichment is distinguishable in export', () => {
+  assert.ok(CSV_HEADERS.includes('relatedEntityType') && CSV_HEADERS.includes('actionLabel'))
+})
+
 // ── buildCsvRow + CSV_HEADERS ─────────────────────────────────────────────────
 
 const sampleRow: AiFinanceUsageRow = {
@@ -97,6 +121,8 @@ const sampleRow: AiFinanceUsageRow = {
   userName: 'Иван Петров',
   userCompany: null,
   actionType: 'lead_parsing',
+  relatedEntityType: null,
+  actionLabel: 'Разбор лида',
   provider: 'anthropic',
   model: 'claude-sonnet-4-6',
   inputTokens: 158,

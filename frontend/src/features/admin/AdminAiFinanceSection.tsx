@@ -457,7 +457,7 @@ export default function AdminAiFinanceSection({ onOpenUser }: Props) {
                       <td className="border-b border-slate-100 px-3 py-2.5">
                         <UserCell row={row} onOpenUser={onOpenUser} />
                       </td>
-                      <Td>{row.actionType ?? null}</Td>
+                      <Td>{row.actionLabel ?? row.actionType ?? null}</Td>
                       <Td>
                         {row.model ? (
                           <span className="block max-w-[130px] truncate text-[11.5px] font-mono">
