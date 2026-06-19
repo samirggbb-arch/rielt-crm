@@ -140,6 +140,9 @@ async function configureBotMenuButton() {
 const leadStates = new Map()
 const showingStates = new Map()
 const aiLeadStates = new Map()
+// LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1 — chatId → key of the active low-confidence AI lead draft, so a
+// follow-up message (phone/name/district/term) patches THAT draft instead of starting a new flow.
+const activeLeadDraftByChat = new Map()
 const rejectionStates = new Map()
 const aiInputStates = new Set()
 
@@ -241,7 +244,7 @@ const { parseMatchIntent, rankPropertiesForClient, renderMatchCard, MATCH_COPY }
 // AI-DRAFT-ENRICHMENT-1 — real AI enrichment for an existing lead draft (behind "🧠 Улучшить ИИ").
 // The bot POSTs compact draft fields to the backend /bot/enrich-lead route (provider runs + ledgers
 // via lead_parsing); this module only builds the request + renders the card. No CRM write here.
-const { buildEnrichRequest, messageFromEnrichResponse, ENRICH_COPY } = require('./aiDraftEnrichment')
+const { buildEnrichRequest, messageFromEnrichOutcome, ENRICH_COPY } = require('./aiDraftEnrichment')
 
 // TELEGRAM-AI-ASSISTANT-MVP-1 — ADDITIVE text assistant intent (daily priorities / risk / client
 // status / reply coach). DETERMINISTIC over existing read endpoints (today + client context); NO
@@ -255,6 +258,17 @@ const {
   renderAssistantAnswer,
   ASSIST_COPY,
 } = require('./aiAssistant')
+
+// LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1 — deterministically patch an ACTIVE low-confidence AI lead
+// draft when the user sends missing details (phone/name/district/term/budget/format) instead of
+// abandoning it to a generic clarification. No AI call, no CRM write (still confirm-gated).
+const {
+  extractFollowupFields,
+  hasAnyFollowupField,
+  applyFollowupToPayload,
+  renderFollowupCard,
+  followupMissingPrompt,
+} = require('./leadDraftFollowup')
 
 // LEAD-DOMINANT-CLIENT-LOOKUP-BYPASS-1 — explicit client lookup/update commands. When present,
 // the message is a deliberate lookup/update (not a lead capture) and must NOT be bypassed even
@@ -471,6 +485,7 @@ async function crm(path, options = {}) {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const err = new Error(data.error || `CRM request failed: ${res.status}`)
+    err.status = res.status // AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — let callers map 404/401/5xx
     health.recordBackendError(err)
     throw err
   }
@@ -601,8 +616,10 @@ function aiConfirmKeyboard(key) {
 // ✅ saves the (confirm-gated) lead, ✏️ opens manual edit, ❌ cancels. The suggested follow-up
 // task is shown as a RECOMMENDATION in the card text only — never silently written.
 function aiLeadDraftKeyboard(key) {
+  // AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — lead-specific buttons incl. "🧠 Улучшить ИИ".
   return keyboard([
     [{ text: '✅ Создать лида', callback_data: `ai:${key}:save` }],
+    [{ text: '🧠 Улучшить ИИ', callback_data: `ai:${key}:enrich` }],
     [{ text: '✏️ Изменить', callback_data: `ai:${key}:edit` }, { text: '❌ Отмена', callback_data: `ai:${key}:cancel` }],
   ])
 }
@@ -1085,8 +1102,13 @@ async function handleIntakeLead(message) {
       // (✅ Создать лида) reuses the SAME /telegram/bot/parsed-leads save path. NO write here.
       createPartialLeadDraft: async (payload, { card }) => {
         const key = `${Date.now()}`
-        const parsed = { ...payload, sourceMeta }
-        aiLeadStates.set(key, { chatId, rawText, parsed })
+        // AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — preserve the AI origin so a follow-up never
+        // downgrades the card to ⚡; the typo path also carries lowConfidence:true.
+        const parsed = { ...payload, sourceMeta, parserSource: 'ai' }
+        // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1 — mark this as a low-confidence draft and remember it per
+        // chat so a follow-up message patches it (instead of a generic re-clarification).
+        aiLeadStates.set(key, { chatId, rawText, parsed, lowconf: true })
+        activeLeadDraftByChat.set(chatId, key)
         currentRoute = { routeResult: 'draft_created', draftId: key }
         await send(chatId, card, aiLeadDraftKeyboard(key))
       },
@@ -1287,7 +1309,10 @@ async function handleCallback(callback) {
         if (!enrichDraft) {
           message = ENRICH_COPY.draftGone
         } else {
+          // AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — capture the error so 404/401/5xx/network
+          // map to distinct copy. The draft is never overwritten; its confirm buttons stay above.
           let enrichResp = null
+          let enrichErr = null
           try {
             enrichResp = await crm('/telegram/bot/enrich-lead', {
               method: 'POST',
@@ -1295,9 +1320,9 @@ async function handleCallback(callback) {
             })
           } catch (err) {
             console.error('[telegram-bot] draft enrich failed:', err.message)
-            enrichResp = null
+            enrichErr = err
           }
-          message = messageFromEnrichResponse(enrichResp)
+          message = messageFromEnrichOutcome(enrichResp, enrichErr)
         }
       } else {
         message = handleDraftEdit(draftStore, parsed.draftId).message // edit placeholder (no write)
@@ -1335,6 +1360,10 @@ async function handleCallback(callback) {
       // truly clears the old action (no orphaned confirmable draft, no duplicate entity).
       const oldAmbiguityDraftId = pendingAmbiguityByChat.get(chatId)
       if (oldAmbiguityDraftId) handleDraftCancel(draftStore, oldAmbiguityDraftId)
+      // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1 — also drop an active low-confidence lead draft so the new
+      // message is parsed fresh (no patch into the old draft, no orphaned confirmable card).
+      const oldLeadKey = activeLeadDraftByChat.get(chatId)
+      if (oldLeadKey) { aiLeadStates.delete(oldLeadKey); activeLeadDraftByChat.delete(chatId) }
       clearAllPendingFlows(chatId)
       pendingAmbiguityByChat.delete(chatId)
       await tg('answerCallbackQuery', { callback_query_id: callback.id })
@@ -1611,8 +1640,29 @@ async function handleCallback(callback) {
       return
     }
 
+    // AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — "🧠 Улучшить ИИ" on a (low-confidence) AI lead
+    // draft. Real enrichment via the backend route (analysis only; backend ledgers). The draft and
+    // its buttons are KEPT regardless of outcome; failures map to distinguishable copy, never a fake card.
+    if (value === 'enrich') {
+      let enrichResp = null
+      let enrichErr = null
+      try {
+        enrichResp = await crm('/telegram/bot/enrich-lead', {
+          method: 'POST',
+          body: JSON.stringify({ chatId, draft: buildEnrichRequest(state.parsed) }),
+        })
+      } catch (err) {
+        console.error('[telegram-bot] ai-draft enrich failed:', err.message)
+        enrichErr = err
+      }
+      await tg('answerCallbackQuery', { callback_query_id: callback.id })
+      await send(chatId, messageFromEnrichOutcome(enrichResp, enrichErr)) // draft kept; no overwrite
+      return
+    }
+
     if (value === 'edit') {
       aiLeadStates.delete(dealId)
+      if (activeLeadDraftByChat.get(chatId) === dealId) activeLeadDraftByChat.delete(chatId) // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Открыл ручной ввод' })
       await handleLeadStart(chatId)
       return
@@ -1621,6 +1671,7 @@ async function handleCallback(callback) {
     // AI-LEAD-FALLBACK-DRAFT-QUALITY-1 — ❌ Отмена on the partial-lead card: drop the draft, no write.
     if (value === 'cancel') {
       aiLeadStates.delete(dealId)
+      if (activeLeadDraftByChat.get(chatId) === dealId) activeLeadDraftByChat.delete(chatId) // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Отменено' })
       await send(chatId, 'Черновик отменён. Ничего не сохранено.')
       return
@@ -1632,6 +1683,7 @@ async function handleCallback(callback) {
         body: JSON.stringify(state),
       })
       aiLeadStates.delete(dealId)
+      if (activeLeadDraftByChat.get(chatId) === dealId) activeLeadDraftByChat.delete(chatId) // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1
       await tg('answerCallbackQuery', { callback_query_id: callback.id, text: 'Лид сохранен' })
       const savedPhone = state.parsed?.phone
       const phoneNote = savedPhone ? `\nТелефон: <b>${savedPhone}</b>` : '\n⚠️ Телефон не найден — добавьте в CRM.'
@@ -2730,6 +2782,36 @@ async function handleMessage(message) {
       return
     }
     pendingAmbiguityByChat.delete(chatId) // stale (resolved/expired) → proceed normally
+  }
+
+  // LOW-CONFIDENCE-LEAD-FOLLOWUP-UX-1 — if a low-confidence AI lead draft is active and the user
+  // sends missing details (phone/name/district/term/budget/format), PATCH that draft instead of
+  // starting a new generic clarification. A NEW actionable message (lead/task/note/showing/update/
+  // property/match/assistant) is NOT a follow-up → use the pending-action conflict UX. Deterministic
+  // only — no AI call, no CRM write (the draft stays confirm-gated).
+  const activeLeadKey = activeLeadDraftByChat.get(chatId)
+  const activeLead = activeLeadKey ? aiLeadStates.get(activeLeadKey) : null
+  if (activeLead && activeLead.lowconf && activeLead.chatId === chatId) {
+    const isNewActionable =
+      !!detectNewActionableIntent(text) || !!parsePropertyText(text) || !!parseMatchIntent(text) || !!parseAssistantQuestion(text)
+    if (isNewActionable) {
+      const conflict = pendingConflicts.set({ chatId, pendingType: 'lead_followup', originalText: text })
+      await send(chatId, pendingActionChoicePrompt(), buildPendingActionChoiceKeyboard(conflict.id))
+      return
+    }
+    const fields = extractFollowupFields(text)
+    if (hasAnyFollowupField(fields)) {
+      const updated = applyFollowupToPayload(activeLead.parsed, fields)
+      activeLead.parsed = updated
+      aiLeadStates.set(activeLeadKey, activeLead) // patched payload persists → saved on ✅ confirm
+      currentRoute = { routeResult: 'draft_updated', draftId: activeLeadKey }
+      const card = renderFollowupCard(updated)
+      const prompt = followupMissingPrompt(updated)
+      await send(chatId, `${card}\n\n${prompt}`, aiLeadDraftKeyboard(activeLeadKey))
+      await recordInbox({ message, handler: 'lead_followup_patch', routeResult: 'draft_updated', draftId: activeLeadKey })
+      return
+    }
+    // no extractable field and not a new intent → fall through to normal handling (don't hijack chatter)
   }
 
   // TELEGRAM-INTENT-ROUTING-SINGLE-OWNER-1 — strict single-owner routing: the FIRST

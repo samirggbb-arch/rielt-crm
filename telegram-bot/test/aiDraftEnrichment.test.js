@@ -13,6 +13,7 @@ const {
   buildEnrichRequest,
   renderEnrichmentCard,
   messageFromEnrichResponse,
+  messageFromEnrichOutcome,
 } = require('../src/aiDraftEnrichment')
 
 const ENRICHMENT = {
@@ -70,8 +71,42 @@ test('provider/backend failure → honest unavailable, NO fake 🧠 card', () =>
   for (const resp of [{ ok: false, aiUsed: false, enrichment: null }, null, {}, { ok: true, enrichment: null }]) {
     const msg = messageFromEnrichResponse(resp)
     assert.equal(msg, ENRICH_COPY.unavailable)
-    assert.ok(!msg.includes('ИИ-рекомендации'), 'no fake recommendations card')
+    // honest "temporarily unavailable" copy may mention the feature name, but must NOT be the card
+    assert.ok(!msg.includes('🧠') && !msg.includes('Качество лида'), 'no fake recommendations card')
   }
+})
+
+// ── AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — distinguishable failure outcomes ─────
+test('messageFromEnrichOutcome: 404/401/403/5xx/network map to distinct copy; draft always kept', () => {
+  const mk = (s) => { const e = new Error('x'); if (s != null) e.status = s; return e }
+  assert.equal(messageFromEnrichOutcome(null, mk(404)), ENRICH_COPY.notDeployed)
+  assert.equal(messageFromEnrichOutcome(null, mk(401)), ENRICH_COPY.accessError)
+  assert.equal(messageFromEnrichOutcome(null, mk(403)), ENRICH_COPY.accessError)
+  assert.equal(messageFromEnrichOutcome(null, mk(500)), ENRICH_COPY.serverError)
+  assert.equal(messageFromEnrichOutcome(null, mk(null)), ENRICH_COPY.serverError) // network (no status)
+  assert.equal(messageFromEnrichOutcome(null, mk(429)), ENRICH_COPY.unavailable) // other 4xx → temporary
+  for (const c of [ENRICH_COPY.notDeployed, ENRICH_COPY.accessError, ENRICH_COPY.serverError, ENRICH_COPY.unavailable]) {
+    assert.ok(/Черновик сохранён/.test(c), 'every failure keeps the draft')
+    assert.ok(!c.includes('🧠') && !c.includes('Качество лида'), 'no fake card on failure')
+  }
+})
+
+test('messageFromEnrichOutcome (2xx body): aiSkipped→coins, ok+enrichment→🧠 card, ok:false→temporary', () => {
+  assert.equal(messageFromEnrichOutcome({ aiSkipped: true }, null), ENRICH_COPY.insufficientCredits)
+  assert.ok(/🪙/.test(ENRICH_COPY.insufficientCredits) && /AI-коин/i.test(ENRICH_COPY.insufficientCredits))
+  assert.ok(messageFromEnrichOutcome({ ok: true, enrichment: ENRICHMENT }, null).includes('🧠'))
+  assert.equal(messageFromEnrichOutcome({ ok: false, aiUsed: false, enrichment: null }, null), ENRICH_COPY.unavailable)
+})
+
+// buildEnrichRequest robust to the LOW-CONFIDENCE PARTIAL payload shape (district/budgetRaw/dealType/rooms)
+test('buildEnrichRequest maps the partial low-conf payload shape too', () => {
+  const req = buildEnrichRequest({ name: 'Алина', phone: '+79991551234', dealType: 'rent', budgetRaw: '64 000 ₽/мес', district: 'центр', rooms: 3, comment: 'кривое сообщение' })
+  assert.equal(req.name, 'Алина')
+  assert.equal(req.intent, 'Аренда') // dealType → intent label
+  assert.equal(req.budget, '64 000 ₽/мес') // budgetRaw
+  assert.equal(req.location, 'центр') // district
+  assert.equal(req.format, '3-комн') // rooms → format
+  assert.ok(/кривое/.test(req.notes))
 })
 
 // ── module purity (no network/provider/env) ──────────────────────────────────────────────

@@ -65,7 +65,7 @@ test('enrich action calls the backend enrich route (real AI), no CRM write/confi
   assert.ok(!/подключим следующим шагом/.test(branch), 'old placeholder removed from the success path')
   assert.ok(/\/telegram\/bot\/enrich-lead/.test(branch), 'calls the backend enrich-lead route')
   assert.ok(/buildEnrichRequest\(enrichDraft\.payload\)/.test(branch), 'sends compact draft fields only')
-  assert.ok(/messageFromEnrichResponse\(/.test(branch), 'renders via the honest enrichment formatter')
+  assert.ok(/messageFromEnrichOutcome\(/.test(branch), 'renders via the honest enrichment outcome mapper (status-aware)')
   assert.ok(!/draftClient\.confirm|spendAiCredits|recordVoiceTranscriptionUsage/.test(branch), 'no confirm/ledger in the bot enrich branch (ledger lives in the backend)')
   assert.ok(!/method:\s*'POST'\s*,\s*body:[\s\S]*?\/bot\/leads/.test(branch), 'no CRM create write')
 })

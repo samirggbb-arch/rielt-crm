@@ -9,11 +9,19 @@
 const QUALITY_LABEL = { cold: 'холодный', warm: 'тёплый', hot: 'горячий' }
 const RISK_LABEL = { low: 'низкий', medium: 'средний', high: 'высокий' }
 
+// AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — distinguishable failure copy. Every failure keeps
+// the draft ("черновик сохранён"), never fakes a 🧠 ИИ-рекомендации card.
 const ENRICH_COPY = {
-  // Provider/backend AI failed → honest message WITHOUT the 🧠 "ИИ-рекомендации" label (no fake card).
-  unavailable: '⚠️ Не удалось получить ИИ-анализ. Попробуйте позже — черновик сохранён.',
-  // Out of Comisio Coins for the paid analysis.
-  insufficientCredits: '🪙 Недостаточно Comisio Coins для ИИ-рекомендаций. Пополните баланс и попробуйте снова.',
+  // Provider/backend ran but produced no answer (aiUsed:false / answer:null) → temporary failure.
+  unavailable: '⚠️ ИИ-рекомендации временно недоступны. Черновик сохранён, можно создать лида без рекомендаций.',
+  // Out of AI coins for the paid analysis.
+  insufficientCredits: '🪙 Недостаточно AI-коинов для ИИ-рекомендаций. Черновик сохранён.',
+  // Route missing on the server (old build / not deployed).
+  notDeployed: '⚠️ ИИ-рекомендации ещё не подключены на сервере staging. Черновик сохранён.',
+  // 401/403 — bot auth/access problem.
+  accessError: '⚠️ Ошибка доступа к ИИ-рекомендациям. Черновик сохранён.',
+  // 5xx / network — server/transport error.
+  serverError: '⚠️ Не удалось получить ИИ-рекомендации из-за ошибки сервера. Черновик сохранён.',
   draftGone: 'Черновик не найден или устарел. Отправьте запрос заново.',
 }
 
@@ -26,19 +34,35 @@ function trimStr(v) {
  * data / secrets (the phone is included so the backend can flag it present; the backend prompt does
  * not echo the raw number).
  */
+function dealTypeLabel(dt) {
+  return dt === 'rent' ? 'Аренда' : dt === 'sale' ? 'Покупка' : null
+}
+function roomsToFormat(rooms) {
+  if (typeof rooms !== 'number') return null
+  return rooms === 0 ? 'студия' : `${rooms}-комн`
+}
+
+/**
+ * Build the COMPACT enrichment request from a lead draft payload — only lead fields, never raw CRM
+ * data / secrets. Robust to BOTH lead-draft shapes: the durable deterministic draft
+ * (fullName/intentLabel/budgetLabel/area/propertyType/rawText) AND the low-confidence AI partial
+ * draft (name/dealType/budgetRaw/budget_max/district/rooms/comment).
+ */
 function buildEnrichRequest(payload) {
   const p = payload || {}
-  const budget = p.budgetLabel || (typeof p.budget === 'number' ? p.budget : null)
+  const budget =
+    trimStr(p.budgetLabel) || trimStr(p.budgetRaw) ||
+    (typeof p.budget === 'number' ? p.budget : typeof p.budget_max === 'number' ? p.budget_max : null)
   const missingFields = Array.isArray(p.missingFields) ? p.missingFields.filter((x) => typeof x === 'string') : []
   return {
     name: trimStr(p.fullName) || trimStr(p.name) || null,
     phone: trimStr(p.phone) || null,
-    type: trimStr(p.propertyType) || trimStr(p.category) || null,
-    intent: trimStr(p.intentLabel) || trimStr(p.intent) || null,
+    type: trimStr(p.propertyType) || trimStr(p.category) || roomsToFormat(p.rooms) || null,
+    intent: trimStr(p.intentLabel) || trimStr(p.intent) || dealTypeLabel(p.dealType) || null,
     budget: budget != null ? budget : null,
-    location: trimStr(p.area) || trimStr(p.location) || null,
-    format: trimStr(p.propertyType) || trimStr(p.format) || null,
-    notes: trimStr(p.rawText) || trimStr(p.notes) || null,
+    location: trimStr(p.area) || trimStr(p.location) || trimStr(p.district) || null,
+    format: trimStr(p.propertyType) || trimStr(p.format) || roomsToFormat(p.rooms) || null,
+    notes: trimStr(p.rawText) || trimStr(p.notes) || trimStr(p.comment) || null,
     missingFields,
   }
 }
@@ -75,6 +99,24 @@ function messageFromEnrichResponse(resp) {
   return ENRICH_COPY.unavailable
 }
 
+/**
+ * AI-ENRICHMENT-FAILURE-AND-LEAD-DRAFT-UX-FIX-1 — full outcome mapping. `err` is the error thrown by
+ * the bot-side request helper (with `.status` for HTTP failures; absent for network errors). The
+ * draft is ALWAYS kept; a failure NEVER fakes a 🧠 ИИ-рекомендации card.
+ *   404 → not deployed · 401/403 → access · 5xx/network → server · other 4xx → temporary unavailable
+ *   2xx body: aiSkipped → coins · ok+enrichment → 🧠 card · else → temporary unavailable
+ */
+function messageFromEnrichOutcome(resp, err) {
+  if (err) {
+    const s = typeof err.status === 'number' ? err.status : null
+    if (s === 404) return ENRICH_COPY.notDeployed
+    if (s === 401 || s === 403) return ENRICH_COPY.accessError
+    if (s === null || s >= 500) return ENRICH_COPY.serverError // network (no status) or 5xx
+    return ENRICH_COPY.unavailable // other 4xx → temporary
+  }
+  return messageFromEnrichResponse(resp)
+}
+
 module.exports = {
   ENRICH_COPY,
   QUALITY_LABEL,
@@ -82,4 +124,5 @@ module.exports = {
   buildEnrichRequest,
   renderEnrichmentCard,
   messageFromEnrichResponse,
+  messageFromEnrichOutcome,
 }
