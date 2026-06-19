@@ -41,12 +41,14 @@ function appUrlBase(): string {
 }
 
 /** Create a fresh single-use token (invalidating prior unused ones) and email it.
- *  Best-effort delivery: a missing/failing SMTP never throws. Returns an optional
- *  devLink ONLY when EMAIL_VERIFICATION_DEV_RETURN_LINK === 'true' (staging testing). */
+ *  SMTP-SEND-HARDENING-1: the token row is awaited (we need it persisted), but the email
+ *  SEND is FIRE-AND-FORGET — signup/resend must never block on a slow/unreachable SMTP.
+ *  A failed/slow send is logged safely in the background and never breaks the request.
+ *  Returns an optional devLink ONLY when EMAIL_VERIFICATION_DEV_RETURN_LINK === 'true'. */
 export async function issueEmailVerification(
   userId: string,
   email: string,
-): Promise<{ delivered: boolean; devLink?: string }> {
+): Promise<{ devLink?: string }> {
   const rawToken = crypto.randomBytes(32).toString('hex')
   const tokenHash = hashVerificationToken(rawToken)
   const ttl = verificationTtlMinutes()
@@ -57,10 +59,14 @@ export async function issueEmailVerification(
   await prisma.emailVerificationToken.create({ data: { userId, tokenHash, expiresAt } })
 
   const verifyLink = `${appUrlBase()}/auth/verify-email?token=${rawToken}`
-  const { delivered } = await sendEmailVerificationEmail(email, verifyLink, ttl)
+  // Fire-and-forget: do NOT await the send. sendEmailVerificationEmail never throws and is
+  // bounded by SMTP transport timeouts; the .catch is belt-and-suspenders (no token logged).
+  void sendEmailVerificationEmail(email, verifyLink, ttl).catch(() => {
+    logger.warn('[email] verification send rejected asynchronously (no token logged)')
+  })
 
   const devReturn = process.env.EMAIL_VERIFICATION_DEV_RETURN_LINK === 'true'
-  return { delivered, devLink: devReturn ? verifyLink : undefined }
+  return { devLink: devReturn ? verifyLink : undefined }
 }
 
 /** Resend, for an authenticated unverified user. Enforces a per-user cooldown.

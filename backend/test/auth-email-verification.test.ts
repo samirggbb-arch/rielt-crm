@@ -136,3 +136,38 @@ test('a stricter resend rate limiter is wired', () => {
   assert.match(APP, /resend-verification/)
   assert.match(APP, /verificationResendLimiter/)
 })
+
+// ── SMTP-SEND-HARDENING-1 ────────────────────────────────────────────────────
+
+test('isSmtpConfigured accepts SMTP_PASS or the SMTP_PASSWORD alias', () => {
+  assert.match(EMAIL, /process\.env\.SMTP_PASS\s*\|\|\s*process\.env\.SMTP_PASSWORD/)
+  // isSmtpConfigured checks the resolved password, not a single literal env name.
+  assert.match(EMAIL, /isSmtpConfigured[\s\S]*?smtpPassword/)
+})
+
+test('transport derives secure from port (465 => true, 587 => STARTTLS)', () => {
+  assert.match(EMAIL, /secure:\s*smtpPort === 465/)
+})
+
+test('transport sets bounded SMTP timeouts so a stalled server cannot hang the process', () => {
+  assert.match(EMAIL, /connectionTimeout:\s*\d{4,5}/)
+  assert.match(EMAIL, /greetingTimeout:\s*\d{4,5}/)
+  assert.match(EMAIL, /socketTimeout:\s*\d{4,5}/)
+})
+
+test('email send is FIRE-AND-FORGET — issueEmailVerification does NOT await the send', () => {
+  // The send is dispatched without await (void + .catch), so signup/resend never block.
+  assert.match(SERVICE, /void sendEmailVerificationEmail\(/)
+  assert.doesNotMatch(SERVICE, /await sendEmailVerificationEmail\(/)
+})
+
+test('the async send path still logs no token', () => {
+  // Belt-and-suspenders async catch must not reference the verify link/token.
+  assert.doesNotMatch(SERVICE, /logger\.[a-z]+\([^)]*verifyLink/)
+  assert.match(EMAIL, /no token logged/)
+})
+
+test('SMTP send-failure logging is sanitized to an error code only (no secrets/PII)', () => {
+  assert.match(EMAIL, /safeSmtpErrorCode/)
+  assert.match(EMAIL, /code=\$\{safeSmtpErrorCode\(err\)\}/)
+})
