@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '@/api/auth'
-import { getApiErrorMessage } from '@/api/errors'
+import { getApiErrorMessage, getApiErrorCode, getApiErrorStatus } from '@/api/errors'
 import { settingsApi } from '@/api/settings'
 import { telegramApi, type TelegramConnectionStatus } from '@/api/telegram'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
@@ -150,6 +150,117 @@ function money(value: number) {
 
 function dateRu(value: string) {
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+}
+
+// AUTH-EMAIL-VERIFICATION-SETTINGS-CTA-1 — email verification status + resend CTA.
+// Reads authoritative status from /auth/me (avoids stale/legacy persisted auth state),
+// so it never shows a false "not verified" warning before the status is confirmed.
+type EmailVerifyState = 'loading' | 'verified' | 'unverified' | 'unknown'
+
+function EmailVerificationCard() {
+  const [state, setState] = useState<EmailVerifyState>('loading')
+  const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [devLink, setDevLink] = useState('')
+
+  useEffect(() => {
+    let active = true
+    authApi.me()
+      .then((res) => { if (active) setState(res.emailVerified ? 'verified' : 'unverified') })
+      // On a failed status fetch, stay neutral — never show a false "not verified" warning.
+      .catch(() => { if (active) setState('unknown') })
+    return () => { active = false }
+  }, [])
+
+  async function resend() {
+    setSending(true); setError(''); setNotice('')
+    try {
+      const res = await authApi.resendVerification()
+      if (res.alreadyVerified) {
+        setState('verified')
+        setNotice('Email уже подтверждён.')
+        return
+      }
+      setNotice('Письмо отправлено. Проверьте почту. Если письмо не пришло, проверьте папку «Спам» или отправьте ещё раз позже.')
+      if (res.devVerificationLink) setDevLink(res.devVerificationLink)
+    } catch (err) {
+      const code = getApiErrorCode(err)
+      const status = getApiErrorStatus(err)
+      if (code === 'RESEND_COOLDOWN' || status === 429) {
+        setError('Повторная отправка будет доступна чуть позже.')
+      } else {
+        setError('Не удалось отправить письмо. Попробуйте позже.')
+      }
+    } finally {
+      setSending(false)
+    }
+  }
+
+  // Staging/dev-only: surface the test link if the backend returned one (DEV_RETURN_LINK)
+  // AND we are on a staging/local host. NEVER on comisio.ru. Token is never logged.
+  const isStagingLike = typeof window !== 'undefined'
+    && ['staging.evometr.ru', 'localhost', '127.0.0.1'].includes(window.location.hostname)
+  const showDevLink = Boolean(devLink) && isStagingLike
+
+  if (state === 'loading') {
+    return (
+      <Card title="Подтверждение email">
+        <div className="st-row-text">Проверяем статус…</div>
+      </Card>
+    )
+  }
+
+  if (state === 'verified') {
+    return (
+      <Card title="Подтверждение email">
+        <div className="st-row">
+          <div className="st-row-info">
+            <div className="st-row-title" style={{ color: 'var(--c-emerald, #059669)' }}>✓ Email подтверждён</div>
+            <div className="st-row-text">Ваш адрес электронной почты подтверждён.</div>
+          </div>
+        </div>
+      </Card>
+    )
+  }
+
+  if (state === 'unknown') {
+    return (
+      <Card title="Подтверждение email">
+        <div className="st-row-text">Не удалось загрузить статус подтверждения. Обновите страницу позже.</div>
+      </Card>
+    )
+  }
+
+  // unverified
+  return (
+    <Card title="Подтверждение email">
+      <div className="st-row">
+        <div className="st-row-info">
+          <div className="st-row-title" style={{ color: 'var(--c-amber, #b45309)' }}>Email не подтверждён</div>
+          <div className="st-row-text">
+            Подтвердите email, чтобы защитить аккаунт и пользоваться всеми возможностями сервиса.
+            Мы отправим письмо со ссылкой для подтверждения. Если письмо не пришло, проверьте папку «Спам».
+          </div>
+        </div>
+        <button type="button" className="st-btn primary" disabled={sending} onClick={() => void resend()}>
+          {sending ? 'Отправляем…' : 'Отправить письмо подтверждения'}
+        </button>
+      </div>
+      {notice && (
+        <div className="st-row-text" role="status" style={{ marginTop: 8, color: 'var(--c-emerald, #059669)' }}>{notice}</div>
+      )}
+      {error && (
+        <div className="st-row-text" role="alert" style={{ marginTop: 8, color: 'var(--c-rose, #e11d48)' }}>{error}</div>
+      )}
+      {showDevLink && (
+        <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, border: '1px dashed var(--c-line)', background: 'var(--c-glass, rgba(0,0,0,0.03))' }}>
+          <div className="st-row-text" style={{ fontWeight: 700 }}>Тестовая ссылка подтверждения (только staging)</div>
+          <a href={devLink} className="st-row-text" style={{ wordBreak: 'break-all', color: 'var(--c-accent)' }}>{devLink}</a>
+        </div>
+      )}
+    </Card>
+  )
 }
 
 export default function SettingsPage() {
@@ -528,6 +639,8 @@ export default function SettingsPage() {
 
             {activeTab === 'profile' && (
               <>
+                {/* AUTH-EMAIL-VERIFICATION-SETTINGS-CTA-1 — email status + resend CTA */}
+                <EmailVerificationCard />
                 <Card title="Внешний вид">
                   <div className="st-row">
                     <div className="st-row-info">

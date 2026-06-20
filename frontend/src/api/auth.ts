@@ -9,6 +9,11 @@ export interface ChangePasswordPayload { currentPassword: string; newPassword: s
 // AUTH-EMAIL-VERIFICATION-1
 export interface ResendVerificationResult { success: boolean; alreadyVerified?: boolean; devVerificationLink?: string }
 export interface VerifyEmailResult { success: boolean; status: 'verified' | 'already' }
+export interface MeResponse {
+  user: { id: string; email: string; fullName: string; avatarUrl?: string | null; createdAt?: string; emailVerifiedAt?: string | null } | null
+  emailVerified: boolean
+  verificationRequired: boolean
+}
 // Backend has no email-confirmation flow today — register always returns an authenticated
 // session. The previous `pending_confirmation` variant was dead code (the API client never
 // produced it); dropping it removes a misleading branch from RegisterPage.
@@ -50,6 +55,14 @@ export const authApi = {
   // AUTH-EMAIL-VERIFICATION-1 — confirm an email via the raw token from the link.
   async verifyEmail(token: string): Promise<VerifyEmailResult> {
     const res = await api.post<VerifyEmailResult>('/auth/verify-email', { token })
+    return res.data
+  },
+
+  // AUTH-EMAIL-VERIFICATION-SETTINGS-CTA-1 — authoritative current-user status
+  // (incl. emailVerified + whether the gate is on), used by Settings to avoid relying
+  // on possibly-stale/legacy persisted auth state.
+  async me(): Promise<MeResponse> {
+    const res = await api.get<MeResponse>('/auth/me')
     return res.data
   },
 }
