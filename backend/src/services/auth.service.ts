@@ -22,6 +22,13 @@ function hashVerificationToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex')
 }
 
+// AUTH-PASSWORD-RESET-AUDIT-AND-FIX-1 — reset tokens are hashed in the DB too (same
+// scheme as verification): only the SHA-256 hash is stored in PasswordResetToken.token.
+function hashPasswordResetToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex')
+}
+const PASSWORD_RESET_TTL_MINUTES = 45
+
 function verificationTtlMinutes(): number {
   const v = Number(process.env.EMAIL_VERIFICATION_TTL_MINUTES)
   // Clamp into the 30–60 min product range; default 45.
@@ -251,17 +258,28 @@ export async function forgotPassword(email: string) {
     return
   }
 
+  // Email verification is NOT required to reset a password (locked-out users must be
+  // able to recover). Neutral by design — the controller returns the same 200 whether
+  // or not the email exists (no account enumeration).
   const user = await prisma.user.findUnique({ where: { email } })
   if (!user) return
 
-  const token = crypto.randomBytes(32).toString('hex')
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  // 32-byte random token; only its SHA-256 hash is stored. TTL 45 min. Prior unused
+  // tokens for this user are invalidated so only the newest link works.
+  const rawToken = crypto.randomBytes(32).toString('hex')
+  const tokenHash = hashPasswordResetToken(rawToken)
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000)
 
-  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } })
-  await prisma.passwordResetToken.create({ data: { token, userId: user.id, expiresAt } })
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } })
+  await prisma.passwordResetToken.create({ data: { token: tokenHash, userId: user.id, expiresAt } })
 
-  const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/auth/reset-password?token=${token}`
-  await sendPasswordResetEmail(email, resetLink)
+  const resetLink = `${appUrlBase()}/auth/reset-password?token=${rawToken}`
+  // Fire-and-forget so a slow/failing SMTP never blocks the request or breaks the neutral
+  // response. sendPasswordResetEmail never throws; the .catch is belt-and-suspenders
+  // (no token / no link logged).
+  void sendPasswordResetEmail(email, resetLink).catch(() => {
+    logger.warn('[email] reset send rejected asynchronously (no token logged)')
+  })
 }
 
 export async function resetPassword(token: string, newPassword: string) {
@@ -283,13 +301,16 @@ export async function resetPassword(token: string, newPassword: string) {
     return
   }
 
-  const record = await prisma.passwordResetToken.findUnique({ where: { token } })
+  // Look up by HASH (the raw token is never stored). Single-use via usedAt.
+  const tokenHash = hashPasswordResetToken(token)
+  const record = await prisma.passwordResetToken.findUnique({ where: { token: tokenHash } })
   if (!record) throw new Error('RESET_TOKEN_INVALID')
+  if (record.usedAt) throw new Error('RESET_TOKEN_INVALID')
   if (record.expiresAt < new Date()) throw new Error('RESET_TOKEN_EXPIRED')
 
   const hashed = await bcrypt.hash(newPassword, 12)
   await prisma.user.update({ where: { id: record.userId }, data: { password: hashed } })
-  await prisma.passwordResetToken.delete({ where: { token } })
+  await prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } })
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {

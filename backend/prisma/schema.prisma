@@ -42,10 +42,14 @@ model User {
 
 model PasswordResetToken {
   id        String   @id @default(cuid())
-  token     String   @unique
+  // AUTH-PASSWORD-RESET-AUDIT-AND-FIX-1 — stores the SHA-256 HASH of the raw token
+  // (never the raw token). `usedAt` is the single-use latch; prior unused tokens are
+  // deleted when a new one is issued. Additive `usedAt` migration; non-destructive.
+  token     String    @unique
   userId    String
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -151,6 +151,17 @@ const verificationResendLimiter = rateLimit({
 })
 app.use('/api/auth/resend-verification', verificationResendLimiter)
 
+// ── Password reset rate limit (AUTH-PASSWORD-RESET-AUDIT-AND-FIX-1) ─────────────
+// Throttles forgot-password (email-send amplification) and reset-password (token
+// submission). 5/15min per IP; additive on top of the global limiter.
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: 'Слишком много запросов на восстановление пароля, попробуйте позже' },
+})
+app.use('/api/auth/forgot-password', passwordResetLimiter)
+app.use('/api/auth/reset-password', passwordResetLimiter)
+
 // ── Upload rate limit (avatar / photos) ───────────────────────────────────────
 // Separate counter, independent from global — allows up to 20 uploads per 15 min.
 // Must be registered before the settings route handler.

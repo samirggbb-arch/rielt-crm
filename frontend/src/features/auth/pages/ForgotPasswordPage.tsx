@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
         {sent ? (
           <div className="text-center space-y-4">
             <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-              <p className="text-sm text-green-700">Проверьте вашу почту — письмо действительно 24 часа</p>
+              <p className="text-sm text-green-700">Если аккаунт существует, мы отправили письмо со ссылкой для восстановления пароля. Ссылка действительна 45 минут — проверьте почту (и папку «Спам»).</p>
             </div>
             {countdown > 0 ? (
               <p className="text-sm text-gray-400">Повторная отправка через {countdown} сек</p>

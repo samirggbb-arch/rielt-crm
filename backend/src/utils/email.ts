@@ -39,18 +39,35 @@ function safeSmtpErrorCode(err: unknown): string {
   return 'unknown'
 }
 
-export async function sendPasswordResetEmail(to: string, resetLink: string) {
-  await transporter.sendMail({
-    from: `"RieltCRM" <${process.env.SMTP_FROM || 'noreply@rieltcrm.ru'}>`,
-    to,
-    subject: 'Сброс пароля RieltCRM',
-    html: `
-      <p>Вы запросили сброс пароля.</p>
-      <p><a href="${resetLink}">Нажмите здесь для сброса пароля</a></p>
-      <p>Ссылка действительна 24 часа.</p>
-      <p>Если вы не запрашивали сброс — проигнорируйте это письмо.</p>
-    `,
-  })
+// AUTH-PASSWORD-RESET-AUDIT-AND-FIX-1 / SMTP-SEND-HARDENING-1 — send the reset link.
+// Returns {delivered} and NEVER throws (caller fires it without awaiting), so a slow/
+// missing/failing SMTP cannot block or break the (neutral) forgot-password response.
+// The raw token (inside resetLink) is NEVER logged — only a safe status line.
+export async function sendPasswordResetEmail(
+  to: string,
+  resetLink: string,
+): Promise<{ delivered: boolean }> {
+  if (!isSmtpConfigured()) {
+    logger.warn('[email] SMTP not configured — reset email skipped (no token logged)')
+    return { delivered: false }
+  }
+  try {
+    await transporter.sendMail({
+      from: `"Comisio" <${process.env.SMTP_FROM || 'noreply@comisio.ru'}>`,
+      to,
+      subject: 'Восстановление пароля Comisio',
+      html: `
+        <p>Вы запросили восстановление пароля в Comisio.</p>
+        <p><a href="${resetLink}">Нажмите здесь, чтобы задать новый пароль</a></p>
+        <p>Ссылка действительна 45 минут.</p>
+        <p>Если вы не запрашивали восстановление — просто проигнорируйте это письмо.</p>
+      `,
+    })
+    return { delivered: true }
+  } catch (err) {
+    logger.warn(`[email] reset email send failed (code=${safeSmtpErrorCode(err)}, no token logged)`)
+    return { delivered: false }
+  }
 }
 
 // AUTH-EMAIL-VERIFICATION-1 / SMTP-SEND-HARDENING-1 — send the email-confirmation link.
