@@ -8,9 +8,20 @@
 `comisio.ru` currently has **no MX, SPF, DKIM, or DMARC** records. Even once SMTP sending works, transactional emails from `noreply@comisio.ru` (email verification, password reset) will be **spam-filtered or outright rejected** by receivers without SPF + DKIM. This is a hard prerequisite for enabling the production email-verification gate, and is independent of the current `ETIMEDOUT` egress issue.
 
 ## Current verified state
-- `comisio.ru` A = `217.18.60.125`; **MX: none · SPF: none · DKIM: none · DMARC: none** (public DNS checks, 2026-06-20).
+- `comisio.ru` A = `217.18.60.125`; **MX: none · SPF: none · DKIM: none · DMARC: none** (public DNS checks, 2026-06-20 and re-confirmed 2026-06-22 via 1.1.1.1 + 8.8.8.8).
 - Sender address: `noreply@comisio.ru`; SMTP host `smtp.timeweb.ru` (Timeweb mail).
 - ETIMEDOUT sending issue is tracked separately (egress) — see runbook; DNS does not affect it.
+
+## ⚠️ Update 2026-06-23 — DNS is managed at CLOUDFLARE, and nothing is published
+Re-checked after the owner believed records were configured (FINAL-AUTH-EMAIL-STAGING-SMOKE-AND-QUALITY-INSPECT-1):
+- **Authoritative nameservers for comisio.ru = Cloudflare:** `brenna.ns.cloudflare.com`, `gordon.ns.cloudflare.com`.
+- **Therefore mail records must be added in the Cloudflare DNS zone for comisio.ru — NOT in Coolify DNS.** Records entered anywhere other than Cloudflare are **not** published publicly (which is why MX/SPF/DKIM/DMARC still resolve to nothing).
+- **A-record resolves fine** (217.18.60.125) → the resolver works; the records genuinely aren't published.
+- **MX (Timeweb):** `10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`.
+- **SPF correction:** do **NOT** assume `include:_spf.timeweb.ru` — a public check found `_spf.timeweb.ru` does **not** resolve. Timeweb's actual SPF expands to `include:_spf1.timeweb.ru … _spf4.timeweb.ru` (observed: `v=spf1 include:_spf1.timeweb.ru include:_spf2.timeweb.ru include:_spf3.timeweb.ru include:_spf4.timeweb.ru ~all`). **Copy the EXACT SPF value from the Timeweb mail panel** rather than hand-writing the include.
+- **DKIM:** copy the EXACT selector + key from the Timeweb panel (record `<selector>._domainkey.comisio.ru`). Selector scan (dkim/default/mail/timeweb/selector1/dkim1) found nothing published.
+- **DMARC initial safe value:** `v=DMARC1; p=none` (optionally `; rua=mailto:postmaster@comisio.ru` if that mailbox exists).
+- After updating **Cloudflare**, verify all four are visible (`dig` checks below) and send a real test to Gmail/Yandex with SPF+DKIM **pass** in headers.
 
 ## Scope
 Configure comisio.ru mail DNS for reliable transactional delivery, using EXACT values from the Timeweb mail panel:
@@ -28,7 +39,7 @@ Configure comisio.ru mail DNS for reliable transactional delivery, using EXACT v
 
 ## Implementation plan (owner/registrar)
 1. In the Timeweb mail panel, locate the exact **SPF** and **DKIM** records for `comisio.ru` (selector + value).
-2. Add at the DNS provider for comisio.ru: SPF TXT, DKIM TXT, DMARC TXT (and MX if receiving).
+2. Add in **Cloudflare** (the authoritative DNS for comisio.ru): MX (`10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`), SPF TXT, DKIM TXT, DMARC TXT. (Records added in Coolify DNS will NOT publish — Cloudflare is authoritative.)
 3. Create `postmaster@comisio.ru` (for DMARC `rua` + role-account hygiene) or omit `rua`.
 4. Wait for propagation; verify (below).
 5. Tighten DMARC later (`p=quarantine` → `p=reject`) after monitoring reports look clean.

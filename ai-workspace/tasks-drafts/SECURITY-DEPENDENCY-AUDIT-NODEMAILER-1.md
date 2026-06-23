@@ -6,13 +6,16 @@
 **Severity:** CI/security hygiene — not a runtime blocker for the current rollout, but auth-critical surface.
 
 ## Why this matters
-The GitHub **Quality** job fails on `npm audit` with a HIGH-severity advisory involving **nodemailer**, which powers password-reset email (`backend/src/utils/email.ts` → `sendPasswordResetEmail()`). Password reset is an auth-critical path; an unpatched advisory there is a real risk, and the failing audit also blocks clean CI signal for every future PR.
+The GitHub **Quality** job fails on `npm audit --omit=dev` with a HIGH-severity advisory in **nodemailer**, which now powers **both email verification AND password-reset** email (`backend/src/utils/email.ts`). Since AUTH-EMAIL-VERIFICATION-1 + the password-reset hardening, these are live, auth-critical send paths — so the advisory is more pressing than when first recorded. The failing audit also reds CI for every dev/main push.
 
-## Current verified state
-- `nodemailer` pinned at `^8.0.7` (backend `package.json`).
-- Used only for password-reset email (`backend/src/utils/email.ts`).
-- `npm audit fix --force` proposes `nodemailer@9.0.1` — a **BREAKING** major bump (must NOT be applied blindly).
-- No dependency/lock changes were part of the 2026-06-19 Telegram AI block release (audited) — this is pre-existing CI noise, not introduced by the rollout.
+## Current verified state (re-confirmed 2026-06-23 by reproducing the CI command locally)
+- Installed: **`nodemailer@8.0.11`** — a **direct** backend prod dependency (`backend → nodemailer`); not transitive.
+- `npm audit --omit=dev` → **1 high severity vulnerability**:
+  - **Advisory:** `GHSA-p6gq-j5cr-w38f` — *"Message-level `raw` option bypasses `disableFileAccess`/`disableUrlAccess`, enabling arbitrary file read and full-response SSRF in the delivered message."*
+  - **Affected:** `nodemailer <= 9.0.0`. **Patched:** `nodemailer@9.0.1` (a **major / potentially breaking** bump).
+- `npm audit fix --force` proposes `nodemailer@9.0.1` — **must NOT be applied blindly**.
+- Pre-existing CI noise — **not** introduced by the auth/email commits (the auth work didn't change dependencies).
+- Note: the project does **not** use nodemailer's message-level `raw` option, so practical exposure is low — but it still reds CI and is an auth-critical surface, so resolve it.
 
 ## Scope
 - Determine the exact advisory (ID, severity, affected/patched ranges) and whether nodemailer is direct or transitive.
@@ -36,15 +39,20 @@ The GitHub **Quality** job fails on `npm audit` with a HIGH-severity advisory in
 7. Open an isolated PR for clean review/rollback.
 
 ## Acceptance criteria
-- `npm audit` no longer reports the nodemailer HIGH advisory; Quality job passes.
-- Password-reset email still sends successfully (verified).
-- Backend build + tests pass.
-- Change is isolated to dependency files (+ minimal code only if a breaking bump forced an API change).
+- `npm audit --omit=dev` no longer reports the nodemailer HIGH advisory; **Quality workflow green**.
+- Backend build + full test suite pass.
+- **Staging smoke (dev branch, isolated):**
+  - Email **verification** send still works end-to-end.
+  - **Password-reset** send still works end-to-end.
+  - SMTP to Timeweb still works on **587** (and 465 if used) — `secure` derivation unchanged.
+  - No secrets/tokens/links logged (the SMTP-SEND-HARDENING-1 invariants still hold).
+- Change is isolated to dependency files (+ minimal `email.ts` change only if the 9.x API forced one).
+- Production untouched until staging is green.
 
 ## Tests / checks
-- `npm audit --json` before/after — advisory gone.
+- `npm audit --omit=dev` before/after — advisory gone (`GHSA-p6gq-j5cr-w38f`).
 - Backend `tsc -b` + full test suite green.
-- Auth/email path: trigger forgot-password → confirm an email is produced/sent without error.
+- Staging: trigger signup (verification email) + forgot-password (reset email) → both send without error; SMTP-hardening tests still pass.
 
 ## Rollback plan
 - Revert the single dependency PR (restores `nodemailer@^8.0.7` + prior lockfile). No data/runtime state involved.
