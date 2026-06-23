@@ -12,11 +12,14 @@
 
 ## OPEN BLOCKERS (all must clear before enabling the prod gate)
 
-### 1. Cloudflare mail DNS not published — `COMISIO-MAIL-DNS-SETUP-1`
+### 1. Cloudflare mail DNS — ✅ MX/SPF/DMARC PUBLISHED · ⏳ DKIM open — `COMISIO-MAIL-DNS-SETUP-1`
 - comisio.ru authoritative NS = **Cloudflare** (`brenna.ns.cloudflare.com`, `gordon.ns.cloudflare.com`).
-- **MX / SPF / DKIM / DMARC are all absent** in public DNS (re-confirmed 2026-06-22 via 1.1.1.1 + 8.8.8.8).
-- Records must be added **in Cloudflare** (Coolify DNS won't publish). SPF: copy EXACT from Timeweb (NOT `_spf.timeweb.ru` — it doesn't resolve; Timeweb uses `_spf1..4.timeweb.ru`). MX: `10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`. DMARC start `p=none`.
-- Without SPF+DKIM, verification/reset emails will be spam-filtered or rejected → new-user lockout risk.
+- **Published & verified 2026-06-23** (authoritative NS + 1.1.1.1 + 8.8.8.8, all consistent):
+  - **MX ✅** `10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`
+  - **SPF ✅ valid** `v=spf1 include:_spf.timeweb.ru ~all` (the include resolves and chains to `_spf1..4.timeweb.ru`; the earlier "does not resolve" note was wrong and is superseded)
+  - **DMARC ✅** `v=DMARC1; p=none`
+- **DKIM ⏳ still open** — no selector published. Copy exact selector+key from the Timeweb panel into Cloudflare; improves Gmail/Yandex inbox placement + DMARC alignment.
+- Net: SPF=pass is now achievable; without DKIM, some providers may still spam-folder — so DKIM + real-provider delivery confirmation remain before broad prod use.
 
 ### 2. nodemailer HIGH advisory unresolved — `SECURITY-DEPENDENCY-AUDIT-NODEMAILER-1`
 - `npm audit --omit=dev` fails: `nodemailer@8.0.11` (direct backend dep), advisory `GHSA-p6gq-j5cr-w38f` (HIGH; raw-option bypass → arbitrary file read / SSRF). Patch = `nodemailer@9.0.1` (breaking).
@@ -28,13 +31,14 @@
 ## Production go/no-go
 🔴 **NO-GO** for `EMAIL_VERIFICATION_REQUIRED=true` in production until #1, #2, #3 are all green.
 
-## Recommended sequence
-1. Resolve nodemailer (#2) → Quality green.
-2. Publish Cloudflare mail DNS (#1) → `dig` shows MX/SPF/DKIM/DMARC.
-3. Confirm real Gmail/Yandex delivery + SPF/DKIM pass (#3).
-4. (Code) `dev → main` fast-forward — additive migrations only; gate ships **OFF** → no user-facing change.
-5. Prod deploy + smoke with gate **OFF** (existing users backfilled verified).
-6. **Only then** enable the prod gate.
+## Recommended sequence (updated 2026-06-23 — MX/SPF/DMARC now published)
+1. **Add DKIM** from the Timeweb panel into Cloudflare (if available) → improves inbox placement + DMARC alignment.
+2. **Real-provider delivery smoke** — verification + reset emails to **Gmail**, **Yandex**, and **Mail.ru** (if available); confirm Inbox + SPF (and DKIM, once added) **pass** in headers.
+3. **Resolve nodemailer HIGH advisory** (#2) → Quality green.
+4. **Final staging readiness audit** (re-run the full auth/email smoke).
+5. **`dev → main`** fast-forward — additive migrations only; ships with `EMAIL_VERIFICATION_REQUIRED=false` → no user-facing change.
+6. **Prod deploy + smoke with the gate OFF** (existing users backfilled verified).
+7. **Only after a successful prod smoke**, enable `EMAIL_VERIFICATION_REQUIRED=true`.
 
 ## Do-not-do
 - ❌ Do not enable the prod email gate before #1–#3 clear.

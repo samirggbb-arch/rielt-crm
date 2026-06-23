@@ -12,16 +12,20 @@
 - Sender address: `noreply@comisio.ru`; SMTP host `smtp.timeweb.ru` (Timeweb mail).
 - ETIMEDOUT sending issue is tracked separately (egress) — see runbook; DNS does not affect it.
 
-## ⚠️ Update 2026-06-23 — DNS is managed at CLOUDFLARE, and nothing is published
-Re-checked after the owner believed records were configured (FINAL-AUTH-EMAIL-STAGING-SMOKE-AND-QUALITY-INSPECT-1):
-- **Authoritative nameservers for comisio.ru = Cloudflare:** `brenna.ns.cloudflare.com`, `gordon.ns.cloudflare.com`.
-- **Therefore mail records must be added in the Cloudflare DNS zone for comisio.ru — NOT in Coolify DNS.** Records entered anywhere other than Cloudflare are **not** published publicly (which is why MX/SPF/DKIM/DMARC still resolve to nothing).
-- **A-record resolves fine** (217.18.60.125) → the resolver works; the records genuinely aren't published.
-- **MX (Timeweb):** `10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`.
-- **SPF correction:** do **NOT** assume `include:_spf.timeweb.ru` — a public check found `_spf.timeweb.ru` does **not** resolve. Timeweb's actual SPF expands to `include:_spf1.timeweb.ru … _spf4.timeweb.ru` (observed: `v=spf1 include:_spf1.timeweb.ru include:_spf2.timeweb.ru include:_spf3.timeweb.ru include:_spf4.timeweb.ru ~all`). **Copy the EXACT SPF value from the Timeweb mail panel** rather than hand-writing the include.
-- **DKIM:** copy the EXACT selector + key from the Timeweb panel (record `<selector>._domainkey.comisio.ru`). Selector scan (dkim/default/mail/timeweb/selector1/dkim1) found nothing published.
-- **DMARC initial safe value:** `v=DMARC1; p=none` (optionally `; rua=mailto:postmaster@comisio.ru` if that mailbox exists).
-- After updating **Cloudflare**, verify all four are visible (`dig` checks below) and send a real test to Gmail/Yandex with SPF+DKIM **pass** in headers.
+## ✅ Update 2026-06-23 — Cloudflare mail DNS PUBLISHED & verified
+DNS is managed at **Cloudflare** (`brenna.ns.cloudflare.com`, `gordon.ns.cloudflare.com`) — records must be added there (Coolify DNS won't publish). Records are now **public and propagated**, verified via **authoritative Cloudflare NS (`brenna`) + `1.1.1.1` + `8.8.8.8`** (all consistent), per VERIFY-CLOUDFLARE-MAIL-DNS-PUBLIC-1:
+- **MX — ✅ published:** `10 mx1.timeweb.ru`, `20 mx2.timeweb.ru`.
+- **SPF — ✅ published & valid:** `v=spf1 include:_spf.timeweb.ru ~all`.
+- **DMARC — ✅ published:** `_dmarc.comisio.ru` = `v=DMARC1; p=none`.
+- **DKIM — ⏳ not configured** (no selector found). Deliverability improvement — see below; not blocking this propagation check.
+
+### SPF note — earlier warning SUPERSEDED
+A prior note claimed `include:_spf.timeweb.ru` "does not resolve." **That was incorrect.** Public verification confirmed `_spf.timeweb.ru` **does resolve** — it is a TXT record that chains to Timeweb's SPF blocks:
+`v=spf1 include:_spf1.timeweb.ru include:_spf2.timeweb.ru include:_spf3.timeweb.ru include:_spf4.timeweb.ru ~all`.
+So the current published value `v=spf1 include:_spf.timeweb.ru ~all` is **valid and correct**. (General guidance still stands: when in doubt, copy the exact SPF from the Timeweb panel — but no change is needed.)
+
+### DKIM (remaining)
+Copy the EXACT selector + key from the Timeweb mail panel (record `<selector>._domainkey.comisio.ru`) and publish it in **Cloudflare**. DKIM strongly improves inbox placement (esp. Gmail) and DMARC alignment; recommended before broad prod use.
 
 ## Scope
 Configure comisio.ru mail DNS for reliable transactional delivery, using EXACT values from the Timeweb mail panel:
