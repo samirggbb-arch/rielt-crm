@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '@/api/auth'
+import { aiApi, type CoinsBalance } from '@/api/ai'
 import { getApiErrorMessage, getApiErrorCode, getApiErrorStatus } from '@/api/errors'
 import { settingsApi } from '@/api/settings'
 import { telegramApi, type TelegramConnectionStatus } from '@/api/telegram'
@@ -144,10 +145,6 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U'
 }
 
-function money(value: number) {
-  return `${value.toLocaleString('ru-RU')} ₽`
-}
-
 function dateRu(value: string) {
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
 }
@@ -260,6 +257,139 @@ function EmailVerificationCard() {
         </div>
       )}
     </Card>
+  )
+}
+
+// BILLING-PLANS-AND-CREDITS-UX-1 — honest, user-facing tariffs + AI-credits UX.
+// Reads the REAL current plan + balance from /api/ai/balance (user-scoped). NO real
+// payment provider is connected: every paid CTA is an honest non-payment action
+// (notice / "Скоро"), never "Оплатить" and never a fake successful purchase.
+const PLAN_LABELS: Record<string, string> = { free: 'Free', trial: 'Пробный период', pro: 'Pro', business: 'Agency' }
+
+const TOPUP_PACKS = [
+  { id: 'mini', name: 'Мини', credits: 100, price: '199 ₽' },
+  { id: 'std', name: 'Стандарт', credits: 300, price: '499 ₽' },
+  { id: 'max', name: 'Максимум', credits: 1000, price: '1 490 ₽' },
+]
+
+function PlanCard({ name, price, tagline, features, cta, current }: {
+  name: string; price: string; tagline: string; features: string[]
+  cta?: { label: string; onClick?: () => void; disabled?: boolean }; current?: boolean
+}) {
+  return (
+    <div style={{ position: 'relative', border: `1px solid ${current ? 'var(--c-accent)' : 'var(--c-line)'}`, borderRadius: 14, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {current && <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 10, fontWeight: 800, color: 'var(--c-accent)', background: 'var(--c-accent-soft)', borderRadius: 6, padding: '2px 6px' }}>ВАШ ТАРИФ</span>}
+      <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--c-ink)' }}>{name}</div>
+      <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--c-ink)' }}>{price}</div>
+      <div style={{ fontSize: 12, color: 'var(--c-muted)' }}>{tagline}</div>
+      <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {features.map((f) => <li key={f} style={{ fontSize: 12, color: 'var(--c-muted)' }}>· {f}</li>)}
+      </ul>
+      {cta && (
+        <button type="button" className="st-btn primary" disabled={cta.disabled} onClick={cta.onClick} style={{ marginTop: 'auto' }}>
+          {cta.label}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function BillingPlansSection() {
+  const [bal, setBal] = useState<CoinsBalance | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    aiApi.getBalance()
+      .then((b) => { if (active) { setBal(b); setLoading(false) } })
+      .catch(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  // Honest non-payment action: no provider is connected, so we never claim a purchase.
+  function requestNotice() {
+    setNotice('Онлайн-оплата скоро. Чтобы подключить тариф или докупить AI-коины раньше — напишите нам в поддержку.')
+  }
+
+  const plan = bal?.plan ?? 'free'
+  const planLabel = PLAN_LABELS[plan] ?? plan
+  const isTrial = plan === 'trial'
+
+  const gridStyle: React.CSSProperties = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }
+
+  return (
+    <>
+      <Card title="Ваш тариф">
+        {loading ? (
+          <div className="st-row-text">Загружаем…</div>
+        ) : (
+          <>
+            <div className="st-row-text">Текущий тариф: <strong>{planLabel}</strong></div>
+            <div className="st-row-text" style={{ marginTop: 4 }}>
+              AI-коины: <strong>{bal?.totalAvailable ?? 0}</strong>
+              {' '}(месячные: {bal?.monthlyRemaining ?? 0} из {bal?.monthlyLimit ?? 0} · купленные: {bal?.purchasedBalance ?? 0})
+            </div>
+            {bal && bal.resetInDays > 0 && (
+              <div className="st-row-text" style={{ marginTop: 4 }}>Месячные коины обновятся через {bal.resetInDays} дн.</div>
+            )}
+            {bal?.isAiBlocked && (
+              <div className="st-row-text" style={{ marginTop: 4, color: 'var(--c-rose, #e11d48)' }}>AI временно отключён для аккаунта.</div>
+            )}
+            <AiCoinExplain />
+          </>
+        )}
+      </Card>
+
+      {isTrial && (
+        <Card title="Пробный период">
+          <div className="st-row-text">7 дней · 100 AI-коинов · Telegram AI-агент · AI-разбор заявок и объектов.</div>
+        </Card>
+      )}
+
+      <Card title="Тарифы">
+        <div style={gridStyle}>
+          <PlanCard
+            name="Free" price="0 ₽" tagline="Для знакомства"
+            features={['0 AI-коинов', 'Базовая CRM', 'Без AI-анализа']}
+            current={plan === 'free'}
+          />
+          <PlanCard
+            name="Pro" price="1 490 ₽ / месяц" tagline="Для активного риэлтора"
+            features={['250 AI-коинов / месяц', 'Telegram AI-агент', 'AI-разбор заявок', 'AI-разбор объектов', 'Подборки, задачи, показы, сделки']}
+            current={plan === 'pro'}
+            cta={{ label: 'Запросить подключение', onClick: requestNotice }}
+          />
+          <PlanCard
+            name="Agency" price="Скоро" tagline="Для агентств и команд"
+            features={['Сотрудники и роли', 'Общая база объектов', 'Расширенные лимиты', '1000+ AI-коинов']}
+            cta={{ label: 'Скоро', disabled: true }}
+          />
+        </div>
+        <p className="st-row-text" style={{ marginTop: 10, fontSize: 11, color: 'var(--c-muted-2)' }}>
+          Comisio — AI-ассистент для риэлторов с CRM внутри. Онлайн-оплата появится позже.
+        </p>
+      </Card>
+
+      <Card title="Докупить AI-коины">
+        <div style={gridStyle}>
+          {TOPUP_PACKS.map((p) => (
+            <div key={p.id} style={{ border: '1px solid var(--c-line)', borderRadius: 14, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--c-ink)' }}>{p.name}</div>
+              <div style={{ fontSize: 13, color: 'var(--c-muted)' }}>{p.credits} AI-коинов</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--c-ink)' }}>{p.price}</div>
+              <button type="button" className="st-btn primary" onClick={requestNotice} style={{ marginTop: 'auto' }}>Запросить пополнение</button>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {notice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700" role="status" style={{ marginTop: 4 }}>
+          {notice}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -878,38 +1008,11 @@ export default function SettingsPage() {
               </Card>
             )}
 
-            {activeTab === 'billing' && settings && (
-              <>
-                <section className="st-plan">
-                  <span className="st-plan-pill">Активен до {dateRu(settings.plan.active_until)}</span>
-                  <div className="st-plan-name">{settings.plan.name} план</div>
-                  <div className="st-plan-sub">{money(settings.plan.price_monthly)} / месяц · оплата картой •••• {settings.plan.card_last_four}</div>
-                  <ul className="st-plan-list" style={{ listStyle: 'none', padding: 0, margin: '14px 0 0' }}>
-                    <li>✓ {settings.plan.limits.agents} агента в команде</li>
-                    <li>✓ {settings.plan.limits.clients.toLocaleString('ru-RU')} клиентов в базе</li>
-                    <li>✓ Telegram-бот и аналитика</li>
-                    <li>✓ Экспорт отчётов в Excel и PDF</li>
-                  </ul>
-                  <div className="st-plan-actions">
-                    <button type="button" className="st-btn">Перейти на Enterprise</button>
-                    <button type="button" className="st-btn ghost">Управление картой</button>
-                  </div>
-                </section>
-                <Card title="Использование ресурсов">
-                  <Usage label="Клиенты" value={settings.usage.clients} max={settings.plan.limits.clients} />
-                  <Usage label="Агенты" value={settings.usage.agents} max={settings.plan.limits.agents} warn />
-                  <Usage label="Объекты" value={settings.usage.properties} max={settings.plan.limits.properties} />
-                  <Usage label="Хранилище" value={settings.plan.storage_used_gb} max={settings.plan.limits.storageGb} suffix="ГБ" />
-                </Card>
-                <Card title="История платежей">
-                  <div className="st-info">
-                    <div style={{ flex: 1 }}>
-                      <div className="st-info-title">{settings.plan.name} план · {money(settings.plan.price_monthly)}</div>
-                      <div className="st-info-sub">10 мая 2025</div>
-                    </div>
-                  </div>
-                </Card>
-              </>
+            {activeTab === 'billing' && (
+              // BILLING-PLANS-AND-CREDITS-UX-1 — honest plans/credits UX (real balance from
+              // /api/ai/balance). Replaces the previous mock card-payment/history UI that
+              // implied a payment flow that does not exist yet.
+              <BillingPlansSection />
             )}
 
             {activeTab === 'api' && settings && (
@@ -985,20 +1088,6 @@ function SettingRow({ title, text, checked, onChange }: { title: string; text: s
         <div className="st-row-text">{text}</div>
       </div>
       <Toggle checked={checked} onChange={onChange} />
-    </div>
-  )
-}
-
-function Usage({ label, value, max, suffix = '', warn }: { label: string; value: number; max: number; suffix?: string; warn?: boolean }) {
-  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0
-  const isWarn = Boolean(warn && pct >= 90)
-  return (
-    <div className="st-usage">
-      <div className="st-usage-label">{label}</div>
-      <div className="st-usage-bar">
-        <div className={`st-usage-fill${isWarn ? ' is-warn' : ''}`} style={{ width: `${pct}%` }} />
-      </div>
-      <div className={`st-usage-val${isWarn ? ' is-warn' : ''}`}>{value} / {max} {suffix}</div>
     </div>
   )
 }
