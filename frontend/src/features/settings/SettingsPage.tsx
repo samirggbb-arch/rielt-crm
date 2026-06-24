@@ -277,7 +277,7 @@ function PlanCard({ name, price, tagline, features, cta, current }: {
   cta?: { label: string; onClick?: () => void; disabled?: boolean }; current?: boolean
 }) {
   return (
-    <div style={{ position: 'relative', border: `1px solid ${current ? 'var(--c-accent)' : 'var(--c-line)'}`, borderRadius: 14, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ position: 'relative', border: `1px solid ${current ? 'var(--c-accent)' : 'var(--c-line)'}`, borderRadius: 16, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 8 }}>
       {current && <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 10, fontWeight: 800, color: 'var(--c-accent)', background: 'var(--c-accent-soft)', borderRadius: 6, padding: '2px 6px' }}>ВАШ ТАРИФ</span>}
       <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--c-ink)' }}>{name}</div>
       <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--c-ink)' }}>{price}</div>
@@ -374,7 +374,7 @@ function BillingPlansSection() {
       <Card title="Докупить AI-коины">
         <div style={gridStyle}>
           {TOPUP_PACKS.map((p) => (
-            <div key={p.id} style={{ border: '1px solid var(--c-line)', borderRadius: 14, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div key={p.id} style={{ border: '1px solid var(--c-line)', borderRadius: 16, padding: 16, background: 'var(--c-surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--c-ink)' }}>{p.name}</div>
               <div style={{ fontSize: 13, color: 'var(--c-muted)' }}>{p.credits} AI-коинов</div>
               <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--c-ink)' }}>{p.price}</div>

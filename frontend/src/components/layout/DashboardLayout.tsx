@@ -626,8 +626,8 @@ export default function DashboardLayout() {
                   className={({ isActive }) =>
                     `flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12.5px] font-[500] whitespace-nowrap transition-colors ${
                       isActive
-                        ? 'bg-black/[0.06] text-[var(--c-ink)]'
-                        : 'text-[var(--c-muted)] hover:bg-black/[0.04] hover:text-[var(--c-ink)]'
+                        ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
+                        : 'text-[var(--c-muted)] hover:bg-[var(--c-line)] hover:text-[var(--c-ink)]'
                     }`
                   }
                 >
