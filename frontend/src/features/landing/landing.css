@@ -1,0 +1,57 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   LANDING-DARK-POLISH-1 — coherent dark adaptation of the public marketing landing.
+
+   The landing (features/landing/LandingPage.tsx) was authored with hardcoded LIGHT
+   hex utilities (bg-[#F4F6FB], text-[#0B1020], border-[#EFF2F8], a light hero
+   gradient, …). base.css dark-mode coercion only catches NAMED Tailwind classes
+   (bg-white, text-gray-*, …), not arbitrary hex values — so in the dark default
+   those light hex colors survive, producing the "mixed/broken" look.
+
+   These rules map the landing's light hex utilities to dark THEME TOKENS. They are:
+     • Scoped to `.landing-root` (only the landing, never the app), and
+     • Gated to [data-theme="dark"] — so the LIGHT theme is 100% untouched.
+   `[class~="…"]` selectors match the exact Tailwind class token without needing to
+   escape #/[/] in the selector.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+[data-theme="dark"] .landing-root {
+  background: var(--c-bg);
+  color: var(--c-ink);
+}
+
+/* Hero — intentional dark surface + restrained indigo glow (replaces light gradient). */
+[data-theme="dark"] .landing-hero {
+  background:
+    radial-gradient(1100px 520px at 82% -12%, rgba(124, 124, 255, 0.16) 0%, transparent 60%),
+    linear-gradient(180deg, var(--c-surface) 0%, var(--c-bg) 100%) !important;
+  border-color: var(--c-line) !important;
+}
+
+/* Header — dark translucent + blur + soft border (no light strip across the top). */
+[data-theme="dark"] .landing-header {
+  background: rgba(11, 12, 16, 0.72) !important;
+  border-color: var(--c-line) !important;
+}
+
+/* Text colours → readable light tokens (fixes the near-invisible headline words). */
+[data-theme="dark"] .landing-root [class~="text-[#0B1020]"],
+[data-theme="dark"] .landing-root [class~="text-[#1F2638]"] { color: var(--c-ink) !important; }
+[data-theme="dark"] .landing-root [class~="text-[#5B6478]"] { color: var(--c-ink-2) !important; }
+[data-theme="dark"] .landing-root [class~="text-[#8A93A6]"] { color: var(--c-muted) !important; }
+
+/* Borders → soft theme border. */
+[data-theme="dark"] .landing-root [class~="border-[#EFF2F8]"],
+[data-theme="dark"] .landing-root [class~="border-[#E6E9F0]"],
+[data-theme="dark"] .landing-root [class~="border-[#F4F6FB]"] { border-color: var(--c-line) !important; }
+
+/* Light section / card backgrounds → dark surfaces. */
+[data-theme="dark"] .landing-root [class~="bg-white"] { background: var(--c-surface) !important; }
+[data-theme="dark"] .landing-root [class~="bg-[#F4F6FB]"],
+[data-theme="dark"] .landing-root [class~="bg-[#F6F8FC]"],
+[data-theme="dark"] .landing-root [class~="bg-[#F1F3F8]"],
+[data-theme="dark"] .landing-root [class~="bg-[#FAFBFE]"],
+[data-theme="dark"] .landing-root [class~="bg-[#fafbfd]"] { background: var(--c-surface-2) !important; }
+
+/* Note: small illustrative accents (mac window dots #FF6058/#FFBE2E/#29C941, status
+   "temperature" chips #D1FAE5/#FEF3C7/#FEE2E2, brand gradient swatches) are left as-is
+   on purpose — they read as intentional colour pops on the dark surfaces. */

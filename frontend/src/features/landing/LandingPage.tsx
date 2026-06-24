@@ -442,8 +442,8 @@ function KanbanColumn({
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-white text-[#0B1020]">
-      <header className="sticky top-0 z-50 border-b border-[#EFF2F8] bg-white/80 backdrop-blur-md backdrop-saturate-150">
+    <div className="landing-root min-h-screen bg-white text-[#0B1020]">
+      <header className="landing-header sticky top-0 z-50 border-b border-[#EFF2F8] bg-white/80 backdrop-blur-md backdrop-saturate-150">
         <div className="mx-auto flex h-[68px] max-w-[1200px] items-center justify-between px-5 md:px-8">
           <a href="/" className="flex items-center gap-2.5 font-display text-[19px] font-extrabold tracking-[-0.02em] text-[#0B1020] no-underline">
             <LogoMark />
@@ -477,7 +477,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <section className="relative overflow-hidden border-b border-[#EFF2F8] bg-[radial-gradient(1200px_600px_at_80%_-10%,#DEE6FF_0%,transparent_60%),linear-gradient(180deg,#EEF1F8_0%,#F4F6FB_100%)] py-12 md:py-[72px] lg:py-24">
+      <section className="landing-hero relative overflow-hidden border-b border-[#EFF2F8] bg-[radial-gradient(1200px_600px_at_80%_-10%,#DEE6FF_0%,transparent_60%),linear-gradient(180deg,#EEF1F8_0%,#F4F6FB_100%)] py-12 md:py-[72px] lg:py-24">
         <div className="mx-auto grid max-w-[1200px] items-center gap-10 px-5 md:px-8 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] lg:gap-14">
           <div>
             <span className="mb-[22px] inline-flex items-center gap-2 rounded-full border border-[#E6E9F0] bg-white px-3 py-1.5 pr-4 text-[12.5px] font-medium text-[#1F2638] shadow-[0_1px_2px_rgba(15,20,40,0.04),0_1px_1px_rgba(15,20,40,0.03)]">
