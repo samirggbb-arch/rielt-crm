@@ -213,7 +213,7 @@ function EmailVerificationCard() {
       <Card title="Подтверждение email">
         <div className="st-row">
           <div className="st-row-info">
-            <div className="st-row-title" style={{ color: 'var(--c-emerald, #059669)' }}>✓ Email подтверждён</div>
+            <div className="st-row-title" style={{ color: 'var(--c-green)' }}>✓ Email подтверждён</div>
             <div className="st-row-text">Ваш адрес электронной почты подтверждён.</div>
           </div>
         </div>
@@ -245,7 +245,7 @@ function EmailVerificationCard() {
         </button>
       </div>
       {notice && (
-        <div className="st-row-text" role="status" style={{ marginTop: 8, color: 'var(--c-emerald, #059669)' }}>{notice}</div>
+        <div className="st-row-text" role="status" style={{ marginTop: 8, color: 'var(--c-green)' }}>{notice}</div>
       )}
       {error && (
         <div className="st-row-text" role="alert" style={{ marginTop: 8, color: 'var(--c-rose, #e11d48)' }}>{error}</div>
@@ -385,7 +385,7 @@ function BillingPlansSection() {
       </Card>
 
       {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700" role="status" style={{ marginTop: 4 }}>
+        <div className="rounded-lg px-3 py-2 text-sm" role="status" style={{ marginTop: 4, border: '1px solid var(--c-green-soft)', background: 'var(--c-green-soft)', color: 'var(--c-green)' }}>
           {notice}
         </div>
       )}

@@ -502,3 +502,12 @@ body {
   font-size: calc(1rem * var(--founder-font-scale, 1.0));
 }
 
+/* UI-DESIGN-SYSTEM-POLISH-1 — visible keyboard focus (accessibility), theme-aware.
+   Only on keyboard focus (:focus-visible), so mouse/touch is unaffected. Uses the
+   accent token, so it adapts to both dark and light themes. */
+:where(a, button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+

@@ -113,12 +113,15 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
   /* ── Comisio visual layer tokens (dark) ───────────────────────────────── */
-  --c-bg: #0D0D11;
-  --c-surface: #16161A;
-  --c-surface-2: #1C1C21;
-  --c-line: rgba(255, 255, 255, 0.06);
-  --c-line-2: rgba(255, 255, 255, 0.10);
-  --c-line-strong: rgba(255, 255, 255, 0.18);
+  /* UI-DESIGN-SYSTEM-POLISH-1 — restrained "dark slate" nudge: faintly blue-tinted
+     near-black surfaces + softer, slightly indigo-tinted borders. Light tokens above
+     are intentionally unchanged. */
+  --c-bg: #0B0C10;
+  --c-surface: #15161C;
+  --c-surface-2: #1B1C23;
+  --c-line: rgba(140, 142, 168, 0.10);
+  --c-line-2: rgba(140, 142, 168, 0.14);
+  --c-line-strong: rgba(160, 162, 190, 0.22);
   --c-glass: rgba(16, 16, 20, 0.75);
   --c-glass-hi: rgba(255, 255, 255, 0.09);
   --c-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 4px rgba(0, 0, 0, 0.25);

@@ -114,12 +114,12 @@ export default function VerifyPendingPage() {
           </p>
 
           {notice && (
-            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700" role="status">
+            <div className="mt-4 rounded-lg px-3 py-2 text-sm" role="status" style={{ border: '1px solid var(--c-green-soft)', background: 'var(--c-green-soft)', color: 'var(--c-green)' }}>
               {notice}
             </div>
           )}
           {error && (
-            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+            <div className="mt-4 rounded-lg px-3 py-2 text-sm" role="alert" style={{ border: '1px solid var(--c-rose-soft)', background: 'var(--c-rose-soft)', color: 'var(--c-rose)' }}>
               {error}
             </div>
           )}

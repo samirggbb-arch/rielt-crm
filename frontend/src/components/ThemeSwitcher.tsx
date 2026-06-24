@@ -20,7 +20,9 @@ function resolveTheme(theme: ThemeChoice) {
 }
 
 export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
-  const [theme, setTheme] = useState<ThemeChoice>(() => (localStorage.getItem('theme') as ThemeChoice | null) || 'system')
+  // UI-DESIGN-SYSTEM-POLISH-1 — default to dark when the user has made no explicit
+  // choice (matches the pre-paint default in index.html). Light + system stay available.
+  const [theme, setTheme] = useState<ThemeChoice>(() => (localStorage.getItem('theme') as ThemeChoice | null) || 'dark')
 
   useEffect(() => {
     const apply = () => {

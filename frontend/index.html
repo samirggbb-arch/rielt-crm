@@ -5,6 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Comisio · CRM для риэлторов</title>
 
+    <!-- UI-DESIGN-SYSTEM-POLISH-1 — set the theme before first paint (no flash).
+         Comisio defaults to DARK, but the LIGHT theme stays available: an explicit
+         stored choice ('light' / 'system' / 'dark') is always respected; only the
+         absence of a choice defaults to dark. The in-app ThemeSwitcher can change it. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('theme');
+          var resolved = t === 'light' ? 'light'
+            : t === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : 'dark';
+          document.documentElement.setAttribute('data-theme', resolved);
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+
     <!-- PWA -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0f1117" />
