@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Comisio sitemap (SEO-INFRA-FOUNDATION-1).
+  Only LIVE, indexable public URLs are listed. We deliberately do NOT publish
+  planned slugs that would 404 today. Add each of these as the page actually
+  ships (SEO-PRODUCT-LANDING-PAGES-1 / SEO-BLOG-SHELL-1 / FOUNDER-BRAND-PAGE-1 /
+  AI-BUSINESS-CONTENT-CLUSTER-1):
+    /crm-dlya-rieltorov, /ai-assistent-dlya-rieltora, /telegram-bot-dlya-rieltora,
+    /avtomatizatsiya-zayavok-rieltora, /tseny, /blog, /founder, /ai-dlya-biznesa
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://comisio.ru/</loc>
+    <lastmod>2026-06-24</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

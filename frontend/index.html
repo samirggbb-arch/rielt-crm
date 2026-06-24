@@ -3,7 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Comisio · CRM для риэлторов</title>
+    <title>Comisio — AI-ассистент и CRM для риэлторов</title>
+
+    <!-- SEO-INFRA-FOUNDATION-1 — base SEO meta. NOTE: Comisio is a client-side SPA, so
+         these are the DEFAULT/home (/) values served on EVERY route. Per-route titles,
+         descriptions and canonicals require prerender/SSG — see SEO-PRERENDER-SPIKE-1.
+         Private routes (/auth, /app, /admin, /tg) are crawl-blocked via /robots.txt;
+         runtime per-route <meta robots noindex> is tracked in SEO-NOINDEX-PRIVATE-ROUTES-1. -->
+    <meta name="description" content="Comisio помогает риэлторам разбирать заявки, вести клиентов, объекты, задачи и сделки с помощью AI-ассистента и Telegram-интеграции." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://comisio.ru/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Comisio" />
+    <meta property="og:title" content="Comisio — AI-ассистент и CRM для риэлторов" />
+    <meta property="og:description" content="Comisio помогает риэлторам разбирать заявки, вести клиентов, объекты, задачи и сделки с помощью AI-ассистента и Telegram-интеграции." />
+    <meta property="og:url" content="https://comisio.ru/" />
+    <meta property="og:locale" content="ru_RU" />
+    <!-- TODO(SEO): replace with a dedicated 1200×630 social image (og-image.png).
+         Using the existing REAL brand icon as an honest temporary fallback — not a fabricated asset. -->
+    <meta property="og:image" content="https://comisio.ru/icons/icon-512.png" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Comisio — AI-ассистент и CRM для риэлторов" />
+    <meta name="twitter:description" content="Comisio помогает риэлторам разбирать заявки, вести клиентов, объекты, задачи и сделки с помощью AI-ассистента и Telegram-интеграции." />
+    <meta name="twitter:image" content="https://comisio.ru/icons/icon-512.png" />
 
     <!-- UI-DESIGN-SYSTEM-POLISH-1 — set the theme before first paint (no flash).
          Comisio defaults to DARK, but the LIGHT theme stays available: an explicit

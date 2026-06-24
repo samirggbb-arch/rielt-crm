@@ -1,0 +1,11 @@
+# Comisio — robots.txt (SEO-INFRA-FOUNDATION-1)
+# Public marketing pages are crawlable by default. Private/auth/app/admin/
+# Telegram-WebView and API routes are NOT SEO surfaces and are disallowed.
+User-agent: *
+Disallow: /auth/
+Disallow: /app/
+Disallow: /admin
+Disallow: /tg/
+Disallow: /api/
+
+Sitemap: https://comisio.ru/sitemap.xml
